@@ -1,0 +1,5 @@
+docs/assets/*.gif filter=lfs diff=lfs merge=lfs -text
+docs/assets/*.png filter=lfs diff=lfs merge=lfs -text
+website/static/media/*.mp4 filter=lfs diff=lfs merge=lfs -text
+website/static/media/*.webp filter=lfs diff=lfs merge=lfs -text
+website/static/mascot/*.webp filter=lfs diff=lfs merge=lfs -text
