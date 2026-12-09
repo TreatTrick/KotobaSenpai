@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Tokenization;
 using System.Text;
@@ -42,12 +43,11 @@ public sealed class PhrasePromptBuilder
 
     private const string WordsInstruction = """
         Populate `words` with exactly one entry for every local word chunk listed above, including particles and auxiliaries, in table order.
-        Each entry must contain only `headword`, `reading`, `pos`, `meaning`, and `grammar`.
+        Each entry must contain only `headword`, `pos`, `meaning`, `grammar`, and `reading` in that order.
         Copy `headword` exactly from the chunk's surface. Keep entries for repeated headwords in the same order as their occurrences in the table.
-        Set `reading` to the empty string "" when the local reading is correct in context or the surface has no kanji.
-        If a chunk contains kanji and its local reading is wrong in context, set `reading` to the full corrected reading in hiragana, including any okurigana.
-        Set `pos` to contextual Japanese part-of-speech notation, `meaning` to the single best contextual meaning, and `grammar` to a concise grammar explanation.
-        Both explanation fields must use the target explanation language. Do not omit chunks or add entries for anything not in the table.
+        First determine `pos`, `meaning` (single best contextual meaning), and `grammar` (concise grammar explanation) from the sentence context; both explanation fields must use the target explanation language.
+        Then set `reading` to match that contextual meaning: for every chunk containing kanji, ALWAYS write its exact full hiragana reading (including any okurigana) — never leave `reading` empty for a kanji chunk (when `?` is shown instead of a local reading or `candidates:` lists multiple readings, select the reading matching the sentence context, or supply another valid reading if context requires one); for chunks with no kanji, set `reading` to the empty string "".
+        Do not omit chunks or add entries for anything not in the table.
         """;
 
     /// <summary>Returns (systemPrompt, userContent). Throws <see cref="RequestTooLargeException"/> when userContent exceeds the size limit.</summary>
@@ -73,18 +73,33 @@ public sealed class PhrasePromptBuilder
                 : string.Empty,
             "Target explanation language: " + JsonSerializer.Serialize(request.ExplanationLanguage, LanguageJsonOptions));
 
+        var ambiguousTokenIds = new HashSet<SentenceTokenId>(
+            request.LocalSpans
+                .Where(span => span.CandidateReadings.Count >= 2)
+                .SelectMany(span => span.TokenIds));
+
         var userContent = new StringBuilder(userInstruction).Append('\n');
         userContent.Append("Segment text:").Append(request.SegmentText).Append('\n');
         userContent.Append("token table (id/surface/lemma/reading/pos1/cType/cForm):").Append('\n');
         foreach (var token in request.Tokens)
+        {
+            var tokenReading = ambiguousTokenIds.Contains(token.Id) ? "?" : token.Token.Reading;
             userContent.Append(token.Id).Append('|').Append(token.Token.Surface).Append('|')
-                .Append(token.Token.Lemma).Append('|').Append(token.Token.Reading).Append('|')
+                .Append(token.Token.Lemma).Append('|').Append(tokenReading).Append('|')
                 .Append(token.Token.PartsOfSpeech.Pos1).Append('|')
                 .Append(token.Token.ConjugationType).Append('|').Append(token.Token.ConjugationForm).Append('\n');
+        }
         userContent.Append("Locally recognized contiguous word chunks:").Append('\n');
         foreach (var span in request.LocalSpans)
-            userContent.Append(span.Surface).Append('|').Append(span.Reading).Append('|')
-                .Append(string.Join(",", span.TokenIds)).Append('\n');
+        {
+            var localReading = span.CandidateReadings.Count >= 2 ? "?" : Kana.ToHiragana(span.Reading);
+            userContent.Append(span.Surface).Append('|')
+                .Append(localReading).Append('|')
+                .Append(string.Join(",", span.TokenIds));
+            if (span.CandidateReadings.Count >= 2)
+                userContent.Append("|candidates:").Append(string.Join(",", span.CandidateReadings));
+            userContent.Append('\n');
+        }
         userContent.Append(WordsInstruction).Append('\n');
 
         var content = userContent.ToString();

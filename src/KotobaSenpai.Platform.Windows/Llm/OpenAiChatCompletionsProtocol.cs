@@ -7,7 +7,7 @@ namespace KotobaSenpai.Platform.Windows.Llm;
 /// <summary>OpenAI Chat Completions protocol with JSON object output and a prompt-level output example.</summary>
 public sealed class OpenAiChatCompletionsProtocol : ILlmProtocol
 {
-    private const string OutputExample = """{"groups":[{"modelGroupId":"g1","type":"grammar","parts":[["l0:t0","l0:t1"]],"label":"example","meaning":"example","grammar":"example"}],"words":[{"headword":"example","reading":"","pos":"example","meaning":"example","grammar":"example"}]}""";
+    private const string OutputExample = """{"groups":[{"modelGroupId":"g1","type":"grammar","parts":[["l0:t0","l0:t1"]],"label":"example","meaning":"example","grammar":"example"}],"words":[{"headword":"example","pos":"example","meaning":"example","grammar":"example","reading":""}]}""";
 
     public LlmPromptProfile PromptProfile => LlmPromptProfile.OpenAiChatCompletions;
 

@@ -23,6 +23,9 @@ public sealed record LocalSpanSummary
 
     public bool HasOverriddenReading { get; init; }
 
+    /// <summary>Distinct dictionary hiragana readings for exact kanji spans with multiple readings, used as disambiguation hints for the LLM.</summary>
+    public IReadOnlyList<string> CandidateReadings { get; init; } = Array.Empty<string>();
+
     public string Surface { get; }
     public string Reading { get; }
     public string LookupKey { get; }

@@ -386,6 +386,166 @@ public sealed class TokenSpanResolverTests
         Assert.Equal(new[] { "食べる", "やすい" }, spans.Select(span => span.Surface));
     }
 
+    [Fact]
+    public void Rejects_particle_closing_compounds_whose_reading_conflicts_with_the_kanji_stem()
+    {
+        var lookup = new FakeLookup(
+            new DictionaryEntry("一時", "ひととき", []),
+            new DictionaryEntry("一時", "いちじ", []),
+            new DictionaryEntry("一時に", "いちどきに", []),
+            new DictionaryEntry("今日", "きょう", []),
+            new DictionaryEntry("今日は", "こんにちは", []),
+            new DictionaryEntry("誰", "だれ", []),
+            new DictionaryEntry("誰が", "たが", []),
+            new DictionaryEntry("彼", "かれ", []),
+            new DictionaryEntry("彼の", "あの", []),
+            new DictionaryEntry("彼の", "かの", []));
+        var resolver = new TokenBoundarySpanResolver(lookup);
+
+        var timeSpans = resolver.Resolve([
+            Token("一時", 0, "イチジ", pos1: "名詞", pos2: "普通名詞"),
+            Token("に", 2, "ニ", pos1: "助詞", pos2: "格助詞"),
+        ]);
+        Assert.Equal(new[] { "一時", "に" }, timeSpans.Select(span => span.Surface));
+        Assert.Equal("イチジ", timeSpans[0].Reading);
+        Assert.False(timeSpans[0].HasOverriddenReading);
+
+        var todaySpans = resolver.Resolve([
+            Token("今日", 0, "キョウ", pos1: "名詞", pos2: "普通名詞"),
+            Token("は", 2, "ハ", pos1: "助詞", pos2: "係助詞"),
+        ]);
+        Assert.Equal(new[] { "今日", "は" }, todaySpans.Select(span => span.Surface));
+        Assert.Equal("キョウ", todaySpans[0].Reading);
+        Assert.False(todaySpans[0].HasOverriddenReading);
+
+        var whoSpans = resolver.Resolve([
+            Token("誰", 0, "ダレ", pos1: "代名詞"),
+            Token("が", 1, "ガ", pos1: "助詞", pos2: "格助詞"),
+        ]);
+        Assert.Equal(new[] { "誰", "が" }, whoSpans.Select(span => span.Surface));
+        Assert.Equal("ダレ", whoSpans[0].Reading);
+        Assert.False(whoSpans[0].HasOverriddenReading);
+
+        var heSpans = resolver.Resolve([
+            Token("彼", 0, "カレ", pos1: "代名詞"),
+            Token("の", 1, "ノ", pos1: "助詞", pos2: "格助詞"),
+        ]);
+        Assert.Equal(new[] { "彼", "の" }, heSpans.Select(span => span.Surface));
+        Assert.Equal("カレ", heSpans[0].Reading);
+        Assert.False(heSpans[0].HasOverriddenReading);
+    }
+
+    [Fact]
+    public void Rejects_particle_leading_pure_kana_collisions_while_preserving_particle_expressions()
+    {
+        var lookup = FakeLookup.ByForms(
+            ("はいい", new DictionaryEntry("廃位", "はいい", [])),
+            ("はいい", new DictionaryEntry("配意", "はいい", [])),
+            ("でも", new DictionaryEntry("でも", "でも", [])),
+            ("について", new DictionaryEntry("に就いて", "について", [])));
+        var resolver = new TokenBoundarySpanResolver(lookup);
+
+        var topicGood = resolver.Resolve([
+            Token("は", 0, "ハ", pos1: "助詞", pos2: "係助詞"),
+            Token("いい", 1, "イイ", pos1: "形容詞", pos2: "非自立可能"),
+        ]);
+        Assert.Equal(new[] { "は", "いい" }, topicGood.Select(span => span.Surface));
+
+        var demo = Assert.Single(resolver.Resolve([
+            Token("で", 0, "デ", pos1: "助詞", pos2: "格助詞"),
+            Token("も", 1, "モ", pos1: "助詞", pos2: "係助詞"),
+        ]));
+        Assert.Equal("でも", demo.Surface);
+
+        var nitsuite = Assert.Single(resolver.Resolve([
+            Token("に", 0, "ニ", pos1: "助詞", pos2: "格助詞"),
+            Token("ついて", 1, "ツイテ", pos1: "動詞", pos2: "一般"),
+        ]));
+        Assert.Equal("について", nitsuite.Surface);
+    }
+
+    [Fact]
+    public void Keeps_source_reading_when_compound_dictionary_reading_conflicts_with_leading_hiragana()
+    {
+        var lookup = FakeLookup.ByForms(
+            ("いい天気", new DictionaryEntry("良い天気", "よいてんき", [])));
+        var resolver = new TokenBoundarySpanResolver(lookup);
+
+        var span = Assert.Single(resolver.Resolve([
+            Token("いい", 0, "イイ", pos1: "形容詞", pos2: "非自立可能"),
+            Token("天気", 2, "テンキ", pos1: "名詞", pos2: "普通名詞"),
+        ]));
+
+        Assert.Equal("いい天気", span.Surface);
+        Assert.Equal("イイテンキ", span.Reading);
+        Assert.False(span.HasOverriddenReading);
+    }
+
+    [Fact]
+    public void Preserves_particle_closing_compounds_when_dictionary_reading_matches_token_readings()
+    {
+        var lookup = new FakeLookup(
+            new DictionaryEntry("為", "ため", []),
+            new DictionaryEntry("為に", "ために", []),
+            new DictionaryEntry("故", "ゆえ", []),
+            new DictionaryEntry("故に", "ゆえに", []));
+        var resolver = new TokenBoundarySpanResolver(lookup);
+
+        var tameSpan = Assert.Single(resolver.Resolve([
+            Token("為", 0, "タメ", pos1: "名詞", pos2: "普通名詞"),
+            Token("に", 1, "ニ", pos1: "助詞", pos2: "格助詞"),
+        ]));
+        Assert.Equal("為に", tameSpan.Surface);
+        Assert.Equal("タメニ", tameSpan.Reading);
+        Assert.False(tameSpan.HasOverriddenReading);
+
+        var yueSpan = Assert.Single(resolver.Resolve([
+            Token("故", 0, "ユエ", pos1: "名詞", pos2: "普通名詞"),
+            Token("に", 1, "ニ", pos1: "助詞", pos2: "格助詞"),
+        ]));
+        Assert.Equal("故に", yueSpan.Surface);
+        Assert.Equal("ユエニ", yueSpan.Reading);
+        Assert.False(yueSpan.HasOverriddenReading);
+    }
+
+    [Fact]
+    public void Continues_past_rejected_particle_compound_to_match_longer_idioms()
+    {
+        var lookup = new FakeLookup(
+            new DictionaryEntry("頭", "あたま", []),
+            new DictionaryEntry("頭を", "かしらを", []),
+            new DictionaryEntry("頭を垂れる", "こうべをたれる", []),
+            new DictionaryEntry("目", "め", []),
+            new DictionaryEntry("目の", "めの", []),
+            new DictionaryEntry("目の当たり", "まのあたり", []),
+            new DictionaryEntry("でも", "でも", []));
+        var resolver = new TokenBoundarySpanResolver(lookup);
+
+        var bow = Assert.Single(resolver.Resolve([
+            Token("頭", 0, "アタマ", pos1: "名詞", pos2: "普通名詞"),
+            Token("を", 1, "ヲ", pos1: "助詞", pos2: "格助詞"),
+            Token("垂れる", 2, "タレル", pos1: "動詞", pos2: "一般"),
+        ]));
+        Assert.Equal("頭を垂れる", bow.Surface);
+        Assert.Equal("こうべをたれる", bow.Reading);
+        Assert.True(bow.HasOverriddenReading);
+
+        var witness = Assert.Single(resolver.Resolve([
+            Token("目", 0, "メ", pos1: "名詞", pos2: "普通名詞"),
+            Token("の", 1, "ノ", pos1: "助詞", pos2: "格助詞"),
+            Token("当たり", 2, "アタリ", pos1: "名詞", pos2: "普通名詞"),
+        ]));
+        Assert.Equal("目の当たり", witness.Surface);
+        Assert.Equal("まのあたり", witness.Reading);
+        Assert.True(witness.HasOverriddenReading);
+
+        var demo = Assert.Single(resolver.Resolve([
+            Token("で", 0, "デ", pos1: "助詞", pos2: "格助詞"),
+            Token("も", 1, "モ", pos1: "助詞", pos2: "係助詞"),
+        ]));
+        Assert.Equal("でも", demo.Surface);
+    }
+
     private static Token Token(
         string surface,
         int start,
@@ -413,10 +573,19 @@ public sealed class TokenSpanResolverTests
         private int Calls { get; set; }
 
         public FakeLookup(params DictionaryEntry[] entries)
+            : this(entries.Select(entry => (entry.Headword, entry)).ToArray())
         {
-            _entries = entries.ToDictionary(entry => entry.Headword,
-                entry => (IReadOnlyList<DictionaryEntry>)[entry], StringComparer.Ordinal);
         }
+
+        private FakeLookup((string Form, DictionaryEntry Entry)[] formEntries)
+        {
+            _entries = formEntries
+                .GroupBy(pair => pair.Form, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => (IReadOnlyList<DictionaryEntry>)group.Select(pair => pair.Entry).ToArray(), StringComparer.Ordinal);
+        }
+
+        public static FakeLookup ByForms(params (string Form, DictionaryEntry Entry)[] formEntries)
+            => new(formEntries);
 
         public IReadOnlyDictionary<string, IReadOnlyList<DictionaryEntry>> LookupForms(
             IReadOnlyCollection<string> forms)

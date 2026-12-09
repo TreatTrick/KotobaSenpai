@@ -145,6 +145,36 @@ public sealed class SentenceTokenBuilderTests
         Assert.Equal([0, 1], span.PitchAccents.Select(pitch => pitch.SurfaceOffset));
     }
 
+    [Fact]
+    public void Populates_candidate_readings_only_for_exact_kanji_spans_with_multiple_dictionary_readings()
+    {
+        var omote = Token("表", 0, "0");
+        var ni = Token("に", 1, "*");
+        var kekka = Token("結果", 2, "0");
+        var matome = new Token("まとめ", "纏める", "纏める", "マトメ", "マトメル", "マトメ",
+            new PartsOfSpeech("動詞", "一般", "", ""), "", "", "0", 4);
+        var ta = new Token("た", "た", "た", "タ", "タ", "タ",
+            new PartsOfSpeech("助動詞", "*", "", ""), "", "", "*", 7);
+        var builder = new SentenceTokenBuilder(
+            new FixedTokenListTokenizer([omote, ni, kekka, matome, ta]),
+            new StubSpanResolver(
+                new LookupSpan([omote], "表", [new DictionaryEntry("表", "おもて", []), new DictionaryEntry("表", "ひょう", [])]),
+                new LookupSpan([ni], "に", [new DictionaryEntry("に", "に", []), new DictionaryEntry("に", "に", [])]),
+                new LookupSpan([kekka], "結果", [new DictionaryEntry("結果", "けっか", [])]),
+                new LookupSpan([matome, ta], "纏める", [new DictionaryEntry("纏める", "まとめる", []), new DictionaryEntry("纏める", "まるめる", [])])));
+        var built = builder.Build([Line("表に結果まとめた")], new SentenceSegment([0]));
+
+        Assert.Equal(["おもて", "ひょう"], built.LocalSpans[0].CandidateReadings);
+        Assert.Empty(built.LocalSpans[1].CandidateReadings);
+        Assert.Empty(built.LocalSpans[2].CandidateReadings);
+        Assert.Empty(built.LocalSpans[3].CandidateReadings);
+    }
+
+    private sealed class FixedTokenListTokenizer(IReadOnlyList<Token> tokens) : ITokenizer
+    {
+        public IReadOnlyList<Token> Tokenize(string? text) => tokens;
+    }
+
     private static Token Token(string surface, int start, string aType = "")
         => new(surface, surface, surface, surface, surface, surface,
             new PartsOfSpeech("", "", "", ""), "", "", aType, start);

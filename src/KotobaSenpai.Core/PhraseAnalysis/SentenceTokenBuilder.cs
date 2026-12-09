@@ -1,4 +1,5 @@
 using KotobaSenpai.Core.Dictionary;
+using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Ocr;
 
@@ -71,10 +72,28 @@ public sealed class SentenceTokenBuilder
                 {
                     SpanIndex = localSpans.Count,
                     HasOverriddenReading = span.HasOverriddenReading,
+                    CandidateReadings = ExtractCandidateReadings(span),
                 });
             }
         }
 
         return new SegmentTokens(references, localSpans);
+    }
+
+    private static IReadOnlyList<string> ExtractCandidateReadings(LookupSpan span)
+    {
+        if (!JapaneseText.ContainsKanji(span.Surface)
+            || !string.Equals(span.Surface, span.LookupKey, StringComparison.Ordinal))
+            return Array.Empty<string>();
+
+        var readings = span.Entries
+            .Select(entry => entry.Reading)
+            .Where(reading => !string.IsNullOrWhiteSpace(reading))
+            .Select(Kana.ToHiragana)
+            .Where(JapaneseText.IsHiraganaReading)
+            .Distinct(StringComparer.Ordinal)
+            .Take(6)
+            .ToArray();
+        return readings.Length >= 2 ? readings : Array.Empty<string>();
     }
 }

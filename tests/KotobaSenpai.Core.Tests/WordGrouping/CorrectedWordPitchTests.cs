@@ -88,6 +88,46 @@ public sealed class CorrectedWordPitchTests
             });
     }
 
+    [Fact]
+    public void Restores_source_pitch_accents_when_overridden_reading_reverts_to_source_reading()
+    {
+        var tokens = new[]
+        {
+            new Token("いい", "良い", "いい", "イイ", "イイ", "イー", new("形容詞", "非自立可能", "", ""), "", "", "1", 0),
+            new Token("天気", "天気", "天気", "テンキ", "テンキ", "テンキ", new("名詞", "普通名詞", "", ""), "", "", "1", 2),
+        };
+        var word = new GroupedWord(new LookupSpan(tokens, "いい天気", [], overriddenReading: "よいてんき"),
+            new ScreenRect(0, 0, 80, 20));
+        Assert.True(word.HasOverriddenReading);
+        Assert.Empty(word.PitchAccents);
+
+        var reverted = word.WithContextualReading("いいてんき");
+
+        Assert.False(reverted.HasOverriddenReading);
+        Assert.Equal([("いい", (int?)1), ("天気", 1)],
+            reverted.PitchAccents.Select(pitch => (pitch.Surface, pitch.AccentPosition)));
+
+        var session = KotobaSenpai.Core.Overlay.WordOverlaySession.Start(
+            new KotobaSenpai.Core.TargetWindow.WindowTarget((nint)1, "App", new ScreenRect(0, 0, 200, 100)),
+            [reverted.WithSegment("s0-0", 0)],
+            wordMeanings:
+            [
+                new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("いい天気", "いいてんき", "名詞", "good weather", "noun", [])
+                {
+                    SegmentId = "s0-0",
+                    SpanIndex = 0,
+                    HasOverriddenReading = true,
+                },
+            ]);
+
+        var meaning = session.TryGetMeaning(reverted.WithSegment("s0-0", 0));
+        Assert.NotNull(meaning);
+        Assert.False(meaning.HasOverriddenReading);
+        Assert.NotNull(meaning.PitchAccents);
+        Assert.Equal([("いい", (int?)1), ("天気", 1)],
+            meaning.PitchAccents.Select(pitch => (pitch.Surface, pitch.AccentPosition)));
+    }
+
     private static GroupedWord CreateWord(Token[] tokens, string correctedReading)
         => new(new LookupSpan(tokens, string.Concat(tokens.Select(token => token.Surface)), [],
             overriddenReading: correctedReading), new ScreenRect(0, 0, 100, 20));
