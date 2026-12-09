@@ -62,7 +62,7 @@ internal static class LlmEndpointHelper
                 break;
             }
         var candidates = new List<string>();
-        if (System.Text.RegularExpressions.Regex.IsMatch(path, @"/v\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        if (System.Text.RegularExpressions.Regex.IsMatch(path, @"/v\d+(?:beta|alpha)?(?:/openai)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             candidates.Add(path + "/models");
         else
             candidates.Add(path + "/v1/models");
@@ -73,12 +73,14 @@ internal static class LlmEndpointHelper
             if (!path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 continue;
             var parentPath = path[..^suffix.Length].TrimEnd('/');
-            candidates.Add(System.Text.RegularExpressions.Regex.IsMatch(parentPath, @"/v\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            candidates.Add(System.Text.RegularExpressions.Regex.IsMatch(parentPath, @"/v\d+(?:beta|alpha)?(?:/openai)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
                 ? parentPath + "/models"
                 : parentPath + "/v1/models");
             candidates.Add(parentPath + "/models");
             break;
         }
+
+        candidates.Add(path + "/models");
 
         return candidates.Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(value => new UriBuilder(baseUri) { Path = value }.Uri)

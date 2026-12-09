@@ -35,6 +35,10 @@ public interface ILlmProtocol
     /// </example>
     string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation = true);
 
+    /// <summary>Builds a request body optionally tailored to the target endpoint URI.</summary>
+    string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation, Uri? endpoint)
+        => BuildBody(systemPrompt, userContent, model, includeSentenceTranslation);
+
     /// <summary>Extracts the root element of the structured group array from the response envelope. Throws <see cref="PhraseResponseException"/> on structural mismatch.</summary>
     /// <example>
     /// OpenAI Chat Completions envelope: <c>choices[0].message.content</c> is an embedded JSON string whose root

@@ -305,17 +305,27 @@ public sealed class LlmProtocolTests
         Assert.Single(new PhraseResponseParser().ParseGroups(example.RootElement.GetProperty("groups")));
         Assert.Equal("", Assert.Single(new PhraseResponseParser().ParseWords(example.RootElement.GetProperty("words"))).Reading);
         Assert.Equal("low", root.GetProperty("reasoning_effort").GetString());
-        Assert.Equal("disabled", root.GetProperty("thinking").GetProperty("type").GetString());
+        Assert.False(root.TryGetProperty("thinking", out _));
     }
 
     [Fact]
     public void OpenAiChatCompletions_disables_reasoning_for_supported_providers()
     {
-        var body = new OpenAiChatCompletionsProtocol().BuildBody("sys", "user", "m");
-        using var document = JsonDocument.Parse(body);
+        var protocol = new OpenAiChatCompletionsProtocol();
 
-        Assert.Equal("low", document.RootElement.GetProperty("reasoning_effort").GetString());
-        Assert.Equal("disabled", document.RootElement.GetProperty("thinking").GetProperty("type").GetString());
+        var geminiBody = protocol.BuildBody(
+            "sys", "user", "gemini-2.5-flash", includeSentenceTranslation: true,
+            new Uri("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"));
+        using var geminiDoc = JsonDocument.Parse(geminiBody);
+        Assert.Equal("low", geminiDoc.RootElement.GetProperty("reasoning_effort").GetString());
+        Assert.False(geminiDoc.RootElement.TryGetProperty("thinking", out _));
+
+        var deepSeekBody = protocol.BuildBody(
+            "sys", "user", "deepseek-chat", includeSentenceTranslation: true,
+            new Uri("https://api.deepseek.com/chat/completions"));
+        using var deepSeekDoc = JsonDocument.Parse(deepSeekBody);
+        Assert.Equal("low", deepSeekDoc.RootElement.GetProperty("reasoning_effort").GetString());
+        Assert.Equal("disabled", deepSeekDoc.RootElement.GetProperty("thinking").GetProperty("type").GetString());
     }
 
     [Fact]

@@ -17,6 +17,14 @@ public sealed class OpenAiChatCompletionsProtocol : ILlmProtocol
         => request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
 
     public string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation = true)
+        => BuildBody(systemPrompt, userContent, model, includeSentenceTranslation, endpoint: null);
+
+    public string BuildBody(
+        string systemPrompt,
+        string userContent,
+        string model,
+        bool includeSentenceTranslation,
+        Uri? endpoint)
     {
         var example = includeSentenceTranslation ? OutputExample[..^1] + ",\"translation\":\"example\"}" : OutputExample;
         var payload = new JsonObject
@@ -24,8 +32,6 @@ public sealed class OpenAiChatCompletionsProtocol : ILlmProtocol
             ["model"] = model,
             ["max_tokens"] = 4096,
             ["reasoning_effort"] = "low",
-            // DeepSeek's OpenAI-compatible endpoint uses this extension to explicitly disable thinking.
-            ["thinking"] = new JsonObject { ["type"] = "disabled" },
             ["temperature"] = 0.0,
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = systemPrompt + "\nJSON output structure example (replace all example values with the actual analysis):\n" + example },
@@ -35,8 +41,15 @@ public sealed class OpenAiChatCompletionsProtocol : ILlmProtocol
                 ["type"] = "json_object",
             },
         };
+        if (IsDeepSeekEndpoint(endpoint))
+            payload["thinking"] = new JsonObject { ["type"] = "disabled" };
         return payload.ToJsonString(new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }
+
+    private static bool IsDeepSeekEndpoint(Uri? endpoint)
+        => endpoint is not null
+            && (endpoint.Host.Equals("deepseek.com", StringComparison.OrdinalIgnoreCase)
+                || endpoint.Host.EndsWith(".deepseek.com", StringComparison.OrdinalIgnoreCase));
 
     public JsonElement ExtractGroupsJson(string envelopeJson)
         => ExtractContentRoot(envelopeJson, out _).GetProperty("groups");
