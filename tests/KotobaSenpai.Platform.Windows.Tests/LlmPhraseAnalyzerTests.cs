@@ -125,6 +125,38 @@ public sealed class PhrasePromptBuilderTests
         Assert.Throws<RequestTooLargeException>(() => _builder.Build(Request(Segment(large))));
     }
 
+    [Fact]
+    public void Prompt_requires_explicit_hiragana_readings_for_kanji_chunks_and_includes_candidate_hints()
+    {
+        var span = new LocalSpanSummary("表", "ヒョウ", "表", [SentenceTokenId.Parse("l0:t0")])
+        {
+            CandidateReadings = ["おもて", "ひょう"],
+        };
+        var kanaSpan = new LocalSpanSummary("に", "ニ", "に", [SentenceTokenId.Parse("l0:t1")]);
+        var request = new PhraseAnalysisRequest(
+            Guid.Parse("0123456789abcdef0123456789abcdef"),
+            "s0",
+            "表に",
+            [Ref(Token("表")), new SentenceTokenReference(1, 0, 1, 1, Token("に"), [new ScreenRect(10, 0, 10, 20)])],
+            [span, kanaSpan]);
+
+        var (_, user) = _builder.Build(request);
+
+        Assert.Contains("`headword`, `pos`, `meaning`, `grammar`, and `reading` in that order", user);
+        Assert.Contains("ALWAYS write its exact full hiragana reading", user);
+        Assert.Contains("for chunks with no kanji, set `reading` to the empty string \"\"", user);
+        Assert.Contains("l0:t0|表|表|?|pos1|cType|cForm\n", user);
+        Assert.Contains("表|?|l0:t0|candidates:おもて,ひょう\n", user);
+        Assert.Contains("に|に|l0:t1\n", user);
+
+        var wordProps = PhraseGroupSchema.Root["properties"]!["words"]!["items"]!["properties"]!.AsObject()
+            .Select(pair => pair.Key).ToArray();
+        var required = PhraseGroupSchema.Root["properties"]!["words"]!["items"]!["required"]!.AsArray()
+            .Select(node => node!.GetValue<string>()).ToArray();
+        Assert.Equal(["headword", "pos", "meaning", "grammar", "reading"], wordProps);
+        Assert.Equal(["headword", "pos", "meaning", "grammar", "reading"], required);
+    }
+
     private static SentenceTokenReference Ref(Token? token = null)
         => new(0, 0, 0, 0, token ?? Token("あ"), [new ScreenRect(0, 0, 10, 20)]);
 

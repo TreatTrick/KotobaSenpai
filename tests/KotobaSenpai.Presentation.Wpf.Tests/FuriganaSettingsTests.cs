@@ -100,6 +100,14 @@ public class FuriganaSettingsTests
         => Assert.Equal([new FuriganaSegment(0, 3, "いっしゅうかん", false)],
             FuriganaSettings.GetFuriganaSegments("一週間", "いっしゅうかん"));
 
+    [Theory]
+    [InlineData("いちじ")]
+    [InlineData("いっとき")]
+    [InlineData("ひととき")]
+    public void Aligns_all_contextual_readings_of_ichiji_across_both_kanji(string reading)
+        => Assert.Equal([new FuriganaSegment(0, 2, reading, false)],
+            FuriganaSettings.GetFuriganaSegments("一時", reading));
+
     [Fact]
     public void Distributes_interleaved_kanji_and_kana_reading_without_merging_segments()
     {

@@ -325,7 +325,7 @@ public sealed class WordOverlayApplicationService : IDisposable
                 || !overrides.TryGetValue((segmentId, spanIndex), out var meaning)
                 || meaning.Headword != word.Surface || meaning.Reading == word.Reading)
                 continue;
-            changes.Add((i, word.WithOverriddenReading(meaning.Reading)));
+            changes.Add((i, word.WithContextualReading(meaning.Reading)));
         }
         if (changes.Count == 0)
             return words;

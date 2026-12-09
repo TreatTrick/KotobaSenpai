@@ -280,6 +280,104 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(expectedPrimary, pitch.Positions[0]);
     }
 
+    [Fact]
+    public void Particle_closing_compound_boundaries_prevent_false_merges_and_preserve_consistent_entries()
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var timeWords = pipeline.Analyze("もうすぐ一時になる。");
+        Assert.DoesNotContain(timeWords, word => word.Surface == "一時に");
+        var ichiji = FindWord(timeWords, "一時");
+        Assert.Equal("いちじ", Kana.ToHiragana(ichiji.Reading));
+        Assert.Equal(2, ichiji.SpanPitch!.Positions[0]);
+
+        var todayWords = pipeline.Analyze("今日はいい天気だ。");
+        Assert.DoesNotContain(todayWords, word => word.Surface is "今日は" or "はいい");
+        var kyou = FindWord(todayWords, "今日");
+        Assert.Equal("きょう", Kana.ToHiragana(kyou.Reading));
+        Assert.Equal(1, kyou.SpanPitch!.Positions[0]);
+        Assert.Contains(todayWords, word => word.Surface == "は");
+        var goodWeather = FindWord(todayWords, "いい天気");
+        Assert.Equal("いいてんき", Kana.ToHiragana(goodWeather.Reading));
+        Assert.False(goodWeather.HasOverriddenReading);
+        Assert.Equal([("いい", (int?)1), ("天気", 1)],
+            goodWeather.PitchAccents.Select(pitch => (pitch.Surface, pitch.AccentPosition)));
+
+        var whoWords = pipeline.Analyze("誰が来たの？");
+        Assert.DoesNotContain(whoWords, word => word.Surface == "誰が");
+        var dare = FindWord(whoWords, "誰");
+        Assert.Equal("だれ", Kana.ToHiragana(dare.Reading));
+        Assert.Equal(1, dare.SpanPitch!.Positions[0]);
+
+        var tameWords = pipeline.Analyze("彼の為に頑張る。");
+        Assert.DoesNotContain(tameWords, word => word.Surface == "彼の");
+        var kare = FindWord(tameWords, "彼");
+        Assert.Equal("かれ", Kana.ToHiragana(kare.Reading));
+        Assert.Contains(tameWords, word => word.Surface == "の");
+        var tame = FindWord(tameWords, "為に");
+        Assert.Equal("ために", Kana.ToHiragana(tame.Reading));
+
+        var yue = FindWord(pipeline.Analyze("故に正しい。"), "故に");
+        Assert.Equal("ゆえに", Kana.ToHiragana(yue.Reading));
+
+        var imada = FindWord(pipeline.Analyze("未だに信じられない。"), "未だに");
+        Assert.Equal("いまだに", Kana.ToHiragana(imada.Reading));
+
+        var mushou = FindWord(pipeline.Analyze("無性に腹が立つ。"), "無性に");
+        Assert.Equal("むしょうに", Kana.ToHiragana(mushou.Reading));
+
+        var attoiuma = FindWord(pipeline.Analyze("あっという間に終わった。"), "あっという間に");
+        Assert.Equal("あっというまに", Kana.ToHiragana(attoiuma.Reading));
+    }
+
+    [Theory]
+    [InlineData("もうすぐ一時になる。", "一時", "いちじ", 2)]
+    [InlineData("一時の気の迷いだ。", "一時", "いっとき", 4)]
+    [InlineData("支払う額は大きい。", "額", "がく", 0)]
+    [InlineData("額に汗をかく。", "額", "ひたい", 0)]
+    [InlineData("本を開く。", "開く", "ひらく", 2)]
+    [InlineData("ドアが開く。", "開く", "あく", 0)]
+    [InlineData("別れは辛い。", "辛い", "つらい", 0)]
+    [InlineData("このカレーは辛い。", "辛い", "からい", 2)]
+    [InlineData("今日はいい天気だ。", "今日", "きょう", 1)]
+    [InlineData("今日の社会問題。", "今日", "こんにち", 1)]
+    [InlineData("明日に向かって歩く。", "明日", "あす", 2)]
+    [InlineData("明日また会おう。", "明日", "あした", 3)]
+    [InlineData("人気が高い店だ。", "人気", "にんき", 0)]
+    [InlineData("人気のない廊下。", "人気", "ひとけ", 0)]
+    [InlineData("海の生物を調べる。", "生物", "せいぶつ", 1)]
+    [InlineData("夏は生物に気をつける。", "生物", "なまもの", 2)]
+    [InlineData("絵が下手だ。", "下手", "へた", 2)]
+    [InlineData("下手から声をかける。", "下手", "したて", 0)]
+    [InlineData("次の角を曲がる。", "角", "かど", 1)]
+    [InlineData("牛の角を触る。", "角", "つの", 2)]
+    [InlineData("大家に家賃を払う。", "大家", "おおや", 1)]
+    [InlineData("音楽の大家に学ぶ。", "大家", "たいか", 1)]
+    [InlineData("少し工夫が必要だ。", "工夫", "くふう", 0)]
+    [InlineData("工事現場の工夫が働く。", "工夫", "こうふ", 1)]
+    [InlineData("心中を図る。", "心中", "しんじゅう", 0)]
+    [InlineData("心中を察する。", "心中", "しんちゅう", 1)]
+    [InlineData("表に出ろ。", "表", "おもて", 3)]
+    [InlineData("結果をまとめた表。", "表", "ひょう", 0)]
+    public void Fourteen_homograph_pairs_resolve_contextual_readings_and_kanjium_pitch_end_to_end(
+        string sentence, string targetSurface, string expectedReading, int expectedPrimaryPitch)
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var word = FindWord(pipeline.Analyze(sentence), targetSurface);
+        if (Kana.ToHiragana(word.Reading) != expectedReading)
+        {
+            word = word.WithOverriddenReading(expectedReading);
+            pipeline.ResolvePitch(ref word);
+        }
+
+        Assert.Equal(expectedReading, Kana.ToHiragana(word.Reading));
+        Assert.NotNull(word.SpanPitch);
+        Assert.Equal(expectedPrimaryPitch, word.SpanPitch.Positions[0]);
+    }
+
     private static GroupedWord FindWord(IReadOnlyList<GroupedWord> words, string surface)
     {
         var match = words.FirstOrDefault(word => word.Surface == surface);

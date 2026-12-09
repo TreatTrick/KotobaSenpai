@@ -148,17 +148,24 @@ public sealed class WordOverlaySession
     }
 
     private static WordMeaningView WithLocalPitch(GroupedWord word, WordMeaningView meaning)
-        => meaning.Headword == word.Surface && meaning.Reading == word.Reading
-            ? meaning with
-            {
-                SpanPitch = word.SpanPitch ?? meaning.SpanPitch,
-                WordPitch = word.SpanPitch is null ? word.WordPitch ?? meaning.WordPitch : null,
-                CorrectedPitchAccents = word.SpanPitch is null
-                    ? (word.CorrectedPitchAccents.Count > 0 ? word.CorrectedPitchAccents : meaning.CorrectedPitchAccents)
-                    : [],
-                HasOverriddenReading = word.HasOverriddenReading || meaning.HasOverriddenReading,
-            }
-            : meaning;
+    {
+        if (meaning.Headword != word.Surface || meaning.Reading != word.Reading)
+            return meaning;
+
+        var restoredFromOverride = meaning.HasOverriddenReading && !word.HasOverriddenReading;
+        return meaning with
+        {
+            PitchAccents = restoredFromOverride ? word.PitchAccents : meaning.PitchAccents,
+            SpanPitch = word.SpanPitch ?? meaning.SpanPitch,
+            WordPitch = word.SpanPitch is null ? word.WordPitch ?? meaning.WordPitch : null,
+            CorrectedPitchAccents = word.SpanPitch is null
+                ? (word.CorrectedPitchAccents.Count > 0 ? word.CorrectedPitchAccents : meaning.CorrectedPitchAccents)
+                : [],
+            HasOverriddenReading = restoredFromOverride
+                ? false
+                : (word.HasOverriddenReading || meaning.HasOverriddenReading),
+        };
+    }
 
     public WordMeaningView GetMeaningOrDefault(GroupedWord word)
         => TryGetMeaning(word) ?? FromWord(word);

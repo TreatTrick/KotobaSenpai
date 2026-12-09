@@ -156,12 +156,32 @@ public sealed record GroupedWord
 
     /// <summary>Uses an effective reading without carrying the original token's pitch into the display token.</summary>
     public GroupedWord WithOverriddenReading(string reading)
+        => WithEffectiveReading(reading, string.Empty, hasOverriddenReading: true);
+
+    /// <summary>Applies an LLM contextual reading, restoring source-token pitch metadata when it reverts an earlier override back to the source reading.</summary>
+    internal GroupedWord WithContextualReading(string reading)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reading);
+        if (HasOverriddenReading)
+        {
+            var sourceReading = string.Concat(SourceTokens.Select(token => token.Reading));
+            if (!string.IsNullOrEmpty(sourceReading)
+                && string.Equals(Kana.ToHiragana(reading), Kana.ToHiragana(sourceReading), StringComparison.Ordinal))
+            {
+                var aType = SourceTokens.Count > 0 ? SourceTokens[0].AType : string.Empty;
+                return WithEffectiveReading(reading, aType, hasOverriddenReading: false);
+            }
+        }
+        return WithOverriddenReading(reading);
+    }
+
+    private GroupedWord WithEffectiveReading(string reading, string aType, bool hasOverriddenReading)
     {
         ArgumentException.ThrowIfNullOrEmpty(reading);
         var displayToken = new Token(Token.Surface, Token.Lemma, Token.OrthBase, reading,
             Token.BaseReading, Token.Pronunciation, Token.PartsOfSpeech, Token.ConjugationType,
-            Token.ConjugationForm, string.Empty, Token.StartOffset);
-        return this with { Token = displayToken, HasOverriddenReading = true, WordPitch = null, SpanPitch = null, CorrectedPitchAccents = [] };
+            Token.ConjugationForm, aType, Token.StartOffset);
+        return this with { Token = displayToken, HasOverriddenReading = hasOverriddenReading, WordPitch = null, SpanPitch = null, CorrectedPitchAccents = [] };
     }
 
     /// <summary>The added pre-resolution metadata does not change the token+union-bounds value-equality semantics.</summary>

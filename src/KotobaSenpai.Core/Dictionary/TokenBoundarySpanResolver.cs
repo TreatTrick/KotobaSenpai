@@ -219,6 +219,11 @@ public sealed class TokenBoundarySpanResolver : ITokenSpanResolver
                 var prefixLength = form.SurfaceLength - segment[lastTokenIndex].Surface.Length;
                 end = FindInflectionEnd(segment, lastTokenIndex, prefixLength);
             }
+            else if (ShouldRejectParticleClosingCompound(segment, start, end, entries, matches)
+                || ShouldRejectParticleLeadingKanaCompound(segment, start, end, form.LookupKey, entries))
+            {
+                continue;
+            }
 
             var last = segment[end - 1];
             var surfaceLength = last.StartOffset + last.Surface.Length - segment[start].StartOffset;
@@ -342,6 +347,76 @@ public sealed class TokenBoundarySpanResolver : ITokenSpanResolver
         return end;
     }
 
+    private static bool ShouldRejectParticleClosingCompound(
+        IReadOnlyList<Token> segment,
+        int start,
+        int end,
+        IReadOnlyList<DictionaryEntry> entries,
+        IReadOnlyDictionary<string, IReadOnlyList<DictionaryEntry>> matches)
+    {
+        var count = end - start;
+        if (count < 2)
+            return false;
+
+        var last = segment[end - 1];
+        if (last.PartsOfSpeech.Pos1 != "助詞" || last.PartsOfSpeech.Pos2 is not ("格助詞" or "係助詞"))
+            return false;
+
+        var stemCount = count - 1;
+        var stemHasKanji = false;
+        for (var i = start; i < start + stemCount; i++)
+        {
+            if (JapaneseText.ContainsKanji(segment[i].Surface))
+            {
+                stemHasKanji = true;
+                break;
+            }
+        }
+        if (!stemHasKanji)
+            return false;
+
+        var hasStemMatch = stemCount == 1
+            ? FindTokenMatch(segment[start], matches) is not null || TryGetEntries(matches, segment[start].Surface, out _)
+            : TryGetEntries(matches, string.Concat(segment.Skip(start).Take(stemCount).Select(token => token.Surface)), out _);
+        if (!hasStemMatch)
+            return false;
+
+        var source = segment.Skip(start).Take(count).ToArray();
+        var entryReadings = entries
+            .Select(entry => entry.Reading)
+            .Where(reading => !string.IsNullOrWhiteSpace(reading))
+            .Select(Kana.ToHiragana)
+            .Where(JapaneseText.IsHiraganaReading)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (entryReadings.Length == 0)
+            return false;
+
+        var tokenReadings = source.Select(token => Kana.ToHiragana(token.Reading)).ToArray();
+        if (!tokenReadings.All(JapaneseText.IsHiraganaReading))
+            return false;
+
+        var concatenated = string.Concat(tokenReadings);
+        return !entryReadings.Contains(concatenated, StringComparer.Ordinal);
+    }
+
+    private static bool ShouldRejectParticleLeadingKanaCompound(
+        IReadOnlyList<Token> segment,
+        int start,
+        int end,
+        string lookupKey,
+        IReadOnlyList<DictionaryEntry> entries)
+    {
+        if (end - start < 2 || JapaneseText.ContainsKanji(lookupKey))
+            return false;
+
+        var first = segment[start];
+        if (first.PartsOfSpeech.Pos1 != "助詞" || first.PartsOfSpeech.Pos2 is not ("格助詞" or "係助詞"))
+            return false;
+
+        return !entries.Any(entry => entry.Headword.StartsWith(first.Surface, StringComparison.Ordinal));
+    }
+
     private static string? GetCompoundReading(
         IReadOnlyList<Token> tokens,
         IReadOnlyList<DictionaryEntry> entries,
@@ -360,6 +435,14 @@ public sealed class TokenBoundarySpanResolver : ITokenSpanResolver
             return null;
 
         var reading = readings[0];
+        var surface = string.Concat(tokens.Select(token => token.Surface));
+        var leadingHiraganaLength = 0;
+        while (leadingHiraganaLength < surface.Length && IsLeadingHiraganaOrChoon(surface[leadingHiraganaLength]))
+            leadingHiraganaLength++;
+        if (leadingHiraganaLength > 0
+            && !reading.StartsWith(surface[..leadingHiraganaLength], StringComparison.Ordinal))
+            return null;
+
         if (inflectingTokenIndex is not int baseIndex)
             return reading;
 
@@ -374,6 +457,9 @@ public sealed class TokenBoundarySpanResolver : ITokenSpanResolver
 
         return reading[..^baseReading.Length] + string.Concat(occurringReadings);
     }
+
+    private static bool IsLeadingHiraganaOrChoon(char c)
+        => (c >= '\u3041' && c <= '\u3096') || c == 'ー';
 
     private static IEnumerable<string> TokenLookupKeys(Token token)
     {
