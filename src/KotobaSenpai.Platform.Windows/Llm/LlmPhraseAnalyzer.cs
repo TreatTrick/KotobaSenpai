@@ -27,7 +27,7 @@ public sealed class LlmPhraseAnalyzer : ILlmPhraseAnalyzer
     private readonly PhraseResponseParser _parser;
     private readonly IDiagnosticReporter? _diagnostics;
     private readonly ILogger? _logger;
-    private readonly ConcurrentDictionary<(string ProtocolId, string ConfiguredEndpoint), Uri> _preferredEndpoints = new();
+    private readonly ConcurrentDictionary<(string ProtocolId, string ConfiguredEndpoint, string Model), Uri> _preferredEndpoints = new();
 
     public LlmPhraseAnalyzer(
         ISettingsService settings,
@@ -80,8 +80,8 @@ public sealed class LlmPhraseAnalyzer : ILlmPhraseAnalyzer
         }
 
         var body = protocol.BuildBody(systemPrompt, userContent, model, request.IncludeSentenceTranslation, endpointUri);
-        var route = (LlmProtocolIds.Normalize(protocolId), endpoint);
-        var candidates = singleEndpoint ? [endpointUri] : LlmEndpointHelper.AnalysisCandidates(endpointUri, protocol.Path);
+        var route = (LlmProtocolIds.Normalize(protocolId), endpoint, model);
+        var candidates = singleEndpoint ? [endpointUri] : protocol.GetAnalysisCandidates(endpointUri, model);
         if (!singleEndpoint && _preferredEndpoints.TryGetValue(route, out var preferred)
             && candidates.Contains(preferred) && candidates[0] != preferred)
             candidates = [preferred, .. candidates.Where(candidate => candidate != preferred)];

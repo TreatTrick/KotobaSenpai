@@ -22,6 +22,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
     [InlineData(LlmProtocolIds.OpenAiResponses)]
     [InlineData(LlmProtocolIds.Anthropic)]
     [InlineData(LlmProtocolIds.OpenAiChat)]
+    [InlineData(LlmProtocolIds.Gemini)]
     public async Task Checking_current_configuration_uses_only_the_selected_protocol_and_never_applies_connection_fields(string protocol)
     {
         var settings = new SettingsService(FilePath);
@@ -131,6 +132,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
     [InlineData(LlmProtocolIds.OpenAiResponses)]
     [InlineData(LlmProtocolIds.Anthropic)]
     [InlineData(LlmProtocolIds.OpenAiChat)]
+    [InlineData(LlmProtocolIds.Gemini)]
     public async Task Detects_protocol_in_priority_order_and_applies_a_verified_complete_configuration(string supported)
     {
         var settings = new SettingsService(FilePath);
@@ -157,6 +159,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
     [InlineData(LlmProtocolIds.OpenAiResponses)]
     [InlineData(LlmProtocolIds.Anthropic)]
     [InlineData(LlmProtocolIds.OpenAiChat)]
+    [InlineData(LlmProtocolIds.Gemini)]
     public async Task Detect_is_read_only_and_explicit_requests_reuse_the_normal_analyzer(string protocol)
     {
         var settings = new SettingsService(FilePath);
@@ -222,6 +225,28 @@ public sealed class AgentApiConfigurationTests : IDisposable
         Assert.Equal(AgentResultCode.Ok, result.Code);
         Assert.Equal(2, result.Models.Count);
         Assert.Equal(2, calls.Count);
+        Assert.All(calls, message => Assert.Equal(HttpMethod.Get, message.Method));
+        Assert.False(File.Exists(FilePath));
+    }
+
+    [Fact]
+    public async Task Model_discovery_falls_back_to_gemini_authentication()
+    {
+        var calls = new List<HttpRequestMessage>();
+        var http = new HttpClient(new CallbackHandler(message =>
+        {
+            calls.Add(message);
+            return message.Headers.Contains("x-goog-api-key")
+                ? new(HttpStatusCode.OK) { Content = new StringContent("""{"models":[{"name":"models/gemini-2.5-flash","supportedGenerationMethods":["generateContent"]}]}""") }
+                : new(HttpStatusCode.Unauthorized) { Content = new StringContent("not accepted") };
+        }));
+        var settings = new SettingsService(FilePath);
+        var registry = new LlmProtocolRegistry();
+        var service = new LlmConfigurationService(settings, new LlmConnectionDetector(new(settings, http), registry), new HttpLlmModelCatalog(http, registry));
+        var result = await service.ExecuteAsync("models", new() { SchemaVersion = 1, Endpoint = "https://generativelanguage.googleapis.com", ApiKey = "gemini-secret" });
+        Assert.Equal(AgentResultCode.Ok, result.Code);
+        Assert.Equal("gemini-2.5-flash", Assert.Single(result.Models).Id);
+        Assert.Equal(3, calls.Count);
         Assert.All(calls, message => Assert.Equal(HttpMethod.Get, message.Method));
         Assert.False(File.Exists(FilePath));
     }
@@ -302,7 +327,9 @@ public sealed class AgentApiConfigurationTests : IDisposable
             var body = await request.Content!.ReadAsStringAsync(cancellationToken);
             using var document = JsonDocument.Parse(body);
             var protocol = document.RootElement.TryGetProperty("input", out _) ? LlmProtocolIds.OpenAiResponses
-                : document.RootElement.TryGetProperty("system", out _) ? LlmProtocolIds.Anthropic : LlmProtocolIds.OpenAiChat;
+                : document.RootElement.TryGetProperty("system", out _) ? LlmProtocolIds.Anthropic
+                : document.RootElement.TryGetProperty("contents", out _) ? LlmProtocolIds.Gemini
+                : LlmProtocolIds.OpenAiChat;
             Calls.Add((protocol, request.RequestUri!, body));
             onRequest?.Invoke();
             if (status is { } failure)
@@ -318,6 +345,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
             {
                 LlmProtocolIds.OpenAiResponses => JsonSerializer.Serialize(new { output = new[] { new { type = "message", content = new[] { new { type = "output_text", text = payload } } } } }),
                 LlmProtocolIds.Anthropic => JsonSerializer.Serialize(new { content = new[] { new { type = "tool_use", name = "return_groups", input = JsonSerializer.Deserialize<JsonElement>(payload) } } }),
+                LlmProtocolIds.Gemini => JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = payload } } } } } }),
                 _ => JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = payload } } } }),
             };
             return new(HttpStatusCode.OK) { Content = new StringContent(envelope, Encoding.UTF8, "application/json") };

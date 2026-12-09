@@ -6,12 +6,14 @@ public static class LlmProtocolIds
     public const string OpenAiChat = "openai-chat";
     public const string OpenAiResponses = "openai-responses";
     public const string Anthropic = "anthropic";
+    public const string Gemini = "gemini";
 
     public static IReadOnlyList<LlmProtocolOption> Options { get; } =
     [
         new(OpenAiResponses, "Llm_ProtocolOpenAiResponses"),
         new(Anthropic, "Llm_ProtocolAnthropic"),
         new(OpenAiChat, "Llm_ProtocolOpenAiChat"),
+        new(Gemini, "Llm_ProtocolGemini"),
     ];
 
     public static string Normalize(string? value)
@@ -19,6 +21,7 @@ public static class LlmProtocolIds
         {
             OpenAiResponses or "responses" or null or "" => OpenAiResponses,
             Anthropic => Anthropic,
+            Gemini => Gemini,
             OpenAiChat => OpenAiChat,
             _ => OpenAiChat,
         };

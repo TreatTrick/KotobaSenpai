@@ -86,18 +86,22 @@ public sealed class PhrasePromptBuilderTests
         var anthropic = builder.Build(Request(Segment("あ")), LlmPromptProfile.AnthropicMessages);
         var chat = builder.Build(Request(Segment("あ")), LlmPromptProfile.OpenAiChatCompletions);
         var responses = builder.Build(Request(Segment("あ")), LlmPromptProfile.OpenAiResponses);
+        var gemini = builder.Build(Request(Segment("あ")), LlmPromptProfile.GeminiGenerateContent);
 
         Assert.Contains("Call the `return_groups` tool exactly once", anthropic.SystemPrompt);
         Assert.DoesNotContain("Call the `return_groups` tool", chat.SystemPrompt);
         Assert.DoesNotContain("Call the `return_groups` tool", responses.SystemPrompt);
+        Assert.DoesNotContain("Call the `return_groups` tool", gemini.SystemPrompt);
         Assert.Contains("JSON object", chat.UserContent);
         Assert.Contains("JSON object", responses.UserContent);
+        Assert.Contains("JSON object", gemini.UserContent);
     }
 
     [Theory]
     [InlineData(LlmPromptProfile.AnthropicMessages, "French")]
     [InlineData(LlmPromptProfile.OpenAiChatCompletions, "French")]
     [InlineData(LlmPromptProfile.OpenAiResponses, "French")]
+    [InlineData(LlmPromptProfile.GeminiGenerateContent, "French")]
     [InlineData(LlmPromptProfile.AnthropicMessages, "English")]
     [InlineData(LlmPromptProfile.OpenAiChatCompletions, "Simplified Chinese")]
     [InlineData(LlmPromptProfile.OpenAiResponses, "日本語")]
@@ -605,6 +609,85 @@ public sealed class LlmPhraseAnalyzerTests
         Assert.Equal("secret", requests[1].ApiKey);
         Assert.Equal("/v1/responses", requests[2].Path);
         Assert.Equal("Bearer secret", requests[2].Authorization);
+    }
+
+    [Fact]
+    public async Task Gemini_protocol_builds_generateContent_request_sends_goog_key_and_skips_thought_parts()
+    {
+        var settings = new FakeSettings("secret-gemini-key");
+        settings.SetValue(LlmSettingsKeys.Protocol, LlmProtocolIds.Gemini);
+        settings.SetValue(LlmSettingsKeys.Endpoint, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+        settings.SetValue(LlmSettingsKeys.Model, "gemini-2.5-flash");
+
+        string? capturedBody = null;
+        string? capturedGoogKey = null;
+        string? capturedAuth = null;
+        var paths = new List<string>();
+        var payloadJson = """{"groups":[],"words":[{"headword":"あ","reading":"","pos":"感動詞","meaning":"ah","grammar":"interjection"}],"translation":"Ah."}""";
+        var geminiEnvelope = JsonSerializer.Serialize(new
+        {
+            candidates = new[]
+            {
+                new
+                {
+                    content = new
+                    {
+                        parts = new object[]
+                        {
+                            new { thought = true, text = "{\"not\":\"this\"}" },
+                            new { text = payloadJson },
+                        },
+                    },
+                },
+            },
+        });
+
+        var handler = new StubHandler(HttpStatusCode.OK, geminiEnvelope, captureRequest: request =>
+        {
+            paths.Add(request.RequestUri!.AbsolutePath);
+            capturedAuth = request.Headers.Authorization?.ToString();
+            capturedGoogKey = request.Headers.TryGetValues("x-goog-api-key", out var values) ? values.Single() : null;
+            capturedBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+        });
+        var analyzer = new LlmPhraseAnalyzer(settings, new HttpClient(handler));
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.True(result.Succeeded);
+        Assert.Single(paths);
+        Assert.Equal("/v1beta/models/gemini-2.5-flash:generateContent", paths[0]);
+        Assert.Equal("secret-gemini-key", capturedGoogKey);
+        Assert.Null(capturedAuth);
+        Assert.Equal("Ah.", result.Translation);
+        Assert.Equal("ah", Assert.Single(result.Words).Meaning);
+
+        using var doc = JsonDocument.Parse(capturedBody!);
+        var root = doc.RootElement;
+        Assert.True(root.TryGetProperty("systemInstruction", out var sys));
+        Assert.Single(sys.GetProperty("parts").EnumerateArray());
+        var firstContent = Assert.Single(root.GetProperty("contents").EnumerateArray());
+        Assert.Equal("user", firstContent.GetProperty("role").GetString());
+        var config = root.GetProperty("generationConfig");
+        Assert.Equal(0.0, config.GetProperty("temperature").GetDouble());
+        Assert.Equal(4096, config.GetProperty("maxOutputTokens").GetInt32());
+        Assert.Equal("application/json", config.GetProperty("responseMimeType").GetString());
+        Assert.True(config.TryGetProperty("responseJsonSchema", out var schema));
+        Assert.False(config.TryGetProperty("responseSchema", out _));
+        Assert.False(config.TryGetProperty("thinkingConfig", out _));
+        Assert.True(schema.GetProperty("properties").GetProperty("words").GetProperty("items").GetProperty("properties").TryGetProperty("reading", out _));
+    }
+
+    [Fact]
+    public async Task Gemini_protocol_returns_malformed_json_when_only_thought_parts_are_present()
+    {
+        var settings = new FakeSettings("secret-gemini-key");
+        settings.SetValue(LlmSettingsKeys.Protocol, LlmProtocolIds.Gemini);
+        settings.SetValue(LlmSettingsKeys.Endpoint, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+        var thoughtOnlyEnvelope = """{"candidates":[{"content":{"parts":[{"thought":true,"text":"{\"groups\":[]}"}]}}]}""";
+        var analyzer = new LlmPhraseAnalyzer(settings, new HttpClient(new StubHandler(HttpStatusCode.OK, thoughtOnlyEnvelope)));
+
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.Equal(PhraseAnalysisOutcome.MalformedJson, result.Outcome);
     }
 
     private static PhraseAnalysisRequest Request()

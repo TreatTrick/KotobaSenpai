@@ -92,8 +92,8 @@ public sealed class LlmConfigurationService(ISettingsService settings, ILlmConne
     private async Task<AgentApiResult> DiscoverModelsAsync(AgentApiRequest request, CancellationToken cancellationToken)
     {
         LlmModelCatalogResult? last = null;
-        // Chat and Responses share catalog authentication, so query it once before trying Anthropic.
-        foreach (var protocol in new[] { LlmProtocolIds.OpenAiResponses, LlmProtocolIds.Anthropic })
+        // Chat and Responses share catalog authentication, so query it once before trying Anthropic and Gemini.
+        foreach (var protocol in new[] { LlmProtocolIds.OpenAiResponses, LlmProtocolIds.Anthropic, LlmProtocolIds.Gemini })
         {
             last = await catalog.GetModelsAsync(new(request.Endpoint!, request.ApiKey!, protocol), cancellationToken).ConfigureAwait(false);
             if (last.Succeeded)

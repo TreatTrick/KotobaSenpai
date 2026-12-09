@@ -1,16 +1,85 @@
+using System.Text.RegularExpressions;
+using KotobaSenpai.Core.Llm;
+
 namespace KotobaSenpai.Platform.Windows.Llm;
 
 internal static class LlmEndpointHelper
 {
+    private static readonly Regex VersionedPathPattern = new(
+        @"/v\d+(?:beta|alpha)?$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex VersionedModelBasePattern = new(
+        @"/v\d+(?:beta|alpha)?(?:/openai)?$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex GeminiActionSuffixPattern = new(
+        @"/models/[^/]+:(?:stream)?generateContent$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static string NormalizeGeminiModelId(string model)
+    {
+        var trimmed = model.Trim();
+        return trimmed.StartsWith("models/", StringComparison.OrdinalIgnoreCase)
+            ? trimmed[7..]
+            : trimmed;
+    }
+
     public static Uri ForProtocol(Uri endpoint, string path)
     {
+        var current = endpoint.AbsolutePath.TrimEnd('/');
+        var geminiAction = GeminiActionSuffixPattern.Match(current);
+        if (geminiAction.Success)
+            return new UriBuilder(endpoint) { Path = Join(current[..geminiAction.Index], path) }.Uri;
+
         foreach (var suffix in new[] { "/chat/completions", "/responses", "/messages" })
         {
-            var current = endpoint.AbsolutePath.TrimEnd('/');
             if (current.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 return new UriBuilder(endpoint) { Path = Join(current[..^suffix.Length], path) }.Uri;
         }
         return endpoint;
+    }
+
+    public static Uri ForGeminiProtocol(Uri endpoint, string model)
+    {
+        var current = endpoint.AbsolutePath.TrimEnd('/');
+        var action = $"/models/{Uri.EscapeDataString(NormalizeGeminiModelId(model))}:generateContent";
+        foreach (var suffix in new[] { "/chat/completions", "/responses", "/messages" })
+        {
+            if (!current.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var prefix = current[..^suffix.Length].TrimEnd('/');
+            var targetPath = VersionedPathPattern.IsMatch(prefix)
+                ? $"{prefix}{action}"
+                : $"{prefix}/v1beta{action}";
+            return new UriBuilder(endpoint) { Path = targetPath }.Uri;
+        }
+        return endpoint;
+    }
+
+    public static IReadOnlyList<Uri> GeminiAnalysisCandidates(Uri endpoint, string model)
+    {
+        var action = $"/models/{Uri.EscapeDataString(NormalizeGeminiModelId(model))}:generateContent";
+        var basePath = endpoint.AbsolutePath.TrimEnd('/');
+        var actionMatch = GeminiActionSuffixPattern.Match(basePath);
+        if (actionMatch.Success)
+            basePath = basePath[..actionMatch.Index];
+        else if (basePath.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
+            basePath = basePath[..^7];
+
+        var candidates = new List<Uri> { endpoint };
+        if (VersionedPathPattern.IsMatch(basePath))
+        {
+            candidates.Add(new UriBuilder(endpoint) { Path = $"{basePath}{action}" }.Uri);
+        }
+        else
+        {
+            candidates.Add(new UriBuilder(endpoint) { Path = $"{basePath}/v1beta{action}" }.Uri);
+            candidates.Add(new UriBuilder(endpoint) { Path = $"{basePath}/v1{action}" }.Uri);
+            candidates.Add(new UriBuilder(endpoint) { Path = $"{basePath}{action}" }.Uri);
+        }
+
+        return candidates.Distinct().ToArray();
     }
 
     public static IReadOnlyList<Uri> AnalysisCandidates(Uri endpoint, string path)
@@ -48,39 +117,62 @@ internal static class LlmEndpointHelper
         return $"{baseUrl}/{relative}";
     }
 
-    public static IReadOnlyList<Uri> ModelCandidates(string endpoint)
+    public static IReadOnlyList<Uri> ModelCandidates(string endpoint, string? protocolId = null)
     {
         if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var baseUri)
             || (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
             return [];
 
         var path = baseUri.AbsolutePath.TrimEnd('/');
-        foreach (var analysisSuffix in new[] { "/chat/completions", "/responses", "/messages", "/models" })
-            if (path.EndsWith(analysisSuffix, StringComparison.OrdinalIgnoreCase))
-            {
-                path = path[..^analysisSuffix.Length];
-                break;
-            }
-        var candidates = new List<string>();
-        if (System.Text.RegularExpressions.Regex.IsMatch(path, @"/v\d+(?:beta|alpha)?(?:/openai)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-            candidates.Add(path + "/models");
-        else
-            candidates.Add(path + "/v1/models");
-
-        var suffixes = new[] { "/api/anthropic", "/anthropic", "/claudecode", "/api/coding" };
-        foreach (var suffix in suffixes)
+        var geminiAction = GeminiActionSuffixPattern.Match(path);
+        if (geminiAction.Success)
         {
-            if (!path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                continue;
-            var parentPath = path[..^suffix.Length].TrimEnd('/');
-            candidates.Add(System.Text.RegularExpressions.Regex.IsMatch(parentPath, @"/v\d+(?:beta|alpha)?(?:/openai)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-                ? parentPath + "/models"
-                : parentPath + "/v1/models");
-            candidates.Add(parentPath + "/models");
-            break;
+            path = path[..geminiAction.Index];
+        }
+        else
+        {
+            foreach (var analysisSuffix in new[] { "/chat/completions", "/responses", "/messages", "/models" })
+                if (path.EndsWith(analysisSuffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    path = path[..^analysisSuffix.Length];
+                    break;
+                }
         }
 
-        candidates.Add(path + "/models");
+        var candidates = new List<string>();
+        if (protocolId == LlmProtocolIds.Gemini)
+        {
+            if (VersionedModelBasePattern.IsMatch(path))
+                candidates.Add(path + "/models");
+            else
+            {
+                candidates.Add(path + "/v1beta/models");
+                candidates.Add(path + "/v1/models");
+                candidates.Add(path + "/models");
+            }
+        }
+        else
+        {
+            if (VersionedModelBasePattern.IsMatch(path))
+                candidates.Add(path + "/models");
+            else
+                candidates.Add(path + "/v1/models");
+
+            var suffixes = new[] { "/api/anthropic", "/anthropic", "/claudecode", "/api/coding" };
+            foreach (var suffix in suffixes)
+            {
+                if (!path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var parentPath = path[..^suffix.Length].TrimEnd('/');
+                candidates.Add(VersionedModelBasePattern.IsMatch(parentPath)
+                    ? parentPath + "/models"
+                    : parentPath + "/v1/models");
+                candidates.Add(parentPath + "/models");
+                break;
+            }
+
+            candidates.Add(path + "/models");
+        }
 
         return candidates.Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(value => new UriBuilder(baseUri) { Path = value }.Uri)

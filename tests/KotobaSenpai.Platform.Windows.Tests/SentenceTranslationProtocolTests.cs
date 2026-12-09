@@ -18,16 +18,25 @@ public sealed class SentenceTranslationProtocolTests
     [InlineData(1, true)]
     [InlineData(2, false)]
     [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
     public async Task Protocols_include_translation_only_when_requested_and_ignore_unrequested_output(int kind, bool enabled)
     {
-        ILlmProtocol protocol = kind switch { 0 => new OpenAiResponsesProtocol(), 1 => new OpenAiChatCompletionsProtocol(), _ => new AnthropicMessagesProtocol() };
+        ILlmProtocol protocol = kind switch
+        {
+            0 => new OpenAiResponsesProtocol(),
+            1 => new OpenAiChatCompletionsProtocol(),
+            2 => new AnthropicMessagesProtocol(),
+            _ => new GeminiGenerateContentProtocol(),
+        };
         var payload = new { groups = Array.Empty<object>(), words = Array.Empty<object>(), translation = " Reference translation " };
         var serialized = JsonSerializer.Serialize(payload);
         var envelope = kind switch
         {
             0 => JsonSerializer.Serialize(new { output = new[] { new { type = "message", content = new[] { new { type = "output_text", text = serialized } } } } }),
             1 => JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = serialized } } } }),
-            _ => JsonSerializer.Serialize(new { content = new[] { new { type = "tool_use", name = "return_groups", input = payload } } })
+            2 => JsonSerializer.Serialize(new { content = new[] { new { type = "tool_use", name = "return_groups", input = payload } } }),
+            _ => JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = serialized } } } } } }),
         };
         var handler = new ResponseHandler(envelope);
         var analyzer = new LlmPhraseAnalyzer(new EmptySettings(), new HttpClient(handler), protocol: protocol);

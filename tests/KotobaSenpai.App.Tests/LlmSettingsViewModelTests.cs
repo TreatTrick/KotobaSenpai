@@ -24,6 +24,7 @@ public sealed class LlmSettingsViewModelTests
     [InlineData(LlmProtocolIds.OpenAiChat)]
     [InlineData(LlmProtocolIds.Anthropic)]
     [InlineData(LlmProtocolIds.OpenAiResponses)]
+    [InlineData(LlmProtocolIds.Gemini)]
     public void An_explicitly_saved_protocol_keeps_its_selection(string saved)
     {
         var settings = new FakeSettings(new Dictionary<string, string?> { [LlmSettingsKeys.Protocol] = saved });
