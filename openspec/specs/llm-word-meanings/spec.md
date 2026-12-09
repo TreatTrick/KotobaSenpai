@@ -5,21 +5,21 @@ TBD - created by archiving change keep-jmdic-merge-add-llm-meanings. Update Purp
 ## Requirements
 ### Requirement: 为每个本地词返回目标语言释义
 
-系统 SHALL 在现有句段分析调用中，除 `groups[]` 外返回平行的 `words[]`，覆盖请求内 `LocalSpans` 的每个本地合并词（按表顺序，包含同句中重复出现的相同表记），包括助词和助动词。每项 SHALL 用 `headword` 逐字复制对应词块的原文，按请求的有效语言生成该词在语境中的单一最佳 `meaning` 和简洁 `grammar`，保留现有日语词性 `pos` 约定，并包含按需语境读音纠偏字段 `reading`。
+系统 SHALL 在现有句段分析调用中，除 `groups[]` 外返回平行的 `words[]`，覆盖请求内 `LocalSpans` 的每个本地合并词（按表顺序，包含同句中重复出现的相同表记），包括助词和助动词。每项 SHALL 用 `headword` 逐字复制对应词块的原文，按请求的有效语言生成该词在语境中的单一最佳 `meaning` 和简洁 `grammar`，保留现有日语词性 `pos` 约定，并包含语境读音字段 `reading`。
 
-当请求表内提供的本地读音在当前上下文中已经正确时，`reading` MUST 返回空字符串 `""`；仅当当前语境下该词块的实际读音与本地读音不同（例如纯语境多音字 `額` 读作 `ひたい`、未收录惯用句或活用特殊读音、数词与量词发生音便等）时，模型 SHALL 在 `reading` 中返回覆盖整个 `headword`（含送假名）的纯平假名读音。词项 SHALL 不返回词元标识，不引用请求之外的实体。
+对于精确表记命中词典且包含汉字、具有 2 个及以上不同词典平假名读音的本地词块，`LocalSpanSummary` SHALL 附带去重后的候选读音列表 `CandidateReadings`；在提示词的 token 表与词块表中，系统 SHALL 用 `?` 屏蔽此类多音词块的本地单义猜测并附带 `|candidates:...` 提示列表，以避免错误锚定模型。JSON Schema 与提示词 SHALL 将 `words[]` 字段按 `headword`、`pos`、`meaning`、`grammar`、`reading` 顺序排列，要求模型先确定语境词义与语法，再对所有含汉字词块在 `reading` 中输出当前语境下的完整平假名读音（含送假名），对不含汉字的词块输出空字符串 `""`。当模型返回的 `reading` 与源 UniDic token 读音一致时，`GroupedWord` 与 `WordOverlaySession` SHALL 保留/恢复未覆盖状态与源 token 音调；否则重算新读音音调。词项 SHALL 不返回词元标识，不引用请求之外的实体。
 
 #### Scenario: 覆盖全部本地词块并按需返回读音纠偏
-- **WHEN** 句段包含 `額`、`に`、`汗`、`を`、`かく` 等本地词块，且本地表为 `額` 提供读音 `ガク`
-- **THEN** 每个词块各有一项词级记录，解释字段统一使用目标语言；其中 `額` 返回 `reading: "ひたい"`，本地读音已经正确的其余词返回 `reading: ""`
+- **WHEN** 句段包含 `額`、`に`、`汗`、`を`、`かく` 等本地词块，且本地表以 `?` 屏蔽 `額` 的猜测读音并提供 `|candidates:ひたい,がく`
+- **THEN** 每个词块各有一项词级记录，先输出 `pos`/`meaning`/`grammar` 再输出 `reading`；其中 `額` 输出 `ひたい` 并触发重算音调，纯假名词块（如 `に`、`を`、`かく`）输出 `""`
 
 #### Scenario: 合并词按整体原文引用
-- **WHEN** 本地把多个词元合并为 `でも` 或 `頭を垂れる` 等词块
-- **THEN** 词项以合并后的原文作为 `headword`，不拆成多项；若本地合并读音已正确（例如经 JMdict 回流得到 `こうべをたれる`），`reading` 返回 `""`
+- **WHEN** 本地把多个词元合并为 `でも`、`いい天気` 或 `頭を垂れる` 等词块
+- **THEN** 词项以合并后的原文作为 `headword`，不拆成多项；若 `reading` 经校验后与源 UniDic token 读音一致，系统恢复 `HasOverriddenReading = false` 并保留源 token 音调
 
 #### Scenario: 同句中同一表记出现多次时分别按语境输出
 - **WHEN** 同一句段内先后出现两个 `額`（如“额头”与“金额”）
-- **THEN** 模型按本地词块表顺序输出两项 `headword` 为 `額` 的记录，各自携带对应语境的 `meaning`、`grammar` 与独立 `reading`
+- **THEN** 模型按本地词块表顺序输出两项 `headword` 为 `額` 的记录，各自携带对应语境的 `meaning`、`grammar` 与独立平假名 `reading`（`ひたい` 与 `がく`）
 
 ### Requirement: Bound and validate word output
 系统 SHALL 在接受前校验每个词：`headword` 精确匹配请求内一个尚未绑定的本地合并词的 `surface`（同一句段内同 `surface` 出现 `K` 次时，按响应顺序依次绑定到对应出现次序的本地词块，超出 `K` 次的多余重复项被丢弃）、释义/语法/词性的字段长度受限。无效或匹配不到本地合并词的词 SHALL 被单独丢弃，不影响其余有效词、语法组或本地结果。每句段词级输出 SHALL 有宽松的上限，超出时保留前 N 个并记录诊断。
