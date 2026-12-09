@@ -22,6 +22,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
     [InlineData(LlmProtocolIds.OpenAiResponses)]
     [InlineData(LlmProtocolIds.Anthropic)]
     [InlineData(LlmProtocolIds.OpenAiChat)]
+    [InlineData(LlmProtocolIds.GeminiInteractions)]
     [InlineData(LlmProtocolIds.Gemini)]
     public async Task Checking_current_configuration_uses_only_the_selected_protocol_and_never_applies_connection_fields(string protocol)
     {
@@ -132,6 +133,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
     [InlineData(LlmProtocolIds.OpenAiResponses)]
     [InlineData(LlmProtocolIds.Anthropic)]
     [InlineData(LlmProtocolIds.OpenAiChat)]
+    [InlineData(LlmProtocolIds.GeminiInteractions)]
     [InlineData(LlmProtocolIds.Gemini)]
     public async Task Detects_protocol_in_priority_order_and_applies_a_verified_complete_configuration(string supported)
     {
@@ -159,6 +161,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
     [InlineData(LlmProtocolIds.OpenAiResponses)]
     [InlineData(LlmProtocolIds.Anthropic)]
     [InlineData(LlmProtocolIds.OpenAiChat)]
+    [InlineData(LlmProtocolIds.GeminiInteractions)]
     [InlineData(LlmProtocolIds.Gemini)]
     public async Task Detect_is_read_only_and_explicit_requests_reuse_the_normal_analyzer(string protocol)
     {
@@ -326,7 +329,8 @@ public sealed class AgentApiConfigurationTests : IDisposable
         {
             var body = await request.Content!.ReadAsStringAsync(cancellationToken);
             using var document = JsonDocument.Parse(body);
-            var protocol = document.RootElement.TryGetProperty("input", out _) ? LlmProtocolIds.OpenAiResponses
+            var protocol = document.RootElement.TryGetProperty("system_instruction", out _) ? LlmProtocolIds.GeminiInteractions
+                : document.RootElement.TryGetProperty("input", out _) ? LlmProtocolIds.OpenAiResponses
                 : document.RootElement.TryGetProperty("system", out _) ? LlmProtocolIds.Anthropic
                 : document.RootElement.TryGetProperty("contents", out _) ? LlmProtocolIds.Gemini
                 : LlmProtocolIds.OpenAiChat;
@@ -346,6 +350,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
                 LlmProtocolIds.OpenAiResponses => JsonSerializer.Serialize(new { output = new[] { new { type = "message", content = new[] { new { type = "output_text", text = payload } } } } }),
                 LlmProtocolIds.Anthropic => JsonSerializer.Serialize(new { content = new[] { new { type = "tool_use", name = "return_groups", input = JsonSerializer.Deserialize<JsonElement>(payload) } } }),
                 LlmProtocolIds.Gemini => JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = payload } } } } } }),
+                LlmProtocolIds.GeminiInteractions => JsonSerializer.Serialize(new { steps = new[] { new { type = "model_output", content = new[] { new { type = "text", text = payload } } } } }),
                 _ => JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = payload } } } }),
             };
             return new(HttpStatusCode.OK) { Content = new StringContent(envelope, Encoding.UTF8, "application/json") };

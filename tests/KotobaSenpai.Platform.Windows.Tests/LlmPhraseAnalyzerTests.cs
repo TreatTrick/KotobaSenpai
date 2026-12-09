@@ -87,14 +87,17 @@ public sealed class PhrasePromptBuilderTests
         var chat = builder.Build(Request(Segment("あ")), LlmPromptProfile.OpenAiChatCompletions);
         var responses = builder.Build(Request(Segment("あ")), LlmPromptProfile.OpenAiResponses);
         var gemini = builder.Build(Request(Segment("あ")), LlmPromptProfile.GeminiGenerateContent);
+        var geminiInteractions = builder.Build(Request(Segment("あ")), LlmPromptProfile.GeminiInteractions);
 
         Assert.Contains("Call the `return_groups` tool exactly once", anthropic.SystemPrompt);
         Assert.DoesNotContain("Call the `return_groups` tool", chat.SystemPrompt);
         Assert.DoesNotContain("Call the `return_groups` tool", responses.SystemPrompt);
         Assert.DoesNotContain("Call the `return_groups` tool", gemini.SystemPrompt);
+        Assert.DoesNotContain("Call the `return_groups` tool", geminiInteractions.SystemPrompt);
         Assert.Contains("JSON object", chat.UserContent);
         Assert.Contains("JSON object", responses.UserContent);
         Assert.Contains("JSON object", gemini.UserContent);
+        Assert.Contains("JSON object", geminiInteractions.UserContent);
     }
 
     [Theory]
@@ -102,6 +105,7 @@ public sealed class PhrasePromptBuilderTests
     [InlineData(LlmPromptProfile.OpenAiChatCompletions, "French")]
     [InlineData(LlmPromptProfile.OpenAiResponses, "French")]
     [InlineData(LlmPromptProfile.GeminiGenerateContent, "French")]
+    [InlineData(LlmPromptProfile.GeminiInteractions, "French")]
     [InlineData(LlmPromptProfile.AnthropicMessages, "English")]
     [InlineData(LlmPromptProfile.OpenAiChatCompletions, "Simplified Chinese")]
     [InlineData(LlmPromptProfile.OpenAiResponses, "日本語")]
@@ -683,6 +687,78 @@ public sealed class LlmPhraseAnalyzerTests
         settings.SetValue(LlmSettingsKeys.Protocol, LlmProtocolIds.Gemini);
         settings.SetValue(LlmSettingsKeys.Endpoint, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
         var thoughtOnlyEnvelope = """{"candidates":[{"content":{"parts":[{"thought":true,"text":"{\"groups\":[]}"}]}}]}""";
+        var analyzer = new LlmPhraseAnalyzer(settings, new HttpClient(new StubHandler(HttpStatusCode.OK, thoughtOnlyEnvelope)));
+
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.Equal(PhraseAnalysisOutcome.MalformedJson, result.Outcome);
+    }
+
+    [Fact]
+    public async Task Gemini_interactions_protocol_builds_snake_case_request_sends_goog_key_and_reads_model_output_steps()
+    {
+        var settings = new FakeSettings("secret-gemini-key");
+        settings.SetValue(LlmSettingsKeys.Protocol, LlmProtocolIds.GeminiInteractions);
+        settings.SetValue(LlmSettingsKeys.Endpoint, "https://generativelanguage.googleapis.com/v1beta/interactions");
+        settings.SetValue(LlmSettingsKeys.Model, "models/gemini-3.6-flash");
+
+        string? capturedBody = null;
+        string? capturedGoogKey = null;
+        string? capturedAuth = null;
+        var paths = new List<string>();
+        var payloadJson = """{"groups":[],"words":[{"headword":"あ","reading":"","pos":"感動詞","meaning":"ah","grammar":"interjection"}],"translation":"Ah."}""";
+        var interactionsEnvelope = JsonSerializer.Serialize(new
+        {
+            id = "int_123",
+            status = "completed",
+            steps = new object[]
+            {
+                new { type = "thought", signature = "sig" },
+                new { type = "model_output", content = new[] { new { type = "text", text = payloadJson } } },
+            },
+        });
+
+        var handler = new StubHandler(HttpStatusCode.OK, interactionsEnvelope, captureRequest: request =>
+        {
+            paths.Add(request.RequestUri!.AbsolutePath);
+            capturedAuth = request.Headers.Authorization?.ToString();
+            capturedGoogKey = request.Headers.TryGetValues("x-goog-api-key", out var values) ? values.Single() : null;
+            capturedBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+        });
+        var analyzer = new LlmPhraseAnalyzer(settings, new HttpClient(handler));
+
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["/v1beta/interactions"], paths);
+        Assert.Equal("secret-gemini-key", capturedGoogKey);
+        Assert.Null(capturedAuth);
+        Assert.Equal("Ah.", result.Translation);
+        Assert.Equal("ah", Assert.Single(result.Words).Meaning);
+
+        using var doc = JsonDocument.Parse(capturedBody!);
+        var root = doc.RootElement;
+        Assert.Equal("gemini-3.6-flash", root.GetProperty("model").GetString());
+        Assert.True(root.TryGetProperty("system_instruction", out _));
+        Assert.True(root.TryGetProperty("input", out _));
+        Assert.False(root.GetProperty("store").GetBoolean());
+        Assert.False(root.TryGetProperty("response_mime_type", out _));
+        var config = root.GetProperty("generation_config");
+        Assert.Equal(4096, config.GetProperty("max_output_tokens").GetInt32());
+        Assert.False(config.TryGetProperty("temperature", out _));
+        var responseFormat = root.GetProperty("response_format");
+        Assert.Equal("text", responseFormat.GetProperty("type").GetString());
+        Assert.Equal("application/json", responseFormat.GetProperty("mime_type").GetString());
+        Assert.True(responseFormat.GetProperty("schema").GetProperty("properties").GetProperty("words").GetProperty("items").GetProperty("properties").TryGetProperty("reading", out _));
+    }
+
+    [Fact]
+    public async Task Gemini_interactions_protocol_returns_malformed_json_when_only_thought_steps_are_present()
+    {
+        var settings = new FakeSettings("secret-gemini-key");
+        settings.SetValue(LlmSettingsKeys.Protocol, LlmProtocolIds.GeminiInteractions);
+        settings.SetValue(LlmSettingsKeys.Endpoint, "https://generativelanguage.googleapis.com/v1beta/interactions");
+        var thoughtOnlyEnvelope = """{"steps":[{"type":"thought","signature":"sig"}]}""";
         var analyzer = new LlmPhraseAnalyzer(settings, new HttpClient(new StubHandler(HttpStatusCode.OK, thoughtOnlyEnvelope)));
 
         var result = await analyzer.AnalyzeAsync(Request());

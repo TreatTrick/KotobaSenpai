@@ -76,4 +76,5 @@ public enum LlmPromptProfile
     OpenAiChatCompletions,
     OpenAiResponses,
     GeminiGenerateContent,
+    GeminiInteractions,
 }
