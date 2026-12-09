@@ -54,6 +54,8 @@ TBD - created by archiving change group-ocr-words-by-tokenizer. Update Purpose a
 
 对于紧邻汉字词元的可规范化阿拉伯数字片段（半角 `0-9` 或全角 `０-９` 构成的无前导零的 1–99 整数），系统 SHALL 额外生成将数字片段规范化为汉数字的词典查词候选（例如为 `1週間` 生成 `一週間` 查词键），并在命中唯一词典读音时保留原始 OCR `Surface`（`1週間`）同时采用命中的有效读音（`いっしゅうかん`）。当连续 token 序列未在 JMdict 命中整词，但严格匹配 `[合法前部（1–99 汉数字/半角/全角数字或「何」；「曜日」对应「月/火/水/木/金/土/日/何」）] + [首批白名单助数词（週間/時間/年生/ヶ月/か月/ヵ月/カ月/箇月/曜日）]` 时，系统 SHALL 将其合并为单个连续 span，并依据标准音变表（含促音化及 `よ/く` 特殊读音）推导其有效读音（如 `三週間` → `さんしゅうかん`、`四時間` → `よじかん`、`六ヶ月` → `ろっかげつ`）；超出可确定范围的数字或非白名单助数词 SHALL 不强行合并或编造读音。
 
+当非活用多 token 词典候选以格助词或系助词（`助詞-格助詞` 或 `助詞-係助詞`）结尾、其前序主干包含汉字且自身已命中词典词条、且候选全部词典读音中没有任何一项与各源 token UniDic 读音拼接结果一致时，系统 SHALL 拒绝在该助词处闭合合并（但仍应继续考察跨越该助词的更长复合词或惯用语）；对于词典读音命中源 token 读音拼接的汉字加助词词条（如 `為に`、`故に`），系统 SHALL 保留正常合并。当纯假名多 token 词典候选以格助词或系助词（`助詞-格助詞` 或 `助詞-係助詞`）开头、且命中的词典词条中没有任何词条的 `Headword` 以该助词表记开头时，系统 SHALL 拒绝该误合并（如阻止 `は + いい` 碰撞 `廃位`/`配意`），同时保留真正的助词开头表达（如 `でも`、`について`、`として`）。当复合词表记以平假名或长音符开头、而唯一词典读音不以该字面平假名前缀开头时（如 `いい天気` 对应 JMdict 读音 `よいてんき`），系统 SHALL 不使用该词典读音覆盖源 token 读音。
+
 #### Scenario: Prevent a cross-token false match
 - **WHEN** token 序列为 `も`、`ちゃんと`，且词典存在 `もち` 但不存在 `もちゃんと`
 - **THEN** 系统不得生成 `もち` span；`も` 与 `ちゃんと` 各自保持为独立 span
@@ -93,6 +95,26 @@ TBD - created by archiving change group-ocr-words-by-tokenizer. Update Purpose a
 #### Scenario: 数词续接位置仍参与普通词典匹配
 - **WHEN** token 序列为 `百`、`一`、`度`，且 JMdict 仅命中 `一度`
 - **THEN** `一度` 仍参与普通复合词匹配。从数词续接位置开始的候选不使用数字归一化或白名单助数词推导
+
+#### Scenario: Preserve source readings when compound dictionary reading contradicts leading hiragana
+- **WHEN** token 序列为 `いい` + `天気`，JMdict 命中 `いい天気` 且唯一读音为 `よいてんき`
+- **THEN** 系统保留 `いい天気` span，但不覆盖成 `よいてんき`，沿用源 token 读音 `いいてんき` 与既有音调
+
+#### Scenario: Reject particle-closing compounds that conflict with the stem reading
+- **WHEN** token 序列为 `一時`（`いちじ`）+ `に`（`助詞-格助詞`）、`今日`（`きょう`）+ `は`（`助詞-係助詞`）、`誰`（`だれ`）+ `が`（`助詞-格助詞`）或 `彼`（`かれ`）+ `の`（`助詞-格助詞`），且词典同时收录前序词条与读音冲突的整词 `一時に`（`いちどきに`）/ `今日は`（`こんにちは`）/ `誰が`（`たが`）/ `彼の`（`あの` / `かの`）
+- **THEN** 系统不在助词处闭合合并，前序汉字词保持独立 span 并保留原有读音
+
+#### Scenario: Reject particle-leading pure-kana reading collisions
+- **WHEN** token 序列为 `は`（`助詞-係助詞`）+ `いい`（形容词），而词典中 `はいい` 仅对应汉字开头的词条（如 `廃位`、`配意`）
+- **THEN** 系统拒绝将其合并为 `はいい`，保留 `は` 与 `いい` 为独立 span；对于词典 `Headword` 以该助词开头的纯假名组合（如 `でも`、`について`），仍正常合并
+
+#### Scenario: Preserve reading-consistent kanji plus particle compounds
+- **WHEN** token 序列为 `為`（`ため`）+ `に`（`助詞-格助詞`）或 `故`（`ゆえ`）+ `に`（`助詞-格助詞`），且词典整词唯一读音与源 token 读音拼接结果（`ために` / `ゆえに`）一致
+- **THEN** 系统正常合并为单个 span `為に` / `故に`
+
+#### Scenario: Preserve longer particle-bridged idioms
+- **WHEN** token 序列为 `頭` + `を`（`助詞-格助詞`）+ `垂れる` 或 `目` + `の`（`助詞-格助詞`）+ `当たり`，即使前缀加助词命中冲突词条
+- **THEN** 系统继续向后扫描并合并为完整惯用语 span `頭を垂れる` / `目の当たり`
 
 ### Requirement: Build multi-part phrase geometry
 系统 SHALL 根据已验证的 phrase group token 引用生成一个或多个 phrase part 几何。每个 part SHALL 只覆盖其引用 token 的字符框；group 之间的间隔 token 不得被并入 phrase 几何。
