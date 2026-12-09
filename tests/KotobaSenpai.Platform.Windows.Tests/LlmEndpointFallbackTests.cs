@@ -36,6 +36,12 @@ public sealed class LlmEndpointFallbackTests
         { LlmProtocolIds.Gemini, "https://generativelanguage.googleapis.com/v1beta/", ["/v1beta/", "/v1beta/models/test-model:generateContent"] },
         { LlmProtocolIds.Gemini, "https://generativelanguage.googleapis.com/v1beta/models/test-model:generateContent", ["/v1beta/models/test-model:generateContent"] },
         { LlmProtocolIds.Gemini, "https://provider.example/gateway", ["/gateway", "/gateway/v1beta/models/test-model:generateContent", "/gateway/v1/models/test-model:generateContent", "/gateway/models/test-model:generateContent"] },
+        { LlmProtocolIds.GeminiInteractions, "https://generativelanguage.googleapis.com", ["/", "/v1beta/interactions", "/v1/interactions", "/interactions"] },
+        { LlmProtocolIds.GeminiInteractions, "https://generativelanguage.googleapis.com/v1beta", ["/v1beta", "/v1beta/interactions"] },
+        { LlmProtocolIds.GeminiInteractions, "https://generativelanguage.googleapis.com/v1beta/", ["/v1beta/", "/v1beta/interactions"] },
+        { LlmProtocolIds.GeminiInteractions, "https://generativelanguage.googleapis.com/v1", ["/v1", "/v1/interactions"] },
+        { LlmProtocolIds.GeminiInteractions, "https://generativelanguage.googleapis.com/v1beta/interactions", ["/v1beta/interactions"] },
+        { LlmProtocolIds.GeminiInteractions, "https://provider.example/gateway", ["/gateway", "/gateway/v1beta/interactions", "/gateway/v1/interactions", "/gateway/interactions"] },
     };
 
     [Theory]
@@ -43,6 +49,7 @@ public sealed class LlmEndpointFallbackTests
     [InlineData(LlmProtocolIds.OpenAiResponses)]
     [InlineData(LlmProtocolIds.Anthropic)]
     [InlineData(LlmProtocolIds.Gemini)]
+    [InlineData(LlmProtocolIds.GeminiInteractions)]
     public async Task Posts_to_the_configured_url_unchanged_and_stops_on_success(string protocol)
     {
         const string endpoint = "https://provider.example/custom/execute/?api-version=2026-01-01";
@@ -78,10 +85,12 @@ public sealed class LlmEndpointFallbackTests
     [InlineData(LlmProtocolIds.OpenAiResponses, HttpStatusCode.NotFound)]
     [InlineData(LlmProtocolIds.Anthropic, HttpStatusCode.NotFound)]
     [InlineData(LlmProtocolIds.Gemini, HttpStatusCode.NotFound)]
+    [InlineData(LlmProtocolIds.GeminiInteractions, HttpStatusCode.NotFound)]
     [InlineData(LlmProtocolIds.OpenAiChat, HttpStatusCode.MethodNotAllowed)]
     [InlineData(LlmProtocolIds.OpenAiResponses, HttpStatusCode.MethodNotAllowed)]
     [InlineData(LlmProtocolIds.Anthropic, HttpStatusCode.MethodNotAllowed)]
     [InlineData(LlmProtocolIds.Gemini, HttpStatusCode.MethodNotAllowed)]
+    [InlineData(LlmProtocolIds.GeminiInteractions, HttpStatusCode.MethodNotAllowed)]
     public async Task Reuses_the_body_and_protocol_authentication_on_fallback_and_stops_on_success(
         string protocol, HttpStatusCode firstStatus)
     {
@@ -105,7 +114,7 @@ public sealed class LlmEndpointFallbackTests
                 Assert.Null(sent.Authorization);
                 Assert.Null(sent.GoogApiKey);
             }
-            else if (protocol == LlmProtocolIds.Gemini)
+            else if (protocol is LlmProtocolIds.Gemini or LlmProtocolIds.GeminiInteractions)
             {
                 Assert.Equal("secret-api-key", sent.GoogApiKey);
                 Assert.Null(sent.Authorization);
@@ -332,6 +341,8 @@ public sealed class LlmEndpointFallbackTests
     [InlineData(LlmProtocolIds.Anthropic, "", "", null)]
     [InlineData(LlmProtocolIds.Gemini, "", "", null)]
     [InlineData(LlmProtocolIds.Gemini, "```json\r\n", "\r\n```", "Removed a Markdown code fence.")]
+    [InlineData(LlmProtocolIds.GeminiInteractions, "", "", null)]
+    [InlineData(LlmProtocolIds.GeminiInteractions, "```json\r\n", "\r\n```", "Removed a Markdown code fence.")]
     public async Task Reads_contextual_words_and_recovers_supported_text_wrappers(
         string protocol, string prefix, string suffix, string? warningText)
     {
@@ -424,6 +435,7 @@ public sealed class LlmEndpointFallbackTests
             + JsonSerializer.Serialize(content) + "}]}]}",
         LlmProtocolIds.Anthropic => """{"content":[{"type":"tool_use","name":"return_groups","input": """ + content + "}]}",
         LlmProtocolIds.Gemini => JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = content } } } } } }),
+        LlmProtocolIds.GeminiInteractions => JsonSerializer.Serialize(new { steps = new[] { new { type = "model_output", content = new[] { new { type = "text", text = content } } } } }),
         _ => JsonSerializer.Serialize(new { choices = new[] { new { message = new { content } } } }),
     };
 
@@ -442,6 +454,7 @@ public sealed class LlmEndpointFallbackTests
         LlmProtocolIds.Anthropic => """{"content":[{"type":"tool_use","name":"return_groups","input":{"groups":[],"words":[]}}]}""",
         LlmProtocolIds.OpenAiResponses => """{"output":[{"type":"message","content":[{"type":"output_text","text":"{\"groups\":[],\"words\":[]}"}]}]}""",
         LlmProtocolIds.Gemini => """{"candidates":[{"content":{"parts":[{"text":"{\"groups\":[],\"words\":[]}"}]}}]}""",
+        LlmProtocolIds.GeminiInteractions => """{"steps":[{"type":"model_output","content":[{"type":"text","text":"{\"groups\":[],\"words\":[]}"}]}]}""",
         _ => """{"choices":[{"message":{"content":"{\"groups\":[],\"words\":[]}"}}]}""",
     };
 

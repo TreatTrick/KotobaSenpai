@@ -43,7 +43,7 @@ public static class AgentApiContract
 {
     public const int SchemaVersion = 1;
     public static IReadOnlyList<string> ProtocolOrder { get; } =
-        [LlmProtocolIds.OpenAiResponses, LlmProtocolIds.Anthropic, LlmProtocolIds.OpenAiChat, LlmProtocolIds.Gemini];
+        [LlmProtocolIds.OpenAiResponses, LlmProtocolIds.Anthropic, LlmProtocolIds.OpenAiChat, LlmProtocolIds.GeminiInteractions, LlmProtocolIds.Gemini];
 
     public static AgentApiResult? Validate(string command, AgentApiRequest request)
     {

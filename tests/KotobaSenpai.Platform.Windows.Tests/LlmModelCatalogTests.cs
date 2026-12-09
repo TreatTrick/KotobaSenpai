@@ -12,6 +12,7 @@ public sealed class LlmModelCatalogTests
     [InlineData(LlmProtocolIds.OpenAiChat, LlmProtocolIds.OpenAiChat)]
     [InlineData(LlmProtocolIds.Anthropic, LlmProtocolIds.Anthropic)]
     [InlineData(LlmProtocolIds.Gemini, LlmProtocolIds.Gemini)]
+    [InlineData(LlmProtocolIds.GeminiInteractions, LlmProtocolIds.GeminiInteractions)]
     [InlineData("unknown", LlmProtocolIds.OpenAiChat)]
     [InlineData("responses", LlmProtocolIds.OpenAiResponses)]
     public void Registry_defaults_and_normalizes_protocol_ids(string? value, string expected)
@@ -22,6 +23,7 @@ public sealed class LlmModelCatalogTests
         {
             LlmProtocolIds.OpenAiResponses => "/responses",
             LlmProtocolIds.Anthropic => "/v1/messages",
+            LlmProtocolIds.GeminiInteractions => "/v1beta/interactions",
             LlmProtocolIds.Gemini => "/v1beta/models/{model}:generateContent",
             _ => "/chat/completions",
         }, protocol.Path);
@@ -217,10 +219,13 @@ public sealed class LlmModelCatalogTests
     }
 
     [Theory]
-    [InlineData("https://generativelanguage.googleapis.com")]
-    [InlineData("https://generativelanguage.googleapis.com/v1beta")]
-    [InlineData("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")]
-    public async Task Resolves_gemini_native_models_endpoint_and_filters_supported_generation_methods(string configuredEndpoint)
+    [InlineData(LlmProtocolIds.Gemini, "https://generativelanguage.googleapis.com")]
+    [InlineData(LlmProtocolIds.Gemini, "https://generativelanguage.googleapis.com/v1beta")]
+    [InlineData(LlmProtocolIds.Gemini, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")]
+    [InlineData(LlmProtocolIds.GeminiInteractions, "https://generativelanguage.googleapis.com")]
+    [InlineData(LlmProtocolIds.GeminiInteractions, "https://generativelanguage.googleapis.com/v1beta")]
+    [InlineData(LlmProtocolIds.GeminiInteractions, "https://generativelanguage.googleapis.com/v1beta/interactions")]
+    public async Task Resolves_gemini_native_models_endpoint_and_filters_supported_generation_methods(string protocolId, string configuredEndpoint)
     {
         Uri? requested = null;
         HttpRequestMessage? captured = null;
@@ -239,7 +244,7 @@ public sealed class LlmModelCatalogTests
                 """));
         });
 
-        var result = await catalog.GetModelsAsync(new(configuredEndpoint, "gemini-key", LlmProtocolIds.Gemini));
+        var result = await catalog.GetModelsAsync(new(configuredEndpoint, "gemini-key", protocolId));
 
         Assert.True(result.Succeeded);
         Assert.Equal("https://generativelanguage.googleapis.com/v1beta/models", requested!.AbsoluteUri);

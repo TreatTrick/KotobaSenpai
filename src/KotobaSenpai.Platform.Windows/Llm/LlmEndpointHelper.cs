@@ -32,7 +32,7 @@ internal static class LlmEndpointHelper
         if (geminiAction.Success)
             return new UriBuilder(endpoint) { Path = Join(current[..geminiAction.Index], path) }.Uri;
 
-        foreach (var suffix in new[] { "/chat/completions", "/responses", "/messages" })
+        foreach (var suffix in new[] { "/chat/completions", "/responses", "/messages", "/interactions" })
         {
             if (current.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 return new UriBuilder(endpoint) { Path = Join(current[..^suffix.Length], path) }.Uri;
@@ -44,7 +44,7 @@ internal static class LlmEndpointHelper
     {
         var current = endpoint.AbsolutePath.TrimEnd('/');
         var action = $"/models/{Uri.EscapeDataString(NormalizeGeminiModelId(model))}:generateContent";
-        foreach (var suffix in new[] { "/chat/completions", "/responses", "/messages" })
+        foreach (var suffix in new[] { "/chat/completions", "/responses", "/messages", "/interactions" })
         {
             if (!current.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 continue;
@@ -55,6 +55,56 @@ internal static class LlmEndpointHelper
             return new UriBuilder(endpoint) { Path = targetPath }.Uri;
         }
         return endpoint;
+    }
+
+    public static Uri ForGeminiInteractionsProtocol(Uri endpoint)
+    {
+        var current = endpoint.AbsolutePath.TrimEnd('/');
+        string? prefix = null;
+        var geminiAction = GeminiActionSuffixPattern.Match(current);
+        if (geminiAction.Success)
+        {
+            prefix = current[..geminiAction.Index].TrimEnd('/');
+        }
+        else
+        {
+            foreach (var suffix in new[] { "/chat/completions", "/responses", "/messages" })
+            {
+                if (!current.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                prefix = current[..^suffix.Length].TrimEnd('/');
+                break;
+            }
+        }
+
+        if (prefix is null)
+            return endpoint;
+
+        var targetPath = VersionedPathPattern.IsMatch(prefix)
+            ? $"{prefix}/interactions"
+            : $"{prefix}/v1beta/interactions";
+        return new UriBuilder(endpoint) { Path = targetPath }.Uri;
+    }
+
+    public static IReadOnlyList<Uri> GeminiInteractionsCandidates(Uri endpoint)
+    {
+        var basePath = endpoint.AbsolutePath.TrimEnd('/');
+        if (basePath.EndsWith("/interactions", StringComparison.OrdinalIgnoreCase))
+            basePath = basePath[..^13];
+
+        var candidates = new List<Uri> { endpoint };
+        if (VersionedPathPattern.IsMatch(basePath))
+        {
+            candidates.Add(new UriBuilder(endpoint) { Path = $"{basePath}/interactions" }.Uri);
+        }
+        else
+        {
+            candidates.Add(new UriBuilder(endpoint) { Path = $"{basePath}/v1beta/interactions" }.Uri);
+            candidates.Add(new UriBuilder(endpoint) { Path = $"{basePath}/v1/interactions" }.Uri);
+            candidates.Add(new UriBuilder(endpoint) { Path = $"{basePath}/interactions" }.Uri);
+        }
+
+        return candidates.Distinct().ToArray();
     }
 
     public static IReadOnlyList<Uri> GeminiAnalysisCandidates(Uri endpoint, string model)
@@ -131,7 +181,7 @@ internal static class LlmEndpointHelper
         }
         else
         {
-            foreach (var analysisSuffix in new[] { "/chat/completions", "/responses", "/messages", "/models" })
+            foreach (var analysisSuffix in new[] { "/chat/completions", "/responses", "/messages", "/interactions", "/models" })
                 if (path.EndsWith(analysisSuffix, StringComparison.OrdinalIgnoreCase))
                 {
                     path = path[..^analysisSuffix.Length];
@@ -140,7 +190,7 @@ internal static class LlmEndpointHelper
         }
 
         var candidates = new List<string>();
-        if (protocolId == LlmProtocolIds.Gemini)
+        if (protocolId is LlmProtocolIds.Gemini or LlmProtocolIds.GeminiInteractions)
         {
             if (VersionedModelBasePattern.IsMatch(path))
                 candidates.Add(path + "/models");

@@ -10,6 +10,7 @@ public sealed class LlmProtocolRegistry
         [LlmProtocolIds.OpenAiChat] = new OpenAiChatCompletionsProtocol(),
         [LlmProtocolIds.OpenAiResponses] = new OpenAiResponsesProtocol(),
         [LlmProtocolIds.Anthropic] = new AnthropicMessagesProtocol(),
+        [LlmProtocolIds.GeminiInteractions] = new GeminiInteractionsProtocol(),
         [LlmProtocolIds.Gemini] = new GeminiGenerateContentProtocol(),
     };
 

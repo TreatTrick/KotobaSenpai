@@ -7,12 +7,14 @@ public static class LlmProtocolIds
     public const string OpenAiResponses = "openai-responses";
     public const string Anthropic = "anthropic";
     public const string Gemini = "gemini";
+    public const string GeminiInteractions = "gemini-interactions";
 
     public static IReadOnlyList<LlmProtocolOption> Options { get; } =
     [
         new(OpenAiResponses, "Llm_ProtocolOpenAiResponses"),
         new(Anthropic, "Llm_ProtocolAnthropic"),
         new(OpenAiChat, "Llm_ProtocolOpenAiChat"),
+        new(GeminiInteractions, "Llm_ProtocolGeminiInteractions"),
         new(Gemini, "Llm_ProtocolGemini"),
     ];
 
@@ -21,6 +23,7 @@ public static class LlmProtocolIds
         {
             OpenAiResponses or "responses" or null or "" => OpenAiResponses,
             Anthropic => Anthropic,
+            GeminiInteractions => GeminiInteractions,
             Gemini => Gemini,
             OpenAiChat => OpenAiChat,
             _ => OpenAiChat,

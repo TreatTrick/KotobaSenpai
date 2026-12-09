@@ -158,6 +158,7 @@ public static class ResourceKeys
     public const string Llm_ProtocolOpenAiResponses = nameof(Llm_ProtocolOpenAiResponses);
     public const string Llm_ProtocolAnthropic = nameof(Llm_ProtocolAnthropic);
     public const string Llm_ProtocolGemini = nameof(Llm_ProtocolGemini);
+    public const string Llm_ProtocolGeminiInteractions = nameof(Llm_ProtocolGeminiInteractions);
     public const string Llm_EndpointRequired = nameof(Llm_EndpointRequired);
     public const string Llm_ApiKeyRequired = nameof(Llm_ApiKeyRequired);
     public const string Llm_LoadingModels = nameof(Llm_LoadingModels);
