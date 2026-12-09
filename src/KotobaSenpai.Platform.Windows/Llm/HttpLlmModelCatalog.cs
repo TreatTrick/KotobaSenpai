@@ -25,8 +25,9 @@ public sealed class HttpLlmModelCatalog : ILlmModelCatalog
         if (string.IsNullOrWhiteSpace(request.ApiKey))
             return LlmModelCatalogResult.Failed(LlmModelCatalogFailure.MissingApiKey);
 
-        var protocol = _registry.Resolve(request.Protocol);
-        var candidates = LlmEndpointHelper.ModelCandidates(request.Endpoint);
+        var normalizedProtocol = LlmProtocolIds.Normalize(request.Protocol);
+        var protocol = _registry.Resolve(normalizedProtocol);
+        var candidates = LlmEndpointHelper.ModelCandidates(request.Endpoint, normalizedProtocol);
         if (candidates.Count == 0)
             return LlmModelCatalogResult.Failed(LlmModelCatalogFailure.Transport);
 
@@ -102,9 +103,20 @@ public sealed class HttpLlmModelCatalog : ILlmModelCatalog
             {
                 foreach (var item in alternate.EnumerateArray())
                 {
+                    if (item.ValueKind != JsonValueKind.Object)
+                        continue;
+                    if (!SupportsGenerateContent(item))
+                        continue;
                     var slug = item.TryGetProperty("slug", out var slugElement) ? ReadString(slugElement) : null;
                     var id = item.TryGetProperty("id", out var idElement) ? ReadString(idElement) : null;
-                    Add(models, string.IsNullOrWhiteSpace(slug) ? id : slug, null);
+                    var name = item.TryGetProperty("name", out var nameElement) ? ReadString(nameElement) : null;
+                    var baseModelId = item.TryGetProperty("baseModelId", out var baseElement) ? ReadString(baseElement) : null;
+                    var normalizedName = string.IsNullOrWhiteSpace(name) ? null : LlmEndpointHelper.NormalizeGeminiModelId(name);
+                    var resolved = !string.IsNullOrWhiteSpace(slug) ? slug
+                        : !string.IsNullOrWhiteSpace(id) ? id
+                        : !string.IsNullOrWhiteSpace(normalizedName) ? normalizedName
+                        : baseModelId;
+                    Add(models, resolved, null);
                 }
             }
             return models.Count == 0
@@ -115,6 +127,23 @@ public sealed class HttpLlmModelCatalog : ILlmModelCatalog
         {
             return LlmModelCatalogResult.Failed(LlmModelCatalogFailure.Unsupported, ex.Message);
         }
+    }
+
+    private static bool SupportsGenerateContent(JsonElement item)
+    {
+        if (!item.TryGetProperty("supportedGenerationMethods", out var methods) || methods.ValueKind != JsonValueKind.Array)
+            return true;
+
+        foreach (var method in methods.EnumerateArray())
+        {
+            if (method.ValueKind == JsonValueKind.String
+                && string.Equals(method.GetString(), "generateContent", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? ReadString(JsonElement value)

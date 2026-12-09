@@ -39,6 +39,14 @@ public interface ILlmProtocol
     string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation, Uri? endpoint)
         => BuildBody(systemPrompt, userContent, model, includeSentenceTranslation);
 
+    /// <summary>Normalizes the configured endpoint URI for this protocol and model during auto-detection.</summary>
+    Uri NormalizeEndpointForProtocol(Uri endpoint, string model)
+        => LlmEndpointHelper.ForProtocol(endpoint, Path);
+
+    /// <summary>Returns ordered fallback endpoints for analyzing with this protocol and model.</summary>
+    IReadOnlyList<Uri> GetAnalysisCandidates(Uri endpoint, string model)
+        => LlmEndpointHelper.AnalysisCandidates(endpoint, Path);
+
     /// <summary>Extracts the root element of the structured group array from the response envelope. Throws <see cref="PhraseResponseException"/> on structural mismatch.</summary>
     /// <example>
     /// OpenAI Chat Completions envelope: <c>choices[0].message.content</c> is an embedded JSON string whose root
@@ -67,4 +75,5 @@ public enum LlmPromptProfile
     AnthropicMessages,
     OpenAiChatCompletions,
     OpenAiResponses,
+    GeminiGenerateContent,
 }

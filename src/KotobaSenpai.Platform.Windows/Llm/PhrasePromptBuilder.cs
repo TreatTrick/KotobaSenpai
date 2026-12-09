@@ -121,6 +121,9 @@ public sealed class PhrasePromptBuilder
             LlmPromptProfile.OpenAiResponses => (
                 "Return exactly one JSON object matching the `text.format` schema as output text. Do not call tools and do not emit Markdown or other text.",
                 "Return exactly one JSON object with the top-level arrays `groups` and `words`, even when `groups` is empty. Do not call tools. Follow the `text.format` schema exactly."),
+            LlmPromptProfile.GeminiGenerateContent => (
+                "Return exactly one JSON object matching the response JSON schema as plain JSON text. Do not call tools and do not emit Markdown or other text.",
+                "Return exactly one JSON object with the top-level arrays `groups` and `words`, even when `groups` is empty. Do not call tools. Follow the response JSON schema exactly."),
             _ => throw new ArgumentOutOfRangeException(nameof(profile), profile, "Unknown LLM prompt profile."),
         };
 }

@@ -11,6 +11,7 @@ public sealed class LlmModelCatalogTests
     [InlineData("", LlmProtocolIds.OpenAiResponses)]
     [InlineData(LlmProtocolIds.OpenAiChat, LlmProtocolIds.OpenAiChat)]
     [InlineData(LlmProtocolIds.Anthropic, LlmProtocolIds.Anthropic)]
+    [InlineData(LlmProtocolIds.Gemini, LlmProtocolIds.Gemini)]
     [InlineData("unknown", LlmProtocolIds.OpenAiChat)]
     [InlineData("responses", LlmProtocolIds.OpenAiResponses)]
     public void Registry_defaults_and_normalizes_protocol_ids(string? value, string expected)
@@ -21,6 +22,7 @@ public sealed class LlmModelCatalogTests
         {
             LlmProtocolIds.OpenAiResponses => "/responses",
             LlmProtocolIds.Anthropic => "/v1/messages",
+            LlmProtocolIds.Gemini => "/v1beta/models/{model}:generateContent",
             _ => "/chat/completions",
         }, protocol.Path);
     }
@@ -212,6 +214,38 @@ public sealed class LlmModelCatalogTests
         var result = await catalog.GetModelsAsync(new("https://provider.example", "secret", LlmProtocolIds.OpenAiChat));
 
         Assert.Equal(LlmModelCatalogFailure.Timeout, result.Failure);
+    }
+
+    [Theory]
+    [InlineData("https://generativelanguage.googleapis.com")]
+    [InlineData("https://generativelanguage.googleapis.com/v1beta")]
+    [InlineData("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")]
+    public async Task Resolves_gemini_native_models_endpoint_and_filters_supported_generation_methods(string configuredEndpoint)
+    {
+        Uri? requested = null;
+        HttpRequestMessage? captured = null;
+        var catalog = CreateCatalog(request =>
+        {
+            requested = request.RequestUri;
+            captured = request;
+            return Task.FromResult(Response(HttpStatusCode.OK, """
+                {
+                  "models": [
+                    { "name": "models/gemini-2.5-flash", "baseModelId": "gemini-2.5-flash", "supportedGenerationMethods": ["generateContent", "countTokens"] },
+                    { "name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"] },
+                    { "name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent"] }
+                  ]
+                }
+                """));
+        });
+
+        var result = await catalog.GetModelsAsync(new(configuredEndpoint, "gemini-key", LlmProtocolIds.Gemini));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/models", requested!.AbsoluteUri);
+        Assert.Equal("gemini-key", captured!.Headers.GetValues("x-goog-api-key").Single());
+        Assert.False(captured.Headers.Contains("Authorization"));
+        Assert.Equal(["gemini-2.5-flash", "gemini-2.5-pro"], result.Models.Select(model => model.Id));
     }
 
     private static HttpLlmModelCatalog CreateCatalog(Func<HttpRequestMessage, Task<HttpResponseMessage>> handler)

@@ -23,8 +23,8 @@ public sealed class LlmConnectionDetector(LlmPhraseAnalyzer analyzer, LlmProtoco
         foreach (var protocolId in AgentApiContract.ProtocolOrder)
         {
             var protocol = registry.Resolve(protocolId);
-            var endpoint = LlmEndpointHelper.ForProtocol(new Uri(candidate.Endpoint), protocol.Path);
-            foreach (var address in LlmEndpointHelper.AnalysisCandidates(endpoint, protocol.Path))
+            var endpoint = protocol.NormalizeEndpointForProtocol(new Uri(candidate.Endpoint), candidate.Model);
+            foreach (var address in protocol.GetAnalysisCandidates(endpoint, candidate.Model))
             {
                 if (cancellationToken.IsCancellationRequested)
                     return new(null, AgentResultCode.Cancelled);
