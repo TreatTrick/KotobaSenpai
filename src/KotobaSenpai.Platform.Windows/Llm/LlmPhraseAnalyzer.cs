@@ -79,7 +79,7 @@ public sealed class LlmPhraseAnalyzer : ILlmPhraseAnalyzer
             return new PhraseAnalysisResult(PhraseAnalysisOutcome.InvalidResponse, [], ex.Message);
         }
 
-        var body = protocol.BuildBody(systemPrompt, userContent, model, request.IncludeSentenceTranslation);
+        var body = protocol.BuildBody(systemPrompt, userContent, model, request.IncludeSentenceTranslation, endpointUri);
         var route = (LlmProtocolIds.Normalize(protocolId), endpoint);
         var candidates = singleEndpoint ? [endpointUri] : LlmEndpointHelper.AnalysisCandidates(endpointUri, protocol.Path);
         if (!singleEndpoint && _preferredEndpoints.TryGetValue(route, out var preferred)

@@ -77,6 +77,47 @@ public sealed class LlmModelCatalogTests
     }
 
     [Theory]
+    [InlineData("https://generativelanguage.googleapis.com/v1beta/openai")]
+    [InlineData("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")]
+    public async Task Resolves_gemini_openai_models_endpoint_directly(string configuredEndpoint)
+    {
+        Uri? requested = null;
+        HttpRequestMessage? captured = null;
+        var catalog = CreateCatalog(request =>
+        {
+            requested = request.RequestUri;
+            captured = request;
+            return Task.FromResult(Response(HttpStatusCode.OK, """{"data":[{"id":"gemini-2.5-flash"}]}"""));
+        });
+
+        var result = await catalog.GetModelsAsync(new(configuredEndpoint, "gemini-key", LlmProtocolIds.OpenAiChat));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/openai/models", requested!.AbsoluteUri);
+        Assert.Equal("Bearer gemini-key", captured!.Headers.Authorization!.ToString());
+        Assert.Equal(["gemini-2.5-flash"], result.Models.Select(model => model.Id));
+    }
+
+    [Fact]
+    public async Task Falls_back_to_direct_models_path_when_v1_models_is_not_found()
+    {
+        var requestedPaths = new List<string>();
+        var catalog = CreateCatalog(request =>
+        {
+            requestedPaths.Add(request.RequestUri!.AbsolutePath);
+            return Task.FromResult(requestedPaths.Count == 1
+                ? Response(HttpStatusCode.NotFound, "")
+                : Response(HttpStatusCode.OK, """{"data":[{"id":"custom-model"}]}"""));
+        });
+
+        var result = await catalog.GetModelsAsync(new("https://provider.example/custom", "secret", LlmProtocolIds.OpenAiChat));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["/custom/v1/models", "/custom/models"], requestedPaths);
+        Assert.Equal(["custom-model"], result.Models.Select(model => model.Id));
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.Unauthorized, LlmModelCatalogFailure.Authentication)]
     [InlineData(HttpStatusCode.NotFound, LlmModelCatalogFailure.NotFound)]
     public async Task Maps_http_failures(HttpStatusCode status, LlmModelCatalogFailure expected)
