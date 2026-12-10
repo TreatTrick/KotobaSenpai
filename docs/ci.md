@@ -116,7 +116,7 @@ provider connection.
 dotnet test tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj -c Release --filter "FullyQualifiedName~PhrasePopupThemeTests"
 ```
 
-SDK 版本由仓库根的 `global.json` 固定（`10.0.100`，`rollForward: latestFeature`，
+SDK 版本由仓库根的 `global.json` 固定（`10.0.400`，`rollForward: latestFeature`，
 即接受同一 feature band 的更高补丁版本）。CI 通过 `actions/setup-dotnet` 读取该文件安装，
 本地与 CI 不会因为 SDK 差异而结论不同。
 
