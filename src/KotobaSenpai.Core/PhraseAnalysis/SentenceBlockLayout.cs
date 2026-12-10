@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Tokenization;
 
@@ -25,6 +26,10 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         var requests = new List<PhraseAnalysisRequest>();
         foreach (var segment in segments)
         {
+            var segmentText = string.Concat(segment.LineIndices.Select(i => lines[i].Text));
+            if (!JapaneseText.ContainsJapanese(segmentText))
+                continue;
+
             var segmentTokens = _tokenBuilder.Build(lines, segment);
             if (segmentTokens.References.Count == 0)
                 continue;
@@ -32,7 +37,7 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
             requests.Add(new PhraseAnalysisRequest(
                 recognitionId,
                 segment.SegmentId,
-                string.Concat(segment.LineIndices.Select(i => lines[i].Text)),
+                segmentText,
                 segmentTokens.References,
                 segmentTokens.LocalSpans,
                 language, translation));

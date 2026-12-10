@@ -26,6 +26,16 @@ public sealed class GeminiGenerateContentProtocol : ILlmProtocol
 
     public string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation = true)
     {
+        var generationConfig = new JsonObject
+        {
+            ["temperature"] = 0.0,
+            ["maxOutputTokens"] = 4096,
+            ["responseMimeType"] = "application/json",
+            ["responseJsonSchema"] = PhraseGroupSchema.ForRequest(includeSentenceTranslation),
+        };
+        if (GeminiThinkingConfig.BuildGenerateContentThinkingConfig(model) is { } thinkingConfig)
+            generationConfig["thinkingConfig"] = thinkingConfig;
+
         var payload = new JsonObject
         {
             ["systemInstruction"] = new JsonObject
@@ -38,13 +48,7 @@ public sealed class GeminiGenerateContentProtocol : ILlmProtocol
                     ["role"] = "user",
                     ["parts"] = new JsonArray(new JsonObject { ["text"] = userContent }),
                 }),
-            ["generationConfig"] = new JsonObject
-            {
-                ["temperature"] = 0.0,
-                ["maxOutputTokens"] = 4096,
-                ["responseMimeType"] = "application/json",
-                ["responseJsonSchema"] = PhraseGroupSchema.ForRequest(includeSentenceTranslation),
-            },
+            ["generationConfig"] = generationConfig,
         };
         return payload.ToJsonString(new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }

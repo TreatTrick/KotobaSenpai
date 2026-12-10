@@ -676,7 +676,7 @@ public sealed class LlmPhraseAnalyzerTests
         Assert.Equal("application/json", config.GetProperty("responseMimeType").GetString());
         Assert.True(config.TryGetProperty("responseJsonSchema", out var schema));
         Assert.False(config.TryGetProperty("responseSchema", out _));
-        Assert.False(config.TryGetProperty("thinkingConfig", out _));
+        Assert.Equal(0, config.GetProperty("thinkingConfig").GetProperty("thinkingBudget").GetInt32());
         Assert.True(schema.GetProperty("properties").GetProperty("words").GetProperty("items").GetProperty("properties").TryGetProperty("reading", out _));
     }
 
@@ -745,6 +745,7 @@ public sealed class LlmPhraseAnalyzerTests
         Assert.False(root.TryGetProperty("response_mime_type", out _));
         var config = root.GetProperty("generation_config");
         Assert.Equal(4096, config.GetProperty("max_output_tokens").GetInt32());
+        Assert.Equal("minimal", config.GetProperty("thinking_level").GetString());
         Assert.False(config.TryGetProperty("temperature", out _));
         var responseFormat = root.GetProperty("response_format");
         Assert.Equal("text", responseFormat.GetProperty("type").GetString());
@@ -764,6 +765,62 @@ public sealed class LlmPhraseAnalyzerTests
         var result = await analyzer.AnalyzeAsync(Request());
 
         Assert.Equal(PhraseAnalysisOutcome.MalformedJson, result.Outcome);
+    }
+
+    [Theory]
+    [InlineData("gemini-4-hydrogen", "low")]
+    [InlineData("gemini-4-neon", "low")]
+    [InlineData("gemini-3.8-flash", "low")]
+    [InlineData("gemini-3.1-pro-preview", "low")]
+    [InlineData("gemini-2.5-flash", "low")]
+    [InlineData("gemini-3.6-flash", "minimal")]
+    [InlineData("gemini-3.5-flash-lite", "minimal")]
+    [InlineData("gemini-3.1-flash-lite", "minimal")]
+    [InlineData("gemini-3-flash-preview", "minimal")]
+    public void Gemini_interactions_selects_lowest_supported_thinking_level_for_model(string model, string expectedLevel)
+    {
+        var body = new GeminiInteractionsProtocol().BuildBody("sys", "user", model);
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal(expectedLevel, doc.RootElement.GetProperty("generation_config").GetProperty("thinking_level").GetString());
+    }
+
+    [Theory]
+    [InlineData("gemini-2.5-flash", 0, null)]
+    [InlineData("models/gemini-2.5-flash", 0, null)]
+    [InlineData("gemini-2.5-flash-lite", 0, null)]
+    [InlineData("gemini-2.5-pro", 128, null)]
+    [InlineData("gemini-3.6-flash", null, "MINIMAL")]
+    [InlineData("gemini-3.5-flash-lite", null, "MINIMAL")]
+    [InlineData("gemini-3-flash-preview", null, "MINIMAL")]
+    [InlineData("gemini-4-hydrogen", null, "LOW")]
+    [InlineData("gemini-3.8-flash", null, "LOW")]
+    [InlineData("gemini-3.1-pro-preview", null, "LOW")]
+    [InlineData("gemini-2.0-flash", null, null)]
+    [InlineData("gemini-1.5-pro", null, null)]
+    public void Gemini_generateContent_selects_minimum_supported_thinking_config_for_model(
+        string model, int? expectedBudget, string? expectedLevel)
+    {
+        var body = new GeminiGenerateContentProtocol().BuildBody("sys", "user", model);
+        using var doc = JsonDocument.Parse(body);
+        var genConfig = doc.RootElement.GetProperty("generationConfig");
+
+        if (expectedBudget is null && expectedLevel is null)
+        {
+            Assert.False(genConfig.TryGetProperty("thinkingConfig", out _));
+            return;
+        }
+
+        var thinkingConfig = genConfig.GetProperty("thinkingConfig");
+        if (expectedBudget is { } budget)
+        {
+            Assert.Equal(budget, thinkingConfig.GetProperty("thinkingBudget").GetInt32());
+            Assert.False(thinkingConfig.TryGetProperty("thinkingLevel", out _));
+        }
+        else
+        {
+            Assert.Equal(expectedLevel, thinkingConfig.GetProperty("thinkingLevel").GetString());
+            Assert.False(thinkingConfig.TryGetProperty("thinkingBudget", out _));
+        }
     }
 
     private static PhraseAnalysisRequest Request()
