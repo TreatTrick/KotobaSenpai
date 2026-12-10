@@ -154,6 +154,42 @@ public sealed class WindowPickerTests
         Assert.DoesNotContain(handle, OverlayWindowRegistry.Snapshot());
     });
 
+    [Fact]
+    public Task Hovering_an_elevated_candidate_switches_the_outline_and_hint_and_restores_on_normal_windows() => RunSta(() =>
+    {
+        var surface = new RainbowWindow(
+            "Default hint",
+            target => $"Elevated: {target.Title}");
+        try
+        {
+            surface.ShowOverDesktop();
+            var canvas = Assert.IsType<Canvas>(surface.Content);
+            var outline = Assert.IsType<RainbowOutline>(canvas.Children[0]);
+            var hintBorder = Assert.IsType<Border>(canvas.Children[1]);
+            var hintText = Assert.IsType<TextBlock>(hintBorder.Child);
+
+            var elevated = new WindowPickerCandidate(
+                new WindowTarget((nint)0x1234, "Admin Game", new ScreenRect(100, 100, 640, 480)),
+                new ScreenRect(96, 96, 648, 488),
+                ProcessId: 4242,
+                ThreadId: 1111,
+                Dpi: 96,
+                RequiresElevation: true);
+
+            surface.Update(elevated, 200, 200);
+            Assert.True(outline.IsBlocked);
+            Assert.Equal("Elevated: Admin Game", hintText.Text);
+            Assert.True(hintBorder.BorderThickness.Left > 0);
+
+            var normal = elevated with { RequiresElevation = false };
+            surface.Update(normal, 200, 200);
+            Assert.False(outline.IsBlocked);
+            Assert.Equal("Default hint", hintText.Text);
+            Assert.Equal(0, hintBorder.BorderThickness.Left);
+        }
+        finally { surface.Close(); }
+    });
+
     private static Task RunSta(Action action)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

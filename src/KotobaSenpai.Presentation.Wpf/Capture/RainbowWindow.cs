@@ -12,22 +12,37 @@ namespace KotobaSenpai.Presentation.Wpf.Capture;
 /// <summary>Presents a retained window-selection outline and hint without owning native input hooks.</summary>
 internal sealed class RainbowWindow : DesktopOverlayWindow
 {
+    private static readonly SolidColorBrush BlockedHintBorderBrush = CreateFrozenBrush(Color.FromRgb(245, 158, 11));
     private readonly Canvas _canvas = new();
     private readonly RainbowOutline _outline = new();
+    private readonly TextBlock _hintText;
     private readonly Border _hint;
+    private readonly string _defaultHint;
+    private readonly Func<WindowTarget, string>? _elevatedHintFormatter;
 
-    public RainbowWindow(string? hint = null)
+    public RainbowWindow(string? hint = null, Func<WindowTarget, string>? elevatedHintFormatter = null)
     {
+        _defaultHint = hint ?? string.Empty;
+        _elevatedHintFormatter = elevatedHintFormatter;
+        _hintText = new TextBlock { Text = _defaultHint, Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap };
         _hint = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(235, 25, 28, 36)), CornerRadius = new CornerRadius(8),
+            Background = CreateFrozenBrush(Color.FromArgb(235, 25, 28, 36)),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12, 8, 12, 8),
-            Child = new TextBlock { Text = hint ?? string.Empty, Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap },
+            Child = _hintText,
             Visibility = hint is null ? Visibility.Collapsed : Visibility.Visible,
         };
         _canvas.Children.Add(_outline);
         _canvas.Children.Add(_hint);
         Content = _canvas;
+    }
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     internal void Follow(WindowPickerCandidate selected, ILogger logger)
@@ -76,8 +91,21 @@ internal sealed class RainbowWindow : DesktopOverlayWindow
             ? FromScreenPixels(new Rect(candidate.FrameBounds.X, candidate.FrameBounds.Y, candidate.FrameBounds.Width, candidate.FrameBounds.Height))
             : Rect.Empty;
         _outline.StrokeScale = (candidate?.Dpi ?? 96) / (96 * VisualTreeHelper.GetDpi(this).DpiScaleX);
+        _outline.IsBlocked = candidate?.RequiresElevation == true;
         _outline.InvalidateVisual();
         if (_hint.Visibility != Visibility.Visible) return;
+        if (candidate is { RequiresElevation: true } && _elevatedHintFormatter is not null)
+        {
+            _hintText.Text = _elevatedHintFormatter(candidate.Target);
+            _hint.BorderBrush = BlockedHintBorderBrush;
+            _hint.BorderThickness = new Thickness(1.5);
+        }
+        else
+        {
+            _hintText.Text = _defaultHint;
+            _hint.BorderBrush = null;
+            _hint.BorderThickness = new Thickness(0);
+        }
         var screen = WindowPickerCandidates.GetWorkAreaAt(x, y, DesktopBounds);
         var localScreen = FromScreenPixels(new Rect(screen.X, screen.Y, screen.Width, screen.Height));
         _hint.MaxWidth = Math.Max(1, localScreen.Width - 16);

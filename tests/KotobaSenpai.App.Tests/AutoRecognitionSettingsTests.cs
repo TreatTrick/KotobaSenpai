@@ -102,7 +102,7 @@ public sealed class AutoRecognitionSettingsTests
             new WordGroupingService(new FakeTokenizer(), new SentenceSegmenter(), new FakeSpanResolver()),
             new FakeOverlay(), KotobaSenpai.TestSupport.PhraseAnalysisStub.Create());
         var logger = new FakeLogger();
-        var selection = new TargetSelectionViewModel(new FakeWindowPicker(target), localizer, new UserMessageResolver(localizer), logger, frame => frame, ViewModelDependencies.Tracker(), ViewModelDependencies.Capture());
+        var selection = new TargetSelectionViewModel(new FakeWindowPicker(target), localizer, new UserMessageResolver(localizer), logger, frame => frame, ViewModelDependencies.Tracker(), ViewModelDependencies.Capture(), ViewModelDependencies.Elevation());
         var region = new FakeRegionSelector();
         var session = new RecognitionSessionController(workflow, settings, controller, logger);
         var actions = new KotobaSenpai.App.Reading.ReadingActions(selection, session, region, settings);

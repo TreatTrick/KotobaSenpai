@@ -17,6 +17,7 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
     private readonly ILogger _logger;
     private readonly ITargetWindowTracker _tracker;
     private readonly IWindowFrameCapture _capture;
+    private readonly IAppElevationService _elevationService;
     private readonly Func<CapturedFrame, CapturedFrame> _createPreview;
     private bool _disposed;
     private bool _recognitionActive;
@@ -26,7 +27,8 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
     public TargetSelectionViewModel(IWindowPicker picker, IStringLocalizer localizer,
         IUserMessageResolver messageResolver, ILogger logger, Func<CapturedFrame, CapturedFrame> createPreview,
         ITargetWindowTracker tracker,
-        IWindowFrameCapture capture)
+        IWindowFrameCapture capture,
+        IAppElevationService elevationService)
     {
         _picker = picker;
         _localizer = localizer;
@@ -34,6 +36,7 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
         _logger = logger;
         _tracker = tracker ?? throw new ArgumentNullException(nameof(tracker));
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
+        _elevationService = elevationService ?? throw new ArgumentNullException(nameof(elevationService));
         _createPreview = createPreview;
         _tracker.Changed += OnTargetStateChanged;
         _localizer.CultureChanged += OnCultureChanged;
@@ -140,6 +143,7 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
     private bool _targetClosed;
     private bool _awaitingRecognition;
     private Exception? _previewError;
+    private WindowTarget? _blockedElevatedTarget;
 
     public event EventHandler<WindowPreviewEventArgs>? PreviewReady;
     public long SelectionVersion { get; private set; }
@@ -148,23 +152,29 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
     [ObservableProperty] private bool _hasPreview;
     [ObservableProperty] private bool _hasPreviewError;
 
+    public bool HasElevatedTargetHint => _blockedElevatedTarget is not null && !_elevationService.IsCurrentProcessElevated;
+
     public string TargetTitle => SelectedWindow is null ? _localizer.Get(ResourceKeys.WindowPicker_Empty)
         : string.IsNullOrWhiteSpace(SelectedWindow.Title) ? _localizer.Get(ResourceKeys.WindowPicker_Untitled) : SelectedWindow.Title;
 
     public string SelectionButtonText => _localizer.Get(SelectedWindow is null ? ResourceKeys.WindowPicker_Select : ResourceKeys.WindowPicker_Reselect);
 
-    public string TargetStatus => _localizer.Get(_targetClosed ? ResourceKeys.WindowPicker_Closed
-        : IsPickingWindow ? ResourceKeys.WindowPicker_Picking
-        : _targetUnavailable ? ResourceKeys.WindowPicker_Unavailable
-        : _acquiringPreview ? ResourceKeys.WindowPicker_Loading
-        : HasPreviewError ? ResourceKeys.WindowPicker_PreviewFailed
-        : SelectedWindow is null ? ResourceKeys.WindowPicker_EmptyHint : ResourceKeys.WindowPicker_Selected);
+    public string TargetStatus => IsPickingWindow
+        ? _localizer.Get(ResourceKeys.WindowPicker_Picking)
+        : _blockedElevatedTarget is { } blocked && !_elevationService.IsCurrentProcessElevated
+            ? FormatElevatedStatus(blocked)
+            : _localizer.Get(_targetClosed ? ResourceKeys.WindowPicker_Closed
+                : _targetUnavailable ? ResourceKeys.WindowPicker_Unavailable
+                : _acquiringPreview ? ResourceKeys.WindowPicker_Loading
+                : HasPreviewError ? ResourceKeys.WindowPicker_PreviewFailed
+                : SelectedWindow is null ? ResourceKeys.WindowPicker_EmptyHint : ResourceKeys.WindowPicker_Selected);
 
     public string PreviewError => _previewError is null ? string.Empty : _messageResolver.Resolve(_previewError, ErrorCodes.WindowCaptureFailed);
 
     private bool CanOperate() => !_disposed && !IsSelectingWindow;
     private bool CanRetryPreview() => CanOperate() && HasPreviewError && SelectedWindow is not null
         && !_targetUnavailable && !_recognitionActive;
+    private bool CanRestartAsAdministrator() => CanOperate() && HasElevatedTargetHint;
 
     [RelayCommand(CanExecute = nameof(CanOperate))]
     private async Task SelectWindowAsync()
@@ -172,6 +182,7 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
         if (!CanOperate()) return;
         using var cancellation = new CancellationTokenSource();
         _selectionCancellation = cancellation;
+        _blockedElevatedTarget = null;
         IsSelectingWindow = true;
         try
         {
@@ -179,7 +190,20 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
             IsPickingWindow = true;
             try { target = await _picker.PickAsync(cancellation.Token); }
             finally { IsPickingWindow = false; }
-            if (target is null || cancellation.IsCancellationRequested || _disposed) return;
+            if (cancellation.IsCancellationRequested || _disposed) return;
+            if (target is null)
+            {
+                if (_picker.LastBlockedElevatedTarget is { } blocked && !_elevationService.IsCurrentProcessElevated)
+                {
+                    _blockedElevatedTarget = blocked;
+                    if (string.IsNullOrWhiteSpace(blocked.Title))
+                        SetStatus(ResourceKeys.WindowPicker_ElevatedStatusUntitled);
+                    else
+                        SetStatus(ResourceKeys.WindowPicker_ElevatedStatus, blocked.Title);
+                }
+                return;
+            }
+            _blockedElevatedTarget = null;
             _committingSelection = true;
             try
             {
@@ -203,6 +227,27 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
             NotifySelectionState();
         }
     }
+
+    [RelayCommand(CanExecute = nameof(CanRestartAsAdministrator))]
+    private void RestartAsAdministrator()
+    {
+        if (!CanRestartAsAdministrator()) return;
+        try
+        {
+            var outcome = _elevationService.RestartAsAdministrator();
+            if (outcome == ElevationRestartOutcome.CancelledByUser)
+                _logger.LogInformation("User cancelled the UAC prompt to restart as Administrator.");
+        }
+        catch (Exception exception)
+        {
+            SetError(exception, ErrorCodes.WindowSelectionFailed);
+        }
+    }
+
+    private string FormatElevatedStatus(WindowTarget blocked)
+        => string.IsNullOrWhiteSpace(blocked.Title)
+            ? _localizer.Get(ResourceKeys.WindowPicker_ElevatedStatusUntitled)
+            : _localizer.Get(ResourceKeys.WindowPicker_ElevatedStatus, blocked.Title);
 
     [RelayCommand(CanExecute = nameof(CanRetryPreview))]
     private async Task RetryPreviewAsync()
@@ -343,8 +388,10 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
         OnPropertyChanged(nameof(TargetStatus));
         OnPropertyChanged(nameof(PreviewError));
         OnPropertyChanged(nameof(SelectionButtonText));
+        OnPropertyChanged(nameof(HasElevatedTargetHint));
         SelectWindowCommand.NotifyCanExecuteChanged();
         RetryPreviewCommand.NotifyCanExecuteChanged();
+        RestartAsAdministratorCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsTargetReady));
     }
 

@@ -14,6 +14,8 @@ public sealed class Win32WindowPicker(IStringLocalizer localizer, ILogger logger
     private RainbowWindow? _highlight;
     private nint _highlightTarget;
 
+    public WindowTarget? LastBlockedElevatedTarget { get; private set; }
+
     public void Highlight(WindowTarget? target) => Highlight(target, Environment.ProcessId);
 
     internal void Highlight(WindowTarget? target, int excludedProcessId)
@@ -41,8 +43,13 @@ public sealed class Win32WindowPicker(IStringLocalizer localizer, ILogger logger
         RainbowWindow? outline = null;
         try
         {
+            LastBlockedElevatedTarget = null;
             Highlight(null);
-            outline = new RainbowWindow(localizer.Get("WindowPicker_Hint"));
+            outline = new RainbowWindow(
+                localizer.Get("WindowPicker_Hint"),
+                target => string.IsNullOrWhiteSpace(target.Title)
+                    ? localizer.Get("WindowPicker_ElevatedHintUntitled")
+                    : localizer.Get("WindowPicker_ElevatedHint", target.Title));
             outline.ShowOverDesktop();
             var session = new WindowPickingSession(logger, cancellationToken);
             WindowPickHover? latest = null;
@@ -62,7 +69,12 @@ public sealed class Win32WindowPicker(IStringLocalizer localizer, ILogger logger
                 });
             }
             session.HoverChanged += UpdateHover;
-            try { return await session.RunAsync(); }
+            try
+            {
+                var selected = await session.RunAsync();
+                LastBlockedElevatedTarget = selected is null ? session.LastBlockedElevatedTarget : null;
+                return selected;
+            }
             finally
             {
                 Volatile.Write(ref finished, 1);

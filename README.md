@@ -144,6 +144,8 @@ Open **About** to check GitHub for the latest stable release. Download the updat
 2. Select the game window.
 3. Start recognition and read.
 
+> **Troubleshooting elevated games:** If Steam or your game is running as Administrator, Windows blocks normal-privilege apps from picking or overlaying it. Point at the window during picking to see the Administrator warning, then click **Restart as Administrator** in KotobaSenpai (or launch KotobaSenpai as Administrator).
+
 ## License
 
 KotobaSenpai's original code is licensed under the [MIT License](LICENSE).

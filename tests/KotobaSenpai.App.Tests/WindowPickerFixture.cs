@@ -51,7 +51,8 @@ internal static class WindowPickerFixture
             new Renderer(), KotobaSenpai.TestSupport.PhraseAnalysisStub.Create());
         var settings = new Settings();
         var selection = new TargetSelectionViewModel(new Win32WindowPicker(localizer, logger), localizer,
-            new UserMessageResolver(localizer), logger, KotobaSenpai.App.Controls.WindowPreviewFlight.CreateThumbnailFrame, tracker, capture);
+            new UserMessageResolver(localizer), logger, KotobaSenpai.App.Controls.WindowPreviewFlight.CreateThumbnailFrame, tracker, capture,
+            new WindowsAppElevationService(() => application.Shutdown()));
         var region = new RegionSelectorWindow(settings, localizer, tracker);
         var session = new RecognitionSessionController(workflow, settings, logger: logger);
         var actions = new KotobaSenpai.App.Reading.ReadingActions(selection, session, region, settings, tracker);

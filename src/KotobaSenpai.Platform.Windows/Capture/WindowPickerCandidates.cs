@@ -9,14 +9,14 @@ namespace KotobaSenpai.Platform.Windows.Capture;
 /// <summary>Reads native window identities, bounds and visible candidates independently of presentation.</summary>
 internal static class WindowPickerCandidates
 {
-    public static WindowPickerCandidate? ResolveAt(int x, int y, int excludedProcessId)
+    public static WindowPickerCandidate? ResolveAt(int x, int y, int excludedProcessId, Func<uint, bool>? requiresElevation = null)
     {
         var point = new WindowPickerNativeMethods.Point { X = x, Y = y };
         var helpers = OverlayWindowRegistry.Snapshot();
         var hit = WindowPickerNativeMethods.GetAncestor(WindowPickerNativeMethods.WindowFromPoint(point), 2);
         WindowPickerNativeMethods.GetWindowThreadProcessId(hit, out var processId);
         if (hit != 0 && processId != excludedProcessId && !helpers.Contains(hit))
-            return ReadCandidate(hit, excludedProcessId);
+            return ReadCandidate(hit, excludedProcessId, requiresElevation);
 
         WindowPickerCandidate? result = null;
         // Only our own presentation surfaces are skipped; a real external window blocks windows behind it.
@@ -27,7 +27,7 @@ internal static class WindowPickerCandidates
                 || IsCloaked(handle) || !WindowPickerNativeMethods.GetWindowRect(handle, out var bounds)) return true;
             if (WindowPickerNativeMethods.DwmGetWindowAttribute(handle, 9, out WindowPickerNativeMethods.Rect visible, 16) >= 0) bounds = visible;
             if (x < bounds.Left || x >= bounds.Right || y < bounds.Top || y >= bounds.Bottom) return true;
-            result = ReadCandidate(handle, excludedProcessId);
+            result = ReadCandidate(handle, excludedProcessId, requiresElevation);
             return false;
         }, 0);
         return result;
@@ -36,7 +36,7 @@ internal static class WindowPickerCandidates
     private static bool IsCloaked(nint handle)
         => WindowPickerNativeMethods.DwmGetWindowAttribute(handle, 14, out uint cloaked, sizeof(uint)) >= 0 && cloaked != 0;
 
-    public static WindowPickerCandidate? ReadCandidate(nint handle, int excludedProcessId)
+    public static WindowPickerCandidate? ReadCandidate(nint handle, int excludedProcessId, Func<uint, bool>? requiresElevation = null)
     {
         var threadId = WindowPickerNativeMethods.GetWindowThreadProcessId(handle, out var processId);
         if (handle == 0 || processId == excludedProcessId || threadId == 0
@@ -59,7 +59,7 @@ internal static class WindowPickerCandidates
             return null;
         return new(new WindowTarget(handle, title.ToString(), new ScreenRect(origin.X, origin.Y, client.Right, client.Bottom)),
             new ScreenRect(frame.Left, frame.Top, frame.Right - frame.Left, frame.Bottom - frame.Top),
-            processId, threadId, WindowPickerNativeMethods.GetDpiForWindow(handle));
+            processId, threadId, WindowPickerNativeMethods.GetDpiForWindow(handle), requiresElevation?.Invoke(processId) == true);
     }
 
     public static bool HasSameIdentity(nint handle, uint threadId, uint processId)

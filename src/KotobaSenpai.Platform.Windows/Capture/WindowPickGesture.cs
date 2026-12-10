@@ -4,7 +4,7 @@ using KotobaSenpai.Core.TargetWindow;
 namespace KotobaSenpai.Platform.Windows.Capture;
 
 internal sealed record WindowPickerCandidate(
-    WindowTarget Target, ScreenRect FrameBounds, uint ProcessId, uint ThreadId, uint Dpi);
+    WindowTarget Target, ScreenRect FrameBounds, uint ProcessId, uint ThreadId, uint Dpi, bool RequiresElevation = false);
 
 /// <summary>Consumes a complete click before committing a candidate.</summary>
 internal sealed class WindowPickGesture
