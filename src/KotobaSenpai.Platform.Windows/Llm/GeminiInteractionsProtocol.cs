@@ -35,6 +35,7 @@ public sealed class GeminiInteractionsProtocol : ILlmProtocol
             ["generation_config"] = new JsonObject
             {
                 ["max_output_tokens"] = 4096,
+                ["thinking_level"] = GeminiThinkingConfig.SelectInteractionsThinkingLevel(model),
             },
             ["response_format"] = new JsonObject
             {

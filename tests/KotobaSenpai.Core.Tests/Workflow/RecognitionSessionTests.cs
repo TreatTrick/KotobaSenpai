@@ -50,7 +50,7 @@ public sealed class RecognitionSessionTests
         await session.RecognizeAsync(Target);
         await session.SetAutoRecognitionAsync(true, Target);
         analyzer.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        recognizer.Text = "ChangedSentence.";
+        recognizer.Text = "変わった文。";
 
         await automatic.TriggerAsync().WaitAsync(TimeSpan.FromSeconds(1));
         Assert.Equal(2, analyzer.Calls);
@@ -70,10 +70,10 @@ public sealed class RecognitionSessionTests
     {
         var analyzer = new Analyzer
         {
-            ImmediatelyComplete = "FirstSentence.",
+            ImmediatelyComplete = "最初の文。",
             Pending = new(TaskCreationOptions.RunContinuationsAsynchronously),
         };
-        var recognizer = new Recognizer { Text = "FirstSentence.\nSecondSentence." };
+        var recognizer = new Recognizer { Text = "最初の文。\n次の文。" };
         using var workflow = CreateWorkflow(recognizer, analyzer, new Overlay());
         using var session = new RecognitionSessionController(workflow, new Settings());
         var pending = session.RecognizeAsync(Target);
@@ -116,7 +116,7 @@ public sealed class RecognitionSessionTests
     public async Task Pausing_a_batch_prevents_queued_sentences_from_reaching_the_provider()
     {
         var analyzer = new Analyzer { Pending = new(TaskCreationOptions.RunContinuationsAsynchronously) };
-        var recognizer = new Recognizer { Text = string.Join('\n', Enumerable.Range(0, 8).Select(i => "Sentence" + i)) };
+        var recognizer = new Recognizer { Text = string.Join('\n', Enumerable.Range(0, 8).Select(i => "例文" + i + "。")) };
         using var workflow = CreateWorkflow(recognizer, analyzer, new Overlay());
         using var session = new RecognitionSessionController(workflow, new Settings());
         var pending = session.RecognizeAsync(Target);
@@ -182,7 +182,7 @@ public sealed class RecognitionSessionTests
         Assert.True(automatic.IsRunning);
 
         session.PauseAndHide();
-        recognizer.Text = "ChangedSentence.";
+        recognizer.Text = "変わった文。";
         await session.SetAutoRecognitionAsync(false, Target);
         await session.ResumeAsync(Target);
         Assert.Equal(2, analyzer.Calls);
@@ -277,7 +277,7 @@ public sealed class RecognitionSessionTests
     private sealed class Recognizer : IWindowWordRecognizer
     {
         public int Calls { get; private set; }
-        public string Text { get; set; } = "InitialSentence.";
+        public string Text { get; set; } = "初期の文。";
         public bool Fail { get; set; }
         public Task<WordRecognitionResult> RecognizeAsync(Guid id, WindowTarget target, CancellationToken cancellationToken = default, ScreenRect? region = null)
         {

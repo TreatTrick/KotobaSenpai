@@ -359,3 +359,69 @@ internal sealed class CharTokenizer : ITokenizer
             c.ToString(), c.ToString(), c.ToString(), c.ToString(), c.ToString(), c.ToString(),
             new PartsOfSpeech("", "", "", ""), "", "", "", i)).ToArray();
 }
+
+public sealed class NonJapaneseSegmentFilterTests
+{
+    [Fact]
+    public async Task Mixed_recognition_skips_non_japanese_segments_before_calling_provider()
+    {
+        var analyzer = new RecordingAnalyzer();
+        var orchestrator = new PhraseAnalysisOrchestrator(analyzer, tokenBuilder: new SentenceTokenBuilder(new CharTokenizer()));
+
+        var result = await orchestrator.AnalyzeAsync(Guid.NewGuid(),
+        [
+            Line("今日はいい天気だ。", y: 0),
+            Line("CLn8Cl181286charactesMPlaintext", y: 50),
+        ]);
+
+        Assert.Equal(PhraseAnalysisOutcome.Success, result.Outcome);
+        var sent = Assert.Single(analyzer.Requests);
+        Assert.Equal("今日はいい天気だ。", sent.SegmentText);
+    }
+
+    [Theory]
+    [InlineData("12345")]
+    [InlineData("UTF-8")]
+    [InlineData("「」")]
+    public async Task Pure_non_japanese_recognition_makes_zero_provider_calls_and_succeeds(string text)
+    {
+        var analyzer = new RecordingAnalyzer();
+        var orchestrator = new PhraseAnalysisOrchestrator(analyzer, tokenBuilder: new SentenceTokenBuilder(new CharTokenizer()));
+
+        var result = await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(text)]);
+
+        Assert.Equal(PhraseAnalysisOutcome.Success, result.Outcome);
+        Assert.Empty(analyzer.Requests);
+    }
+
+    [Theory]
+    [InlineData("HPが100回復した。")]
+    [InlineData("ｶﾀｶﾅ")]
+    public async Task Segments_containing_japanese_or_halfwidth_kana_are_sent_to_provider(string text)
+    {
+        var analyzer = new RecordingAnalyzer();
+        var orchestrator = new PhraseAnalysisOrchestrator(analyzer, tokenBuilder: new SentenceTokenBuilder(new CharTokenizer()));
+
+        var result = await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(text)]);
+
+        Assert.Equal(PhraseAnalysisOutcome.Success, result.Outcome);
+        var sent = Assert.Single(analyzer.Requests);
+        Assert.Equal(text, sent.SegmentText);
+    }
+
+    private static OcrLine Line(string text, int y = 0)
+        => new(text.Select((c, i) => new OcrWord(c.ToString(), new ScreenRect(i * 10, y, 10, 20))).ToArray());
+
+    private sealed class RecordingAnalyzer : ILlmPhraseAnalyzer
+    {
+        public List<PhraseAnalysisRequest> Requests { get; } = [];
+
+        public Task<PhraseAnalysisResult> AnalyzeAsync(
+            PhraseAnalysisRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, []));
+        }
+    }
+}
