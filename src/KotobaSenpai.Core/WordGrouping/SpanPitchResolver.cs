@@ -20,7 +20,7 @@ public sealed class SpanPitchResolver : ISpanPitchResolver
     {
         var results = new SpanPitch?[words.Count];
         var requests = new HashSet<(string Surface, string Reading)>();
-        var pending = new List<(int Index, string Surface, string Normalized, string Reading)>();
+        var pending = new List<(int Index, string Surface, string Normalized, string? KanjiHeadword, string Reading)>();
         for (var index = 0; index < words.Count; index++)
         {
             var word = words[index];
@@ -36,19 +36,24 @@ public sealed class SpanPitchResolver : ISpanPitchResolver
                 results[index] = manual;
                 continue;
             }
+
+            var kanjiHeadword = TryGetUniqueKanjiHeadword(word, reading);
             requests.Add((word.Surface, reading));
             requests.Add((normalized, reading));
-            pending.Add((index, word.Surface, normalized, reading));
+            if (kanjiHeadword is not null)
+                requests.Add((kanjiHeadword, reading));
+            pending.Add((index, word.Surface, normalized, kanjiHeadword, reading));
         }
 
         if (requests.Count == 0)
             return results;
 
         var entries = _dictionary.FindByKeys(requests);
-        foreach (var (index, surface, normalized, reading) in pending)
+        foreach (var (index, surface, normalized, kanjiHeadword, reading) in pending)
         {
             results[index] = Find(entries, surface, reading, SpanPitchSource.Dictionary)
-                ?? (surface != normalized ? Find(entries, normalized, reading, SpanPitchSource.Dictionary) : null);
+                ?? (surface != normalized ? Find(entries, normalized, reading, SpanPitchSource.Dictionary) : null)
+                ?? (kanjiHeadword is not null ? Find(entries, kanjiHeadword, reading, SpanPitchSource.Dictionary) : null);
             var moraCount = PitchAccent.SplitMorae(reading).Count;
             if (results[index] is null && WhitelistedCounterPitchRules.ResolvePosition(surface, reading) is int position
                 && position <= moraCount)
@@ -59,6 +64,37 @@ public sealed class SpanPitchResolver : ISpanPitchResolver
                 results[index] = new SpanPitch(reading, [morphologicalPosition], SpanPitchSource.MorphologicalRule);
         }
         return results;
+    }
+
+    private static string? TryGetUniqueKanjiHeadword(GroupedWord word, string reading)
+    {
+        if (JapaneseText.ContainsKanji(word.Surface) || word.Entries.Count == 0)
+            return null;
+
+        if (word.SourceTokens.All(token => token.PartsOfSpeech.Pos1 is "助詞" or "助動詞" or "補助記号" or "記号"))
+            return null;
+
+        string? matchedHeadword = null;
+        foreach (var entry in word.Entries)
+        {
+            if (!string.Equals(Kana.ToHiragana(entry.Reading), reading, StringComparison.Ordinal))
+                continue;
+
+            if (matchedHeadword is null)
+                matchedHeadword = entry.Headword;
+            else if (!string.Equals(matchedHeadword, entry.Headword, StringComparison.Ordinal))
+                return null;
+        }
+
+        if (matchedHeadword is null)
+            return null;
+
+        if (JapaneseText.ContainsKanji(matchedHeadword))
+            return matchedHeadword;
+
+        return !string.IsNullOrWhiteSpace(word.LookupKey) && JapaneseText.ContainsKanji(word.LookupKey)
+            ? word.LookupKey
+            : null;
     }
 
     private static SpanPitch? Find(

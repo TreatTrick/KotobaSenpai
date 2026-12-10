@@ -10,6 +10,7 @@ public sealed class CorrectedWordPitchTests
     [Theory]
     [InlineData("頭", "アタマ", "垂れる", "タレル", "こうべをたれる", "こうべ")]
     [InlineData("踵", "カカト", "返す", "カエス", "きびすをかえす", "きびす")]
+    [InlineData("頭", "アタマ", "振る", "フル", "かぶりをふる", "かぶり")]
     public void Keeps_dictionary_word_pitch_separate_from_the_phrase_pitch(string noun, string nounReading,
         string verb, string verbReading, string correctedReading, string correctedNounReading)
     {
@@ -126,6 +127,26 @@ public sealed class CorrectedWordPitchTests
         Assert.NotNull(meaning.PitchAccents);
         Assert.Equal([("いい", (int?)1), ("天気", 1)],
             meaning.PitchAccents.Select(pitch => (pitch.Surface, pitch.AccentPosition)));
+    }
+
+    [Fact]
+    public void Restores_atama_wo_furu_pitch_accents_when_contextual_reading_reverts_kaburi_wo_furu()
+    {
+        var tokens = new[]
+        {
+            new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "", "", "3", 0),
+            new Token("を", "を", "を", "ヲ", "ヲ", "オ", new("助詞", "格助詞", "", ""), "", "", "*", 1),
+            new Token("振る", "振る", "振る", "フル", "フル", "フル", new("動詞", "一般", "", ""), "五段-ラ行", "終止形-一般", "0", 2),
+        };
+        var word = new GroupedWord(new LookupSpan(tokens, "頭を振る", [], overriddenReading: "かぶりをふる"),
+            new ScreenRect(0, 0, 80, 20));
+        Assert.True(word.HasOverriddenReading);
+
+        var reverted = word.WithContextualReading("あたまをふる");
+
+        Assert.False(reverted.HasOverriddenReading);
+        Assert.Equal([("頭", (int?)3), ("を", null), ("振る", 0)],
+            reverted.PitchAccents.Select(pitch => (pitch.Surface, pitch.AccentPosition)));
     }
 
     private static GroupedWord CreateWord(Token[] tokens, string correctedReading)

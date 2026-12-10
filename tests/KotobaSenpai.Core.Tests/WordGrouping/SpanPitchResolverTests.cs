@@ -136,6 +136,166 @@ public sealed class SpanPitchResolverTests
         Assert.Null(results[4]);
     }
 
+    [Fact]
+    public void FallsBackToUniqueKanjiEntryForPureKanaWords()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries = { [("何", "なに")] = [1] },
+        };
+        var nani = new GroupedWord(
+            new LookupSpan(
+                [new Token("なに", "何", "なに", "ナニ", "ナニ", "ナニ", new("名詞", "普通名詞", "", ""), "", "", "0", 0)],
+                "何",
+                [new DictionaryEntry("何", "なに", [])]),
+            new ScreenRect(0, 0, 20, 10));
+
+        var pitch = Assert.Single(new SpanPitchResolver(dictionary).Resolve([nani]));
+
+        Assert.NotNull(pitch);
+        Assert.Equal(SpanPitchSource.Dictionary, pitch.Source);
+        Assert.Equal([1], pitch.Positions);
+    }
+
+    [Fact]
+    public void PrefersExactKanaDictionaryEntryOverKanjiFallback()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries =
+            {
+                [("なに", "なに")] = [0],
+                [("何", "なに")] = [1],
+            },
+        };
+        var nani = new GroupedWord(
+            new LookupSpan(
+                [new Token("なに", "何", "なに", "ナニ", "ナニ", "ナニ", new("名詞", "普通名詞", "", ""), "", "", "0", 0)],
+                "何",
+                [new DictionaryEntry("何", "なに", [])]),
+            new ScreenRect(0, 0, 20, 10));
+
+        var pitch = Assert.Single(new SpanPitchResolver(dictionary).Resolve([nani]));
+
+        Assert.NotNull(pitch);
+        Assert.Equal(SpanPitchSource.Dictionary, pitch.Source);
+        Assert.Equal([0], pitch.Positions);
+    }
+
+    [Fact]
+    public void DoesNotFallBackToKanjiHeadwordWhenPureKanaWordHasMultipleEntries()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries =
+            {
+                [("橋", "はし")] = [2],
+                [("箸", "はし")] = [1],
+            },
+        };
+        var hashi = new GroupedWord(
+            new LookupSpan(
+                [new Token("はし", "橋", "はし", "ハシ", "ハシ", "ハシ", new("名詞", "普通名詞", "", ""), "", "", "0", 0)],
+                "はし",
+                [new DictionaryEntry("橋", "はし", []), new DictionaryEntry("箸", "はし", [])]),
+            new ScreenRect(0, 0, 20, 10));
+
+        var pitch = Assert.Single(new SpanPitchResolver(dictionary).Resolve([hashi]));
+
+        Assert.Null(pitch);
+        Assert.DoesNotContain(("橋", "はし"), dictionary.LastRequest);
+        Assert.DoesNotContain(("箸", "はし"), dictionary.LastRequest);
+    }
+
+    [Fact]
+    public void DoesNotQueryKanjiHeadwordWhenPureKanaInflectedFormHasDifferentReadingFromEntry()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries = { [("食べる", "たべて")] = [2] },
+        };
+        var tabete = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("たべ", "食べる", "たべる", "タベ", "タベル", "タベ",
+                        new("動詞", "一般", "", ""), "下一段-バ行", "連用形-一般", "2", 0, "C1", "M4@1"),
+                    new Token("て", "て", "て", "テ", "テ", "テ",
+                        new("助詞", "接続助詞", "", ""), "*", "*", "*", 2, "動詞%F1,形容詞%F2@-1", "*"),
+                ],
+                "食べる",
+                [new DictionaryEntry("食べる", "たべる", [])]),
+            new ScreenRect(0, 0, 30, 10));
+
+        var pitch = Assert.Single(new SpanPitchResolver(dictionary).Resolve([tabete]));
+
+        Assert.NotNull(pitch);
+        Assert.Equal(SpanPitchSource.MorphologicalRule, pitch.Source);
+        Assert.Equal([1], pitch.Positions);
+        Assert.DoesNotContain(("食べる", "たべて"), dictionary.LastRequest);
+    }
+
+    [Fact]
+    public void FallsBackToKanjiLookupKeyWhenSinglePureKanaEntryUsesKanaHeadword()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries = { [("何", "なに")] = [1] },
+        };
+        var nani = new GroupedWord(
+            new LookupSpan(
+                [new Token("なに", "何", "なに", "ナニ", "ナニ", "ナニ", new("名詞", "普通名詞", "", ""), "", "", "0", 0)],
+                "何",
+                [new DictionaryEntry("なに", "なに", [])]),
+            new ScreenRect(0, 0, 20, 10));
+
+        var pitch = Assert.Single(new SpanPitchResolver(dictionary).Resolve([nani]));
+
+        Assert.NotNull(pitch);
+        Assert.Equal(SpanPitchSource.Dictionary, pitch.Source);
+        Assert.Equal([1], pitch.Positions);
+    }
+
+    [Fact]
+    public void FallsBackToUniqueKanjiHeadwordAcrossMultipleReadingsOfSameKanjiEntry()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries = { [("何", "なに")] = [1] },
+        };
+        var nani = new GroupedWord(
+            new LookupSpan(
+                [new Token("なに", "何", "なに", "ナニ", "ナニ", "ナニ", new("名詞", "普通名詞", "", ""), "", "", "0", 0)],
+                "何",
+                [new DictionaryEntry("何", "なに", []), new DictionaryEntry("何", "なん", [])]),
+            new ScreenRect(0, 0, 20, 10));
+
+        var pitch = Assert.Single(new SpanPitchResolver(dictionary).Resolve([nani]));
+
+        Assert.NotNull(pitch);
+        Assert.Equal(SpanPitchSource.Dictionary, pitch.Source);
+        Assert.Equal([1], pitch.Positions);
+    }
+
+    [Fact]
+    public void DoesNotFallBackToKanjiHeadwordForPureFunctionTokens()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries = { [("手", "て")] = [1] },
+        };
+        var particleTe = new GroupedWord(
+            new LookupSpan(
+                [new Token("て", "て", "て", "テ", "テ", "テ", new("助詞", "接続助詞", "", ""), "*", "*", "*", 0)],
+                "て",
+                [new DictionaryEntry("手", "て", [])]),
+            new ScreenRect(0, 0, 20, 10));
+
+        var pitch = Assert.Single(new SpanPitchResolver(dictionary).Resolve([particleTe]));
+
+        Assert.Null(pitch);
+        Assert.DoesNotContain(("手", "て"), dictionary.LastRequest);
+    }
+
     private static GroupedWord Word(string surface, string reading, string? lemma = null)
         => new(new Token(surface, lemma ?? surface, lemma ?? surface, reading, reading, reading,
             new("名詞", "", "", ""), "", "", "", 0), new ScreenRect(0, 0, 10, 10));

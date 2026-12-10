@@ -135,6 +135,24 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal([("踵", (int?)0), ("を", null), ("返して", 1)],
             heel.CorrectedPitchAccents.Select(segment => (segment.Surface, segment.AccentPosition)));
 
+        var shakeHead = FindWord(pipeline.Analyze("彼は否定して頭を振る。"), "頭を振る");
+        Assert.Equal("かぶりをふる", Kana.ToHiragana(shakeHead.Reading));
+        Assert.True(shakeHead.HasOverriddenReading);
+        Assert.Null(shakeHead.SpanPitch);
+        Assert.NotNull(shakeHead.WordPitch);
+        Assert.Equal("頭", shakeHead.WordPitch.Surface);
+        Assert.Equal("かぶり", shakeHead.WordPitch.Reading);
+        Assert.Equal([3, 1, 0], shakeHead.WordPitch.Positions);
+        Assert.Equal([("頭", (int?)3), ("を", null), ("振る", 0)],
+            shakeHead.CorrectedPitchAccents.Select(segment => (segment.Surface, segment.AccentPosition)));
+
+        var shookHead = FindWord(pipeline.Analyze("頭を振った。"), "頭を振った");
+        Assert.Equal("かぶりをふった", Kana.ToHiragana(shookHead.Reading));
+        Assert.Null(shookHead.SpanPitch);
+        Assert.NotNull(shookHead.WordPitch);
+        Assert.Equal([("頭", (int?)3), ("を", null), ("振った", 0)],
+            shookHead.CorrectedPitchAccents.Select(segment => (segment.Surface, segment.AccentPosition)));
+
         // Homophones with distinct kanji keep isolated dictionary pitch.
         var homophones = pipeline.Analyze("雨と飴、橋と箸と端。");
         Assert.Equal(1, FindWord(homophones, "雨").SpanPitch!.Positions[0]);
@@ -142,6 +160,51 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(2, FindWord(homophones, "橋").SpanPitch!.Positions[0]);
         Assert.Equal(1, FindWord(homophones, "箸").SpanPitch!.Positions[0]);
         Assert.Equal(0, FindWord(homophones, "端").SpanPitch!.Positions[0]);
+    }
+
+    [Theory]
+    [InlineData("時間が過ぎる。", "過ぎる", "すぎる", 2, SpanPitchSource.Dictionary, "[2] LH↓L")]
+    [InlineData("過ぎて。", "過ぎて", "すぎて", 1, SpanPitchSource.MorphologicalRule, "[1] H↓LL")]
+    [InlineData("時間が過ぎてしまった。", "過ぎて", "すぎて", 1, SpanPitchSource.MorphologicalRule, "[1] H↓LL")]
+    [InlineData("多すぎる。", "多すぎる", "おおすぎる", 4, SpanPitchSource.MorphologicalRule, "[4] LHHH↓L")]
+    [InlineData("多すぎて。", "多すぎて", "おおすぎて", 3, SpanPitchSource.MorphologicalRule, "[3] LHH↓LL")]
+    [InlineData("宿題が多すぎて大変だ。", "多すぎて", "おおすぎて", 3, SpanPitchSource.MorphologicalRule, "[3] LHH↓LL")]
+    [InlineData("なにが起きたの？", "なに", "なに", 1, SpanPitchSource.Dictionary, "[1] H↓L")]
+    [InlineData("何が起きたの？", "何", "なん", 1, SpanPitchSource.Dictionary, "[1] H↓L")]
+    [InlineData("かわいい。", "かわいい", "かわいい", 3, SpanPitchSource.Dictionary, "[3] LHH↓L")]
+    [InlineData("きれいだ。", "きれい", "きれい", 1, SpanPitchSource.Dictionary, "[1] H↓LL")]
+    [InlineData("ほんとうだ。", "ほんとう", "ほんとう", 0, SpanPitchSource.Dictionary, "[0] LHHH")]
+    public void Sugiru_compounds_and_unique_kana_headwords_resolve_expected_pitch_end_to_end(
+        string sentence,
+        string targetSurface,
+        string expectedReading,
+        int expectedPrimary,
+        SpanPitchSource expectedSource,
+        string expectedNotation)
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var word = FindWord(pipeline.Analyze(sentence), targetSurface);
+        Assert.Equal(expectedReading, Kana.ToHiragana(word.Reading));
+        Assert.NotNull(word.SpanPitch);
+        Assert.Equal(expectedSource, word.SpanPitch.Source);
+        Assert.Equal(expectedPrimary, word.SpanPitch.Positions[0]);
+
+        var pattern = PitchAccent.CreatePattern(expectedReading, word.SpanPitch.Positions[0]);
+        Assert.NotNull(pattern);
+        Assert.Equal(expectedNotation, pattern.Notation);
+    }
+
+    [Fact]
+    public void Particles_with_multiple_kanji_homophones_do_not_resolve_kanji_pitch_end_to_end()
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var words = pipeline.Analyze("なにが起きたの？");
+        Assert.Null(FindWord(words, "が").SpanPitch);
+        Assert.Null(FindWord(words, "の").SpanPitch);
     }
 
     [Theory]
