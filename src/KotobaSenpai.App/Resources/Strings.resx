@@ -527,10 +527,10 @@ Preferred model (optional): &lt;enter a model name or leave blank for automatic 
     <value>Preview unavailable. Retry, or choose another window.</value>
   </data>
   <data name="WindowPicker_ElevatedHint" xml:space="preserve">
-    <value>"{0}" is running as Administrator and cannot be selected. Press Esc or right-click to cancel, then restart KotobaSenpai as Administrator.</value>
+    <value>"{0}" is running as Administrator and cannot be selected. Please close KotobaSenpai and reopen it as Administrator.</value>
   </data>
   <data name="WindowPicker_ElevatedHintUntitled" xml:space="preserve">
-    <value>This window is running as Administrator and cannot be selected. Press Esc or right-click to cancel, then restart KotobaSenpai as Administrator.</value>
+    <value>This window is running as Administrator and cannot be selected. Please close KotobaSenpai and reopen it as Administrator.</value>
   </data>
   <data name="WindowPicker_ElevatedStatus" xml:space="preserve">
     <value>"{0}" is running as Administrator. Restart KotobaSenpai as Administrator to select and capture it.</value>
