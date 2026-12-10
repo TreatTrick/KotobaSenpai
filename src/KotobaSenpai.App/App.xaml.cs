@@ -4,6 +4,7 @@ using KotobaSenpai.App.Composition;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Resources;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Platform.Windows.Capture;
 using KotobaSenpai.Platform.Windows.Llm;
 
 namespace KotobaSenpai.App;
@@ -19,7 +20,10 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        _settingsLease = ConfigurationProcessLock.TryAcquire();
+        var waitForLock = e.Args.Any(arg =>
+            string.Equals(arg, WindowsAppElevationService.WaitForLockArgument, StringComparison.OrdinalIgnoreCase));
+        _settingsLease = ConfigurationProcessLock.TryAcquire(
+            timeout: waitForLock ? TimeSpan.FromSeconds(8) : TimeSpan.Zero);
         if (_settingsLease is null)
         {
             MessageBox.Show(new ResourceManagerStringLocalizer().Get("Agent_AppBusy"), "KotobaSenpai");

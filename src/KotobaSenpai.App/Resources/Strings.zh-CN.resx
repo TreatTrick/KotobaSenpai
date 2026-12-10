@@ -526,6 +526,21 @@ API Key：YOUR_API_KEY
   <data name="WindowPicker_PreviewFailed" xml:space="preserve">
     <value>预览获取失败，可重试或重新选择窗口。</value>
   </data>
+  <data name="WindowPicker_ElevatedHint" xml:space="preserve">
+    <value>「{0}」正以管理员身份运行，无法直接选中。请移开鼠标后按 Esc 取消，并以管理员身份重启 KotobaSenpai。</value>
+  </data>
+  <data name="WindowPicker_ElevatedHintUntitled" xml:space="preserve">
+    <value>该窗口正以管理员身份运行，无法直接选中。请移开鼠标后按 Esc 取消，并以管理员身份重启 KotobaSenpai。</value>
+  </data>
+  <data name="WindowPicker_ElevatedStatus" xml:space="preserve">
+    <value>「{0}」正以管理员身份运行，请以管理员身份重启 KotobaSenpai 后再选择和识别。</value>
+  </data>
+  <data name="WindowPicker_ElevatedStatusUntitled" xml:space="preserve">
+    <value>该窗口正以管理员身份运行，请以管理员身份重启 KotobaSenpai 后再选择和识别。</value>
+  </data>
+  <data name="WindowPicker_RestartAsAdmin" xml:space="preserve">
+    <value>以管理员身份重启</value>
+  </data>
   <data name="WindowSelectionFailed" xml:space="preserve">
     <value>窗口选择失败，请重试。</value>
   </data>

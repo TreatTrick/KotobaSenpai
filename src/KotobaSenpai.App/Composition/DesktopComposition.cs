@@ -148,6 +148,8 @@ internal sealed class DesktopComposition : IDisposable
         services.AddSingleton<IUiThread>(_ => new WpfUiThread(Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher));
         services.AddScoped<SessionEpoch>();
         services.AddScoped<IWindowPicker, Win32WindowPicker>();
+        services.AddSingleton<IAppElevationService>(_ => new WindowsAppElevationService(() =>
+            Application.Current?.Dispatcher.Invoke(() => Application.Current.Shutdown())));
         services.AddScoped<IWindowFrameCapture, WgcWindowFrameCapture>();
         services.AddScoped<MeikiOcrWordRecognizer>();
         services.AddScoped<IWindowWordRecognizer>(sp => new StableWindowWordRecognizer(
@@ -258,7 +260,8 @@ internal sealed class DesktopComposition : IDisposable
         services.AddScoped(sp => new TargetSelectionViewModel(sp.GetRequiredService<IWindowPicker>(),
             sp.GetRequiredService<IStringLocalizer>(), sp.GetRequiredService<IUserMessageResolver>(),
             sp.GetRequiredService<ILogger>(), Controls.WindowPreviewFlight.CreateThumbnailFrame,
-            sp.GetRequiredService<ITargetWindowTracker>(), sp.GetRequiredService<IWindowFrameCapture>()));
+            sp.GetRequiredService<ITargetWindowTracker>(), sp.GetRequiredService<IWindowFrameCapture>(),
+            sp.GetRequiredService<IAppElevationService>()));
         services.AddScoped<RecognitionPageViewModel>();
         services.AddScoped<SupportService>();
         services.AddScoped<MainWindowViewModel>();

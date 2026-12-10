@@ -40,6 +40,7 @@ internal static class ViewModelDependencies
         => new(settings, localizer, readiness, prepare, start, static () => { });
     public static ITargetWindowTracker Tracker() => new TrackerStub();
     public static IWindowFrameCapture Capture() => new CaptureStub();
+    public static IAppElevationService Elevation() => new ElevationStub();
     public static IUiThread UiThread() => new InlineUiThread();
 
     private sealed class InlineUiThread : IUiThread
@@ -101,5 +102,10 @@ internal static class ViewModelDependencies
             => Task.FromResult(new CapturedFrame(target.Bounds.Width, target.Bounds.Height,
                 new byte[checked(target.Bounds.Width * target.Bounds.Height * 4)]));
         public void Stop() { }
+    }
+    private sealed class ElevationStub : IAppElevationService
+    {
+        public bool IsCurrentProcessElevated => false;
+        public ElevationRestartOutcome RestartAsAdministrator() => ElevationRestartOutcome.Started;
     }
 }

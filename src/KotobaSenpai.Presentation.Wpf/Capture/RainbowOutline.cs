@@ -10,10 +10,19 @@ internal sealed class RainbowOutline : FrameworkElement
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     public Rect Bounds { get; set; } = Rect.Empty;
     public double StrokeScale { get; set; } = 1;
+    public bool IsBlocked { get; set; }
 
     protected override void OnRender(DrawingContext drawingContext)
     {
         if (Bounds.IsEmpty || Bounds.Width <= 0 || Bounds.Height <= 0) return;
+        if (IsBlocked)
+        {
+            var outer = Color.FromArgb(70, 239, 68, 68);
+            var inner = Color.FromRgb(239, 68, 68);
+            drawingContext.DrawRectangle(null, new Pen(new SolidColorBrush(outer), 9 * StrokeScale), Bounds);
+            drawingContext.DrawRectangle(null, new Pen(new SolidColorBrush(inner), 3 * StrokeScale), Bounds);
+            return;
+        }
         var perimeter = 2 * (Bounds.Width + Bounds.Height);
         var phase = SystemParameters.ClientAreaAnimation ? _clock.Elapsed.TotalSeconds / 2 : 0;
         var corners = new[] { Bounds.TopLeft, Bounds.TopRight, Bounds.BottomRight, Bounds.BottomLeft, Bounds.TopLeft };

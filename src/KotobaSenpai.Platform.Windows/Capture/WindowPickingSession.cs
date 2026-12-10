@@ -8,19 +8,23 @@ namespace KotobaSenpai.Platform.Windows.Capture;
 internal sealed record WindowPickHover(WindowPickerCandidate? Candidate, int X, int Y);
 
 /// <summary>Owns the native picking thread, hooks and message pump; presentation receives immutable hover observations.</summary>
-internal sealed class WindowPickingSession(ILogger logger, CancellationToken token)
+internal sealed class WindowPickingSession(ILogger logger, CancellationToken token, Func<uint, bool>? requiresElevation = null)
 {
     private readonly TaskCompletionSource<WindowTarget?> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly WindowPickGesture _gesture = new();
+    private readonly Func<uint, bool> _requiresElevation = requiresElevation ?? ProcessElevationProbe.RequiresElevationForProcess;
+    private readonly Dictionary<uint, bool> _elevationCache = [];
     private WindowPickerNativeMethods.HookProc? _mouseCallback;
     private WindowPickerNativeMethods.HookProc? _keyboardCallback;
     private uint _threadId;
     private WindowTarget? _selected;
+    private WindowTarget? _lastBlockedElevatedTarget;
     private Exception? _failure;
     private volatile bool _ending;
 
     public event EventHandler<WindowPickHover>? HoverChanged;
     public bool IsActive => !_ending && !_completion.Task.IsCompleted;
+    public WindowTarget? LastBlockedElevatedTarget => Volatile.Read(ref _lastBlockedElevatedTarget);
 
     public Task<WindowTarget?> RunAsync()
     {
@@ -106,13 +110,22 @@ internal sealed class WindowPickingSession(ILogger logger, CancellationToken tok
         try
         {
             var point = Marshal.PtrToStructure<WindowPickerNativeMethods.Point>(data);
-            var candidate = WindowPickerCandidates.ResolveAt(point.X, point.Y, Environment.ProcessId);
+            var candidate = WindowPickerCandidates.ResolveAt(point.X, point.Y, Environment.ProcessId, IsElevatedProcess);
+            if (candidate is { RequiresElevation: true })
+            {
+                Volatile.Write(ref _lastBlockedElevatedTarget, candidate.Target);
+                candidate = null;
+            }
             if (message == 0x0201) _gesture.Press(candidate);
             else
             {
                 var selected = _gesture.Release(candidate);
                 if (_gesture.IsCancellationReady) Finish(null);
-                else if (selected is not null) Finish(selected.Target);
+                else if (selected is not null)
+                {
+                    Volatile.Write(ref _lastBlockedElevatedTarget, null);
+                    Finish(selected.Target);
+                }
             }
         }
         catch (Exception exception) { _failure = exception; Finish(null); }
@@ -135,8 +148,21 @@ internal sealed class WindowPickingSession(ILogger logger, CancellationToken tok
             if (_ending) return;
             if (!WindowPickerNativeMethods.GetCursorPos(out var point))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "The interactive desktop cursor is unavailable.");
-            HoverChanged?.Invoke(this, new WindowPickHover(WindowPickerCandidates.ResolveAt(point.X, point.Y, Environment.ProcessId), point.X, point.Y));
+            var candidate = WindowPickerCandidates.ResolveAt(point.X, point.Y, Environment.ProcessId, IsElevatedProcess);
+            if (candidate is { RequiresElevation: true })
+                Volatile.Write(ref _lastBlockedElevatedTarget, candidate.Target);
+            HoverChanged?.Invoke(this, new WindowPickHover(candidate, point.X, point.Y));
         }
         catch (Exception exception) { _failure = exception; Finish(null); }
+    }
+
+    private bool IsElevatedProcess(uint processId)
+    {
+        if (_elevationCache.TryGetValue(processId, out var cached))
+            return cached;
+
+        var elevated = _requiresElevation(processId);
+        _elevationCache[processId] = elevated;
+        return elevated;
     }
 }

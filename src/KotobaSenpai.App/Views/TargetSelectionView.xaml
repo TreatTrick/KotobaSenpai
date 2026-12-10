@@ -65,6 +65,11 @@
                 <ui:Button Content="{loc:Loc Key=WindowPicker_Retry}" Command="{Binding RetryPreviewCommand}"
                            Style="{StaticResource SettingsButton}" Margin="8,0,0,0"
                            Visibility="{Binding HasPreviewError, Converter={StaticResource BoolToVisibility}}" />
+                <ui:Button x:Name="RestartAsAdminButton" Content="{loc:Loc Key=WindowPicker_RestartAsAdmin}"
+                           Command="{Binding RestartAsAdministratorCommand}"
+                           Style="{StaticResource SettingsButton}" Icon="{ui:SymbolIcon Shield24}" Margin="8,0,0,0"
+                           Visibility="{Binding HasElevatedTargetHint, Converter={StaticResource BoolToVisibility}}"
+                           AutomationProperties.Name="{loc:Loc Key=WindowPicker_RestartAsAdmin}" />
               </WrapPanel>
             </StackPanel>
           </WrapPanel>

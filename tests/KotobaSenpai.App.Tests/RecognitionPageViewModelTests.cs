@@ -851,7 +851,7 @@ public sealed class RecognitionPageViewModelTests
         tracker ??= ViewModelDependencies.Tracker();
         capture ??= ViewModelDependencies.Capture();
         support ??= ViewModelDependencies.Support();
-        var selection = new TargetSelectionViewModel(picker, localizer, resolver, logger, frame => frame, tracker, capture);
+        var selection = new TargetSelectionViewModel(picker, localizer, resolver, logger, frame => frame, tracker, capture, ViewModelDependencies.Elevation());
         var region = regionSelector ?? new FakeRegionSelector();
         var preferences = settings ?? new FakeSettings();
         var session = new RecognitionSessionController(workflow, preferences, controller, logger);

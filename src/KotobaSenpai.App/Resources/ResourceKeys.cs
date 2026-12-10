@@ -55,6 +55,11 @@ public static class ResourceKeys
     public const string WindowPicker_Unavailable = nameof(WindowPicker_Unavailable);
     public const string WindowPicker_Closed = nameof(WindowPicker_Closed);
     public const string WindowPicker_PreviewFailed = nameof(WindowPicker_PreviewFailed);
+    public const string WindowPicker_ElevatedHint = nameof(WindowPicker_ElevatedHint);
+    public const string WindowPicker_ElevatedHintUntitled = nameof(WindowPicker_ElevatedHintUntitled);
+    public const string WindowPicker_ElevatedStatus = nameof(WindowPicker_ElevatedStatus);
+    public const string WindowPicker_ElevatedStatusUntitled = nameof(WindowPicker_ElevatedStatusUntitled);
+    public const string WindowPicker_RestartAsAdmin = nameof(WindowPicker_RestartAsAdmin);
 
     public const string OverlayAppearance_OutlineColorMode = nameof(OverlayAppearance_OutlineColorMode);
     public const string OverlayAppearance_OutlineColorModeDescription = nameof(OverlayAppearance_OutlineColorModeDescription);

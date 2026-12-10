@@ -18,6 +18,7 @@
         <ui:Button Content="{Binding Selection.SelectionButtonText}" Command="{Binding Selection.SelectWindowCommand}" Style="{StaticResource OnboardingButton}" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Selection.SelectionButtonText}" />
         <TextBlock Text="{loc:Loc Key=Onboarding_SelectHint}" Style="{StaticResource OnboardingCaption}" Margin="0,13,0,0" />
         <ui:Button Content="{loc:Loc Key=WindowPicker_Retry}" Command="{Binding Selection.RetryPreviewCommand}" Style="{StaticResource OnboardingLinkButton}" HorizontalAlignment="Left" Visibility="{Binding Selection.HasPreviewError, Converter={StaticResource BoolToVisibility}}" />
+        <ui:Button Content="{loc:Loc Key=WindowPicker_RestartAsAdmin}" Command="{Binding Selection.RestartAsAdministratorCommand}" Style="{StaticResource OnboardingLinkButton}" Icon="{ui:SymbolIcon Shield24}" HorizontalAlignment="Left" Visibility="{Binding Selection.HasElevatedTargetHint, Converter={StaticResource BoolToVisibility}}" />
       </StackPanel>
     </steps:OnboardingStepLayout.Details>
     <steps:OnboardingStepLayout.Visual>
