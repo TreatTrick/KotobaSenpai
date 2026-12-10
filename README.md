@@ -67,35 +67,70 @@ Furigana appears above kanji, with pitch-accent patterns marked alongside the re
 
 <img src="docs/assets/furigana-appears.gif" width="760" alt="Furigana appearing above Japanese visual-novel text">
 
-### 3. 🎯 Accurate pitch accents, even on tricky words and idioms
+### 3. 🎯 Accurate readings and pitch accents on homographs, idioms, and tricky forms
 
 Plain token-by-token lookup often gets pitch accents wrong on compounds, counters, inflected forms, and idioms with special readings. KotobaSenpai combines whole-word pitch-accent lookup, morphological accent rules, and reading-aware resolution so tricky expressions—such as `金額`, `頭を垂れる`, `踵を返す`, `目の当たり`, `一週間`, and `多すぎて`—display accurate pitch patterns both on the overlay and in the hover popup.
 
 <img src="docs/assets/specific-words-en.gif" width="760" alt="Accurate pitch-accent annotations and hover details for tricky Japanese words and idioms including 金額, 頭を垂れる, 踵を返す, 目の当たり, 一週間, and 多すぎて">
 
-### 4. 🧩 Get one meaning for this scene, not a wall of dictionary senses
+When paired with a capable AI model, KotobaSenpai resolves context-dependent Japanese homographs and re-matches their pitch accents with high accuracy—even with thinking minimized (`0` thinking tokens on **`gemini-3.8-flash`** at `thinking_level: low`), cleanly distinguishing pairs such as `一時` (`いちじ`/`いっとき`), `人気` (`にんき`/`ひとけ`), `生物` (`せいぶつ`/`なまもの`), `下手` (`へた`/`しもて`), `心中` (`しんじゅう`/`しんちゅう`), `表` (`おもて`/`ひょう`), `頭を垂れた` (`こうべをたれた`), and `踵を返して` (`きびすをかえして`) across 19 test sentences:
+
+<img src="docs/assets/multi-pronuciation.png" width="760" alt="Contextual homograph furigana and pitch-accent annotations produced with gemini-3.8-flash across 19 Japanese test sentences">
+
+| Metric | `gemini-4-hydrogen` (previous default `high`) | **`gemini-3.8-flash` (`low`, latest run)** | DeepSeek (baseline `OpenAiResponses`) |
+|---|---:|---:|---:|
+| **Thinking tokens / segment** | 575 – 2,081 | **0** | 0 |
+| **Latency / segment** | 5.0 s – 15.2 s | **3.4 s – 7.6 s** (mostly 4–5 s) | 1.1 s – 3.9 s |
+| **Full-page wall time (4 concurrent)** | 42.2 s (20 segments) | **25.0 s** (19 segments, ~41% faster) | 11.8 s (20 segments) |
+| **13 unambiguous homograph pairs** | **13 / 13** ✅ | **13 / 13** ✅ | 9 / 13 (4 errors) |
+| **Reading/pitch diffs across 127 spans** | Baseline | **0 diffs vs `gemini-4-hydrogen`** | 5 diffs (incl. `ひととき`) |
+| **Phrase groups (`phraseGroups`)** | 8 | **0** | 7 |
+| **Parser warnings** | 0 | **0** | 1 (`Dropping word '。'`) |
+
+See [benchmark notes](docs/research/llm-homograph-benchmark-2026-12-10.md) for the full per-segment breakdown.
+
+### 4. ⚖️ KotobaSenpai vs. LunaTranslator: which should you choose?
+
+Both tools help you read Japanese visual novels, but they are built around different priorities. Here is an objective look at where each shines so you can pick the one that fits your workflow:
+
+| Dimension | KotobaSenpai | [LunaTranslator](https://github.com/HIllya51/LunaTranslator) |
+|---|---|---|
+| **Core focus** | **In-place Japanese reading & learning overlay**: helps you read the original Japanese directly on screen with minimal distraction | **All-in-one VN translation & mining suite**: a comprehensive toolbox for text extraction, multi-engine translation, dictionaries, TTS, and Anki |
+| **Setup & compatibility** | **Simple, out-of-the-box**: bundles OCR and Japanese dictionaries with **no hooking or hook codes**, working across virtually any Windows app window | **Rich extraction options**: supports memory hooking and console emulators (zero OCR errors) alongside OCR, with many more settings to tune |
+| **Where readings & pitch appear** | Renders furigana and pitch accents **directly above every word on the game text**, keeping your eyes on the scene without a separate window pulling focus | Primarily displays segmented text/furigana in a separate translation window or overlays translations over screen regions |
+| **Inflected pitch accents** | Resolves pitch accents on **conjugated/inflected forms, compounds, and idioms** (e.g., `多すぎて`, `頭を垂れた`, `踵を返して`), not just dictionary lemmas | Dictionary and Yomitan lookups mainly target base dictionary forms rather than rule-derived inflected pitch |
+| **Homograph disambiguation** | Uses sentence context via AI to **accurately disambiguate homographs** (`人気` `にんき`/`ひとけ`, `生物` `せいぶつ`/`なまもの`, `下手`, `心中`, etc.) and refreshes pitch accents | Local tokenizers without contextual LLM correction struggle to disambiguate context-dependent homographs automatically |
+| **Meanings, grammar & languages** | Gives **one scene-fitting meaning** per word, highlights split `A ... B` grammar patterns, and works in **any AI-supported language** with zero dictionary hunting | Supports mounting extensive offline MDX / Yomitan dictionaries for full dictionary entries, multiple senses, and example sentences |
+| **Offline use & running cost** | **Trade-off**: local furigana, pitch, and dictionary lookup work offline, but contextual meanings, homograph correction, and translations require a BYOK AI API | **Strength**: includes many **free online and offline machine translators**, so full-game translation works without a paid LLM |
+| **Vertical text, TTS & Anki** | **Trade-off**: currently focused on horizontal text, with **no built-in TTS voice output or Anki card export** | **Strength**: mature support for vertical OCR, offline/online TTS playback, and one-click **AnkiConnect** card creation |
+
+**Which one should I choose?**
+- Choose **KotobaSenpai** if you want **zero-hook setup across any window, accurate readings and pitch accents right above conjugated words and homographs on the game screen, and distraction-free Japanese study**.
+- Choose **LunaTranslator** if you want **memory hooking, free/offline machine translation, vertical text games, TTS read-aloud, or a Yomitan + Anki sentence-mining workflow**.
+
+### 5. 🧩 Get one meaning for this scene, not a wall of dictionary senses
 
 KotobaSenpai uses the surrounding sentence to explain words and meaningful grammar patterns, including expressions split apart by other words, such as `A ... B`. It picks the contextual meaning that fits the scene and can return a full-sentence translation as part of the same analysis.
 
 <img src="docs/assets/contextual-analysis-en.gif" width="760" alt="A split Japanese phrase highlighted with its contextual explanation and sentence translation">
 
-### 5. 🤖 Let your local Agent handle API setup
+### 6. 🤖 Let your local Agent handle API setup
 
 Copy KotobaSenpai's setup prompt into a local coding Agent such as Codex, Claude Code, or Cursor. After you provide the provider details and API key, the Agent can discover models, validate the connection, and apply the configuration for you. You stay in control of the credentials and provider you use.
 
 <img src="docs/assets/agent-assisted-setup-en.gif" width="760" alt="Configuring an AI provider with a local coding Agent">
 
-### 6. 💸 Low token use, low cost
+### 7. 💸 Low token use, low cost
 
 One real-use reference: about **US$0.075** for **30 minutes** of 魔法使いの夜 (_Witch on the Holy Night_) with **DeepSeek V4.1 Flash**. Actual cost varies with provider pricing, model, and token usage; this is an example, not a fixed rate.
 
-### 7. 🧭 A guided first run, without a maze of settings
+### 8. 🧭 A guided first run, without a maze of settings
 
 The bundled dictionary is prepared automatically at startup. Onboarding guides you through configuring an AI model, selecting the visual-novel window, and starting recognition. The main controls stay focused on choosing a window, starting recognition, and enabling automatic recognition.
 
 <img src="docs/assets/first-run-onboarding-en.gif" width="760" alt="KotobaSenpai's guided first-run setup">
 
-### 8. 🪟 Built for Windows desktop
+### 9. 🪟 Built for Windows desktop
 
 KotobaSenpai is a Windows desktop app built with **.NET 10** and **WPF**. Its focused interface and in-window overlay are designed to keep reading responsive and unobtrusive.
 
