@@ -33,6 +33,17 @@ internal static class WindowPickerCandidates
         return result;
     }
 
+    public static bool IsProcessWindowAt(int x, int y, int processId)
+    {
+        var point = new WindowPickerNativeMethods.Point { X = x, Y = y };
+        var hit = WindowPickerNativeMethods.GetAncestor(WindowPickerNativeMethods.WindowFromPoint(point), 2);
+        if (hit == 0)
+            return false;
+
+        WindowPickerNativeMethods.GetWindowThreadProcessId(hit, out var hitProcessId);
+        return hitProcessId == processId && !OverlayWindowRegistry.Snapshot().Contains(hit);
+    }
+
     private static bool IsCloaked(nint handle)
         => WindowPickerNativeMethods.DwmGetWindowAttribute(handle, 14, out uint cloaked, sizeof(uint)) >= 0 && cloaked != 0;
 

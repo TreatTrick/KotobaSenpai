@@ -103,8 +103,8 @@ public sealed class ProcessElevationTests
         Assert.True(firstAcquired.Wait(TimeSpan.FromSeconds(2)));
         Assert.Null(ConfigurationProcessLock.TryAcquire(mutexName, TimeSpan.Zero));
 
-        using var second = ConfigurationProcessLock.TryAcquire(mutexName, TimeSpan.FromSeconds(3));
-        Assert.NotNull(second);
+        using (var second = ConfigurationProcessLock.TryAcquire(mutexName, TimeSpan.FromSeconds(3)))
+            Assert.NotNull(second);
         await holderTask;
     }
 }
