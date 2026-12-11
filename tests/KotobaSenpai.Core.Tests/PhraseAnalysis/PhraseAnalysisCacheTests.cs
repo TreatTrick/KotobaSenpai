@@ -79,6 +79,20 @@ public sealed class PhraseAnalysisCacheTests
     }
 
     [Fact]
+    public async Task A_single_leading_ocr_character_change_reuses_the_completed_sentence()
+    {
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+        var oldSentence = "いだから、何がいいんだろうか。";
+        var correctedSentence = "だから、何がいいんだろうか。";
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(oldSentence)]);
+
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(correctedSentence + "次の文。")]);
+
+        Assert.Equal([oldSentence, "次の文。"], analyzer.Requests.Select(request => request.SegmentText));
+    }
+
+    [Fact]
     public async Task A_plan_prepared_before_cache_reset_does_not_repopulate_the_cache()
     {
         var analyzer = new PendingAnalyzer();
@@ -590,6 +604,17 @@ public sealed class PhraseAnalysisCacheTests
 
     private static OcrLine Line(string text, int y = 0)
         => new(text.Select((character, index) => new OcrWord(character.ToString(), new ScreenRect(index * 10, y, 10, 20))).ToArray());
+
+    private sealed class RecordingAnalysisAnalyzer : ILlmPhraseAnalyzer
+    {
+        public List<PhraseAnalysisRequest> Requests { get; } = [];
+
+        public Task<PhraseAnalysisResult> AnalyzeAsync(PhraseAnalysisRequest request, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, []));
+        }
+    }
 
     private sealed class LastTokenAnalyzer : ILlmPhraseAnalyzer
     {
