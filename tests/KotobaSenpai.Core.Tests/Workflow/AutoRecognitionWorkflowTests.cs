@@ -138,6 +138,20 @@ public sealed class AutoRecognitionWorkflowTests
     }
 
     [Fact]
+    public async Task Cached_sentence_is_removed_from_a_new_ocr_segment_before_provider_analysis()
+    {
+        var analyzer = new RecordingAnalyzer(new(TaskCreationOptions.RunContinuationsAsynchronously));
+        using var service = CreateService(new SequencedRecognizer([Line("甲。")], [Line("甲。乙。")],
+                [Line("甲。乙。丙。")]), new RecordingOverlay(), analyzer);
+
+        await service.RecognizeAndShowAsync(Target());
+        await service.RecognizeChangedAndShowAsync(Target());
+        await service.RecognizeChangedAndShowAsync(Target());
+
+        Assert.Equal(["甲。", "乙。", "丙。"], analyzer.Requests.Select(request => request.SegmentText));
+    }
+
+    [Fact]
     public async Task The_recorded_unpunctuated_dialogue_stays_cached_when_the_next_speaker_appears()
     {
         const string first = "悪いけど、優しくしてあげる気はないから。";

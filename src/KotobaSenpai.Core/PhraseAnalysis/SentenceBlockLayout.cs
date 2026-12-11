@@ -49,42 +49,25 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         IReadOnlyList<OcrLine> source, IReadOnlyList<PhraseAnalysisRequest> boundaries)
     {
         if (boundaries.Count == 0) return (source, _segmenter.Segment(source));
-        var candidates = boundaries.GroupBy(request => NormalizeSegmentText(request.SegmentText))
-            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+
         var text = string.Concat(source.Select(line => line.Text));
-        var cuts = new SortedSet<int> { 0 };
-        var offset = 0;
-        foreach (var line in source)
-        {
-            foreach (var word in line.Words)
-            {
-                offset += word.Text.Length;
-                if ("。！？…‥．?!」』、，,.".Contains(text[offset - 1])
-                    && HasCompletedBoundary(text[..offset])) cuts.Add(offset);
-            }
-            cuts.Add(offset);
-        }
-        var positions = cuts.ToArray();
+        var allTokens = _tokenBuilder.Build(source,
+            new SentenceSegment(Enumerable.Range(0, source.Count).ToArray())).References;
         var retained = new List<(int Start, int End)>();
-        for (int start = 0; start < positions.Length - 1; start++)
+
+        foreach (var boundary in boundaries)
         {
-            for (int end = positions.Length - 1; end > start; end--)
-            {
-                var key = NormalizeSegmentText(text[positions[start]..positions[end]]);
-                if (!candidates.TryGetValue(key, out var matches)) continue;
-                var fragment = SliceLines(source, positions[start], positions[end]);
-                var tokens = _tokenBuilder.Build(fragment, new SentenceSegment(Enumerable.Range(0, fragment.Count).ToArray()));
-                if (!matches.Any(request => HaveMatchingContentTokens(request.Tokens, tokens.References))) continue;
-                retained.Add((positions[start], positions[end]));
-                start = end - 1;
-                break;
-            }
+            if (!TryFindMatchingRange(boundary, allTokens, out var range)) continue;
+            if (retained.Any(existing => range.Start < existing.End && existing.Start < range.End)) continue;
+            retained.Add(range);
         }
+
         if (retained.Count == 0) return (source, _segmenter.Segment(source));
 
+        retained.Sort((left, right) => left.Start.CompareTo(right.Start));
         var layout = new List<OcrLine>();
         var segments = new List<SentenceSegment>();
-        offset = 0;
+        var offset = 0;
         foreach (var range in retained)
         {
             AppendRange(offset, range.Start, false);
@@ -104,6 +87,48 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
                 : _segmenter.Segment(fragment);
             segments.AddRange(blocks.Select(block => new SentenceSegment(block.LineIndices.Select(index => index + firstLine).ToArray())));
         }
+    }
+
+    private bool TryFindMatchingRange(PhraseAnalysisRequest boundary,
+        IReadOnlyList<SentenceTokenReference> currentTokens, out (int Start, int End) range)
+    {
+        var expected = GetContentTokens(boundary.Tokens);
+        for (var start = 0; start <= currentTokens.Count - expected.Count; start++)
+        {
+            if (expected.Count == 0 || !MatchesTokenWindow(expected, currentTokens, start)) continue;
+
+            var first = start;
+            var last = start + expected.Count - 1;
+            var rangeStart = currentTokens[first].Token.StartOffset;
+            var rangeEnd = currentTokens[last].Token.StartOffset + currentTokens[last].Token.Surface.Length;
+
+            while (first > 0 && currentTokens[first - 1].Token.Surface.All(OpeningDialogueQuotes.Contains))
+                rangeStart = currentTokens[--first].Token.StartOffset;
+            while (last + 1 < currentTokens.Count
+                && currentTokens[last + 1].Token.Surface.All(character => ClosingDialogueQuotes.Contains(character)
+                    || "、。，,.".Contains(character)))
+                rangeEnd = currentTokens[++last].Token.StartOffset + currentTokens[last].Token.Surface.Length;
+
+            range = (rangeStart, rangeEnd);
+            return true;
+        }
+
+        range = default;
+        return false;
+    }
+
+    private static bool MatchesTokenWindow(IReadOnlyList<SentenceTokenReference> expected,
+        IReadOnlyList<SentenceTokenReference> current, int start)
+    {
+        var expectedStart = expected[0].Token.StartOffset;
+        var currentStart = current[start].Token.StartOffset;
+        for (var index = 0; index < expected.Count; index++)
+        {
+            var left = expected[index].Token;
+            var right = current[start + index].Token;
+            if (!TokenIdentity(left, expectedStart).Equals(TokenIdentity(right, currentStart))) return false;
+        }
+        return true;
     }
 
     private static IReadOnlyList<OcrLine> SliceLines(IReadOnlyList<OcrLine> lines, int start, int end)
