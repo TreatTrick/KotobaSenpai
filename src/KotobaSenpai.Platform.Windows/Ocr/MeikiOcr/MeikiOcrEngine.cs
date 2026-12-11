@@ -35,8 +35,8 @@ public sealed class MeikiOcrEngine : IDisposable
         ReadOnlyMemory<byte> bgra32,
         int width,
         int height,
-        float detThreshold = 0.5f,
-        float recThreshold = 0.1f,
+        float detThreshold = 0.8f,
+        float recThreshold = 0.2f,
         float punctConfFactor = 0.2f,
         CancellationToken cancellationToken = default)
     {
