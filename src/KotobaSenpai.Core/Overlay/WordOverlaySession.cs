@@ -53,7 +53,9 @@ public sealed class WordOverlaySession
         _wordMeanings = wordMeanings.Select(meaning =>
             meaning.SegmentId is { } segmentId && meaning.SpanIndex is int spanIndex
                 && wordsBySpan.TryGetValue((segmentId, spanIndex), out var word)
-                ? WithLocalPitch(word, meaning)
+                ? WithLocalPitch(word, word.HasOverriddenReading
+                    ? meaning with { Reading = word.Reading, HasOverriddenReading = true }
+                    : meaning)
                 : meaning).ToArray();
         foreach (var meaning in _wordMeanings)
         {
