@@ -163,11 +163,25 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
     private bool TryGetCached(PhraseAnalysisRequest request, out PhraseAnalysisResult result)
     {
         CachedAnalysis? cached;
+        var key = GetCacheKey(request);
         lock (_cacheGate)
-            _cache.TryGetValue(GetCacheKey(request), out cached);
+        {
+            _cache.TryGetValue(key, out cached);
+            if (cached is null)
+            {
+                var candidates = _cache
+                    .Where(entry => entry.Key.Language == key.Language && entry.Key.Translation == key.Translation
+                        && IsSameTextOrSingleEdgeCharacterVariant(entry.Key.SegmentText, key.SegmentText))
+                    .Select(entry => entry.Value)
+                    .Where(entry => TryBuildTokenMap(entry.Tokens, request.Tokens, out _))
+                    .Take(2)
+                    .ToArray();
+                if (candidates.Length == 1) cached = candidates[0];
+            }
+        }
 
         result = null!;
-        if (cached is null || !HaveMatchingContentTokens(cached.Tokens, request.Tokens))
+        if (cached is null || !TryBuildTokenMap(cached.Tokens, request.Tokens, out _))
             return false;
 
         result = RebindResult(request, cached.Tokens, cached.Result);

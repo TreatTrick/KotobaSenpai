@@ -91,15 +91,18 @@ internal sealed class PhraseRunAssembler
             .SequenceEqual(request.Tokens.Select(token => (token.Id, token.Token))))
             return result;
 
-        // Quote recognition can shift every token id; bind unchanged content to the current OCR references.
-        var content = GetContentTokens(tokens);
-        var currentContent = GetContentTokens(request.Tokens);
-        var ids = content.Select((token, index) => (token.Id, CurrentId: currentContent[index].Id))
-            .ToDictionary(pair => pair.Id, pair => pair.CurrentId);
+        if (!TryBuildTokenMap(tokens, request.Tokens, out var ids))
+            return new PhraseAnalysisResult(result.Outcome, [], result.Warning)
+            {
+                Translation = result.Translation,
+                Endpoint = result.Endpoint,
+                ProviderStatusCode = result.ProviderStatusCode,
+            };
+
         var validGroupIds = PhraseGroupValidator.ValidateAndBuild(result.Groups, tokens.ToDictionary(token => token.Id))
             .ValidGroups.Select(group => group.ModelGroupId).ToHashSet(StringComparer.Ordinal);
         var groups = result.Groups
-            // Removing a quote must not turn an originally invalid provider group into a valid group.
+            // Preserve only groups valid for the original tokenization and current token IDs.
             .Where(group => validGroupIds.Contains(group.ModelGroupId))
             .DistinctBy(group => group.ModelGroupId, StringComparer.Ordinal)
             .Select(group => new ParsedPhraseGroup(group.ModelGroupId, group.Type,

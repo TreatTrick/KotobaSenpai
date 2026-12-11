@@ -96,25 +96,42 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         for (var start = 0; start <= currentTokens.Count - expected.Count; start++)
         {
             if (expected.Count == 0 || !MatchesTokenWindow(expected, currentTokens, start)) continue;
-
-            var first = start;
-            var last = start + expected.Count - 1;
-            var rangeStart = currentTokens[first].Token.StartOffset;
-            var rangeEnd = currentTokens[last].Token.StartOffset + currentTokens[last].Token.Surface.Length;
-
-            while (first > 0 && currentTokens[first - 1].Token.Surface.All(OpeningDialogueQuotes.Contains))
-                rangeStart = currentTokens[--first].Token.StartOffset;
-            while (last + 1 < currentTokens.Count
-                && currentTokens[last + 1].Token.Surface.All(character => ClosingDialogueQuotes.Contains(character)
-                    || "、。，,.".Contains(character)))
-                rangeEnd = currentTokens[++last].Token.StartOffset + currentTokens[last].Token.Surface.Length;
-
-            range = (rangeStart, rangeEnd);
+            range = GetTokenRange(currentTokens, start, start + expected.Count - 1);
             return true;
+        }
+
+        // OCR may add or drop one character at a sentence edge and change the tokenization of that edge.
+        var expectedText = string.Concat(expected.Select(reference => reference.Token.Surface));
+        for (var start = 0; start < currentTokens.Count && expected.Count > 0; start++)
+        {
+            var candidateText = string.Empty;
+            var maximumEnd = Math.Min(currentTokens.Count, start + expected.Count + 2);
+            for (var end = start; end < maximumEnd; end++)
+            {
+                candidateText += currentTokens[end].Token.Surface;
+                if (!IsSameTextOrSingleEdgeCharacterVariant(expectedText, candidateText)) continue;
+                range = GetTokenRange(currentTokens, start, end);
+                return true;
+            }
         }
 
         range = default;
         return false;
+    }
+
+    private static (int Start, int End) GetTokenRange(IReadOnlyList<SentenceTokenReference> currentTokens,
+        int first, int last)
+    {
+        var rangeStart = currentTokens[first].Token.StartOffset;
+        var rangeEnd = currentTokens[last].Token.StartOffset + currentTokens[last].Token.Surface.Length;
+
+        while (first > 0 && currentTokens[first - 1].Token.Surface.All(OpeningDialogueQuotes.Contains))
+            rangeStart = currentTokens[--first].Token.StartOffset;
+        while (last + 1 < currentTokens.Count
+            && currentTokens[last + 1].Token.Surface.All(character => ClosingDialogueQuotes.Contains(character)
+                || "、。，,.".Contains(character)))
+            rangeEnd = currentTokens[++last].Token.StartOffset + currentTokens[last].Token.Surface.Length;
+        return (rangeStart, rangeEnd);
     }
 
     private static bool MatchesTokenWindow(IReadOnlyList<SentenceTokenReference> expected,
@@ -190,6 +207,88 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         // Only the quote-induced offset changes; lexical metadata and offsets inside the content must agree.
         return left.Select(token => TokenIdentity(token.Token, left[0].Token.StartOffset))
             .SequenceEqual(right.Select(token => TokenIdentity(token.Token, right[0].Token.StartOffset)));
+    }
+
+    internal static bool TryBuildTokenMap(IReadOnlyList<SentenceTokenReference> original,
+        IReadOnlyList<SentenceTokenReference> current, out IReadOnlyDictionary<SentenceTokenId, SentenceTokenId> tokenMap)
+    {
+        var left = GetContentTokens(original);
+        var right = GetContentTokens(current);
+        tokenMap = new Dictionary<SentenceTokenId, SentenceTokenId>();
+        if (HaveMatchingContentTokens(original, current))
+        {
+            tokenMap = left.Select((reference, index) => (reference.Id, CurrentId: right[index].Id))
+                .ToDictionary(pair => pair.Id, pair => pair.CurrentId);
+            return true;
+        }
+
+        var oldText = string.Concat(left.Select(reference => reference.Token.Surface));
+        var newText = string.Concat(right.Select(reference => reference.Token.Surface));
+        if (oldText.Length < 8 || !TryGetSingleEdgeCharacterAlignment(oldText, newText, out var alignment))
+            return false;
+
+        var newTokenRanges = new Dictionary<(int Start, int End), SentenceTokenId>();
+        var newOffset = 0;
+        foreach (var reference in right)
+        {
+            var end = newOffset + reference.Token.Surface.Length;
+            newTokenRanges[(newOffset, end)] = reference.Id;
+            newOffset = end;
+        }
+
+        var mapped = new Dictionary<SentenceTokenId, SentenceTokenId>();
+        var oldOffset = 0;
+        foreach (var reference in left)
+        {
+            var oldEnd = oldOffset + reference.Token.Surface.Length;
+            var mappedStart = MapCharacterOffset(oldOffset, oldText.Length, newText.Length, alignment);
+            var mappedEnd = MapCharacterOffset(oldEnd, oldText.Length, newText.Length, alignment);
+            if (mappedStart >= 0 && mappedEnd > mappedStart
+                && newTokenRanges.TryGetValue((mappedStart, mappedEnd), out var currentId))
+                mapped[reference.Id] = currentId;
+            oldOffset = oldEnd;
+        }
+        if (mapped.Count == 0) return false;
+        tokenMap = mapped;
+        return true;
+    }
+
+    internal static bool IsSameTextOrSingleEdgeCharacterVariant(string left, string right)
+        => left == right || (left.Length >= 8 && TryGetSingleEdgeCharacterAlignment(left, right, out _));
+
+    private static bool TryGetSingleEdgeCharacterAlignment(string left, string right, out int alignment)
+    {
+        // Positive means the original has one extra leading character; negative means the current text does.
+        if (left.Length >= 8 && left.Length == right.Length + 1 && left.AsSpan(1).SequenceEqual(right))
+        {
+            alignment = 1;
+            return true;
+        }
+        if (right.Length >= 8 && right.Length == left.Length + 1 && right.AsSpan(1).SequenceEqual(left))
+        {
+            alignment = -1;
+            return true;
+        }
+        if (left.Length >= 8 && left.Length == right.Length + 1 && left.AsSpan(0, right.Length).SequenceEqual(right))
+        {
+            alignment = 0;
+            return true;
+        }
+        if (right.Length >= 8 && right.Length == left.Length + 1 && right.AsSpan(0, left.Length).SequenceEqual(left))
+        {
+            alignment = 0;
+            return true;
+        }
+        alignment = 0;
+        return false;
+    }
+
+    private static int MapCharacterOffset(int oldOffset, int oldLength, int newLength, int alignment)
+    {
+        if (alignment > 0) return oldOffset == 0 ? -1 : oldOffset - 1;
+        if (alignment < 0) return oldOffset + 1;
+        if (oldLength == newLength + 1 && oldOffset == oldLength) return -1;
+        return oldOffset;
     }
 
     private static (string Surface, string Lemma, string OrthBase, string Reading, string BaseReading, string Pronunciation,
