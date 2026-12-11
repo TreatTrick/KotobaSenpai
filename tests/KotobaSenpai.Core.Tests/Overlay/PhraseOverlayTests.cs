@@ -372,6 +372,26 @@ public sealed class PhraseSessionTests
     }
 
     [Fact]
+    public void Session_uses_corrected_local_reading_for_hover_meaning()
+    {
+        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var word = new GroupedWord(TokenOf("草十郎", "くさじゅうろう"), new ScreenRect(0, 0, 30, 20))
+            .WithOverriddenReading("そうじゅうろう")
+            .WithSegment("s0-0", 0);
+        var meaning = new WordMeaningView("草十郎", "くさじゅうろう", "名詞", "草十郎", "")
+        {
+            SegmentId = "s0-0",
+            SpanIndex = 0,
+            HasOverriddenReading = true,
+        };
+        var session = WordOverlaySession.Start(target, [word], wordMeanings: [meaning]);
+
+        var hoverMeaning = Assert.IsType<WordMeaningView>(session.TryGetMeaning(word));
+        Assert.Equal("そうじゅうろう", hoverMeaning.Reading);
+        Assert.True(hoverMeaning.HasOverriddenReading);
+    }
+
+    [Fact]
     public void Group_hover_covers_only_member_word_underlines()
     {
         var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
