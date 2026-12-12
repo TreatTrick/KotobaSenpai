@@ -33,7 +33,7 @@ Use this skill when a Japanese OCR regression needs a reproducible image fixture
 
 ## Fixture scenario format
 
-See `tests/KotobaSenpai.Platform.Windows.Tests/Fixtures/meikiocr-ruby-incremental.json` for a working scenario. Use `width`, `height`, `fontFamily`, `fontSize`, `rubyFontSize`, `backgroundColor`, `textColor`, `left`, `top`, and `lineSpacing` to define the canvas and default layout. A line can override `x` and `y` and can include `ruby` entries:
+See `tests/KotobaSenpai.Platform.Windows.Tests/Fixtures/meikiocr-ruby-incremental.json` for a working scenario. Use `width`, `height`, `fontFamily`, `fontSize`, `rubyFontSize`, `backgroundColor`, `textColor`, `left`, `top`, and `lineSpacing` to define the canvas and default layout. A line can override `x`, `y`, or `textColor` and can include `ruby` entries:
 
 ```json
 {

@@ -1,0 +1,40 @@
+{
+  "width": 1052,
+  "height": 474,
+  "fontFamily": "Noto Sans JP",
+  "fontSize": 29,
+  "rubyFontSize": 14,
+  "backgroundColor": "#24262A",
+  "textColor": "#F4F4F4",
+  "left": 36,
+  "top": 23,
+  "lineSpacing": 63,
+  "lines": [
+    {
+      "text": "「遠い、坂道がきつい、",
+      "textColor": "#9A9A9A"
+    },
+    {
+      "text": "「それ以前に通学路が獣道と化している、",
+      "textColor": "#9A9A9A"
+    },
+    {
+      "text": "「等々の理由で二十年前まで閉校していた三咲高校だったが、",
+      "textColor": "#9A9A9A"
+    },
+    {
+      "text": "三咲市に本拠地を持つ某デパートグループからの寄付金をも",
+      "textColor": "#9A9A9A"
+    },
+    {
+      "text": "とに新校舎を設立。",
+      "textColor": "#9A9A9A"
+    },
+    {
+      "text": "かくて、森の校舎は旧校舎として忘れ去られる事になり、"
+    },
+    {
+      "text": "三咲高校は再び学舎として開かれた。"
+    }
+  ]
+}

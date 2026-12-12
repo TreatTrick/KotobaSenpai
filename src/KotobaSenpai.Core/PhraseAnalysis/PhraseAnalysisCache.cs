@@ -170,8 +170,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
             if (cached is null)
             {
                 var candidates = _cache
-                    .Where(entry => entry.Key.Language == key.Language && entry.Key.Translation == key.Translation
-                        && IsSameTextOrSmallCharacterVariant(entry.Key.SegmentText, key.SegmentText))
+                    .Where(entry => entry.Key.Language == key.Language && entry.Key.Translation == key.Translation)
                     .Select(entry => entry.Value)
                     .Where(entry => TryBuildTokenMap(entry.Tokens, request.Tokens, out _))
                     .Take(2)
