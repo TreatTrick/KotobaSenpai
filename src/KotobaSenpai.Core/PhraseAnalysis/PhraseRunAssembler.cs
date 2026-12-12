@@ -85,10 +85,12 @@ internal sealed class PhraseRunAssembler
     }
 
     internal static PhraseAnalysisResult RebindResult(PhraseAnalysisRequest request,
-        IReadOnlyList<SentenceTokenReference> tokens, PhraseAnalysisResult result)
+        IReadOnlyList<SentenceTokenReference> tokens, IReadOnlyList<LocalSpanSummary> localSpans,
+        PhraseAnalysisResult result)
     {
         if (tokens.Select(token => (token.Id, token.Token))
-            .SequenceEqual(request.Tokens.Select(token => (token.Id, token.Token))))
+                .SequenceEqual(request.Tokens.Select(token => (token.Id, token.Token)))
+            && HaveMatchingLocalSpans(localSpans, request.LocalSpans))
             return result;
 
         if (!TryBuildTokenMap(tokens, request.Tokens, out var ids))
@@ -101,24 +103,81 @@ internal sealed class PhraseRunAssembler
 
         var validGroupIds = PhraseGroupValidator.ValidateAndBuild(result.Groups, tokens.ToDictionary(token => token.Id))
             .ValidGroups.Select(group => group.ModelGroupId).ToHashSet(StringComparer.Ordinal);
+        var contentTokenIds = GetContentTokens(tokens).Select(token => token.Id).ToHashSet();
+        var boundaryTokenIds = tokens.Select(token => token.Id).Where(id => !contentTokenIds.Contains(id)).ToHashSet();
         var groups = result.Groups
-            // Preserve only groups valid for the original tokenization and current token IDs.
-            .Where(group => validGroupIds.Contains(group.ModelGroupId))
+            .Where(group => validGroupIds.Contains(group.ModelGroupId)
+                && group.PartTokenIds.All(part => part.All(id => ids.ContainsKey(id) || boundaryTokenIds.Contains(id))))
             .DistinctBy(group => group.ModelGroupId, StringComparer.Ordinal)
             .Select(group => new ParsedPhraseGroup(group.ModelGroupId, group.Type,
-                group.PartTokenIds.Select(part => (IReadOnlyList<SentenceTokenId>)part.Where(ids.ContainsKey).Select(id => ids[id]).ToArray())
-                    .Where(part => part.Count > 0).ToArray(),
+                group.PartTokenIds.Select(part => (IReadOnlyList<SentenceTokenId>)part
+                    .Where(ids.ContainsKey).Select(id => ids[id]).ToArray()).ToArray(),
                 group.Label, group.Meaning, group.Grammar))
-            .Where(group => group.PartTokenIds.Count > 0)
+            .Where(group => group.PartTokenIds.Count > 0 && group.PartTokenIds.All(part => part.Count > 0))
             .ToArray();
+        var safeWordSurfaces = GetSafelyReboundWordSurfaces(localSpans, request.LocalSpans, ids);
         return new PhraseAnalysisResult(result.Outcome, groups, result.Warning)
         {
-            Words = result.Words,
+            Words = result.Words.Where(word => safeWordSurfaces.Contains(word.Headword)).ToArray(),
             Translation = result.Translation,
             Endpoint = result.Endpoint,
             ProviderStatusCode = result.ProviderStatusCode,
         };
     }
+
+    private static HashSet<string> GetSafelyReboundWordSurfaces(
+        IReadOnlyList<LocalSpanSummary> original, IReadOnlyList<LocalSpanSummary> current,
+        IReadOnlyDictionary<SentenceTokenId, SentenceTokenId> tokenMap)
+    {
+        var safeSurfaces = new HashSet<string>(StringComparer.Ordinal);
+        var usedCurrentSpans = new HashSet<int>();
+        foreach (var surfaceGroup in original.GroupBy(span => span.Surface, StringComparer.Ordinal))
+        {
+            var allOccurrencesMatch = true;
+            foreach (var sourceSpan in surfaceGroup)
+            {
+                if (sourceSpan.TokenIds.Any(id => !tokenMap.ContainsKey(id)))
+                {
+                    allOccurrencesMatch = false;
+                    break;
+                }
+
+                var reboundIds = sourceSpan.TokenIds.Select(id => tokenMap[id]).ToArray();
+                var matchingIndices = current.Select((span, index) => (span, index))
+                    .Where(item => !usedCurrentSpans.Contains(item.index)
+                        && LocalSpanContentMatches(sourceSpan, item.span)
+                        && reboundIds.SequenceEqual(item.span.TokenIds))
+                    .Select(item => item.index)
+                    .Take(2)
+                    .ToArray();
+                if (matchingIndices.Length != 1)
+                {
+                    allOccurrencesMatch = false;
+                    break;
+                }
+                usedCurrentSpans.Add(matchingIndices[0]);
+            }
+
+            if (allOccurrencesMatch)
+                safeSurfaces.Add(surfaceGroup.Key);
+        }
+        return safeSurfaces;
+    }
+
+    private static bool HaveMatchingLocalSpans(IReadOnlyList<LocalSpanSummary> left,
+        IReadOnlyList<LocalSpanSummary> right)
+        => left.Count == right.Count && left.Zip(right).All(pair =>
+            LocalSpanContentMatches(pair.First, pair.Second)
+            && pair.First.SpanIndex == pair.Second.SpanIndex
+            && pair.First.TokenIds.SequenceEqual(pair.Second.TokenIds));
+
+    private static bool LocalSpanContentMatches(LocalSpanSummary left, LocalSpanSummary right)
+        => left.Surface == right.Surface
+            && left.Reading == right.Reading
+            && left.LookupKey == right.LookupKey
+            && left.HasOverriddenReading == right.HasOverriddenReading
+            && left.CandidateReadings.SequenceEqual(right.CandidateReadings)
+            && left.PitchAccents.SequenceEqual(right.PitchAccents);
 
     private Guid GetSessionGroupId(PhraseAnalysisRequest request, string modelGroupId, long epoch)
     {

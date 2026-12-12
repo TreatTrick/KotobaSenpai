@@ -73,9 +73,12 @@ public sealed class MeikiOcrEngine : IDisposable
                     scores.Add(chunkScores);
                 }
 
-                var lines = MeikiOcrResultDecoder.Decode(
+                var decodedLines = MeikiOcrResultDecoder.Decode(
                     labels, boxesOut, scores, batch.ValidIndices, batch.Metadata, boxes.Count,
                     recThreshold, punctConfFactor);
+                var (lines, removedRubyCharacters) = MeikiRubyTextFilter.RemoveRubyAnnotations(decodedLines);
+                if (removedRubyCharacters > 0)
+                    _logger?.LogInformation("MeikiOcr: removed {0} ruby annotation characters", removedRubyCharacters);
                 _logger?.LogInformation("MeikiOcr: recognized {0} lines, {1} chars", lines.Count, lines.Sum(line => line.Chars.Count));
                 // Diagnostics: print the text actually recognized on each line, to tell a misrecognized character from a mapping offset.
                 foreach (var line in lines.Where(line => line.Text.Length > 0))
