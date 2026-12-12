@@ -79,7 +79,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
     private async Task<PhraseAnalysisResult> AwaitAnalysisAsync(PendingAnalysis pending, PhraseAnalysisRequest request, CancellationToken cancellationToken)
     {
         var result = await pending.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return RebindResult(request, pending.Request.Tokens, result);
+        return RebindResult(request, pending.Request.Tokens, pending.Request.LocalSpans, result);
     }
 
     private async Task RunProviderAsync(PhraseAnalysisRequest request, PendingAnalysis pending, CancellationToken cancellationToken)
@@ -124,7 +124,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
     private void CacheResult(PhraseAnalysisRequest request, PhraseAnalysisResult result, long epoch)
     {
         var key = GetCacheKey(request);
-        var cached = new CachedAnalysis(request.Tokens, result);
+        var cached = new CachedAnalysis(request.Tokens, request.LocalSpans, result);
         lock (_cacheGate)
         {
             if (!_sessionEpoch.IsCurrent(epoch)) return;
@@ -171,7 +171,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
             {
                 var candidates = _cache
                     .Where(entry => entry.Key.Language == key.Language && entry.Key.Translation == key.Translation
-                        && IsSameTextOrSingleEdgeCharacterVariant(entry.Key.SegmentText, key.SegmentText))
+                        && IsSameTextOrSmallCharacterVariant(entry.Key.SegmentText, key.SegmentText))
                     .Select(entry => entry.Value)
                     .Where(entry => TryBuildTokenMap(entry.Tokens, request.Tokens, out _))
                     .Take(2)
@@ -184,7 +184,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
         if (cached is null || !TryBuildTokenMap(cached.Tokens, request.Tokens, out _))
             return false;
 
-        result = RebindResult(request, cached.Tokens, cached.Result);
+        result = RebindResult(request, cached.Tokens, cached.LocalSpans, cached.Result);
         return true;
     }
 
@@ -193,7 +193,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
 
     internal sealed record CacheableRequest(PhraseAnalysisRequest Request, int OriginalIndex);
 
-    private sealed record CachedAnalysis(IReadOnlyList<SentenceTokenReference> Tokens, PhraseAnalysisResult Result);
+    private sealed record CachedAnalysis(IReadOnlyList<SentenceTokenReference> Tokens, IReadOnlyList<LocalSpanSummary> LocalSpans, PhraseAnalysisResult Result);
     private sealed record PendingAnalysis(PhraseAnalysisRequest Request, long Epoch, CancellationToken CancellationToken,
         TaskCompletionSource<PhraseAnalysisResult> Completion);
 }

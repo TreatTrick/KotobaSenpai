@@ -93,26 +93,73 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         IReadOnlyList<SentenceTokenReference> currentTokens, out (int Start, int End) range)
     {
         var expected = GetContentTokens(boundary.Tokens);
-        for (var start = 0; start <= currentTokens.Count - expected.Count; start++)
+        if (expected.Count == 0)
         {
-            if (expected.Count == 0 || !MatchesTokenWindow(expected, currentTokens, start)) continue;
-            range = GetTokenRange(currentTokens, start, start + expected.Count - 1);
-            return true;
+            range = default;
+            return false;
         }
 
-        // OCR may add or drop one character at a sentence edge and change the tokenization of that edge.
-        var expectedText = string.Concat(expected.Select(reference => reference.Token.Surface));
-        for (var start = 0; start < currentTokens.Count && expected.Count > 0; start++)
+        var exactMatches = new HashSet<(int Start, int End)>();
+        for (var start = 0; start <= currentTokens.Count - expected.Count; start++)
         {
-            var candidateText = string.Empty;
-            var maximumEnd = Math.Min(currentTokens.Count, start + expected.Count + 2);
+            if (MatchesTokenWindow(expected, currentTokens, start))
+                exactMatches.Add(GetTokenRange(currentTokens, start, start + expected.Count - 1));
+        }
+
+        if (exactMatches.Count == 1)
+        {
+            range = exactMatches.Single();
+            return true;
+        }
+        if (exactMatches.Count > 1)
+        {
+            range = default;
+            return false;
+        }
+
+        // Keep sentence boundaries stable when a small OCR edit occurs inside an otherwise completed sentence.
+        var expectedText = string.Concat(expected.Select(reference => reference.Token.Surface));
+        if (expectedText.Length < MinimumFuzzyMatchLength)
+        {
+            range = default;
+            return false;
+        }
+
+        var fuzzyMatches = new HashSet<(int Start, int End)>();
+        var expectedEndsAtSentenceBoundary = HasCompletedBoundary(boundary.SegmentText);
+        for (var start = 0; start < currentTokens.Count; start++)
+        {
+            var candidateText = new System.Text.StringBuilder();
+            var maximumEnd = Math.Min(currentTokens.Count, start + expected.Count + 4);
             for (var end = start; end < maximumEnd; end++)
             {
-                candidateText += currentTokens[end].Token.Surface;
-                if (!IsSameTextOrSingleEdgeCharacterVariant(expectedText, candidateText)) continue;
-                range = GetTokenRange(currentTokens, start, end);
-                return true;
+                candidateText.Append(currentTokens[end].Token.Surface);
+                if (candidateText.Length > expectedText.Length + MaximumFuzzyCharacterEdits)
+                    break;
+                if (Math.Abs(candidateText.Length - expectedText.Length) <= MaximumFuzzyCharacterEdits
+                    && IsSameTextOrSmallCharacterVariant(expectedText, candidateText.ToString()))
+                {
+                    var overlapsExistingMatch = fuzzyMatches.Any(match => start <= match.End && match.Start <= end);
+                    if (!overlapsExistingMatch)
+                        fuzzyMatches.Add((start, end));
+                    if (fuzzyMatches.Count > 1)
+                    {
+                        range = default;
+                        return false;
+                    }
+                }
+
+                // Do not let the edit budget absorb the first characters of the next sentence.
+                if (expectedEndsAtSentenceBoundary && SentenceSegmenter.IsSentenceFinal(candidateText.ToString()))
+                    break;
             }
+        }
+
+        if (fuzzyMatches.Count == 1)
+        {
+            var match = fuzzyMatches.Single();
+            range = GetTokenRange(currentTokens, match.Start, match.End);
+            return true;
         }
 
         range = default;
@@ -209,6 +256,9 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
             .SequenceEqual(right.Select(token => TokenIdentity(token.Token, right[0].Token.StartOffset)));
     }
 
+    private const int MinimumFuzzyMatchLength = 8;
+    private const int MaximumFuzzyCharacterEdits = 2;
+
     internal static bool TryBuildTokenMap(IReadOnlyList<SentenceTokenReference> original,
         IReadOnlyList<SentenceTokenReference> current, out IReadOnlyDictionary<SentenceTokenId, SentenceTokenId> tokenMap)
     {
@@ -224,7 +274,8 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
 
         var oldText = string.Concat(left.Select(reference => reference.Token.Surface));
         var newText = string.Concat(right.Select(reference => reference.Token.Surface));
-        if (oldText.Length < 8 || !TryGetSingleEdgeCharacterAlignment(oldText, newText, out var alignment))
+        if (oldText.Length < MinimumFuzzyMatchLength
+            || !TryGetSmallCharacterAlignment(oldText, newText, out var oldToNew))
             return false;
 
         var newTokenRanges = new Dictionary<(int Start, int End), SentenceTokenId>();
@@ -241,54 +292,144 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         foreach (var reference in left)
         {
             var oldEnd = oldOffset + reference.Token.Surface.Length;
-            var mappedStart = MapCharacterOffset(oldOffset, oldText.Length, newText.Length, alignment);
-            var mappedEnd = MapCharacterOffset(oldEnd, oldText.Length, newText.Length, alignment);
-            if (mappedStart >= 0 && mappedEnd > mappedStart
-                && newTokenRanges.TryGetValue((mappedStart, mappedEnd), out var currentId))
+            var mappedStart = oldToNew[oldOffset];
+            var mappedEnd = oldToNew[oldEnd - 1] + 1;
+            var tokenIsUnchanged = mappedStart >= 0 && mappedEnd > mappedStart
+                && mappedEnd - mappedStart == reference.Token.Surface.Length
+                && reference.Token.Surface.AsSpan().SequenceEqual(newText.AsSpan(mappedStart, mappedEnd - mappedStart));
+            if (tokenIsUnchanged && newTokenRanges.TryGetValue((mappedStart, mappedEnd), out var currentId))
                 mapped[reference.Id] = currentId;
             oldOffset = oldEnd;
         }
+
         if (mapped.Count == 0) return false;
         tokenMap = mapped;
         return true;
     }
 
-    internal static bool IsSameTextOrSingleEdgeCharacterVariant(string left, string right)
-        => left == right || (left.Length >= 8 && TryGetSingleEdgeCharacterAlignment(left, right, out _));
+    internal static bool IsSameTextOrSmallCharacterVariant(string left, string right)
+        => left == right || (Math.Min(left.Length, right.Length) >= MinimumFuzzyMatchLength
+            && TryGetSmallCharacterAlignment(left, right, out _));
 
-    private static bool TryGetSingleEdgeCharacterAlignment(string left, string right, out int alignment)
+    private static bool TryGetSmallCharacterAlignment(string left, string right, out int[] oldToNew)
     {
-        // Positive means the original has one extra leading character; negative means the current text does.
-        if (left.Length >= 8 && left.Length == right.Length + 1 && left.AsSpan(1).SequenceEqual(right))
-        {
-            alignment = 1;
-            return true;
-        }
-        if (right.Length >= 8 && right.Length == left.Length + 1 && right.AsSpan(1).SequenceEqual(left))
-        {
-            alignment = -1;
-            return true;
-        }
-        if (left.Length >= 8 && left.Length == right.Length + 1 && left.AsSpan(0, right.Length).SequenceEqual(right))
-        {
-            alignment = 0;
-            return true;
-        }
-        if (right.Length >= 8 && right.Length == left.Length + 1 && right.AsSpan(0, left.Length).SequenceEqual(left))
-        {
-            alignment = 0;
-            return true;
-        }
-        alignment = 0;
-        return false;
-    }
+        const int bandWidth = MaximumFuzzyCharacterEdits * 2 + 1;
+        const int bandRadius = MaximumFuzzyCharacterEdits;
+        const byte unreachable = MaximumFuzzyCharacterEdits + 1;
+        oldToNew = Array.Empty<int>();
+        if (Math.Abs(left.Length - right.Length) > MaximumFuzzyCharacterEdits)
+            return false;
 
-    private static int MapCharacterOffset(int oldOffset, int oldLength, int newLength, int alignment)
-    {
-        if (alignment > 0) return oldOffset == 0 ? -1 : oldOffset - 1;
-        if (alignment < 0) return oldOffset + 1;
-        if (oldLength == newLength + 1 && oldOffset == oldLength) return -1;
-        return oldOffset;
+        var distances = new byte[left.Length + 1, bandWidth];
+        var pathCounts = new byte[left.Length + 1, bandWidth];
+        for (var i = 0; i <= left.Length; i++)
+            for (var bandIndex = 0; bandIndex < bandWidth; bandIndex++)
+                distances[i, bandIndex] = unreachable;
+        distances[0, bandRadius] = 0;
+        pathCounts[0, bandRadius] = 1;
+        for (var j = 1; j <= Math.Min(right.Length, bandRadius); j++)
+        {
+            distances[0, j + bandRadius] = (byte)j;
+            pathCounts[0, j + bandRadius] = 1;
+        }
+
+        for (var i = 1; i <= left.Length; i++)
+        {
+            var firstColumn = Math.Max(0, i - bandRadius);
+            var lastColumn = Math.Min(right.Length, i + bandRadius);
+            for (var j = firstColumn; j <= lastColumn; j++)
+            {
+                if (j == 0)
+                {
+                    if (i <= bandRadius)
+                    {
+                        distances[i, bandRadius - i] = (byte)i;
+                        pathCounts[i, bandRadius - i] = 1;
+                    }
+                    continue;
+                }
+
+                var substitutionCost = left[i - 1] == right[j - 1] ? 0 : 1;
+                var diagonal = GetDistance(i - 1, j - 1) + substitutionCost;
+                var deletion = GetDistance(i - 1, j) + 1;
+                var insertion = GetDistance(i, j - 1) + 1;
+                var best = Math.Min(diagonal, Math.Min(deletion, insertion));
+                if (best > MaximumFuzzyCharacterEdits)
+                    continue;
+
+                var bandIndex = j - i + bandRadius;
+                distances[i, bandIndex] = (byte)best;
+                var count = 0;
+                if (diagonal == best) count += GetPathCount(i - 1, j - 1);
+                if (deletion == best) count += GetPathCount(i - 1, j);
+                if (insertion == best) count += GetPathCount(i, j - 1);
+                pathCounts[i, bandIndex] = (byte)Math.Min(2, count);
+            }
+        }
+
+        if (GetDistance(left.Length, right.Length) > MaximumFuzzyCharacterEdits
+            || GetPathCount(left.Length, right.Length) != 1)
+            return false;
+
+        var mapping = Enumerable.Repeat(-1, left.Length).ToArray();
+        var oldIndex = left.Length;
+        var newIndex = right.Length;
+        while (oldIndex > 0 || newIndex > 0)
+        {
+            var currentDistance = GetDistance(oldIndex, newIndex);
+            if (oldIndex > 0 && newIndex > 0)
+            {
+                var substitutionCost = left[oldIndex - 1] == right[newIndex - 1] ? 0 : 1;
+                if (currentDistance == GetDistance(oldIndex - 1, newIndex - 1) + substitutionCost
+                    && GetPathCount(oldIndex - 1, newIndex - 1) > 0)
+                {
+                    if (substitutionCost == 0)
+                        mapping[oldIndex - 1] = newIndex - 1;
+                    else if (char.IsPunctuation(left[oldIndex - 1]) || char.IsPunctuation(right[newIndex - 1]))
+                        return false;
+                    oldIndex--;
+                    newIndex--;
+                    continue;
+                }
+            }
+            if (oldIndex > 0 && currentDistance == GetDistance(oldIndex - 1, newIndex) + 1
+                && GetPathCount(oldIndex - 1, newIndex) > 0)
+            {
+                if (char.IsPunctuation(left[oldIndex - 1])) return false;
+                oldIndex--;
+                continue;
+            }
+            if (newIndex > 0 && currentDistance == GetDistance(oldIndex, newIndex - 1) + 1
+                && GetPathCount(oldIndex, newIndex - 1) > 0)
+            {
+                if (char.IsPunctuation(right[newIndex - 1])) return false;
+                newIndex--;
+                continue;
+            }
+
+            return false;
+        }
+
+        oldToNew = mapping;
+        return true;
+
+        int GetDistance(int i, int j)
+        {
+            var bandIndex = j - i + bandRadius;
+            return i < 0 || i > left.Length || j < 0 || j > right.Length
+                || bandIndex < 0 || bandIndex >= bandWidth
+                ? unreachable
+                : distances[i, bandIndex];
+        }
+
+        int GetPathCount(int i, int j)
+        {
+            var bandIndex = j - i + bandRadius;
+            return i < 0 || i > left.Length || j < 0 || j > right.Length
+                || bandIndex < 0 || bandIndex >= bandWidth
+                ? 0
+                : pathCounts[i, bandIndex];
+        }
     }
 
     private static (string Surface, string Lemma, string OrthBase, string Reading, string BaseReading, string Pronunciation,
