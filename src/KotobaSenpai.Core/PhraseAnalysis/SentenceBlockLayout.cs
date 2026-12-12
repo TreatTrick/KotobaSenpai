@@ -15,9 +15,27 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
     public PhraseAnalysisPlan Prepare(Guid recognitionId, long epoch, IReadOnlyList<OcrLine> lines,
         IReadOnlyList<PhraseAnalysisRequest> boundaries, string language, bool translation)
     {
-        var (layout, segments) = PreserveCompletedBlocks(lines, boundaries);
+        var (layout, segments) = PreserveCompletedBlocks(RemoveStrayLineSeparators(lines), boundaries);
         return new PhraseAnalysisPlan(recognitionId, epoch, layout, segments,
             BuildRequests(recognitionId, layout, segments, language, translation));
+    }
+
+    // Meiki can insert a comma in the left margin of a new line. Keep it out of the
+    // preceding completed block before matching boundaries or building cache keys.
+    private static IReadOnlyList<OcrLine> RemoveStrayLineSeparators(IReadOnlyList<OcrLine> lines)
+    {
+        OcrLine[]? cleaned = null;
+        for (var i = 1; i < lines.Count; i++)
+        {
+            var words = lines[i].Words;
+            if (words.Count < 2 || words[0].Text is not ("、" or "，" or ",")
+                || !SentenceSegmenter.IsSentenceFinal(lines[i - 1].Text))
+                continue;
+
+            cleaned ??= lines.ToArray();
+            cleaned[i] = new OcrLine(words.Skip(1).ToArray());
+        }
+        return cleaned ?? lines;
     }
 
     private IReadOnlyList<PhraseAnalysisRequest> BuildRequests(Guid recognitionId, IReadOnlyList<OcrLine> lines,

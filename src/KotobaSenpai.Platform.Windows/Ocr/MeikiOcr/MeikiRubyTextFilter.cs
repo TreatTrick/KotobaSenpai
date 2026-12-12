@@ -32,15 +32,17 @@ internal static class MeikiRubyTextFilter
                 continue;
             }
 
-            var rubyKanaCount = kana.Count(candidate => allKanji.Any(body => IsRubyAbove(candidate, body)));
-            if (rubyKanaCount * 2 < kana.Length)
+            var rubyKana = kana.Where(candidate => allKanji.Any(body => IsRubyAbove(candidate, body))).ToArray();
+            if (rubyKana.Length * 2 < kana.Length)
             {
                 filtered.Add(line);
                 continue;
             }
 
+            var rubyKanaSet = rubyKana.ToHashSet();
             var remainingCharacters = line.Chars.Where(character =>
-                !IsKana(character.Char) && (!char.IsPunctuation(character.Char) || DialogueQuotes.Contains(character.Char)))
+                !rubyKanaSet.Contains(character)
+                && (!char.IsPunctuation(character.Char) || DialogueQuotes.Contains(character.Char)))
                 .ToArray();
             removedCharacterCount += line.Chars.Count - remainingCharacters.Length;
             if (remainingCharacters.Length > 0)

@@ -93,6 +93,19 @@ public sealed class PhraseAnalysisCacheTests
     }
 
     [Fact]
+    public async Task Completed_unquoted_sentence_is_reused_when_the_next_line_starts_with_a_leading_comma()
+    {
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+        const string oldSentence = "今日は晴れ。";
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(oldSentence)]);
+
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(oldSentence), Line("、次の文。", 30)]);
+
+        Assert.Equal([oldSentence, "次の文。"], analyzer.Requests.Select(request => request.SegmentText));
+    }
+
+    [Fact]
     public async Task A_plan_prepared_before_cache_reset_does_not_repopulate_the_cache()
     {
         var analyzer = new PendingAnalyzer();

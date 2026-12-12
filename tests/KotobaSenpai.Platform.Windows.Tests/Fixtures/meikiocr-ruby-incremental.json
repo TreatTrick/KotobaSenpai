@@ -1,0 +1,30 @@
+{
+  "width": 1052,
+  "height": 250,
+  "fontFamily": "Noto Sans JP",
+  "fontSize": 38,
+  "rubyFontSize": 17,
+  "backgroundColor": "#24262A",
+  "textColor": "#F4F4F4",
+  "left": 50,
+  "top": 17,
+  "lineSpacing": 69,
+  "lines": [
+    {
+      "text": "雨が止んで、私たちは駅へ向かった。"
+    },
+    {
+      "text": "古い商店街で小さな喫茶店を見つけた。"
+    },
+    {
+      "text": "駅前の喫茶店で待ち合わせた。",
+      "ruby": [
+        {
+          "base": "駅前",
+          "reading": "えきまえ",
+          "occurrence": 0
+        }
+      ]
+    }
+  ]
+}

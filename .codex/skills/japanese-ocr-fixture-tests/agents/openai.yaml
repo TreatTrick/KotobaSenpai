@@ -1,0 +1,3 @@
+interface:
+  display_name: "Japanese OCR Fixture Tests"
+  short_description: "Create Japanese OCR fixtures and run real engine tests"
