@@ -34,8 +34,6 @@ $format = [System.Drawing.StringFormat]::new([System.Drawing.StringFormat]::Gene
 $bitmap = [System.Drawing.Bitmap]::new(
     [int]$scenario.width, [int]$scenario.height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-$textBrush = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml([string]$scenario.textColor))
-$rubyBrush = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml([string]$scenario.textColor))
 
 try {
     $graphics.Clear([System.Drawing.ColorTranslator]::FromHtml([string]$scenario.backgroundColor))
@@ -58,43 +56,55 @@ try {
         else {
             [single]$scenario.top + $lineIndex * [single]$scenario.lineSpacing
         }
-        $graphics.DrawString($text, $font, $textBrush, $x, $y, $format)
+        $lineTextColor = if ([string]::IsNullOrWhiteSpace([string]$line.textColor)) {
+            [string]$scenario.textColor
+        }
+        else {
+            [string]$line.textColor
+        }
+        $lineBrush = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml($lineTextColor))
+        try {
+            $graphics.DrawString($text, $font, $lineBrush, $x, $y, $format)
 
-        foreach ($ruby in $line.ruby) {
-            $base = [string]$ruby.base
-            $reading = [string]$ruby.reading
-            if ([string]::IsNullOrEmpty($base) -or [string]::IsNullOrEmpty($reading)) {
-                throw "Every ruby entry on text line $lineIndex must define base and reading text."
-            }
-
-            $occurrence = if ($null -ne $ruby.occurrence) { [int]$ruby.occurrence } else { 0 }
-            if ($occurrence -lt 0) {
-                throw 'Ruby occurrence must be zero or greater.'
-            }
-            $baseIndex = -1
-            $searchFrom = 0
-            for ($matchIndex = 0; $matchIndex -le $occurrence; $matchIndex++) {
-                $baseIndex = $text.IndexOf($base, $searchFrom, [System.StringComparison]::Ordinal)
-                if ($baseIndex -lt 0) {
-                    throw "Ruby base '$base' occurrence $occurrence was not found on text line $lineIndex."
+            foreach ($ruby in $line.ruby) {
+                $base = [string]$ruby.base
+                $reading = [string]$ruby.reading
+                if ([string]::IsNullOrEmpty($base) -or [string]::IsNullOrEmpty($reading)) {
+                    throw "Every ruby entry on text line $lineIndex must define base and reading text."
                 }
-                $searchFrom = $baseIndex + $base.Length
-            }
 
-            $prefix = $text.Substring(0, $baseIndex)
-            $prefixWidth = if ($prefix.Length -eq 0) {
-                [single]0
+                $occurrence = if ($null -ne $ruby.occurrence) { [int]$ruby.occurrence } else { 0 }
+                if ($occurrence -lt 0) {
+                    throw 'Ruby occurrence must be zero or greater.'
+                }
+                $baseIndex = -1
+                $searchFrom = 0
+                for ($matchIndex = 0; $matchIndex -le $occurrence; $matchIndex++) {
+                    $baseIndex = $text.IndexOf($base, $searchFrom, [System.StringComparison]::Ordinal)
+                    if ($baseIndex -lt 0) {
+                        throw "Ruby base '$base' occurrence $occurrence was not found on text line $lineIndex."
+                    }
+                    $searchFrom = $baseIndex + $base.Length
+                }
+
+                $prefix = $text.Substring(0, $baseIndex)
+                $prefixWidth = if ($prefix.Length -eq 0) {
+                    [single]0
+                }
+                else {
+                    $graphics.MeasureString($prefix, $font, [int]::MaxValue, $format).Width
+                }
+                $baseWidth = $graphics.MeasureString($base, $font, [int]::MaxValue, $format).Width
+                $readingWidth = $graphics.MeasureString($reading, $rubyFont, [int]::MaxValue, $format).Width
+                $rubyXOffset = if ($null -ne $ruby.xOffset) { [single]$ruby.xOffset } else { [single]0 }
+                $rubyGap = if ($null -ne $ruby.gap) { [single]$ruby.gap } else { [single]2 }
+                $rubyX = $x + $prefixWidth + (($baseWidth - $readingWidth) / 2) + $rubyXOffset
+                $rubyY = $y - $rubyFont.Height - $rubyGap
+                $graphics.DrawString($reading, $rubyFont, $lineBrush, $rubyX, $rubyY, $format)
             }
-            else {
-                $graphics.MeasureString($prefix, $font, [int]::MaxValue, $format).Width
-            }
-            $baseWidth = $graphics.MeasureString($base, $font, [int]::MaxValue, $format).Width
-            $readingWidth = $graphics.MeasureString($reading, $rubyFont, [int]::MaxValue, $format).Width
-            $rubyXOffset = if ($null -ne $ruby.xOffset) { [single]$ruby.xOffset } else { [single]0 }
-            $rubyGap = if ($null -ne $ruby.gap) { [single]$ruby.gap } else { [single]2 }
-            $rubyX = $x + $prefixWidth + (($baseWidth - $readingWidth) / 2) + $rubyXOffset
-            $rubyY = $y - $rubyFont.Height - $rubyGap
-            $graphics.DrawString($reading, $rubyFont, $rubyBrush, $rubyX, $rubyY, $format)
+        }
+        finally {
+            $lineBrush.Dispose()
         }
     }
 
@@ -105,8 +115,6 @@ try {
     Write-Output "Created $fullOutputPath ($($bitmap.Width)x$($bitmap.Height))."
 }
 finally {
-    $rubyBrush.Dispose()
-    $textBrush.Dispose()
     $graphics.Dispose()
     $bitmap.Dispose()
     $format.Dispose()

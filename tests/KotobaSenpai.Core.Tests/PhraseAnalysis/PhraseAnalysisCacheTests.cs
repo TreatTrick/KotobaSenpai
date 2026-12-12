@@ -93,6 +93,93 @@ public sealed class PhraseAnalysisCacheTests
     }
 
     [Fact]
+    public async Task Completed_multi_line_block_is_reused_when_ocr_changes_punctuation_and_splits_it()
+    {
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+        var previousLines = new[]
+        {
+            "「遠い、坂道がきつい、",
+            "「それ以前に通学路が獣道と化している、",
+            "「等々の理由で二十年前まで閉校していた三咲高校だったが、",
+            "三咲市に本拠地を持つ某デパートグループからの寄付金をも",
+            "とに新校舎を設立。",
+        };
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), previousLines
+            .Select((text, index) => Line(text, index * 30)).ToArray());
+
+        var currentLines = new[]
+        {
+            "事遠い、坂道がきつい、",
+            "、それ以前に通学路が獣道と化している。",
+            "、等々の理由で二十年前まで閉校していた三咲高校だったが",
+            "三咲市に本拠地を持つ某デパートグループからの寄付金をも",
+            "とに新校舎を設立。",
+            "、かくて、森の校舎は旧校舎として忘れ去られる事になり、",
+            "三咲高校は再び学舎として開かれた。",
+        };
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), currentLines
+            .Select((text, index) => Line(text, index * 30)).ToArray());
+
+        Assert.True(analyzer.Requests.Count == 2,
+            string.Join(" || ", analyzer.Requests.Select(request => request.SegmentText)));
+        Assert.Equal(string.Concat(previousLines), analyzer.Requests[0].SegmentText);
+        Assert.Equal("かくて、森の校舎は旧校舎として忘れ去られる事になり、三咲高校は再び学舎として開かれた。",
+            analyzer.Requests[1].SegmentText);
+    }
+
+    [Fact]
+    public async Task Completed_long_block_is_reused_when_ruby_ocr_artifacts_change_inside_it()
+    {
+        const string firstSentence = "編寮にするほど広くはないけれど、家にするには広すぎる。";
+        const string previousBlock = "普通の住宅が三つほど入りそうな本館と、ぐるりと囲む庭こ「庭の四方には鉄柵が高くそびえ、ご丁寧に茨めいた植物の蔓まで絡み付いている。";
+        const string newSentence = "「おまけに本館から離れた高台には別館まで完備している念の入れよう。";
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(firstSentence), Line(previousBlock, 30)]);
+        OcrLine[] currentLines = [
+            Line(firstSentence),
+            Line("普通の住宅が三つほど入りそうな本館と、ぐるりと囲む庭と", 30),
+            LineWithCharacterHeight("れいばら", 20, 8),
+            Line("口庭の四方には鉄柵が高くそびえ、ご丁寧にめいた植物の蔓まで絡み付いている。", 30),
+            Line("「おまけに本館から離れた高台には別館まで完備している念", 60),
+            Line("の入れよう。", 90),
+        ];
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), currentLines);
+
+        Assert.Equal([firstSentence, previousBlock, newSentence], analyzer.Requests.Select(request => request.SegmentText));
+    }
+
+    [Theory]
+    [InlineData("はい。")]
+    [InlineData("も。")]
+    public async Task New_short_sentence_before_a_cached_block_is_still_analyzed(string newSentence)
+    {
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+        const string oldSentence = "「遠い、坂道がきつい、それ以前に通学路が獣道と化している理由で二十年前まで閉校していた三咲高校だったが、三咲市の支援で新校舎を設立。」";
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(oldSentence)]);
+
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(newSentence), Line(oldSentence, 30)]);
+
+        Assert.Equal([oldSentence, newSentence], analyzer.Requests.Select(request => request.SegmentText));
+    }
+
+    [Fact]
+    public async Task Changed_final_question_mark_on_a_long_sentence_requires_new_analysis()
+    {
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+        const string sentence = "遠い坂道がきつい、それ以前に通学路が獣道と化している理由で二十年前まで閉校していた三咲高校だったが、三咲市の支援で新校舎を設立";
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(sentence + "。")]);
+
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(sentence + "？")]);
+
+        Assert.Equal([sentence + "。", sentence + "？"], analyzer.Requests.Select(request => request.SegmentText));
+    }
+
+    [Fact]
     public async Task Completed_unquoted_sentence_is_reused_when_the_next_line_starts_with_a_leading_comma()
     {
         var analyzer = new RecordingAnalysisAnalyzer();
@@ -617,6 +704,9 @@ public sealed class PhraseAnalysisCacheTests
 
     private static OcrLine Line(string text, int y = 0)
         => new(text.Select((character, index) => new OcrWord(character.ToString(), new ScreenRect(index * 10, y, 10, 20))).ToArray());
+
+    private static OcrLine LineWithCharacterHeight(string text, int y, int height)
+        => new(text.Select((character, index) => new OcrWord(character.ToString(), new ScreenRect(index * 10, y, 10, height))).ToArray());
 
     private sealed class RecordingAnalysisAnalyzer : ILlmPhraseAnalyzer
     {

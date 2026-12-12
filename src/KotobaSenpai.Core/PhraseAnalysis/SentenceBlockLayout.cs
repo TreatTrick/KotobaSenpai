@@ -136,48 +136,79 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         }
 
         // Keep sentence boundaries stable when a small OCR edit occurs inside an otherwise completed sentence.
-        var expectedText = string.Concat(expected.Select(reference => reference.Token.Surface));
-        if (expectedText.Length < MinimumFuzzyMatchLength)
+        var expectedRubyLines = GetSmallRubyLineIds(expected);
+        var expectedFuzzyTokens = expected.Where(reference => !expectedRubyLines.Contains(reference.LineId)).ToArray();
+        var expectedText = string.Concat(expectedFuzzyTokens.Select(reference => reference.Token.Surface));
+        var ignorePunctuation = expectedText.Length >= MinimumPunctuationInsensitiveMatchLength;
+        var expectedMatchText = GetFuzzyMatchText(expectedText, ignorePunctuation);
+        if (expectedMatchText.Length < MinimumFuzzyMatchLength)
         {
             range = default;
             return false;
         }
 
-        var fuzzyMatches = new HashSet<(int Start, int End)>();
+        var fuzzyMatches = new List<(int Start, int End, int EditCount)>();
         var expectedEndsAtSentenceBoundary = HasCompletedBoundary(boundary.SegmentText);
+        var currentRubyLines = GetSmallRubyLineIds(currentTokens);
         for (var start = 0; start < currentTokens.Count; start++)
         {
             var candidateText = new System.Text.StringBuilder();
-            var maximumEnd = Math.Min(currentTokens.Count, start + expected.Count + 4);
+            var candidateMatchText = new System.Text.StringBuilder();
+            var candidateContainsRuby = false;
+            var maximumEnd = Math.Min(currentTokens.Count, start + expected.Count + MaximumRubyAwareFuzzyCharacterEdits + 2);
+            (int End, int EditCount)? bestForStart = null;
             for (var end = start; end < maximumEnd; end++)
             {
-                candidateText.Append(currentTokens[end].Token.Surface);
-                if (candidateText.Length > expectedText.Length + MaximumFuzzyCharacterEdits)
+                var candidateToken = currentTokens[end];
+                candidateText.Append(candidateToken.Token.Surface);
+                candidateContainsRuby |= currentRubyLines.Contains(candidateToken.LineId);
+                if (!currentRubyLines.Contains(candidateToken.LineId))
+                    candidateMatchText.Append(candidateToken.Token.Surface);
+                var candidateFuzzyText = GetFuzzyMatchText(candidateMatchText.ToString(), ignorePunctuation);
+                var maximumEdits = expectedRubyLines.Count > 0 || candidateContainsRuby
+                    ? MaximumRubyAwareFuzzyCharacterEdits
+                    : MaximumFuzzyCharacterEdits;
+                if (candidateFuzzyText.Length > expectedMatchText.Length + maximumEdits)
                     break;
-                if (Math.Abs(candidateText.Length - expectedText.Length) <= MaximumFuzzyCharacterEdits
-                    && IsSameTextOrSmallCharacterVariant(expectedText, candidateText.ToString()))
-                {
-                    var overlapsExistingMatch = fuzzyMatches.Any(match => start <= match.End && match.Start <= end);
-                    if (!overlapsExistingMatch)
-                        fuzzyMatches.Add((start, end));
-                    if (fuzzyMatches.Count > 1)
-                    {
-                        range = default;
-                        return false;
-                    }
-                }
+                if (Math.Abs(candidateFuzzyText.Length - expectedMatchText.Length) <= maximumEdits
+                    && (!ignorePunctuation || HaveSameSentenceFinalPunctuation(boundary.SegmentText, candidateText.ToString()))
+                    && TryGetFuzzyMatchEditCount(expectedText, candidateMatchText.ToString(), ignorePunctuation, maximumEdits, out var editCount)
+                    && (bestForStart is null || editCount < bestForStart.Value.EditCount
+                        || (editCount == bestForStart.Value.EditCount && end > bestForStart.Value.End)))
+                    bestForStart = (end, editCount);
 
-                // Do not let the edit budget absorb the first characters of the next sentence.
-                if (expectedEndsAtSentenceBoundary && SentenceSegmenter.IsSentenceFinal(candidateText.ToString()))
+                // A newly recognized sentence boundary can appear inside an old block after OCR punctuation changes.
+                // Keep searching until this candidate is close enough to cover the completed block.
+                if (expectedEndsAtSentenceBoundary && candidateFuzzyText.Length >= expectedMatchText.Length - maximumEdits
+                    && SentenceSegmenter.IsSentenceFinal(candidateText.ToString()))
                     break;
             }
+            if (bestForStart is { } best)
+                fuzzyMatches.Add((start, best.End, best.EditCount));
         }
 
-        if (fuzzyMatches.Count == 1)
+        if (fuzzyMatches.Count > 0)
         {
-            var match = fuzzyMatches.Single();
-            range = GetTokenRange(currentTokens, match.Start, match.End);
-            return true;
+            var minimumEditCount = fuzzyMatches.Min(match => match.EditCount);
+            var bestMatches = fuzzyMatches.Where(match => match.EditCount == minimumEditCount).ToArray();
+            if (bestMatches.Length == 1)
+            {
+                var match = bestMatches[0];
+                if (ignorePunctuation)
+                {
+                    var leadingNoise = fuzzyMatches
+                        .Where(candidate => candidate.End == match.End && candidate.Start == 0
+                            && match.Start <= MaximumFuzzyCharacterEdits
+                            && candidate.EditCount <= match.EditCount + MaximumFuzzyCharacterEdits
+                            && IsLeadingOcrNoise(currentTokens, candidate.Start, match.Start))
+                        .Select(candidate => candidate.Start)
+                        .DefaultIfEmpty(match.Start)
+                        .Min();
+                    match = (leadingNoise, match.End, match.EditCount);
+                }
+                range = GetTokenRange(currentTokens, match.Start, match.End);
+                return true;
+            }
         }
 
         range = default;
@@ -276,13 +307,21 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
 
     private const int MinimumFuzzyMatchLength = 8;
     private const int MaximumFuzzyCharacterEdits = 2;
+    private const int MaximumRubyAwareFuzzyCharacterEdits = 3;
+    private const double MaximumRubyHeightRatio = 0.72;
 
     internal static bool TryBuildTokenMap(IReadOnlyList<SentenceTokenReference> original,
         IReadOnlyList<SentenceTokenReference> current, out IReadOnlyDictionary<SentenceTokenId, SentenceTokenId> tokenMap)
     {
+        var originalText = string.Concat(original.Select(reference => reference.Token.Surface));
+        var currentText = string.Concat(current.Select(reference => reference.Token.Surface));
+        tokenMap = new Dictionary<SentenceTokenId, SentenceTokenId>();
+        if (Math.Min(originalText.Length, currentText.Length) >= MinimumPunctuationInsensitiveMatchLength
+            && !HaveSameSentenceFinalPunctuation(originalText, currentText))
+            return false;
+
         var left = GetContentTokens(original);
         var right = GetContentTokens(current);
-        tokenMap = new Dictionary<SentenceTokenId, SentenceTokenId>();
         if (HaveMatchingContentTokens(original, current))
         {
             tokenMap = left.Select((reference, index) => (reference.Id, CurrentId: right[index].Id))
@@ -292,6 +331,9 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
 
         var oldText = string.Concat(left.Select(reference => reference.Token.Surface));
         var newText = string.Concat(right.Select(reference => reference.Token.Surface));
+        if (Math.Min(oldText.Length, newText.Length) >= MinimumPunctuationInsensitiveMatchLength
+            && TryBuildPunctuationInsensitiveTokenMap(left, right, out tokenMap))
+            return true;
         if (oldText.Length < MinimumFuzzyMatchLength
             || !TryGetSmallCharacterAlignment(oldText, newText, out var oldToNew))
             return false;
@@ -325,31 +367,168 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         return true;
     }
 
-    internal static bool IsSameTextOrSmallCharacterVariant(string left, string right)
-        => left == right || (Math.Min(left.Length, right.Length) >= MinimumFuzzyMatchLength
-            && TryGetSmallCharacterAlignment(left, right, out _));
+    private const int MinimumPunctuationInsensitiveMatchLength = 40;
 
-    private static bool TryGetSmallCharacterAlignment(string left, string right, out int[] oldToNew)
+    private static bool TryBuildPunctuationInsensitiveTokenMap(
+        IReadOnlyList<SentenceTokenReference> original, IReadOnlyList<SentenceTokenReference> current,
+        out IReadOnlyDictionary<SentenceTokenId, SentenceTokenId> tokenMap)
     {
-        const int bandWidth = MaximumFuzzyCharacterEdits * 2 + 1;
-        const int bandRadius = MaximumFuzzyCharacterEdits;
-        const byte unreachable = MaximumFuzzyCharacterEdits + 1;
-        oldToNew = Array.Empty<int>();
-        if (Math.Abs(left.Length - right.Length) > MaximumFuzzyCharacterEdits)
+        var originalRubyLines = GetSmallRubyLineIds(original);
+        var currentRubyLines = GetSmallRubyLineIds(current);
+        var originalContent = original.Where(reference => !originalRubyLines.Contains(reference.LineId)).ToArray();
+        var currentContent = current.Where(reference => !currentRubyLines.Contains(reference.LineId)).ToArray();
+        var oldText = string.Concat(originalContent.Select(reference => GetFuzzyMatchText(reference.Token.Surface, ignorePunctuation: true)));
+        var newText = string.Concat(currentContent.Select(reference => GetFuzzyMatchText(reference.Token.Surface, ignorePunctuation: true)));
+        var maximumEdits = originalRubyLines.Count > 0 || currentRubyLines.Count > 0
+            ? MaximumRubyAwareFuzzyCharacterEdits
+            : MaximumFuzzyCharacterEdits;
+        tokenMap = new Dictionary<SentenceTokenId, SentenceTokenId>();
+        if (Math.Min(oldText.Length, newText.Length) < MinimumFuzzyMatchLength
+            || !TryGetSmallCharacterAlignment(oldText, newText, maximumEdits, out var oldToNew))
             return false;
 
-        var distances = new byte[left.Length + 1, bandWidth];
-        var pathCounts = new byte[left.Length + 1, bandWidth];
-        for (var i = 0; i <= left.Length; i++)
-            for (var bandIndex = 0; bandIndex < bandWidth; bandIndex++)
-                distances[i, bandIndex] = unreachable;
-        distances[0, bandRadius] = 0;
-        pathCounts[0, bandRadius] = 1;
-        for (var j = 1; j <= Math.Min(right.Length, bandRadius); j++)
+        var newTokenRanges = new Dictionary<(int Start, int End), SentenceTokenId>();
+        var newOffset = 0;
+        foreach (var reference in currentContent)
         {
-            distances[0, j + bandRadius] = (byte)j;
-            pathCounts[0, j + bandRadius] = 1;
+            var tokenText = GetFuzzyMatchText(reference.Token.Surface, ignorePunctuation: true);
+            if (tokenText.Length == 0) continue;
+            newTokenRanges[(newOffset, newOffset + tokenText.Length)] = reference.Id;
+            newOffset += tokenText.Length;
         }
+
+        var mapped = new Dictionary<SentenceTokenId, SentenceTokenId>();
+        var oldOffset = 0;
+        foreach (var reference in originalContent)
+        {
+            var tokenText = GetFuzzyMatchText(reference.Token.Surface, ignorePunctuation: true);
+            if (tokenText.Length == 0) continue;
+
+            var mappedStart = -1;
+            var previousMappedIndex = -1;
+            var tokenIsUnchanged = true;
+            for (var index = 0; index < tokenText.Length; index++)
+            {
+                var mappedIndex = oldToNew[oldOffset + index];
+                if (mappedIndex < 0 || (previousMappedIndex >= 0 && mappedIndex != previousMappedIndex + 1))
+                {
+                    tokenIsUnchanged = false;
+                    break;
+                }
+                if (mappedStart < 0) mappedStart = mappedIndex;
+                previousMappedIndex = mappedIndex;
+            }
+
+            if (tokenIsUnchanged && newTokenRanges.TryGetValue((mappedStart, mappedStart + tokenText.Length), out var currentId))
+                mapped[reference.Id] = currentId;
+            oldOffset += tokenText.Length;
+        }
+
+        if (mapped.Count == 0) return false;
+        tokenMap = mapped;
+        return true;
+    }
+
+    internal static bool IsSameTextOrSmallCharacterVariant(string left, string right)
+    {
+        if (Math.Min(left.Length, right.Length) >= MinimumPunctuationInsensitiveMatchLength
+            && !HaveSameSentenceFinalPunctuation(left, right))
+            return false;
+        if (left == right) return true;
+        if (Math.Min(left.Length, right.Length) < MinimumFuzzyMatchLength) return false;
+        if (TryGetSmallCharacterAlignment(left, right, out _)) return true;
+        if (Math.Min(left.Length, right.Length) < MinimumPunctuationInsensitiveMatchLength) return false;
+
+        var leftContent = GetFuzzyMatchText(left, ignorePunctuation: true);
+        var rightContent = GetFuzzyMatchText(right, ignorePunctuation: true);
+        return Math.Min(leftContent.Length, rightContent.Length) >= MinimumFuzzyMatchLength
+            && TryGetSmallCharacterAlignment(leftContent, rightContent, out _);
+    }
+
+    private static HashSet<int> GetSmallRubyLineIds(IReadOnlyList<SentenceTokenReference> references)
+    {
+        var heights = references.SelectMany(reference => reference.Boxes)
+            .Select(box => box.Height).Where(height => height > 0).Order().ToArray();
+        if (heights.Length == 0) return [];
+
+        var medianHeight = heights[heights.Length / 2];
+        return references.GroupBy(reference => reference.LineId)
+            .Where(line => line.Where(reference => reference.Token.Surface.All(IsKana))
+                .Where(reference => reference.Boxes.Count > 0
+                    && reference.Boxes.All(box => box.Height > 0 && box.Height <= medianHeight * MaximumRubyHeightRatio))
+                .Sum(reference => reference.Token.Surface.Length) >= 2)
+            .Select(line => line.Key)
+            .ToHashSet();
+    }
+
+    private static bool IsKana(char character)
+        => character is >= '\u3041' and <= '\u3096'
+            or >= '\u309D' and <= '\u309F'
+            or >= '\u30A1' and <= '\u30FA'
+            or >= '\u30FD' and <= '\u30FF'
+            or >= '\u31F0' and <= '\u31FF'
+            or >= '\uFF66' and <= '\uFF9D';
+
+    private static string GetFuzzyMatchText(string text, bool ignorePunctuation)
+        => ignorePunctuation
+            ? new string(text.Where(character => !char.IsPunctuation(character) && !char.IsWhiteSpace(character)).ToArray())
+            : text;
+
+    private static bool IsLeadingOcrNoise(IReadOnlyList<SentenceTokenReference> tokens, int start, int end)
+    {
+        var prefix = string.Concat(tokens.Skip(start).Take(end - start).Select(reference => reference.Token.Surface));
+        return GetFuzzyMatchText(prefix, ignorePunctuation: true).Length <= MaximumFuzzyCharacterEdits
+            && !SentenceSegmenter.IsSentenceFinal(prefix);
+    }
+
+    private static bool HaveSameSentenceFinalPunctuation(string left, string right)
+        => GetSentenceFinalPunctuation(left) == GetSentenceFinalPunctuation(right);
+
+    private static char? GetSentenceFinalPunctuation(string text)
+    {
+        var end = text.TrimEnd().Length;
+        while (end > 0 && ClosingDialogueQuotes.Contains(text[end - 1]))
+            end--;
+        return end > 0 && "。！？…‥．?!".Contains(text[end - 1]) ? text[end - 1] : null;
+    }
+
+    private static bool TryGetFuzzyMatchEditCount(string left, string right, bool ignorePunctuation,
+        int maximumEdits, out int editCount)
+    {
+        var leftMatchText = GetFuzzyMatchText(left, ignorePunctuation);
+        var rightMatchText = GetFuzzyMatchText(right, ignorePunctuation);
+        if (Math.Min(leftMatchText.Length, rightMatchText.Length) < MinimumFuzzyMatchLength)
+        {
+            editCount = int.MaxValue;
+            return false;
+        }
+        return TryGetSmallCharacterAlignment(leftMatchText, rightMatchText, maximumEdits, out _, out editCount);
+    }
+
+    private static bool TryGetSmallCharacterAlignment(string left, string right, out int[] oldToNew)
+        => TryGetSmallCharacterAlignment(left, right, MaximumFuzzyCharacterEdits, out oldToNew, out _);
+
+    private static bool TryGetSmallCharacterAlignment(string left, string right, int maximumEdits, out int[] oldToNew)
+        => TryGetSmallCharacterAlignment(left, right, maximumEdits, out oldToNew, out _);
+
+    private static bool TryGetSmallCharacterAlignment(string left, string right, out int[] oldToNew, out int editCount)
+        => TryGetSmallCharacterAlignment(left, right, MaximumFuzzyCharacterEdits, out oldToNew, out editCount);
+
+    private static bool TryGetSmallCharacterAlignment(string left, string right, int maximumEdits,
+        out int[] oldToNew, out int editCount)
+    {
+        var bandRadius = maximumEdits;
+        var bandWidth = bandRadius * 2 + 1;
+        var unreachable = (byte)(maximumEdits + 1);
+        oldToNew = Array.Empty<int>();
+        editCount = int.MaxValue;
+        if (Math.Abs(left.Length - right.Length) > maximumEdits)
+            return false;
+
+        var distances = CreateDistanceTable(left.Length, bandWidth, unreachable);
+        distances[0, bandRadius] = 0;
+        for (var j = 1; j <= Math.Min(right.Length, bandRadius); j++)
+            distances[0, j + bandRadius] = (byte)j;
 
         for (var i = 1; i <= left.Length; i++)
         {
@@ -359,79 +538,114 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
             {
                 if (j == 0)
                 {
-                    if (i <= bandRadius)
-                    {
-                        distances[i, bandRadius - i] = (byte)i;
-                        pathCounts[i, bandRadius - i] = 1;
-                    }
+                    distances[i, bandRadius - i] = (byte)i;
                     continue;
                 }
 
                 var substitutionCost = left[i - 1] == right[j - 1] ? 0 : 1;
-                var diagonal = GetDistance(i - 1, j - 1) + substitutionCost;
-                var deletion = GetDistance(i - 1, j) + 1;
-                var insertion = GetDistance(i, j - 1) + 1;
-                var best = Math.Min(diagonal, Math.Min(deletion, insertion));
-                if (best > MaximumFuzzyCharacterEdits)
-                    continue;
-
-                var bandIndex = j - i + bandRadius;
-                distances[i, bandIndex] = (byte)best;
-                var count = 0;
-                if (diagonal == best) count += GetPathCount(i - 1, j - 1);
-                if (deletion == best) count += GetPathCount(i - 1, j);
-                if (insertion == best) count += GetPathCount(i, j - 1);
-                pathCounts[i, bandIndex] = (byte)Math.Min(2, count);
+                var best = Math.Min(GetDistance(i - 1, j - 1) + substitutionCost,
+                    Math.Min(GetDistance(i - 1, j) + 1, GetDistance(i, j - 1) + 1));
+                if (best <= maximumEdits)
+                    distances[i, j - i + bandRadius] = (byte)best;
             }
         }
 
-        if (GetDistance(left.Length, right.Length) > MaximumFuzzyCharacterEdits
-            || GetPathCount(left.Length, right.Length) != 1)
+        var totalEdits = GetDistance(left.Length, right.Length);
+        if (totalEdits > maximumEdits)
             return false;
 
-        var mapping = Enumerable.Repeat(-1, left.Length).ToArray();
-        var oldIndex = left.Length;
-        var newIndex = right.Length;
-        while (oldIndex > 0 || newIndex > 0)
+        // Keep only character mappings shared by every minimum-edit alignment. Repeated kana can make
+        // the whole alignment ambiguous while leaving most token positions safe to rebind.
+        var remainingDistances = CreateDistanceTable(left.Length, bandWidth, unreachable);
+        remainingDistances[left.Length, right.Length - left.Length + bandRadius] = 0;
+        for (var i = left.Length; i >= 0; i--)
         {
-            var currentDistance = GetDistance(oldIndex, newIndex);
-            if (oldIndex > 0 && newIndex > 0)
+            var firstColumn = Math.Max(0, i - bandRadius);
+            var lastColumn = Math.Min(right.Length, i + bandRadius);
+            for (var j = lastColumn; j >= firstColumn; j--)
             {
-                var substitutionCost = left[oldIndex - 1] == right[newIndex - 1] ? 0 : 1;
-                if (currentDistance == GetDistance(oldIndex - 1, newIndex - 1) + substitutionCost
-                    && GetPathCount(oldIndex - 1, newIndex - 1) > 0)
-                {
-                    if (substitutionCost == 0)
-                        mapping[oldIndex - 1] = newIndex - 1;
-                    else if (char.IsPunctuation(left[oldIndex - 1]) || char.IsPunctuation(right[newIndex - 1]))
-                        return false;
-                    oldIndex--;
-                    newIndex--;
+                if (i == left.Length && j == right.Length)
                     continue;
+
+                var best = (int)unreachable;
+                if (i < left.Length && j < right.Length)
+                {
+                    var substitutionCost = left[i] == right[j] ? 0 : 1;
+                    best = Math.Min(best, GetRemainingDistance(i + 1, j + 1) + substitutionCost);
+                }
+                if (i < left.Length)
+                    best = Math.Min(best, GetRemainingDistance(i + 1, j) + 1);
+                if (j < right.Length)
+                    best = Math.Min(best, GetRemainingDistance(i, j + 1) + 1);
+                if (best <= maximumEdits)
+                    remainingDistances[i, j - i + bandRadius] = (byte)best;
+            }
+        }
+
+        var mappings = Enumerable.Repeat(-1, left.Length).ToArray();
+        var ambiguous = new bool[left.Length];
+        for (var i = 0; i < left.Length; i++)
+        {
+            var firstColumn = Math.Max(0, i - bandRadius);
+            var lastColumn = Math.Min(right.Length, i + bandRadius);
+            for (var j = firstColumn; j <= lastColumn; j++)
+            {
+                var prefixEdits = GetDistance(i, j);
+                var suffixEdits = GetRemainingDistance(i, j);
+                if (prefixEdits > maximumEdits || suffixEdits > maximumEdits
+                    || prefixEdits + suffixEdits != totalEdits)
+                    continue;
+
+                if (j < right.Length)
+                {
+                    var substitutionCost = left[i] == right[j] ? 0 : 1;
+                    if (prefixEdits + substitutionCost + GetRemainingDistance(i + 1, j + 1) == totalEdits)
+                    {
+                        if (substitutionCost == 0)
+                        {
+                            if (mappings[i] < 0)
+                                mappings[i] = j;
+                            else if (mappings[i] != j)
+                                ambiguous[i] = true;
+                        }
+                        else
+                        {
+                            ambiguous[i] = true;
+                            if (char.IsPunctuation(left[i]) || char.IsPunctuation(right[j]))
+                                return false;
+                        }
+                    }
+
+                    if (prefixEdits + 1 + GetRemainingDistance(i, j + 1) == totalEdits
+                        && char.IsPunctuation(right[j]))
+                        return false;
+                }
+
+                if (prefixEdits + 1 + GetRemainingDistance(i + 1, j) == totalEdits)
+                {
+                    ambiguous[i] = true;
+                    if (char.IsPunctuation(left[i]))
+                        return false;
                 }
             }
-            if (oldIndex > 0 && currentDistance == GetDistance(oldIndex - 1, newIndex) + 1
-                && GetPathCount(oldIndex - 1, newIndex) > 0)
-            {
-                if (char.IsPunctuation(left[oldIndex - 1])) return false;
-                oldIndex--;
-                continue;
-            }
-            if (newIndex > 0 && currentDistance == GetDistance(oldIndex, newIndex - 1) + 1
-                && GetPathCount(oldIndex, newIndex - 1) > 0)
-            {
-                if (char.IsPunctuation(right[newIndex - 1])) return false;
-                newIndex--;
-                continue;
-            }
-
-            return false;
         }
 
-        oldToNew = mapping;
+        for (var i = 0; i < mappings.Length; i++)
+            if (ambiguous[i]) mappings[i] = -1;
+        oldToNew = mappings;
+        editCount = totalEdits;
         return true;
 
-        int GetDistance(int i, int j)
+        byte[,] CreateDistanceTable(int rows, int columns, byte initialValue)
+        {
+            var table = new byte[rows + 1, columns];
+            for (var i = 0; i <= rows; i++)
+                for (var j = 0; j < columns; j++)
+                    table[i, j] = initialValue;
+            return table;
+        }
+
+        byte GetDistance(int i, int j)
         {
             var bandIndex = j - i + bandRadius;
             return i < 0 || i > left.Length || j < 0 || j > right.Length
@@ -440,16 +654,15 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
                 : distances[i, bandIndex];
         }
 
-        int GetPathCount(int i, int j)
+        byte GetRemainingDistance(int i, int j)
         {
             var bandIndex = j - i + bandRadius;
             return i < 0 || i > left.Length || j < 0 || j > right.Length
                 || bandIndex < 0 || bandIndex >= bandWidth
-                ? 0
-                : pathCounts[i, bandIndex];
+                ? unreachable
+                : remainingDistances[i, bandIndex];
         }
     }
-
     private static (string Surface, string Lemma, string OrthBase, string Reading, string BaseReading, string Pronunciation,
         PartsOfSpeech PartsOfSpeech, string ConjugationType, string ConjugationForm, string AType, int Offset)
         TokenIdentity(Token token, int contentStart)

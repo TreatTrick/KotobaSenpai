@@ -1,0 +1,29 @@
+{
+  "width": 1052,
+  "height": 474,
+  "fontFamily": "Noto Sans JP",
+  "fontSize": 29,
+  "rubyFontSize": 14,
+  "backgroundColor": "#24262A",
+  "textColor": "#F4F4F4",
+  "left": 36,
+  "top": 23,
+  "lineSpacing": 63,
+  "lines": [
+    {
+      "text": "「遠い、坂道がきつい、"
+    },
+    {
+      "text": "「それ以前に通学路が獣道と化している、"
+    },
+    {
+      "text": "「等々の理由で二十年前まで閉校していた三咲高校だったが、"
+    },
+    {
+      "text": "三咲市に本拠地を持つ某デパートグループからの寄付金をも"
+    },
+    {
+      "text": "とに新校舎を設立。"
+    }
+  ]
+}

@@ -83,6 +83,52 @@ public sealed class MeikiOcrRubyIncrementalTests
         Assert.Equal([firstRequest.SegmentText, secondRequest, thirdRequest], analyzer.Requests.Select(request => request.SegmentText));
     }
 
+    [Fact]
+    public async Task New_lines_do_not_reanalyze_a_completed_block_after_ocr_resegmentation()
+    {
+        var modelDirectory = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
+        if (string.IsNullOrWhiteSpace(modelDirectory))
+        {
+            modelDirectory = Path.Combine(AppContext.BaseDirectory, "Models");
+            if (!HasModels(modelDirectory))
+                return; // ONNX models are optional in CI.
+        }
+
+        var fixtureDirectory = Path.Combine(AppContext.BaseDirectory, "Fixtures");
+        var initialFixturePath = Path.Combine(fixtureDirectory, "meikiocr-completed-block-resegmentation-initial.png");
+        var updatedFixturePath = Path.Combine(fixtureDirectory, "meikiocr-completed-block-resegmentation.png");
+        var frames = new SequencedFrameCapture(
+            LoadFrame(initialFixturePath, coverFromY: null),
+            LoadFrame(updatedFixturePath, coverFromY: null));
+        using var recognizer = new MeikiOcrWordRecognizer(frames, new RecordingLogger(), new EmptySettings());
+        var analyzer = new RecordingPhraseAnalyzer();
+        var tokenizer = new CharacterTokenizer();
+        var spanResolver = new IdentitySpanResolver();
+        using var service = new WordOverlayApplicationService(
+            recognizer,
+            new WordGroupingService(tokenizer, new SentenceSegmenter(), spanResolver),
+            new RecordingOverlay(),
+            new PhraseAnalysisOrchestrator(
+                analyzer,
+                new SentenceSegmenter(),
+                new SentenceTokenBuilder(tokenizer, spanResolver)));
+        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, frames.Width, frames.Height));
+
+        var first = await service.RecognizeAndShowAsync(target);
+        Assert.Contains("新校舎", string.Concat(first.Lines.Select(line => line.Text)), StringComparison.Ordinal);
+        Assert.Single(analyzer.Requests);
+
+        var second = await service.RecognizeChangedAndShowAsync(target);
+        Assert.NotNull(second);
+        var secondText = string.Concat(second.Lines.Select(line => line.Text));
+        var previousTextInSecondFrame = string.Concat(second.Lines.Take(first.Lines.Count).Select(line => line.Text));
+        Assert.NotEqual(string.Concat(first.Lines.Select(line => line.Text)), previousTextInSecondFrame);
+        Assert.Contains("かくて", secondText, StringComparison.Ordinal);
+        Assert.Contains("再び学舎", secondText, StringComparison.Ordinal);
+        Assert.Equal(2, analyzer.Requests.Count);
+        Assert.DoesNotContain("遠い", analyzer.Requests[1].SegmentText, StringComparison.Ordinal);
+    }
+
     private static bool HasModels(string directory)
         => File.Exists(Path.Combine(directory, "meiki.text.detect.v0.1.960x544.onnx"))
             && File.Exists(Path.Combine(directory, "meiki.text.rec.v0.960x32.onnx"));
