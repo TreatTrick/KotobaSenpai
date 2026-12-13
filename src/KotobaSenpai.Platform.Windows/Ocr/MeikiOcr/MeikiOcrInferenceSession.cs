@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using KotobaSenpai.Core.Errors;
 using Microsoft.ML.OnnxRuntime;
@@ -96,6 +97,39 @@ internal sealed class MeikiOcrInferenceSession : IDisposable
         // Sort by y (top to bottom), corresponding to ocr.py text_boxes.sort(key=bbox[1]).
         detected.Sort((a, b) => a.Y1.CompareTo(b.Y1));
         return detected;
+    }
+
+    /// <summary>
+    /// Runs text detection on one region of the frame and returns the boxes in full-frame coordinates. Used by the
+    /// second detection pass, where a text cluster is cropped from the original high-resolution frame so the detector
+    /// sees it at (nearly) native resolution instead of the full-frame downscale.
+    /// </summary>
+    public IReadOnlyList<MeikiBox> DetectRegion(
+        Bitmap image,
+        MeikiBox region,
+        float confidenceThreshold,
+        RunOptions options,
+        CancellationToken cancellationToken)
+    {
+        var clipped = Rectangle.Intersect(
+            new Rectangle(0, 0, image.Width, image.Height),
+            new Rectangle(region.X1, region.Y1, region.X2 - region.X1, region.Y2 - region.Y1));
+        if (clipped.Width < 2 || clipped.Height < 2)
+            return Array.Empty<MeikiBox>();
+
+        using var crop = image.Clone(clipped, PixelFormat.Format32bppArgb);
+        var detected = Detect(crop, confidenceThreshold, options, cancellationToken);
+        var offset = new List<MeikiBox>(detected.Count);
+        foreach (var box in detected)
+        {
+            offset.Add(new MeikiBox(
+                Math.Clamp(box.X1 + clipped.X, 0, image.Width),
+                Math.Clamp(box.Y1 + clipped.Y, 0, image.Height),
+                Math.Clamp(box.X2 + clipped.X, 0, image.Width),
+                Math.Clamp(box.Y2 + clipped.Y, 0, image.Height)));
+        }
+
+        return offset;
     }
 
     /// <summary>Runs one recognition batch and returns per-character codes, boxes and scores.</summary>

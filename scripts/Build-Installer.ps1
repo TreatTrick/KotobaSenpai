@@ -3,9 +3,11 @@
 Builds a self-contained Windows installer for KotobaSenpai.
 
 .DESCRIPTION
-Requires the .NET 10 SDK, Inno Setup 6 or 7, and the two meikiocr ONNX models.
+Requires the .NET 10 SDK, Inno Setup 6 or 7, and the two required meikiocr ONNX models.
+The pinned PP-OCRv5 fallback recognizer assets (ppocrv5_mobile_rec.onnx + ppocrv5_dict.txt) are
+prepared automatically through Prepare-PpOcrV5.ps1 and bundled with the installer.
 Bundles UniDic, JMdict, and the Kanjium pitch accent index. Pass -UniDicArchive,
--JmdictDatabase, or -PitchAccentDatabase to use existing local assets.
+-JmdictDatabase, -PitchAccentDatabase, -PpOcrV5Model, or -PpOcrV5Dictionary to use existing local assets.
 The installer is written to artifacts/installer. Build intermediates are removed
 from the system temporary directory when the script exits.
 
@@ -27,7 +29,9 @@ param(
     [string]$InnoSetupCompiler,
     [string]$UniDicArchive,
     [string]$JmdictDatabase,
-    [string]$PitchAccentDatabase
+    [string]$PitchAccentDatabase,
+    [string]$PpOcrV5Model,
+    [string]$PpOcrV5Dictionary
 )
 
 $ErrorActionPreference = "Stop"
@@ -90,6 +94,12 @@ $requiredModels = @(
     "meiki.text.detect.v0.1.960x544.onnx",
     "meiki.text.rec.v0.960x32.onnx"
 )
+# Optional PP-OCRv5 fallback assets (Apache-2.0): only bundled when both files exist. The engine disables the fallback
+# at runtime when either is missing, so the installer must never require them.
+$optionalModels = @(
+    "ppocrv5_mobile_rec.onnx",
+    "ppocrv5_dict.txt"
+)
 $notices = Join-Path $script:RepositoryRoot "THIRD-PARTY-NOTICES"
 
 if (-not $OutputDirectory) {
@@ -117,6 +127,10 @@ $compiler = Find-InnoSetupCompiler -ExplicitPath $InnoSetupCompiler
 $bundledArchive = & (Join-Path $PSScriptRoot "Prepare-UniDic.ps1") -ArchivePath $UniDicArchive
 $null = & (Join-Path $PSScriptRoot "Prepare-Jmdict.ps1") -DatabasePath $JmdictDatabase
 $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccent.ps1") -DatabasePath $PitchAccentDatabase
+$ppOcrV5Arguments = @{}
+if ($PpOcrV5Model) { $ppOcrV5Arguments.ModelPath = $PpOcrV5Model }
+if ($PpOcrV5Dictionary) { $ppOcrV5Arguments.DictionaryPath = $PpOcrV5Dictionary }
+$null = & (Join-Path $PSScriptRoot "Prepare-PpOcrV5.ps1") @ppOcrV5Arguments
 $installerName = "KotobaSenpai-$Version-win-x64-Setup.exe"
 $tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
 $workDirectory = Join-Path $tempRoot ("KotobaSenpai-installer-" + [guid]::NewGuid().ToString("N"))
@@ -146,6 +160,18 @@ try {
         if (-not (Test-Path -LiteralPath $publishedModel -PathType Leaf)) {
             throw "Required OCR model is missing from the published application: $publishedModel"
         }
+    }
+    $bundledOptionalModels = @($optionalModels | Where-Object {
+        Test-Path -LiteralPath (Join-Path (Join-Path $publishDirectory "Models") $_) -PathType Leaf
+    })
+    if ($bundledOptionalModels.Count -eq $optionalModels.Count) {
+        Write-Host "Bundled pinned PP-OCRv5 fallback assets."
+    }
+    elseif ($bundledOptionalModels.Count -eq 0) {
+        Write-Warning "PP-OCRv5 fallback assets are missing from the published application; the fallback recognizer stays disabled at runtime. Run scripts/Prepare-PpOcrV5.ps1 and build the installer again."
+    }
+    else {
+        Write-Warning ("PP-OCRv5 fallback assets are incomplete in the published application ({0}); the fallback recognizer stays disabled at runtime. Expected both: {1}." -f ($bundledOptionalModels -join ", "), ($optionalModels -join ", "))
     }
     $publishedArchive = Join-Path $publishDirectory ("Assets\UniDic\" + [System.IO.Path]::GetFileName($bundledArchive))
     if (-not (Test-Path -LiteralPath $publishedArchive -PathType Leaf)) {

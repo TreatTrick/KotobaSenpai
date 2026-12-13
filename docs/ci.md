@@ -20,12 +20,21 @@ same directory. The builder verifies the pinned source download. A local
 existing index. Publishing includes the index and Kanjium attribution and
 license files in the application root.
 
-All three scripts accept existing local assets:
+`scripts/Prepare-PpOcrV5.ps1` downloads the pinned PP-OCRv5 fallback model and
+character table (Apache-2.0, fixed revision and SHA-256 in the script) into the
+OCR `Models/` directory and cross-checks the character table against the model's
+own `inference.yml`, so a model/vocabulary mismatch fails the build instead of
+producing mojibake. Git ignores both files. `Build-Installer.ps1` runs it before
+publishing, and the model-based OCR tests exercise the fallback when the assets
+are present.
+
+All preparation scripts accept existing local assets:
 
 ```powershell
 ./scripts/Prepare-UniDic.ps1 -ArchivePath C:\Assets\unidic-3.1.0.zip
 ./scripts/Prepare-Jmdict.ps1 -DatabasePath C:\Assets\jmdict.db
 ./scripts/Prepare-PitchAccent.ps1 -DatabasePath C:\Assets\pitch-accent.db
+./scripts/Prepare-PpOcrV5.ps1 -ModelPath C:\Assets\ppocrv5_mobile_rec.onnx -DictionaryPath C:\Assets\ppocrv5_dict.txt
 ```
 
 The self-contained Windows installer includes the offline dictionary assets, the OCR models,
@@ -35,9 +44,9 @@ and the .NET runtime:
 ./scripts/Build-Installer.ps1 -UniDicArchive C:\Assets\unidic-3.1.0.zip -JmdictDatabase C:\Assets\jmdict.db -PitchAccentDatabase C:\Assets\pitch-accent.db
 ```
 
-All dictionary parameters are optional. The installer script prepares missing assets before
-publishing and verifies that the dictionaries exist in the publish directory.
-For direct `dotnet publish`, run all three preparation scripts first. The installed
+All dictionary and PP-OCRv5 parameters are optional. The installer script prepares missing assets
+before publishing and verifies that the dictionaries and the fallback assets exist in the publish
+directory. For direct `dotnet publish`, run all preparation scripts first. The installed
 application uses local dictionary files, while AI requests use the configured
 provider connection.
 
