@@ -30,8 +30,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
             return (_sessionEpoch.Capture().Value, _completedBlocks.Concat(_inFlight.Values
                     .Where(pending => !pending.CancellationToken.IsCancellationRequested
                         && _sessionEpoch.IsCurrent(pending.Epoch))
-                    .Select(pending => pending.Request))
-                .Where(request => HasCompletedBoundary(request.SegmentText)).ToArray());
+                    .Select(pending => pending.Request)).ToArray());
     }
 
     public void RememberCompletedBlocks(long epoch, IReadOnlyList<PhraseAnalysisRequest> requests,
@@ -39,8 +38,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
     {
         lock (_cacheGate)
             if (_sessionEpoch.IsCurrent(epoch))
-                _completedBlocks = requests.Where((request, index) => results[index].Succeeded
-                    && HasCompletedBoundary(request.SegmentText)).ToArray();
+                _completedBlocks = requests.Where((_, index) => results[index].Succeeded).ToArray();
     }
 
     public Task<PhraseAnalysisResult> GetOrStartAnalysis(PhraseAnalysisRequest request, long epoch,
@@ -61,7 +59,8 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
             if (_inFlight.TryGetValue(key, out pending!)
                 && !pending.CancellationToken.IsCancellationRequested
                 && _sessionEpoch.IsCurrent(pending.Epoch)
-                && HaveMatchingContentTokens(pending.Request.Tokens, request.Tokens))
+                && (HaveMatchingContentTokens(pending.Request.Tokens, request.Tokens)
+                    || IsSmallOcrVariant(pending.Request.SegmentText, request.SegmentText)))
             {
                 shared = true;
                 return AwaitAnalysisAsync(pending, request, cancellationToken);
@@ -172,7 +171,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
                 var candidates = _cache
                     .Where(entry => entry.Key.Language == key.Language && entry.Key.Translation == key.Translation)
                     .Select(entry => entry.Value)
-                    .Where(entry => TryBuildTokenMap(entry.Tokens, request.Tokens, out _))
+                    .Where(entry => TryBuildTokenMap(entry.Tokens, request.Tokens, out _, allowSmallVariant: false))
                     .Take(2)
                     .ToArray();
                 if (candidates.Length == 1) cached = candidates[0];
@@ -188,7 +187,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
     }
 
     private static (string SegmentText, string Language, bool Translation) GetCacheKey(PhraseAnalysisRequest request)
-        => (NormalizeSegmentText(request.SegmentText), request.ExplanationLanguage, request.IncludeSentenceTranslation);
+        => (NormalizeSegmentText(request.AnalysisText), request.ExplanationLanguage, request.IncludeSentenceTranslation);
 
     internal sealed record CacheableRequest(PhraseAnalysisRequest Request, int OriginalIndex);
 

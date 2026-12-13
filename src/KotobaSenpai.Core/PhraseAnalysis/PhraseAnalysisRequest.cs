@@ -29,6 +29,7 @@ public sealed record PhraseAnalysisRequest
         RecognitionId = recognitionId;
         SegmentId = segmentId;
         SegmentText = segmentText;
+        AnalysisText = segmentText;
         Tokens = tokens.ToArray();
         LocalSpans = localSpans.ToArray();
         ExplanationLanguage = explanationLanguage;
@@ -43,6 +44,9 @@ public sealed record PhraseAnalysisRequest
 
     /// <summary>The segment's raw OCR text.</summary>
     public string SegmentText { get; }
+
+    /// <summary>Original analysis identity retained across small OCR changes in the same segment.</summary>
+    internal string AnalysisText { get; init; }
 
     /// <summary>The segment's stable token references in reading order.</summary>
     public IReadOnlyList<SentenceTokenReference> Tokens { get; }

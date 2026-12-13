@@ -92,6 +92,91 @@ public sealed class PhraseAnalysisCacheTests
         Assert.Equal([oldSentence, "次の文。"], analyzer.Requests.Select(request => request.SegmentText));
     }
 
+    [Theory]
+    [InlineData("「うちもあんがい、時代錯誤な家だった」", "いうちもあんがい、時代錯誤な家だった」")]
+    [InlineData("「うちもあんがい、時代錯誤な家だった。", "いうちもあんがい、時代錯誤な家だった」")]
+    [InlineData("「うちもあんがい、時代錯誤な家だった。", "「うちもあんがい、時代錯誤な家だった」")]
+    [InlineData("「うちもあんがい、時代錯誤な家だった。", "いうちもあんがい、時代錯誤な家だった。")]
+    [InlineData("「うちもあんがい、時代錯誤な家だった？", "いうちもあんがい、時代錯誤な家だった」")]
+    [InlineData("「うちもあんがい、時代錯誤な家だった」", "「うちもあんがい、時代錯誤な家だった。」")]
+    [InlineData("今日は晴れ。", "明日は晴れ。")]
+    [InlineData("今日は晴れ。", "今日は晴れ雨")]
+    [InlineData("今日は晴れ。", "事今日は晴れ。")]
+    [InlineData("今日は晴れ。", "今日は晴れ。事")]
+    [InlineData("今日は晴れ。", "今日は晴れ")]
+    [InlineData("今日は晴れ。", "日は晴れ。")]
+    [InlineData("今日は晴れ。", "今日はは晴れ。")]
+    [InlineData("今日は晴れ。", "事今日は晴れ。事")]
+    [InlineData("同じ。", "同じ？")]
+    [InlineData("同じ。", "同じ、")]
+    public async Task Small_ocr_variants_only_send_the_new_sentence(string previous, string current)
+    {
+        const string first = "「……なんだ、人のことは言えないか。";
+        const string third = "「なんとなく愉快な気持ちになって、";
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(first), Line(previous, 30)]);
+
+        var plan = orchestrator.PrepareAnalysis(Guid.NewGuid(), [Line("「" + first), Line(current, 30), Line(third, 60)]);
+        var preview = orchestrator.GetCachedAnalysis(plan);
+        var run = await orchestrator.AnalyzeAsync(plan);
+
+        Assert.Equal([first, previous, third], analyzer.Requests.Select(request => request.SegmentText));
+        Assert.Equal(["「" + first, current], preview.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal(["s0-0", "s1-1", "s2-2"], run.Sentences.Select(sentence => sentence.SegmentId));
+    }
+
+    [Fact]
+    public async Task Extra_leading_character_stays_with_its_sentence_when_new_text_shares_the_line()
+    {
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("今日は晴れ。")]);
+        var run = await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("事今日は晴れ。次の文。")]);
+        Assert.Equal(["今日は晴れ。", "次の文。"], analyzer.Requests.Select(request => request.SegmentText));
+        Assert.Equal(["事今日は晴れ。", "次の文。"], run.Sentences.Select(sentence => sentence.SourceText));
+    }
+
+    [Fact]
+    public async Task Repeated_edge_noise_keeps_the_completed_boundary_after_the_period_disappears()
+    {
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("今日は晴れ。")]);
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("今日は晴れ")]);
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("今日は晴れ"), Line("次の文。", 30)]);
+        Assert.Equal(["今日は晴れ。", "次の文。"], analyzer.Requests.Select(request => request.SegmentText));
+    }
+
+    [Fact]
+    public async Task Similar_sentences_in_the_same_frame_still_get_separate_analyses()
+    {
+        var analyzer = new RecordingAnalysisAnalyzer();
+        var orchestrator = Create(analyzer);
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("今日は晴れ。"), Line("明日は晴れ。", 30)]);
+        Assert.Equal(["今日は晴れ。", "明日は晴れ。"], analyzer.Requests.Select(request => request.SegmentText));
+    }
+
+    [Fact]
+    public async Task Dialogue_edge_noise_shares_pending_analysis_and_rebinds_unchanged_content()
+    {
+        var analyzer = new PendingAnalyzer();
+        var orchestrator = Create(analyzer);
+        var first = orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("「うちもあんがい、時代錯誤な家だった。")]);
+        var next = orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("いうちもあんがい、時代錯誤な家だった」", 30)]);
+        var token = analyzer.Requests[0].Tokens[1];
+        analyzer.Release.SetResult(new PhraseAnalysisResult(PhraseAnalysisOutcome.Success,
+            [new ParsedPhraseGroup("content", "grammar", [[token.Id]], "label", "meaning", "grammar")])
+            { Translation = "Translation" });
+        var runs = await Task.WhenAll(first, next);
+
+        Assert.Single(analyzer.Requests);
+        Assert.Equal("Translation", Assert.Single(runs[1].Sentences).Translation);
+        var group = Assert.Single(runs[1].Groups);
+        Assert.Equal(Assert.Single(runs[0].Groups).SessionGroupId, group.SessionGroupId);
+        Assert.Equal(new ScreenRect(10, 30, 10, 20), Assert.Single(Assert.Single(group.Parts).Rects));
+    }
+
     [Fact]
     public async Task Completed_multi_line_block_is_reused_when_ocr_changes_punctuation_and_splits_it()
     {
@@ -167,7 +252,7 @@ public sealed class PhraseAnalysisCacheTests
     }
 
     [Fact]
-    public async Task Changed_final_question_mark_on_a_long_sentence_requires_new_analysis()
+    public async Task Changed_final_question_mark_on_a_long_sentence_reuses_analysis()
     {
         var analyzer = new RecordingAnalysisAnalyzer();
         var orchestrator = Create(analyzer);
@@ -176,7 +261,7 @@ public sealed class PhraseAnalysisCacheTests
 
         await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(sentence + "？")]);
 
-        Assert.Equal([sentence + "。", sentence + "？"], analyzer.Requests.Select(request => request.SegmentText));
+        Assert.Equal([sentence + "。"], analyzer.Requests.Select(request => request.SegmentText));
     }
 
     [Fact]
@@ -267,9 +352,10 @@ public sealed class PhraseAnalysisCacheTests
     [Theory]
     [InlineData("来る。", "来ない。")]
     [InlineData("彼は「行く」と言う。", "彼は行くと言う。")]
-    [InlineData("同じ。", "同じ？")]
-    [InlineData("同じ。", "同じ、")]
     [InlineData("「同じ、」", "「同じ。」")]
+    [InlineData("「うちもあんがい、時代錯誤な家だった。", "いうちもあんがい、時代錯誤な町だった」")]
+    [InlineData("犬。", "猫。")]
+    [InlineData("句50。", "句0。")]
     public async Task Changed_words_internal_quotes_and_sentence_punctuation_still_require_new_analysis(string first, string next)
     {
         var analyzer = new ContentAnalyzer();

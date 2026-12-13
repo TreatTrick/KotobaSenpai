@@ -87,7 +87,7 @@ public sealed class PhraseAnalysisOrchestrator
                 _logger?.Log(LogLevel.Debug, null,
                     "[PHRASE] Recognition {0:N}: segment={1}, cached={2}, tokens={3}, source='{4}', normalized='{5}'.",
                     recognitionId, request.SegmentId, cached.ContainsKey(i), request.Tokens.Count,
-                    request.SegmentText, SentenceBlockLayout.NormalizeSegmentText(request.SegmentText));
+                    request.SegmentText, SentenceBlockLayout.NormalizeSegmentText(request.AnalysisText));
             }
             var tasks = new List<Task<PhraseAnalysisResult>>();
             var sharedRequests = 0;
