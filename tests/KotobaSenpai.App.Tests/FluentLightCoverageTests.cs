@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
@@ -114,6 +116,8 @@ public sealed class FluentLightCoverageTests
     }
 
     private static readonly XNamespace Presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+    private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static readonly XNamespace WpfUi = "http://schemas.lepo.co/wpfui/2022/xaml";
     private static readonly XNamespace Controls = "clr-namespace:KotobaSenpai.App.Controls";
     private static readonly XNamespace Views = "clr-namespace:KotobaSenpai.App.Views";
 
@@ -154,15 +158,206 @@ public sealed class FluentLightCoverageTests
         Assert.Empty(Source("Views/MainContentView.xaml").Descendants(Controls + nameof(FluentLightHost)));
     }
 
-    [Theory]
-    [InlineData("Views/Support/SupportWindow.xaml", "Window")]
-    [InlineData("Views/DiagnosticBundleDialog.xaml", "Window")]
-    [InlineData("Controls/OverlayColorPicker.xaml", "Popup")]
-    public void Separate_visual_roots_have_their_own_light_host(string path, string rootType)
+    [Fact]
+    public void Every_window_and_popup_has_its_own_light_host_and_pages_inherit_the_shell_host()
     {
-        var document = Source(path);
-        var root = rootType == "Window" ? document.Root! : Assert.Single(document.Descendants(Presentation + rootType));
-        Assert.Single(root.Elements(Controls + nameof(FluentLightHost)));
+        var appRoot = AppSourceRoot();
+        var offenders = new List<string>();
+
+        foreach (var file in EnumerateAppXamlFiles(appRoot))
+        {
+            var relative = Path.GetRelativePath(appRoot, file).Replace(Path.DirectorySeparatorChar, '/');
+            var document = XDocument.Load(file);
+            var root = document.Root!;
+
+            if (root.Name.LocalName is "Window" or "FluentWindow")
+            {
+                var hosts = root.Descendants(Controls + nameof(FluentLightHost)).Count();
+                if (hosts != 1)
+                    offenders.Add($"{relative}: Window root must contain exactly one FluentLightHost (found {hosts}).");
+            }
+            else if (root.Name.LocalName is "UserControl" or "Page")
+            {
+                var strayHosts = document.Descendants(Controls + nameof(FluentLightHost))
+                    .Count(host => !host.Ancestors(Presentation + "Popup").Any());
+                if (strayHosts > 0)
+                    offenders.Add($"{relative}: UserControl/Page must inherit the shell FluentLightHost instead of declaring its own.");
+            }
+
+            foreach (var popup in document.Descendants(Presentation + "Popup"))
+            {
+                if (!popup.Descendants(Controls + nameof(FluentLightHost)).Any())
+                    offenders.Add($"{relative}: Popup visual tree must provide its own FluentLightHost.");
+            }
+        }
+
+        Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public Task Default_card_style_and_all_raw_cards_provide_fluent_light_surface() => RunSta(() =>
+    {
+        var resources = LoadResources("Light");
+        Assert.True(resources.Contains(typeof(Wpf.Ui.Controls.Card)),
+            "SettingsStyles.xaml must define an implicit Style for ui:Card with FluentLight defaults.");
+        var style = Assert.IsType<Style>(resources[typeof(Wpf.Ui.Controls.Card)]);
+        var card = new Wpf.Ui.Controls.Card { Style = style };
+        Assert.Equal(FluentLightKind.Surface, FluentLight.GetKind(card));
+        Assert.Equal(4d, FluentLight.GetCornerRadius(card));
+
+        var appRoot = AppSourceRoot();
+        var offenders = new List<string>();
+        foreach (var file in EnumerateAppXamlFiles(appRoot))
+        {
+            var relative = Path.GetRelativePath(appRoot, file).Replace(Path.DirectorySeparatorChar, '/');
+            var document = XDocument.Load(file);
+            foreach (var element in document.Descendants(WpfUi + "Card"))
+            {
+                if ((string?)element.Attribute(Controls + "FluentLight.Kind") == "None")
+                    offenders.Add($"{relative}: ui:Card must not disable FluentLight.");
+
+                var cornerRadius = (string?)element.Attribute("CornerRadius");
+                var lightRadius = (string?)element.Attribute(Controls + "FluentLight.CornerRadius");
+                if (TryParseUniformNumber(cornerRadius, out var cr)
+                    && TryParseUniformNumber(lightRadius, out var flCr)
+                    && Math.Abs(cr - flCr) > 0.001)
+                {
+                    offenders.Add($"{relative}: ui:Card CornerRadius ({cr}) must match FluentLight.CornerRadius ({flCr}).");
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+    });
+
+    [Fact]
+    public void All_buttons_in_app_xaml_inherit_or_declare_fluent_light()
+    {
+        var appRoot = AppSourceRoot();
+        var sharedStyles = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        LoadKeyedStyles(Source("Themes/SettingsStyles.xaml"), sharedStyles);
+        LoadKeyedStyles(Source("Themes/OnboardingStyles.xaml"), sharedStyles);
+
+        var offenders = new List<string>();
+        foreach (var file in EnumerateAppXamlFiles(appRoot))
+        {
+            var relative = Path.GetRelativePath(appRoot, file).Replace(Path.DirectorySeparatorChar, '/');
+            var document = XDocument.Load(file);
+            if (document.Root?.Name.LocalName == "ResourceDictionary") continue;
+
+            var localStyles = new Dictionary<string, XElement>(sharedStyles, StringComparer.Ordinal);
+            LoadKeyedStyles(document, localStyles);
+            var implicitButtonKinds = LoadImplicitButtonStyles(document, localStyles);
+
+            foreach (var button in document.Descendants().Where(e =>
+                         (e.Name == Presentation + "Button" || e.Name == WpfUi + "Button")
+                         && !e.Ancestors(Presentation + "ControlTemplate").Any()))
+            {
+                var explicitKind = (string?)button.Attribute(Controls + "FluentLight.Kind");
+                if (explicitKind is "Button" or "Surface") continue;
+
+                var styleAttr = (string?)button.Attribute("Style");
+                if (TryExtractStaticResourceKey(styleAttr, out var styleKey)
+                    && ResolveStyleKind(styleKey, localStyles) is "Button" or "Surface")
+                {
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(styleAttr)
+                    && implicitButtonKinds.TryGetValue(button.Name.LocalName, out var implicitKind)
+                    && implicitKind is "Button" or "Surface")
+                {
+                    continue;
+                }
+
+                var name = (string?)button.Attribute(Xaml + "Name") ?? "<unnamed>";
+                offenders.Add($"{relative}: <{button.Name.LocalName} x:Name=\"{name}\"> must inherit a FluentLight style or set controls:FluentLight.Kind.");
+            }
+        }
+
+        Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void Explicit_fluent_light_corner_radius_matches_rendered_corner_radius()
+    {
+        var appRoot = AppSourceRoot();
+        var offenders = new List<string>();
+
+        foreach (var file in EnumerateAppXamlFiles(appRoot))
+        {
+            var relative = Path.GetRelativePath(appRoot, file).Replace(Path.DirectorySeparatorChar, '/');
+            var document = XDocument.Load(file);
+
+            foreach (var element in document.Descendants())
+            {
+                var kind = (string?)element.Attribute(Controls + "FluentLight.Kind");
+                var cornerAttr = (string?)element.Attribute("CornerRadius");
+                var lightCornerAttr = (string?)element.Attribute(Controls + "FluentLight.CornerRadius");
+
+                if (TryParseUniformNumber(cornerAttr, out var cr) && TryParseUniformNumber(lightCornerAttr, out var flCr)
+                    && Math.Abs(cr - flCr) > 0.001)
+                {
+                    offenders.Add($"{relative}: <{element.Name.LocalName}> CornerRadius={cr} does not match FluentLight.CornerRadius={flCr}.");
+                }
+
+                if (kind is "Surface" or "Button"
+                    && TryParseUniformNumber(cornerAttr, out var nonDefaultCr)
+                    && Math.Abs(nonDefaultCr - 4) > 0.001
+                    && string.IsNullOrWhiteSpace(lightCornerAttr))
+                {
+                    offenders.Add($"{relative}: <{element.Name.LocalName}> with CornerRadius={nonDefaultCr} must set matching FluentLight.CornerRadius.");
+                }
+            }
+
+            foreach (var style in document.Descendants(Presentation + "Style"))
+            {
+                var setters = style.Elements(Presentation + "Setter").ToArray();
+                var kind = setters.FirstOrDefault(s => (string?)s.Attribute("Property") == "controls:FluentLight.Kind")?.Attribute("Value")?.Value;
+                var corner = setters.FirstOrDefault(s => (string?)s.Attribute("Property") == "CornerRadius")?.Attribute("Value")?.Value;
+                var lightCorner = setters.FirstOrDefault(s => (string?)s.Attribute("Property") == "controls:FluentLight.CornerRadius")?.Attribute("Value")?.Value;
+
+                if (TryParseUniformNumber(corner, out var cr) && TryParseUniformNumber(lightCorner, out var flCr)
+                    && Math.Abs(cr - flCr) > 0.001)
+                {
+                    var key = (string?)style.Attribute(Xaml + "Key") ?? (string?)style.Attribute("TargetType") ?? "<style>";
+                    offenders.Add($"{relative}: Style '{key}' CornerRadius={cr} does not match FluentLight.CornerRadius={flCr}.");
+                }
+
+                if (kind is "Surface" or "Button"
+                    && TryParseUniformNumber(corner, out var nonDefaultCr)
+                    && Math.Abs(nonDefaultCr - 4) > 0.001
+                    && string.IsNullOrWhiteSpace(lightCorner))
+                {
+                    var key = (string?)style.Attribute(Xaml + "Key") ?? (string?)style.Attribute("TargetType") ?? "<style>";
+                    offenders.Add($"{relative}: Style '{key}' with CornerRadius={nonDefaultCr} must set matching FluentLight.CornerRadius.");
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void Content_elements_do_not_declare_fluent_light_directly()
+    {
+        var appRoot = AppSourceRoot();
+        var contentTypes = new HashSet<string>(StringComparer.Ordinal) { "TextBlock", "Image", "SymbolIcon", "Path", "Run" };
+        var offenders = new List<string>();
+
+        foreach (var file in EnumerateAppXamlFiles(appRoot))
+        {
+            var relative = Path.GetRelativePath(appRoot, file).Replace(Path.DirectorySeparatorChar, '/');
+            var document = XDocument.Load(file);
+            foreach (var element in document.Descendants().Where(e => contentTypes.Contains(e.Name.LocalName)))
+            {
+                var kind = (string?)element.Attribute(Controls + "FluentLight.Kind");
+                if (kind is not null and not "None")
+                    offenders.Add($"{relative}: Content element <{element.Name.LocalName}> must inherit FluentLight from its enclosing surface rather than setting Kind={kind}.");
+            }
+        }
+
+        Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
     }
 
     [Fact]
@@ -220,13 +415,93 @@ public sealed class FluentLightCoverageTests
                 </ResourceDictionary>
                 """);
 
-    private static XDocument Source(string path)
+    private static string AppSourceRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            var candidate = Path.Combine(directory.FullName, "src", "KotobaSenpai.App", path);
-            if (File.Exists(candidate)) return XDocument.Load(candidate);
+            var candidate = Path.Combine(directory.FullName, "src", "KotobaSenpai.App");
+            if (Directory.Exists(candidate)) return candidate;
         }
+        throw new DirectoryNotFoundException("Application source directory was not found.");
+    }
+
+    private static IEnumerable<string> EnumerateAppXamlFiles(string appRoot) =>
+        Directory.EnumerateFiles(appRoot, "*.xaml", SearchOption.AllDirectories)
+            .Where(path =>
+            {
+                var segments = path.Split(Path.DirectorySeparatorChar);
+                return !segments.Contains("bin", StringComparer.OrdinalIgnoreCase)
+                    && !segments.Contains("obj", StringComparer.OrdinalIgnoreCase);
+            });
+
+    private static bool TryParseUniformNumber(string? value, out double number)
+    {
+        number = 0;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        return double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out number);
+    }
+
+    private static void LoadKeyedStyles(XDocument document, IDictionary<string, XElement> styles)
+    {
+        foreach (var style in document.Descendants(Presentation + "Style"))
+        {
+            var key = (string?)style.Attribute(Xaml + "Key");
+            if (!string.IsNullOrWhiteSpace(key))
+                styles[key] = style;
+        }
+    }
+
+    private static Dictionary<string, string> LoadImplicitButtonStyles(XDocument document, IReadOnlyDictionary<string, XElement> styles)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var style in document.Descendants(Presentation + "Style"))
+        {
+            if (style.Attribute(Xaml + "Key") is not null) continue;
+            var target = (string?)style.Attribute("TargetType");
+            if (target is not ("Button" or "ui:Button")) continue;
+            var kind = ResolveStyleKind(style, styles, new HashSet<string>(StringComparer.Ordinal));
+            if (kind is not null)
+                result[target.Contains(':') ? target[(target.IndexOf(':') + 1)..] : target] = kind;
+        }
+        return result;
+    }
+
+    private static string? ResolveStyleKind(string key, IReadOnlyDictionary<string, XElement> styles)
+        => styles.TryGetValue(key, out var style)
+            ? ResolveStyleKind(style, styles, new HashSet<string>(StringComparer.Ordinal) { key })
+            : null;
+
+    private static string? ResolveStyleKind(XElement style, IReadOnlyDictionary<string, XElement> styles, HashSet<string> visited)
+    {
+        var kind = style.Elements(Presentation + "Setter")
+            .FirstOrDefault(s => (string?)s.Attribute("Property") == "controls:FluentLight.Kind")
+            ?.Attribute("Value")?.Value;
+        if (!string.IsNullOrWhiteSpace(kind)) return kind;
+
+        var basedOn = (string?)style.Attribute("BasedOn");
+        if (TryExtractStaticResourceKey(basedOn, out var parentKey)
+            && visited.Add(parentKey)
+            && styles.TryGetValue(parentKey, out var parent))
+        {
+            return ResolveStyleKind(parent, styles, visited);
+        }
+        return null;
+    }
+
+    private static bool TryExtractStaticResourceKey(string? markup, out string key)
+    {
+        key = string.Empty;
+        if (string.IsNullOrWhiteSpace(markup)) return false;
+        var match = Regex.Match(markup.Trim(), @"^\{StaticResource\s+([^}\s]+)\}$");
+        if (!match.Success) return false;
+        key = match.Groups[1].Value;
+        return true;
+    }
+
+    private static XDocument Source(string path)
+    {
+        var candidate = Path.Combine(AppSourceRoot(), path);
+        if (File.Exists(candidate)) return XDocument.Load(candidate);
         throw new FileNotFoundException("Application XAML source was not found.", path);
     }
 

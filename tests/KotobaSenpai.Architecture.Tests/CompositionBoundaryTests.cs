@@ -1,7 +1,10 @@
+using System.Net.Http;
 using System.Reflection;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Workflow;
+using KotobaSenpai.Platform.Windows.Updates;
+using Microsoft.Extensions.DependencyInjection;
 using NetArchTest.Rules;
 
 namespace KotobaSenpai.Architecture.Tests;
@@ -78,5 +81,26 @@ public sealed class CompositionBoundaryTests
         Assert.DoesNotContain(host.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static),
             property => property.SetMethod is not null);
         Assert.True(typeof(IDisposable).IsAssignableFrom(host));
+    }
+
+    [Fact]
+    public void App_update_source_requires_injected_shared_http_client()
+    {
+        var constructors = typeof(GitHubAppUpdateSource).GetConstructors();
+        Assert.NotEmpty(constructors);
+        Assert.All(constructors, ctor =>
+            Assert.Contains(ctor.GetParameters(), parameter => parameter.ParameterType == typeof(HttpClient)));
+
+        Assert.True(typeof(IDisposable).IsAssignableFrom(typeof(AppUpdateHttpClient)));
+
+        var registrationType = typeof(KotobaSenpai.App.App).Assembly.GetType(
+            "KotobaSenpai.App.Composition.PlatformAdapterRegistration", throwOnError: true)!;
+        var addAdapters = registrationType.GetMethod(
+            "AddWindowsPlatformAdapters", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+        var services = new ServiceCollection();
+        addAdapters.Invoke(null, [services]);
+
+        var descriptor = Assert.Single(services, d => d.ServiceType == typeof(AppUpdateHttpClient));
+        Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);
     }
 }
