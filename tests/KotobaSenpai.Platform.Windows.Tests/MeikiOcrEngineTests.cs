@@ -2,6 +2,7 @@ using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Localization;
+using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Platform.Windows;
 using KotobaSenpai.Platform.Windows.Ocr;
 using KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
@@ -138,6 +139,120 @@ public sealed class MeikiOcrEngineTests
     }
 
     [Fact]
+    public void Engine_runs_the_optional_ppocrv5_fallback_on_uncertain_lines()
+    {
+        var modelDirectory = ResolveModelDirectory();
+        if (!File.Exists(Path.Combine(modelDirectory, "meiki.text.detect.v0.1.960x544.onnx"))
+            || !File.Exists(Path.Combine(modelDirectory, "meiki.text.rec.v0.960x32.onnx"))
+            || !File.Exists(Path.Combine(modelDirectory, PpOcrV5LineRecognizer.ModelFileName))
+            || !File.Exists(Path.Combine(modelDirectory, PpOcrV5LineRecognizer.DictionaryFileName)))
+        {
+            return; // The ONNX models are optional in CI; Prepare-PpOcrV5.ps1 installs the pinned fallback assets.
+        }
+
+        var logger = new FallbackRecordingLogger();
+        using var engine = new MeikiOcrEngine(modelDirectory, logger: logger);
+
+        Assert.Contains(
+            logger.Messages,
+            message => message.Contains("PP-OCRv5 fallback enabled", StringComparison.Ordinal));
+
+        // The golden fixture has a line whose first-pass minimum confidence is below 0.72, so the fallback actually runs
+        // and its box-aligned correction is logged.
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Fixtures", "meikiocr-leading-stroke.png"));
+        var lines = engine.RunOcr(OcrBitmap.CopyPixels(image), image.Width, image.Height);
+
+        Assert.NotEmpty(lines);
+        Assert.Contains(
+            logger.Messages,
+            message => message.Contains("PP-OCRv5 corrected", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Missing_optional_ppocrv5_assets_disable_the_fallback_without_failing_engine_startup()
+    {
+        // The engine opens the required meikiocr models first and then resolves the optional fallback; only the optional
+        // half can be exercised model-free, and it must degrade to "disabled" rather than throw OcrModelMissing.
+        var directory = Path.Combine(Path.GetTempPath(), "meiki-optional-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            Assert.Null(PpOcrV5LineRecognizer.TryOpen(directory, logger: null));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Fallback_is_skipped_for_lines_that_are_already_confident()
+    {
+        var confident = new MeikiLine("あいう",
+        [
+            new MeikiChar('あ', 0, 0, 20, 20, 0.92f),
+            new MeikiChar('い', 20, 0, 40, 20, 0.90f),
+            new MeikiChar('う', 40, 0, 60, 20, 0.88f),
+        ]);
+
+        Assert.False(PpOcrV5LineRecognizer.NeedsFallback(confident));
+        Assert.Empty(PpOcrV5LineRecognizer.SelectFallbackLineIndices([confident]));
+    }
+
+    [Fact]
+    public void Fallback_is_selected_for_lines_still_below_the_high_confidence_target()
+    {
+        var uncertain = new MeikiLine("あいう",
+        [
+            new MeikiChar('あ', 0, 0, 20, 20, 0.78f),
+            new MeikiChar('い', 20, 0, 40, 20, 0.60f),
+            new MeikiChar('う', 40, 0, 60, 20, 0.90f),
+        ]);
+
+        Assert.True(PpOcrV5LineRecognizer.NeedsFallback(uncertain));
+        Assert.Equal([0], PpOcrV5LineRecognizer.SelectFallbackLineIndices([uncertain]));
+    }
+
+    [Fact]
+    public void Fallback_acceptance_requires_a_confidence_margin_unless_one_character_is_very_uncertain()
+    {
+        // Mean 0.70 and minimum 0.70: a 0.72 candidate does not clear the 0.03 margin.
+        var uniform = CreateLine("あいうえ", 0.70f);
+        Assert.False(PpOcrV5LineRecognizer.AcceptsFallback(uniform, CreateFallbackResult("あいうえ", 0.72f)));
+        // A clear confidence advantage is accepted.
+        Assert.True(PpOcrV5LineRecognizer.AcceptsFallback(uniform, CreateFallbackResult("あいうえ", 0.80f)));
+
+        // A single very uncertain character keeps the meiki minimum below 0.65, so a merely comparable fallback result
+        // is still worth taking.
+        var uneven = new MeikiLine("あいうえ",
+        [
+            new MeikiChar('あ', 0, 0, 20, 20, 0.90f),
+            new MeikiChar('い', 20, 0, 40, 20, 0.90f),
+            new MeikiChar('う', 40, 0, 60, 20, 0.90f),
+            new MeikiChar('え', 60, 0, 80, 20, 0.60f),
+        ]);
+        Assert.Equal(0.825f, MeikiLineEnhancementRetry.ComputeLineConfidence(uneven.Chars).Mean, 3);
+        Assert.True(PpOcrV5LineRecognizer.AcceptsFallback(uneven, CreateFallbackResult("あいうえ", 0.82f)));
+    }
+
+    [Fact]
+    public void Fallback_acceptance_enforces_confidence_and_length_bounds()
+    {
+        var meiki = CreateLine("あいうえおかきくけこ", 0.70f);
+
+        // Below the 0.75 fallback confidence floor.
+        Assert.False(PpOcrV5LineRecognizer.AcceptsFallback(meiki, CreateFallbackResult("あいうえおかきくけこ", 0.70f)));
+        // Length drift of 2.0x and 0.1x is rejected for a line of at least three characters.
+        Assert.False(PpOcrV5LineRecognizer.AcceptsFallback(
+            meiki, CreateFallbackResult("あいうえおかきくけこあいうえおかきくけこ", 0.90f)));
+        Assert.False(PpOcrV5LineRecognizer.AcceptsFallback(meiki, CreateFallbackResult("あ", 0.90f)));
+        // Empty fallback text is never accepted.
+        Assert.False(PpOcrV5LineRecognizer.AcceptsFallback(meiki, new PpOcrV5LineResult(string.Empty, [], 0f)));
+        // A confident, same-length result is accepted.
+        Assert.True(PpOcrV5LineRecognizer.AcceptsFallback(meiki, CreateFallbackResult("あいうえおかきくけこ", 0.90f)));
+    }
+
+    [Fact]
     public void Narrow_leading_stroke_is_recognized_with_the_rest_of_the_line()
     {
         var modelDir = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
@@ -166,6 +281,37 @@ public sealed class MeikiOcrEngineTests
             line.Text,
             string.Join(';', line.Chars.Select(c => $"{c.Char}:{c.X1},{c.Y1},{c.X2},{c.Y2}"))))
             .ToArray();
+
+    private static string ResolveModelDirectory()
+    {
+        var overrideDirectory = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
+        return string.IsNullOrWhiteSpace(overrideDirectory)
+            ? Path.Combine(AppContext.BaseDirectory, "Models")
+            : overrideDirectory;
+    }
+
+    private sealed class FallbackRecordingLogger : ILogger
+    {
+        public List<string> Messages { get; } = [];
+
+        public void Log(LogLevel level, Exception? exception, string message, params object[] args)
+            => Messages.Add(args.Length == 0 ? message : string.Format(message, args));
+    }
+
+    private static MeikiLine CreateLine(string text, float confidence)
+    {
+        var chars = new List<MeikiChar>(text.Length);
+        for (var index = 0; index < text.Length; index++)
+        {
+            var x = index * 20;
+            chars.Add(new MeikiChar(text[index], x, 0, x + 20, 20, confidence));
+        }
+
+        return new MeikiLine(text, chars);
+    }
+
+    private static PpOcrV5LineResult CreateFallbackResult(string text, float confidence)
+        => new(text, text.Select(character => new PpOcrV5Char(character, confidence)).ToArray(), confidence);
 
     private static (ReadOnlyMemory<byte> Bgra, int Width, int Height) LoadBgra(string path)
     {

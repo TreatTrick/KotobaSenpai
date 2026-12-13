@@ -46,6 +46,19 @@ SOFTWARE.
 - 许可：GNU Lesser General Public License v3.0 (LGPL-3.0)
 - 说明：模型文件仅随发布打包，不纳入源码仓库。原权重、模型卡与修订历史见上述 URL。
 
+## PP-OCRv5 模型权重（可选兜底识别）
+
+- 来源：
+  - 模型：https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx ，固定 revision `ed152b8b495f84de93cda5709d768548a9127622`，文件 `inference.onnx`
+    - SHA-256：`DA72DC72CA4DC220DF0DFDE68C1DEDC31C58D3E76A25871122E5056227D50092`
+  - 模型自带配置（仅用于校验字符表配套）：同一 revision 的 `inference.yml`
+    - SHA-256：`5DFEB2777F6D0DB8177D8128A8ACFCF6E6276DC4AC73EA3BF0DC06D6A5E85D8E`
+  - 字符表：https://github.com/PaddlePaddle/PaddleOCR ，固定 commit `5cf92330404ea5860077b488557bdce2268e980e`，文件 `ppocr/utils/dict/ppocrv5_dict.txt`
+    - SHA-256：`D1979E9F794C464C0D2E0B70A7FE14DD978E9DC644C0E71F14158CDF8342AF1B`（18383 条，与模型 `inference.yml` 的 `character_dict` 逐项一致）
+- 许可：Apache License 2.0（上游模型与 PaddleOCR 仓库）
+- 说明：`ppocrv5_mobile_rec.onnx`（16.5MB）与字符表 `ppocrv5_dict.txt` 为**可选**运行时资产，仅随发布打包，不纳入源码仓库，由 `scripts/Prepare-PpOcrV5.ps1` 按上述固定 URL 与 SHA-256 下载校验（字符表会与模型 `inference.yml` 逐项比对，版本不配套时直接失败）。两者需同时位于模型目录（`KOTOBA_MEIKIOCR_MODEL_DIR` 或程序目录 `Models/`）才会启用兜底识别；缺失时引擎仅记录一条信息日志并跳过，不影响 meikiocr 主识别管线与无模型 CI。
+- 打包说明：`scripts/Build-Installer.ps1` 在打包前调用 `Prepare-PpOcrV5.ps1`，发布包默认包含这两个资产；若发布目录中仍缺失，脚本会输出警告（兜底会在运行时被禁用）。
+
 ## ONNX Runtime
 
 - 来源：https://github.com/microsoft/onnxruntime

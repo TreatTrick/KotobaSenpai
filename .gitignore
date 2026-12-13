@@ -20,6 +20,9 @@ openspec/.cache/
 
 # meikiocr ONNX 模型（仅随发布打包，不入 git）
 src/KotobaSenpai.Platform.Windows/Models/*.onnx
+# PP-OCRv5 兜底模型与词表（由 scripts/Prepare-PpOcrV5.ps1 固定版本下载，仅随发布打包）
+src/KotobaSenpai.Platform.Windows/Models/*.txt
+src/KotobaSenpai.Platform.Windows/Models/*.partial
 
 # UniDic release asset (prepared locally and bundled with installers)
 src/KotobaSenpai.App/Assets/UniDic/*.zip
