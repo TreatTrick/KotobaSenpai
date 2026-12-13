@@ -148,6 +148,33 @@ public sealed class UniDicTokenizerTests
         Assert.Null(completed.Warning);
     }
 
+    [Fact]
+    public async Task Recorded_dialogue_with_misread_quotes_only_sends_the_new_wrapped_sentence()
+    {
+        var dict = TryResolveDictionary();
+        if (dict is null) return;
+        using var tokenizer = new UniDicTokenizer(Logger, dict);
+        var analyzer = new ReplayAnalyzer();
+        var orchestrator = new PhraseAnalysisOrchestrator(analyzer, tokenBuilder: new SentenceTokenBuilder(tokenizer));
+        const string first = "「……なんだ、人のことは言えないか。";
+        const string second = "「うちもあんがい、時代錯誤な家だった。";
+        const string current = "いうちもあんがい、時代錯誤な家だった」";
+        const string third = "「なんとなく愉快な気持ちになって、青子はお茶にする事に";
+        static OcrLine Line(string text, int y) => new(text.Select((c, i) =>
+            new OcrWord(c.ToString(), new ScreenRect(i * 10, y, 10, 20))).ToArray());
+
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line(first, 0), Line(second, 40)]);
+        var plan = orchestrator.PrepareAnalysis(Guid.NewGuid(),
+            [Line(first, 0), Line(current, 40), Line(third, 80), Line("した。", 120)]);
+        var preview = orchestrator.GetCachedAnalysis(plan);
+        var run = await orchestrator.AnalyzeAsync(plan);
+
+        Assert.Equal([first, second, third + "した。"], analyzer.Texts);
+        Assert.Equal([first, current], preview.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal(3, run.SuccessfulSegmentIds.Count);
+        Assert.Null(run.Warning);
+    }
+
     private sealed class ReplayAnalyzer : ILlmPhraseAnalyzer
     {
         public List<string> Texts { get; } = [];

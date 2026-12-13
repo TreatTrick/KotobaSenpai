@@ -17,7 +17,7 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
     {
         var (layout, segments) = PreserveCompletedBlocks(RemoveStrayLineSeparators(lines), boundaries);
         return new PhraseAnalysisPlan(recognitionId, epoch, layout, segments,
-            BuildRequests(recognitionId, layout, segments, language, translation));
+            BuildRequests(recognitionId, layout, segments, boundaries, language, translation));
     }
 
     // Meiki can insert a comma in the left margin of a new line. Keep it out of the
@@ -39,7 +39,8 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
     }
 
     private IReadOnlyList<PhraseAnalysisRequest> BuildRequests(Guid recognitionId, IReadOnlyList<OcrLine> lines,
-        IReadOnlyList<SentenceSegment> segments, string language, bool translation)
+        IReadOnlyList<SentenceSegment> segments, IReadOnlyList<PhraseAnalysisRequest> previous,
+        string language, bool translation)
     {
         var requests = new List<PhraseAnalysisRequest>();
         foreach (var segment in segments)
@@ -52,13 +53,17 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
             if (segmentTokens.References.Count == 0)
                 continue;
 
+            // Compare against the original analysis so successive one-character edits cannot drift indefinitely.
+            var prior = previous.FirstOrDefault(item => item.SegmentId == segment.SegmentId
+                && item.ExplanationLanguage == language && item.IncludeSentenceTranslation == translation
+                && IsSmallOcrVariant(item.AnalysisText, segmentText));
             requests.Add(new PhraseAnalysisRequest(
                 recognitionId,
                 segment.SegmentId,
                 segmentText,
                 segmentTokens.References,
                 segmentTokens.LocalSpans,
-                language, translation));
+                language, translation) { AnalysisText = prior?.AnalysisText ?? segmentText });
         }
         return requests;
     }
@@ -68,14 +73,17 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
     {
         if (boundaries.Count == 0) return (source, _segmenter.Segment(source));
 
-        var text = string.Concat(source.Select(line => line.Text));
+        var lineTexts = source.Select(line => line.Text).ToArray();
+        var text = string.Concat(lineTexts);
         var allTokens = _tokenBuilder.Build(source,
             new SentenceSegment(Enumerable.Range(0, source.Count).ToArray())).References;
         var retained = new List<(int Start, int End)>();
 
         foreach (var boundary in boundaries)
         {
-            if (!TryFindMatchingRange(boundary, allTokens, out var range)) continue;
+            if (!HasCompletedBoundary(boundary.AnalysisText) && !HasCompletedBoundary(boundary.SegmentText)) continue;
+            if (!TryFindVariantRange(boundary, lineTexts, text, out var range)
+                && !TryFindMatchingRange(boundary, allTokens, out range)) continue;
             if (retained.Any(existing => range.Start < existing.End && existing.Start < range.End)) continue;
             retained.Add(range);
         }
@@ -104,6 +112,78 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
             var blocks = completed ? [new SentenceSegment(Enumerable.Range(0, fragment.Count).ToArray())]
                 : _segmenter.Segment(fragment);
             segments.AddRange(blocks.Select(block => new SentenceSegment(block.LineIndices.Select(index => index + firstLine).ToArray())));
+        }
+    }
+
+    // Match whole OCR lines first so an extra character cannot become a separate request or join the next sentence.
+    private static bool TryFindVariantRange(PhraseAnalysisRequest previous, string[] lines, string text,
+        out (int Start, int End) range)
+    {
+        range = default;
+        var lineCount = previous.Tokens[^1].LineId + 1;
+        var start = 0;
+        var end = lines.Take(lineCount).Sum(line => line.Length);
+        for (var i = 0; i + lineCount <= lines.Length; i++)
+        {
+            if (i > 0)
+            {
+                start += lines[i - 1].Length;
+                end += lines[i + lineCount - 1].Length;
+            }
+            var candidate = text.AsSpan(start, end - start);
+            if (candidate.SequenceEqual(previous.AnalysisText)) return false;
+            var length = FindVariantLength(previous.AnalysisText, candidate);
+            if (length == 0) continue;
+            if (range.End != 0) return false;
+            range = (start, start + length);
+        }
+        return range.End != 0;
+    }
+
+    private static int FindVariantLength(string previous, ReadOnlySpan<char> candidate)
+    {
+        if (IsSmallOcrVariant(previous, candidate)) return candidate.Length;
+        // A new sentence may share the line. Only split at a visible ending, never inside the new text.
+        if (candidate.Length <= previous.Length || candidate.StartsWith(previous)) return 0;
+        for (var length = Math.Min(candidate.Length - 1, previous.Length + 2); length >= Math.Max(2, previous.Length - 2); length--)
+        {
+            if (ClosingDialogueQuotes.Contains(candidate[length])) continue;
+            if (IsSmallOcrVariant(previous, candidate[..length]) && HasCompletedBoundary(candidate[..length].ToString()))
+                return length;
+        }
+        return 0;
+    }
+
+    internal static bool IsSmallOcrVariant(ReadOnlySpan<char> left, ReadOnlySpan<char> right)
+    {
+        if (left.Length > right.Length) return IsSmallOcrVariant(right, left);
+        if (left.Length < 2 || right.Length - left.Length > 2 || left.SequenceEqual(right)) return false;
+
+        // A single extra character may occur anywhere, including inside a word.
+        if (right.Length == left.Length + 1)
+        {
+            var prefix = left.CommonPrefixLength(right);
+            if (left[prefix..].SequenceEqual(right[(prefix + 1)..]) && HasSharedContent(left)) return true;
+        }
+
+        // Each end can independently gain, lose, or replace one character.
+        for (var leftStart = 0; leftStart <= 1; leftStart++)
+        for (var rightStart = 0; rightStart <= 1; rightStart++)
+        {
+            var a = left[leftStart..];
+            var b = right[rightStart..];
+            if (Math.Abs(a.Length - b.Length) > 1) continue;
+            var shared = a.CommonPrefixLength(b);
+            if (shared >= Math.Max(a.Length, b.Length) - 1 && HasSharedContent(a[..shared])) return true;
+        }
+        return false;
+
+        static bool HasSharedContent(ReadOnlySpan<char> text)
+        {
+            var count = 0;
+            foreach (var character in text)
+                if (char.IsLetter(character) && ++count == 2) return true;
+            return false;
         }
     }
 
@@ -311,15 +391,12 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
     private const double MaximumRubyHeightRatio = 0.72;
 
     internal static bool TryBuildTokenMap(IReadOnlyList<SentenceTokenReference> original,
-        IReadOnlyList<SentenceTokenReference> current, out IReadOnlyDictionary<SentenceTokenId, SentenceTokenId> tokenMap)
+        IReadOnlyList<SentenceTokenReference> current, out IReadOnlyDictionary<SentenceTokenId, SentenceTokenId> tokenMap,
+        bool allowSmallVariant = true)
     {
         var originalText = string.Concat(original.Select(reference => reference.Token.Surface));
         var currentText = string.Concat(current.Select(reference => reference.Token.Surface));
         tokenMap = new Dictionary<SentenceTokenId, SentenceTokenId>();
-        if (Math.Min(originalText.Length, currentText.Length) >= MinimumPunctuationInsensitiveMatchLength
-            && !HaveSameSentenceFinalPunctuation(originalText, currentText))
-            return false;
-
         var left = GetContentTokens(original);
         var right = GetContentTokens(current);
         if (HaveMatchingContentTokens(original, current))
@@ -331,11 +408,17 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
 
         var oldText = string.Concat(left.Select(reference => reference.Token.Surface));
         var newText = string.Concat(right.Select(reference => reference.Token.Surface));
-        if (Math.Min(oldText.Length, newText.Length) >= MinimumPunctuationInsensitiveMatchLength
-            && TryBuildPunctuationInsensitiveTokenMap(left, right, out tokenMap))
-            return true;
-        if (oldText.Length < MinimumFuzzyMatchLength
-            || !TryGetSmallCharacterAlignment(oldText, newText, out var oldToNew))
+        var smallVariant = allowSmallVariant && IsSmallOcrVariant(originalText, currentText);
+        if (!smallVariant)
+        {
+            if (!HaveSameSentenceFinalPunctuation(oldText, newText)) return false;
+            if (Math.Min(oldText.Length, newText.Length) >= MinimumPunctuationInsensitiveMatchLength
+                && TryBuildPunctuationInsensitiveTokenMap(left, right, out tokenMap))
+                return true;
+            if (oldText.Length < MinimumFuzzyMatchLength) return false;
+        }
+        if (!TryGetSmallCharacterAlignment(oldText, newText, MaximumFuzzyCharacterEdits,
+                out var oldToNew, out _, allowPunctuationEdits: smallVariant))
             return false;
 
         var newTokenRanges = new Dictionary<(int Start, int End), SentenceTokenId>();
@@ -362,7 +445,7 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
             oldOffset = oldEnd;
         }
 
-        if (mapped.Count == 0) return false;
+        if (mapped.Count == 0 && !smallVariant) return false;
         tokenMap = mapped;
         return true;
     }
@@ -515,7 +598,7 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         => TryGetSmallCharacterAlignment(left, right, MaximumFuzzyCharacterEdits, out oldToNew, out editCount);
 
     private static bool TryGetSmallCharacterAlignment(string left, string right, int maximumEdits,
-        out int[] oldToNew, out int editCount)
+        out int[] oldToNew, out int editCount, bool allowPunctuationEdits = false)
     {
         var bandRadius = maximumEdits;
         var bandWidth = bandRadius * 2 + 1;
@@ -611,20 +694,20 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
                         else
                         {
                             ambiguous[i] = true;
-                            if (char.IsPunctuation(left[i]) || char.IsPunctuation(right[j]))
+                            if (!allowPunctuationEdits && (char.IsPunctuation(left[i]) || char.IsPunctuation(right[j])))
                                 return false;
                         }
                     }
 
                     if (prefixEdits + 1 + GetRemainingDistance(i, j + 1) == totalEdits
-                        && char.IsPunctuation(right[j]))
+                        && !allowPunctuationEdits && char.IsPunctuation(right[j]))
                         return false;
                 }
 
                 if (prefixEdits + 1 + GetRemainingDistance(i + 1, j) == totalEdits)
                 {
                     ambiguous[i] = true;
-                    if (char.IsPunctuation(left[i]))
+                    if (!allowPunctuationEdits && char.IsPunctuation(left[i]))
                         return false;
                 }
             }

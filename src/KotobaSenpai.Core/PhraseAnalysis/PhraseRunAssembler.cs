@@ -185,7 +185,7 @@ internal sealed class PhraseRunAssembler
         {
             // A late run can still be returned to its caller, but it cannot seed identities after reset.
             if (!_sessionEpoch.IsCurrent(epoch)) return Guid.NewGuid();
-            var key = (NormalizeSegmentText(request.SegmentText), request.ExplanationLanguage, request.IncludeSentenceTranslation, modelGroupId);
+            var key = (NormalizeSegmentText(request.AnalysisText), request.ExplanationLanguage, request.IncludeSentenceTranslation, modelGroupId);
             if (_sessionGroupIds.TryGetValue(key, out var id))
                 return id;
             id = Guid.NewGuid();
