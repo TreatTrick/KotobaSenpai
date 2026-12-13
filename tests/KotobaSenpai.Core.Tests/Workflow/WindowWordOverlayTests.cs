@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Tests.WordGrouping;
 using KotobaSenpai.Core.Workflow;
 using KotobaSenpai.Core.Overlay;
@@ -134,6 +135,129 @@ public sealed class WindowWordOverlayTests
         await service.RecognizeAndShowAsync(target);
 
         Assert.Equal(["hide", "recognize", "show", "show"], events);
+    }
+
+    [Fact]
+    public async Task Application_service_applies_line_authenticity_filter_before_grouping_and_llm_analysis()
+    {
+        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 400, 200));
+        var overlay = new FakeOverlay();
+        var analyzer = new RecordingPhraseAnalyzer();
+        var orchestrator = new PhraseAnalysisOrchestrator(
+            analyzer,
+            tokenBuilder: new SentenceTokenBuilder(new MapTokensTokenizer(new Dictionary<string, IReadOnlyList<Token>>
+            {
+                ["日本語"] = [KnownToken("日本語", "日本語", "名詞", 0)],
+                ["䶮爩"] = [UnknownToken("䶮爩", 0)],
+            })));
+
+        var recognizer = new MultiLineRecognizer(
+        [
+            Line("日本語", confidence: 0.90f, y: 120, height: 24),
+            Line("䶮爩", confidence: 0.56f, y: 10, height: 10),
+        ]);
+        var filter = new OcrLineAuthenticityFilter(
+            new MapTokensTokenizer(new Dictionary<string, IReadOnlyList<Token>>
+            {
+                ["日本語"] = [KnownToken("日本語", "日本語", "名詞", 0)],
+                ["䶮爩"] = [UnknownToken("䶮爩", 0)],
+            }),
+            new EmptyBatchDictionaryLookup());
+
+        var grouping = new WordGroupingService(
+            new MapTokensTokenizer(new Dictionary<string, IReadOnlyList<Token>>
+            {
+                ["日本語"] = [KnownToken("日本語", "日本語", "名詞", 0)],
+            }),
+            new SentenceSegmenter(),
+            new PassThroughSpanResolver());
+
+        var service = new WordOverlayApplicationService(
+            recognizer,
+            grouping,
+            overlay,
+            orchestrator,
+            new WordOverlayWorkflowOptions(LineAuthenticityFilter: filter));
+
+        var result = await service.RecognizeAndShowAsync(target);
+
+        var keptLine = Assert.Single(result.Lines);
+        Assert.Equal("日本語", keptLine.Text);
+        Assert.Single(overlay.Session!.Words);
+        Assert.Equal("日本語", overlay.Session.Words[0].Token.Surface);
+        Assert.Equal(["日本語"], analyzer.Requests.Select(r => r.SegmentText));
+    }
+
+    [Fact]
+    public async Task Application_service_keeps_all_lines_when_authenticity_filter_is_null()
+    {
+        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 400, 200));
+        var overlay = new FakeOverlay();
+        var recognizer = new MultiLineRecognizer(
+        [
+            Line("日", confidence: 0.56f, y: 10, height: 10),
+        ]);
+        var service = new WordOverlayApplicationService(
+            recognizer,
+            new WordGroupingService(
+                new StubTokenizer(new TokenSpec("日", 0)),
+                new SentenceSegmenter(),
+                new StubSpanResolver(new LookupSpan([Token("日")], "日", []))),
+            overlay,
+            KotobaSenpai.TestSupport.PhraseAnalysisStub.Create(),
+            new WordOverlayWorkflowOptions(LineAuthenticityFilter: null));
+
+        var result = await service.RecognizeAndShowAsync(target);
+
+        Assert.Single(result.Lines);
+        Assert.Single(overlay.Session!.Words);
+    }
+
+    private static OcrLine Line(string text, float confidence, int y, int height)
+        => new(text.Select((c, i) => new OcrWord(
+            c.ToString(),
+            new ScreenRect(10 + i * height, y, height, height),
+            confidence)).ToArray());
+
+    private static Token KnownToken(string surface, string lemma, string pos1, int offset)
+        => new(surface, lemma, lemma, "", "", "", new PartsOfSpeech(pos1, "", "", ""), "", "", "", offset, isUnknown: false);
+
+    private static Token UnknownToken(string surface, int offset)
+        => new(surface, surface, surface, "", "", "", new PartsOfSpeech("名詞", "普通名詞", "一般", "*"), "", "", "", offset, isUnknown: true);
+
+    private sealed class MultiLineRecognizer(IReadOnlyList<OcrLine> lines) : IWindowWordRecognizer
+    {
+        public Task<WordRecognitionResult> RecognizeAsync(Guid recognitionId, WindowTarget target, CancellationToken cancellationToken = default, ScreenRect? region = null)
+            => Task.FromResult(new WordRecognitionResult(400, 200, lines));
+    }
+
+    private sealed class MapTokensTokenizer(IReadOnlyDictionary<string, IReadOnlyList<Token>> map) : ITokenizer
+    {
+        public IReadOnlyList<Token> Tokenize(string? text)
+            => text is not null && map.TryGetValue(text, out var tokens) ? tokens : [];
+    }
+
+    private sealed class EmptyBatchDictionaryLookup : IBatchDictionaryLookup
+    {
+        public IReadOnlyDictionary<string, IReadOnlyList<DictionaryEntry>> LookupForms(IReadOnlyCollection<string> forms)
+            => new Dictionary<string, IReadOnlyList<DictionaryEntry>>();
+    }
+
+    private sealed class PassThroughSpanResolver : ITokenSpanResolver
+    {
+        public IReadOnlyList<LookupSpan> Resolve(IReadOnlyList<Token> tokens)
+            => tokens.Select(t => new LookupSpan([t], t.Surface, [])).ToArray();
+    }
+
+    private sealed class RecordingPhraseAnalyzer : ILlmPhraseAnalyzer
+    {
+        public List<PhraseAnalysisRequest> Requests { get; } = [];
+
+        public Task<PhraseAnalysisResult> AnalyzeAsync(PhraseAnalysisRequest request, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, []));
+        }
     }
 
     private static Token Token(string surface)

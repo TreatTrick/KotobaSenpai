@@ -35,7 +35,7 @@ public sealed class MeikiOcrEngine : IDisposable
         ReadOnlyMemory<byte> bgra32,
         int width,
         int height,
-        float detThreshold = 0.7f,
+        float detThreshold = 0.75f,
         float recThreshold = 0.2f,
         float punctConfFactor = 0.2f,
         CancellationToken cancellationToken = default)
@@ -54,8 +54,14 @@ public sealed class MeikiOcrEngine : IDisposable
 
                 var horizontal = SelectHorizontalBoxes(boxes);
                 _logger?.LogInformation("MeikiOcr: {0} horizontal, {1} vertical (skipped)", horizontal.Count, boxes.Count - horizontal.Count);
+                var presentHorizontal = MeikiTextPresenceGate.FilterBoxes(
+                    bgra32.Span, width, height, boxes, horizontal, out var rejectedByPresence);
+                if (rejectedByPresence > 0)
+                    _logger?.LogInformation("MeikiOcr: text-presence gate rejected {0}/{1} horizontal boxes", rejectedByPresence, horizontal.Count);
+                if (presentHorizontal.Count == 0)
+                    return Array.Empty<MeikiLine>();
 
-                var batch = MeikiOcrPreprocessor.CreateRecognitionBatch(image, boxes, horizontal, cancellationToken);
+                var batch = MeikiOcrPreprocessor.CreateRecognitionBatch(image, boxes, presentHorizontal, cancellationToken);
                 if (batch is null)
                     return Array.Empty<MeikiLine>();
 
@@ -76,7 +82,11 @@ public sealed class MeikiOcrEngine : IDisposable
                 var decodedLines = MeikiOcrResultDecoder.Decode(
                     labels, boxesOut, scores, batch.ValidIndices, batch.Metadata, boxes.Count,
                     recThreshold, punctConfFactor);
-                var (lines, removedRubyCharacters) = MeikiRubyTextFilter.RemoveRubyAnnotations(decodedLines);
+                var (confidentLines, rejectedLines, rejectedMalformedChars) = MeikiLineConfidenceGate.Filter(decodedLines);
+                if (rejectedLines > 0 || rejectedMalformedChars > 0)
+                    _logger?.LogInformation("MeikiOcr: line-confidence gate rejected {0} lines and {1} malformed chars",
+                        rejectedLines, rejectedMalformedChars);
+                var (lines, removedRubyCharacters) = MeikiRubyTextFilter.RemoveRubyAnnotations(confidentLines);
                 if (removedRubyCharacters > 0)
                     _logger?.LogInformation("MeikiOcr: removed {0} ruby annotation characters", removedRubyCharacters);
                 _logger?.LogInformation("MeikiOcr: recognized {0} lines, {1} chars", lines.Count, lines.Sum(line => line.Chars.Count));

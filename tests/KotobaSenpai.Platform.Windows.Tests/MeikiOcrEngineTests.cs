@@ -67,7 +67,11 @@ public sealed class MeikiOcrEngineTests
             MeikiOcrWordRecognizer.DumpDiagnostics(recognitionId, frame, lines, target, dir);
 
             Assert.True(File.Exists(Path.Combine(dir, $"frame-{recognitionId:N}.png")));
-            Assert.True(File.Exists(Path.Combine(dir, $"ocr-{recognitionId:N}.txt")));
+            var ocrPath = Path.Combine(dir, $"ocr-{recognitionId:N}.txt");
+            Assert.True(File.Exists(ocrPath));
+            var ocrLog = File.ReadAllText(ocrPath);
+            Assert.Contains("meanConf=1.00", ocrLog);
+            Assert.Contains("minConf=1.00", ocrLog);
         }
         finally
         {
@@ -117,6 +121,20 @@ public sealed class MeikiOcrEngineTests
         var batchedResult = batchedEngine.RunOcr(bgra, width, height);
 
         Assert.Equal(Snapshot(singleItemResult), Snapshot(batchedResult));
+    }
+
+    [Fact]
+    public void RunOcr_defaults_keep_calibrated_detection_and_recognition_thresholds()
+    {
+        var method = typeof(MeikiOcrEngine).GetMethod(
+            "RunOcr",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(method);
+
+        var detParam = Assert.Single(method!.GetParameters(), p => p.Name == "detThreshold");
+        var recParam = Assert.Single(method.GetParameters(), p => p.Name == "recThreshold");
+        Assert.Equal(0.75f, detParam.DefaultValue);
+        Assert.Equal(0.2f, recParam.DefaultValue);
     }
 
     [Fact]

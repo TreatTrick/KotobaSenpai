@@ -92,9 +92,9 @@ internal static class MeikiOcrResultDecoder
             if (punctuationConfFactor != 1.0f)
                 foreach (var candidate in candidates)
                     if (IsPunctuation(candidate.Char))
-                        candidate.Conf *= punctuationConfFactor;
+                        candidate.NmsScore *= punctuationConfFactor;
 
-            candidates.Sort((a, b) => b.Conf.CompareTo(a.Conf));
+            candidates.Sort((a, b) => b.NmsScore.CompareTo(a.NmsScore));
 
             var accepted = new List<Candidate>();
             var acceptedIntervals = new List<(int Start, int End)>();
@@ -128,7 +128,7 @@ internal static class MeikiOcrResultDecoder
             accepted.Sort((a, b) => a.Interval.Start.CompareTo(b.Interval.Start));
             var text = FixSwappedPairs(new string(accepted.Select(c => c.Char).ToArray()), accepted);
             results[originalIndex] = new MeikiLine(text,
-                accepted.Select(c => new MeikiChar(c.Char, c.X1, c.Y1, c.X2, c.Y2, c.Conf)).ToArray());
+                accepted.Select(c => new MeikiChar(c.Char, c.X1, c.Y1, c.X2, c.Y2, c.RawConf)).ToArray());
         }
 
         return results.Where(line => line is not null).Cast<MeikiLine>().ToArray();
@@ -149,7 +149,7 @@ internal static class MeikiOcrResultDecoder
         return text;
     }
 
-    private static bool IsPunctuation(char character)
+    internal static bool IsPunctuation(char character)
         => char.GetUnicodeCategory(character) switch
         {
             UnicodeCategory.ConnectorPunctuation or UnicodeCategory.DashPunctuation
@@ -168,7 +168,8 @@ internal static class MeikiOcrResultDecoder
             Y1 = y1;
             X2 = x2;
             Y2 = y2;
-            Conf = conf;
+            RawConf = conf;
+            NmsScore = conf;
             Interval = interval;
         }
 
@@ -177,7 +178,8 @@ internal static class MeikiOcrResultDecoder
         public int Y1 { get; }
         public int X2 { get; }
         public int Y2 { get; }
-        public float Conf { get; set; }
+        public float RawConf { get; }
+        public float NmsScore { get; set; }
         public (int Start, int End) Interval { get; }
     }
 }

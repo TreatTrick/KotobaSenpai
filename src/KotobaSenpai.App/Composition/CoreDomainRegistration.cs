@@ -28,6 +28,7 @@ internal static class CoreDomainRegistration
         services.AddSingleton<SentenceTokenBuilder>();
         services.AddScoped<PhraseAnalysisOrchestrator>();
 
+        services.AddSingleton<IOcrLineAuthenticityFilter, OcrLineAuthenticityFilter>();
         services.AddScoped(sp => new WordOverlayApplicationService(
             sp.GetRequiredService<IWindowWordRecognizer>(),
             sp.GetRequiredService<IOcrWordGroupingService>(),
@@ -39,7 +40,8 @@ internal static class CoreDomainRegistration
                 Tracker: sp.GetRequiredService<ITargetWindowTracker>(),
                 ExplanationLanguage: sp.GetRequiredService<IExplanationLanguagePreferences>(),
                 SentenceTranslation: sp.GetRequiredService<SentenceTranslationPreferences>(),
-                PitchResolver: sp.GetRequiredService<WordPitchResolver>())));
+                PitchResolver: sp.GetRequiredService<WordPitchResolver>(),
+                LineAuthenticityFilter: sp.GetRequiredService<IOcrLineAuthenticityFilter>())));
         services.AddScoped<RecognitionSessionController>();
 
         services.AddSingleton<JmdictLookupService>();

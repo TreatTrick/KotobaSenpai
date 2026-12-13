@@ -378,6 +378,33 @@ public sealed class UniDicTokenizerTests
     }
 
     [Fact]
+    public void Manual_token_defaults_IsUnknown_to_false_and_preserves_explicit_true()
+    {
+        var defaultToken = new Token("日", "日", "日", "ニチ", "ニチ", "ニチ",
+            new PartsOfSpeech("名詞", "", "", ""), "", "", "", 0);
+        var unknownToken = new Token("䶮", "䶮", "䶮", "", "", "",
+            new PartsOfSpeech("名詞", "", "", ""), "", "", "", 0, isUnknown: true);
+
+        Assert.False(defaultToken.IsUnknown);
+        Assert.True(unknownToken.IsUnknown);
+    }
+
+    [Fact]
+    public void Exposes_IsUnknown_for_known_and_out_of_vocabulary_tokens()
+    {
+        var dict = TryResolveDictionary();
+        if (dict is null) return;
+
+        using var tokenizer = new UniDicTokenizer(Logger, dict);
+        var tokens = tokenizer.Tokenize("日本語䶮爩");
+
+        Assert.Equal(["日本", "語", "䶮爩"], tokens.Select(t => t.Surface));
+        Assert.False(tokens[0].IsUnknown);
+        Assert.False(tokens[1].IsUnknown);
+        Assert.True(tokens[2].IsUnknown);
+    }
+
+    [Fact]
     public void Concurrent_tokenization_is_deterministic()
     {
         var dict = TryResolveDictionary();

@@ -19,6 +19,7 @@ public sealed class WordOverlayApplicationService : IDisposable
 {
     private readonly IWindowWordRecognizer _recognizer;
     private readonly PhraseAnalysisOrchestrator _phraseOrchestrator;
+    private readonly IOcrLineAuthenticityFilter? _lineAuthenticityFilter;
     private readonly ISettingsService? _settings;
     private readonly ITargetWindowTracker? _tracker;
     private readonly IExplanationLanguagePreferences? _explanationLanguage;
@@ -57,6 +58,7 @@ public sealed class WordOverlayApplicationService : IDisposable
         _phraseOrchestrator = phraseOrchestrator ?? throw new ArgumentNullException(nameof(phraseOrchestrator));
         _sessionEpoch = phraseOrchestrator.SessionEpoch;
         options ??= new WordOverlayWorkflowOptions();
+        _lineAuthenticityFilter = options.LineAuthenticityFilter;
         _settings = options.Settings;
         _tracker = options.Tracker;
         _explanationLanguage = options.ExplanationLanguage;
@@ -227,13 +229,19 @@ public sealed class WordOverlayApplicationService : IDisposable
         }
     }
 
-    private Task<WordRecognitionResult> RecognizeCoreAsync(
+    private async Task<WordRecognitionResult> RecognizeCoreAsync(
         Guid recognitionId,
         WindowTarget activeTarget,
         CancellationToken cancellationToken)
     {
         var regionPixels = ReadRegionPixels(activeTarget);
-        return _recognizer.RecognizeAsync(recognitionId, activeTarget, cancellationToken, regionPixels);
+        var result = await _recognizer.RecognizeAsync(recognitionId, activeTarget, cancellationToken, regionPixels)
+            .ConfigureAwait(false);
+        if (_lineAuthenticityFilter is null || result.Lines.Count == 0)
+            return result;
+
+        var filteredLines = _lineAuthenticityFilter.Filter(result.Lines);
+        return ReferenceEquals(filteredLines, result.Lines) ? result : result with { Lines = filteredLines };
     }
 
     /// <summary>Checks the current frame and reuses successful analysis without clearing its cache.</summary>
