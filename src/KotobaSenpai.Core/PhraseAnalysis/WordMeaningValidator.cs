@@ -17,13 +17,25 @@ public static class WordMeaningValidator
 
     public static ValidationResult ValidateAndBuild(
         IReadOnlyList<ParsedWordMeaning> parsedWords,
-        IReadOnlyList<LocalSpanSummary> localSpans)
+        IReadOnlyList<LocalSpanSummary> localSpans,
+        bool skipLocallyExplainedWords = false)
     {
         ArgumentNullException.ThrowIfNull(parsedWords);
         ArgumentNullException.ThrowIfNull(localSpans);
 
-        var bySurface = localSpans.GroupBy(span => span.Surface, StringComparer.Ordinal)
+        // A skipped basic particle/auxiliary is served by the local glossary, so the request never asked for it. Only the
+        // requested (non-skipped) spans may consume a returned annotation; otherwise a skipped で in 学校で元気でいる would
+        // swallow the meaning the model returned for the following copula で.
+        var bySurface = localSpans
+            .Where(span => !skipLocallyExplainedWords || !span.SkipLlmWordMeaning)
+            .GroupBy(span => span.Surface, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => new Queue<LocalSpanSummary>(group), StringComparer.Ordinal);
+        // Models occasionally echo entries for locally explained words anyway; absorb one per skipped occurrence, silently.
+        var silentEchoRemaining = skipLocallyExplainedWords
+            ? localSpans.Where(span => span.SkipLlmWordMeaning)
+                .GroupBy(span => span.Surface, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal)
+            : null;
         var valid = new List<WordMeaningView>();
         var warnings = new List<string>();
         var dropped = 0;
@@ -36,10 +48,19 @@ public static class WordMeaningValidator
                 dropped++;
                 continue;
             }
-            // Consume a matching occurrence even if its annotation is invalid, so later annotations stay aligned.
+            // Consume a matching occurrence even if its annotation is invalid, so later annotations stay aligned. The
+            // dequeue must be part of the test: when the requested occurrences of a surface are already used up, an
+            // echoed locally-explained entry still has to reach the silent-echo branch below.
             LocalSpanSummary? span = null;
-            if (bySurface.TryGetValue(parsed.Headword, out var occurrences))
-                occurrences.TryDequeue(out span);
+            var boundToRequestedOccurrence = bySurface.TryGetValue(parsed.Headword, out var occurrences)
+                && occurrences.TryDequeue(out span);
+            if (!boundToRequestedOccurrence
+                && silentEchoRemaining is not null
+                && silentEchoRemaining.TryGetValue(parsed.Headword, out var remaining) && remaining > 0)
+            {
+                silentEchoRemaining[parsed.Headword] = remaining - 1;
+                continue;
+            }
             var reason = FirstInvalidReason(parsed, span);
             if (reason is not null)
             {

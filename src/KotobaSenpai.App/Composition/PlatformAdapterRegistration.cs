@@ -66,6 +66,18 @@ internal static class PlatformAdapterRegistration
             "KotobaSenpai");
         var logsDirectory = Path.Combine(appDataRoot, "logs");
         var diagnosticsDirectory = Path.Combine(appDataRoot, "diag");
+
+        // Persistent per-language basic-particle glossaries: the store keeps them across restarts, the generator warms an
+        // unknown custom language once through the configured provider.
+        services.AddSingleton<IParticleGlossaryStore>(sp => new JsonFileParticleGlossaryStore(
+            JsonFileParticleGlossaryStore.DefaultDirectory, sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<IParticleGlossaryGenerator>(sp => new LlmParticleGlossaryGenerator(
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<HttpClient>(),
+            sp.GetRequiredService<LlmProtocolRegistry>(),
+            sp.GetRequiredService<PhraseResponseParser>(),
+            sp.GetRequiredService<ILogger>()));
+
         services.AddSingleton<IDiagnosticReporter>(sp => new FileDiagnosticReporter(
             sp.GetRequiredService<ISettingsService>(), diagnosticsDirectory));
         services.AddSingleton<IDiagnosticBundleExporter>(_ => new DiagnosticBundleExporter(

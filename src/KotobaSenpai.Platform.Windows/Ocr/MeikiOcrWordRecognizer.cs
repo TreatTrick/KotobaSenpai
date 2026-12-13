@@ -26,6 +26,7 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
     private readonly IWindowFrameCapture _capture;
     private readonly ISettingsService _settings;
     private readonly MeikiOcrEngine _engine;
+    private readonly OcrFrameCache _frameCache = new();
 
     public MeikiOcrWordRecognizer(IWindowFrameCapture capture, ILogger logger, ISettingsService settings)
     {
@@ -34,7 +35,11 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
         _engine = new MeikiOcrEngine(ResolveModelDirectory(), logger: logger);
     }
 
-    public void Dispose() => _engine.Dispose();
+    public void Dispose()
+    {
+        _frameCache.Clear();
+        _engine.Dispose();
+    }
 
     public async Task<WordRecognitionResult> RecognizeAsync(
         Guid recognitionId,
@@ -53,26 +58,36 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
         var offsetX = crop?.X ?? 0;
         var offsetY = crop?.Y ?? 0;
 
+        // StableWindowWordRecognizer polls a static frame several times while confirming it; a bit-identical frame
+        // reuses the previous inference result instead of paying another full CPU ONNX pass.
         IReadOnlyList<MeikiLine> lines;
-        try
+        if (_frameCache.TryGet(target.Handle, crop, frame, out var cachedLines))
         {
-            lines = _engine.RunOcr(frame.Bgra32, frame.Width, frame.Height, cancellationToken: cancellationToken);
+            lines = cachedLines;
         }
-        catch (OperationCanceledException) { throw; }
-        catch (WindowsPlatformException)
+        else
         {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            throw new WindowsPlatformException(
-                ErrorCodes.OcrInferenceFailed,
-                "meikiocr inference failed.",
-                ex);
-        }
+            try
+            {
+                lines = _engine.RunOcr(frame.Bgra32, frame.Width, frame.Height, cancellationToken: cancellationToken);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (WindowsPlatformException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new WindowsPlatformException(
+                    ErrorCodes.OcrInferenceFailed,
+                    "meikiocr inference failed.",
+                    ex);
+            }
 
-        if (DiagnosticRecordingSettings.IsEnabled(_settings))
-            DumpDiagnostics(recognitionId, frame, lines, target);
+            if (DiagnosticRecordingSettings.IsEnabled(_settings))
+                DumpDiagnostics(recognitionId, frame, lines, target);
+            _frameCache.Remember(target.Handle, crop, frame, lines);
+        }
 
         // Preserve line structure: one OcrLine per line, so the tokenizer service can re-assemble words line by line.
         // Boxes from a region OCR are offset back to full-frame coordinates by the crop origin.

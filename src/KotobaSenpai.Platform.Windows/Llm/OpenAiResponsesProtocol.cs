@@ -18,27 +18,43 @@ public sealed class OpenAiResponsesProtocol : ILlmProtocol
         => request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
 
     public string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation = true)
+        => BuildBody(new LlmRequestOptions(systemPrompt, userContent, model)
+        {
+            IncludeSentenceTranslation = includeSentenceTranslation,
+        });
+
+    public string BuildBody(LlmRequestOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+
         var payload = new JsonObject
         {
-            ["model"] = model,
+            ["model"] = options.Model,
             ["max_output_tokens"] = 4096,
-            ["reasoning"] = new JsonObject { ["effort"] = "none" },
-            ["input"] = new JsonArray(
-                new JsonObject { ["role"] = "system", ["content"] = systemPrompt },
-                new JsonObject { ["role"] = "user", ["content"] = userContent }),
-            ["text"] = new JsonObject
+        };
+        var reasoningEffort = OpenAiReasoningEffort.Resolve(options.Tuning);
+        if (reasoningEffort.Length > 0)
+            payload["reasoning"] = new JsonObject { ["effort"] = reasoningEffort };
+        payload["input"] = new JsonArray(
+            new JsonObject { ["role"] = "system", ["content"] = options.SystemPrompt },
+            new JsonObject { ["role"] = "user", ["content"] = options.UserContent });
+        payload["text"] = new JsonObject
+        {
+            ["format"] = new JsonObject
             {
-                ["format"] = new JsonObject
-                {
-                    ["type"] = "json_schema",
-                    ["name"] = "return_groups",
-                    ["schema"] = PhraseGroupSchema.ForRequest(includeSentenceTranslation),
-                    ["strict"] = true,
-                },
+                ["type"] = "json_schema",
+                ["name"] = "return_groups",
+                ["schema"] = PhraseGroupSchema.ForRequest(options.IncludeSentenceTranslation),
+                ["strict"] = true,
             },
         };
         return payload.ToJsonString(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    }
+
+    public LlmProtocolTuning? DowngradeTuning(LlmRequestOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return OpenAiReasoningEffort.Downgrade(options.Tuning);
     }
 
     public JsonElement ExtractGroupsJson(string envelopeJson)

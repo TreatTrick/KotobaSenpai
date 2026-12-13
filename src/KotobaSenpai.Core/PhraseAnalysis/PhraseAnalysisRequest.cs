@@ -58,4 +58,15 @@ public sealed record PhraseAnalysisRequest
     public string ExplanationLanguage { get; }
 
     public bool IncludeSentenceTranslation { get; }
+
+    /// <summary>
+    /// The local basic-particle glossary available when this request was prepared, or <c>null</c> when the explanation
+    /// language has no ready glossary yet. Snapshotting it here keeps the prompt (which chunks to request) and the
+    /// response assembly (which meanings to synthesize locally) perfectly consistent for one call, even if a background
+    /// warmup finishes in between.
+    /// </summary>
+    public IReadOnlyDictionary<(string Surface, string Pos1), BasicParticleEntry>? BasicGlossary { get; init; }
+
+    /// <summary>True when the prompt may omit the canonical basic particles/auxiliaries from the requested <c>words[]</c>.</summary>
+    public bool SkipsBasicParticles => BasicGlossary is { Count: > 0 };
 }

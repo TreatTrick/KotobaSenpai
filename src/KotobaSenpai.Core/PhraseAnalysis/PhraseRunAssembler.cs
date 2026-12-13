@@ -64,9 +64,11 @@ internal sealed class PhraseRunAssembler
             groups.AddRange(validation.ValidGroups.Select(group => PhraseGeometryMapper.MapGroup(group.WithSessionId(
                 GetSessionGroupId(request, group.ModelGroupId, epoch))) with { SegmentId = request.SegmentId }));
 
-            var wordValidation = WordMeaningValidator.ValidateAndBuild(result.Words, requests[i].LocalSpans);
+            var wordValidation = WordMeaningValidator.ValidateAndBuild(result.Words, requests[i].LocalSpans,
+                request.SkipsBasicParticles);
             warnings.AddRange(wordValidation.Warnings);
             wordMeanings.AddRange(wordValidation.ValidWords.Select(word => word with { SegmentId = request.SegmentId }));
+            wordMeanings.AddRange(BuildLocallyExplainedWords(request, wordValidation.ValidWords));
         }
 
         // As long as any (processable) sentence succeeds, the overall outcome is Success; only when all fail is the first failure category taken.
@@ -83,6 +85,39 @@ internal sealed class PhraseRunAssembler
             SuccessfulSegmentIds = successfulSegmentIds,
             Sentences = sentences.ToArray(),
         };
+    }
+
+    /// <summary>
+    /// Synthesizes <see cref="WordMeaningView"/> entries for basic particles/auxiliaries whose chunk was omitted from the
+    /// LLM request, so their underlines, hover popups and phrase-group member listings keep working at 0 ms and zero
+    /// cloud tokens. The glossary is the snapshot taken when the request was prepared, so a warmup that finishes while
+    /// the response is in flight cannot change what this run synthesizes.
+    /// </summary>
+    private static IEnumerable<WordMeaningView> BuildLocallyExplainedWords(
+        PhraseAnalysisRequest request, IReadOnlyList<WordMeaningView> validatedWords)
+    {
+        if (!request.SkipsBasicParticles)
+            return [];
+
+        var coveredSpanIndices = validatedWords
+            .Where(word => word.SpanIndex is not null)
+            .Select(word => word.SpanIndex!.Value)
+            .ToHashSet();
+        var locallyExplained = new List<WordMeaningView>();
+        foreach (var span in request.LocalSpans)
+        {
+            if (!span.SkipLlmWordMeaning || span.SpanIndex is not int spanIndex
+                || coveredSpanIndices.Contains(spanIndex)
+                || !BasicParticleCatalog.TryResolve(request.BasicGlossary, span.Surface, out var explanation))
+                continue;
+            locallyExplained.Add(new WordMeaningView(span.Surface, span.Reading, explanation.Pos,
+                explanation.Meaning, explanation.Grammar, span.PitchAccents)
+            {
+                SegmentId = request.SegmentId,
+                SpanIndex = spanIndex,
+            });
+        }
+        return locallyExplained;
     }
 
     internal static PhraseAnalysisResult RebindResult(PhraseAnalysisRequest request,
@@ -177,6 +212,7 @@ internal sealed class PhraseRunAssembler
             && left.Reading == right.Reading
             && left.LookupKey == right.LookupKey
             && left.HasOverriddenReading == right.HasOverriddenReading
+            && left.SkipLlmWordMeaning == right.SkipLlmWordMeaning
             && left.CandidateReadings.SequenceEqual(right.CandidateReadings)
             && left.PitchAccents.SequenceEqual(right.PitchAccents);
 

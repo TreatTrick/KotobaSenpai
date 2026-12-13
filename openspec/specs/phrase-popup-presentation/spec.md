@@ -3,9 +3,7 @@
 ## Purpose
 
 规范 Windows 平台短语详情弹窗的声明式布局、只读 ViewModel 绑定、内容切换与文案解析，并确保尺寸定位及原生窗口交互保持一致。
-
 ## Requirements
-
 ### Requirement: 声明式弹窗展示
 
 弹窗 SHALL 在编译后的 WPF XAML 中声明窗口外观、内容布局、共享样式、可选区块可见性和成员词条模板。C# 显示方法 SHALL 提供展示数据并执行窗口行为，不再构造标题、详情区块或成员词控件树。外观 SHALL 与主窗口的 Windows 11 Fluent 风格一致：突出词头，以较小的右上角圆圈数字标注已知单词音调；下方以带橙色下划线的小卡片展示“平假名  |  罗马音”，竖线两侧各保留两个空格。词性卡片 SHALL 省略“词性”标签并使用淡蓝色下划线；音调卡片 SHALL 显示本地化标签与高低音序列、使用红色下划线并省略方括号数字。释义、用法与语法、成员词 SHALL 以带标题的卡片分组。
@@ -197,3 +195,15 @@ PhraseOverlay 详情弹窗（当前代码中的 `PhrasePopup`）及其中的按�
 #### Scenario: 独立加载窗口
 - **WHEN** 测试直接创建没有应用资源的详情弹窗
 - **THEN** 窗口仍能加载并显示默认样式，Windows 层不需要引用应用层程序集
+
+### Requirement: Refresh open hover popup in-place on layout-preserving session updates
+When `OverlayWindow.RenderCurrent` receives a new `WordOverlaySession` whose word list has identical count, word surfaces, and screen bounding rectangles as the currently rendered session (such as progressive per-segment completion arriving while the user is already hovering), the overlay SHALL update `OverlayHoverController` via `UpdateSession(session)` instead of resetting hover state via `StopHover()`. If a hover popup is currently visible for a word or phrase group, `UpdateSession` SHALL re-evaluate the hovered target against the new session and refresh its `DataContext` in-place without hiding or flickering the popup, while preserving full `StopHover()` reset whenever word text or geometry actually changes.
+
+#### Scenario: Progressive analysis completion enriches an already-open popup without dismissing it
+- **WHEN** the user opens a hover popup on a word or phrase during progressive publication and a subsequent `WordOverlaySession` with identical word surfaces and screen rectangles arrives carrying newly completed LLM meanings or translations
+- **THEN** the popup remains visible without closing/reopening and its displayed content updates in-place to reflect the newly arrived annotations
+
+#### Scenario: Text or layout change still resets hover state
+- **WHEN** a new `WordOverlaySession` has different word count, surfaces, or bounding rectangles (e.g., new dialogue line or window resize)
+- **THEN** `OverlayWindow` runs the full `StopHover()` and `Start(session)` cycle so stale popups do not linger over changed text
+

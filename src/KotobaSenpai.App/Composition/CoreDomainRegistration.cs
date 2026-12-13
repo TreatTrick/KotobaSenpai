@@ -2,6 +2,7 @@ using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Dictionary;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
+using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.PhraseAnalysis;
@@ -26,6 +27,15 @@ internal static class CoreDomainRegistration
         services.AddSingleton<LlmConfigurationService>();
         services.AddSingleton<SentenceSegmenter>();
         services.AddSingleton<SentenceTokenBuilder>();
+        services.AddSingleton(sp =>
+        {
+            var settings = sp.GetRequiredService<ISettingsService>();
+            return new ParticleGlossaryService(
+                sp.GetRequiredService<IParticleGlossaryStore>(),
+                sp.GetRequiredService<IParticleGlossaryGenerator>(),
+                sp.GetRequiredService<ILogger>(),
+                () => LlmConfiguration.Read(settings).Fingerprint());
+        });
         services.AddScoped<PhraseAnalysisOrchestrator>();
 
         services.AddSingleton<IOcrLineAuthenticityFilter, OcrLineAuthenticityFilter>();

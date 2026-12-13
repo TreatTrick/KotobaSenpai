@@ -1,5 +1,9 @@
 using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.Overlay;
+using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Core.Tokenization;
+using KotobaSenpai.Core.WordGrouping;
 using KotobaSenpai.Presentation.Wpf.Overlay;
 
 namespace KotobaSenpai.Presentation.Wpf.Tests;
@@ -57,4 +61,30 @@ public sealed class OverlayHoverTests
 
         Assert.Equal([0, 1, 3], lineIndices);
     }
+
+    [Fact]
+    public void Layout_preserving_updates_refresh_in_place_and_text_or_geometry_changes_reset_hover()
+    {
+        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 800, 600));
+        var word = new GroupedWord(Token("あ"), new ScreenRect(10, 10, 20, 20)).WithSegmentId("s0");
+        var rendered = WordOverlaySession.Start(target, [word]);
+        var enriched = WordOverlaySession.Start(target, [word],
+            wordMeanings: [new WordMeaningView("あ", "あ", "助詞", "meaning", "grammar") { SegmentId = "s0", SpanIndex = 0 }]);
+        var moved = WordOverlaySession.Start(target,
+            [new GroupedWord(Token("あ"), new ScreenRect(10, 60, 20, 20)).WithSegmentId("s0")]);
+        var otherText = WordOverlaySession.Start(target,
+            [new GroupedWord(Token("い"), new ScreenRect(10, 10, 20, 20)).WithSegmentId("s0")]);
+        var longer = WordOverlaySession.Start(target, [word,
+            new GroupedWord(Token("い"), new ScreenRect(40, 10, 20, 20)).WithSegmentId("s0")]);
+
+        Assert.True(OverlayWindow.HasIdenticalWordLayout(rendered, enriched));
+        Assert.False(OverlayWindow.HasIdenticalWordLayout(null, rendered));
+        Assert.False(OverlayWindow.HasIdenticalWordLayout(rendered, moved));
+        Assert.False(OverlayWindow.HasIdenticalWordLayout(rendered, otherText));
+        Assert.False(OverlayWindow.HasIdenticalWordLayout(rendered, longer));
+    }
+
+    private static Token Token(string surface)
+        => new(surface, surface, surface, surface, surface, surface,
+            new PartsOfSpeech("助詞", "", "", ""), "", "", "", 0);
 }
