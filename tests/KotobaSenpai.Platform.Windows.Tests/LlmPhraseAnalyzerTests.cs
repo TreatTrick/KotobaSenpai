@@ -168,6 +168,81 @@ public sealed class PhrasePromptBuilderTests
     private static SentenceTokenReference Ref(Token? token = null)
         => new(0, 0, 0, 0, token ?? Token("あ"), [new ScreenRect(0, 0, 10, 20)]);
 
+    [Theory]
+    [InlineData("Simplified Chinese")]
+    [InlineData("English")]
+    public void Prompt_omits_locally_explained_basic_particles_from_the_requested_chunks(string language)
+    {
+        var request = PairRequest(language);
+        var (system, user) = _builder.Build(request);
+
+        Assert.Contains("Segment text:昨日に", user);
+        Assert.Contains("l0:t0|昨日|昨日|昨日|pos1|cType|cForm\n", user);
+        Assert.Contains("l0:t1|に|に|に|pos1|cType|cForm\n", user);
+        Assert.Contains("昨日|きのう|l0:t0\n", user);
+        Assert.DoesNotContain("に|に|l0:t1", user);
+        Assert.Contains("never return entries for them", user);
+        Assert.DoesNotContain("including particles and auxiliaries", user);
+        Assert.Contains("Target explanation language: \"" + language + "\"", system);
+    }
+
+    [Theory]
+    [InlineData("French")]
+    [InlineData("Korean")]
+    public void Prompt_keeps_basic_particles_for_custom_explanation_languages(string language)
+    {
+        var (_, user) = _builder.Build(PairRequest(language));
+
+        Assert.Contains("に|に|l0:t1", user);
+        Assert.Contains("including particles and auxiliaries", user);
+        Assert.DoesNotContain("never return entries for them", user);
+    }
+
+    [Fact]
+    public void Prompt_keeps_nuance_particles_and_merged_spans_even_for_built_in_languages()
+    {
+        Assert.True(BasicParticleCatalog.TryGetBuiltIn("Simplified Chinese", out var glossary));
+        var request = new PhraseAnalysisRequest(
+            Guid.Parse("0123456789abcdef0123456789abcdef"),
+            "s0",
+            "こそでも",
+            [RefAt(0, Token("こそ")), RefAt(1, Token("でも"))],
+            [
+                new LocalSpanSummary("こそ", "こそ", "こそ", [SentenceTokenId.Parse("l0:t0")]),
+                new LocalSpanSummary("でも", "でも", "でも", [SentenceTokenId.Parse("l0:t1")]),
+            ],
+            "Simplified Chinese")
+        {
+            BasicGlossary = glossary,
+        };
+
+        var (_, user) = _builder.Build(request);
+
+        Assert.Contains("こそ|こそ|l0:t0\n", user);
+        Assert.Contains("でも|でも|l0:t1\n", user);
+    }
+
+    private static PhraseAnalysisRequest PairRequest(string language)
+    {
+        var request = new PhraseAnalysisRequest(
+            Guid.Parse("0123456789abcdef0123456789abcdef"),
+            "s0",
+            "昨日に",
+            [RefAt(0, Token("昨日")), RefAt(1, Token("に"))],
+            [
+                new LocalSpanSummary("昨日", "キノウ", "昨日", [SentenceTokenId.Parse("l0:t0")]) { SpanIndex = 0 },
+                new LocalSpanSummary("に", "ニ", "に", [SentenceTokenId.Parse("l0:t1")])
+                    { SpanIndex = 1, SkipLlmWordMeaning = true },
+            ],
+            language);
+        return BasicParticleCatalog.TryGetBuiltIn(language, out var glossary)
+            ? request with { BasicGlossary = glossary }
+            : request;
+    }
+
+    private static SentenceTokenReference RefAt(int tokenIndex, Token token)
+        => new(tokenIndex, 0, tokenIndex, tokenIndex, token, [new ScreenRect(tokenIndex * 10, 0, 10, 20)]);
+
     private static Token Token(string surface, string accent = "")
         => new(surface, surface, surface, surface, surface, surface,
             new PartsOfSpeech("pos1", "", "", ""), "cType", "cForm", accent, 0);
@@ -312,28 +387,43 @@ public sealed class LlmProtocolTests
         using var example = JsonDocument.Parse(system[system.IndexOf('{')..]);
         Assert.Single(new PhraseResponseParser().ParseGroups(example.RootElement.GetProperty("groups")));
         Assert.Equal("", Assert.Single(new PhraseResponseParser().ParseWords(example.RootElement.GetProperty("words"))).Reading);
-        Assert.Equal("low", root.GetProperty("reasoning_effort").GetString());
+        Assert.Equal("none", root.GetProperty("reasoning_effort").GetString());
         Assert.False(root.TryGetProperty("thinking", out _));
     }
 
-    [Fact]
-    public void OpenAiChatCompletions_disables_reasoning_for_supported_providers()
+    [Theory]
+    [InlineData("https://api.deepseek.com/chat/completions", "thinking")]
+    [InlineData("https://ark.cn-beijing.volces.com/api/v3/chat/completions", "thinking")]
+    [InlineData("https://open.bigmodel.cn/api/paas/v4/chat/completions", "thinking")]
+    [InlineData("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", "enable_thinking")]
+    [InlineData("https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions", "enable_thinking")]
+    public void OpenAiChatCompletions_disables_hidden_thinking_for_compatible_hosts(string endpoint, string field)
     {
         var protocol = new OpenAiChatCompletionsProtocol();
 
-        var geminiBody = protocol.BuildBody(
-            "sys", "user", "gemini-2.5-flash", includeSentenceTranslation: true,
-            new Uri("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"));
-        using var geminiDoc = JsonDocument.Parse(geminiBody);
-        Assert.Equal("low", geminiDoc.RootElement.GetProperty("reasoning_effort").GetString());
-        Assert.False(geminiDoc.RootElement.TryGetProperty("thinking", out _));
+        var body = protocol.BuildBody("sys", "user", "m", includeSentenceTranslation: true, new Uri(endpoint));
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal("none", document.RootElement.GetProperty("reasoning_effort").GetString());
+        if (field == "thinking")
+            Assert.Equal("disabled", document.RootElement.GetProperty("thinking").GetProperty("type").GetString());
+        else
+        {
+            Assert.False(document.RootElement.GetProperty("enable_thinking").GetBoolean());
+            Assert.False(document.RootElement.TryGetProperty("thinking", out _));
+        }
+    }
 
-        var deepSeekBody = protocol.BuildBody(
-            "sys", "user", "deepseek-chat", includeSentenceTranslation: true,
-            new Uri("https://api.deepseek.com/chat/completions"));
-        using var deepSeekDoc = JsonDocument.Parse(deepSeekBody);
-        Assert.Equal("low", deepSeekDoc.RootElement.GetProperty("reasoning_effort").GetString());
-        Assert.Equal("disabled", deepSeekDoc.RootElement.GetProperty("thinking").GetProperty("type").GetString());
+    [Fact]
+    public void OpenAiChatCompletions_leaves_other_hosts_without_a_thinking_disable_field()
+    {
+        var protocol = new OpenAiChatCompletionsProtocol();
+
+        var body = protocol.BuildBody("sys", "user", "gemini-2.5-flash", includeSentenceTranslation: true,
+            new Uri("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"));
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal("none", document.RootElement.GetProperty("reasoning_effort").GetString());
+        Assert.False(document.RootElement.TryGetProperty("thinking", out _));
+        Assert.False(document.RootElement.TryGetProperty("enable_thinking", out _));
     }
 
     [Fact]
@@ -376,6 +466,29 @@ public sealed class LlmProtocolTests
         Assert.Equal("tool", toolChoice.GetProperty("type").GetString());
         Assert.Equal("return_groups", toolChoice.GetProperty("name").GetString());
         Assert.False(root.TryGetProperty("output_config", out _));
+    }
+
+    [Fact]
+    public void AnthropicMessages_marks_the_shared_system_prompt_and_tool_as_ephemeral_cacheable()
+    {
+        var protocol = new AnthropicMessagesProtocol();
+        var body = protocol.BuildBody("sys", "user", "m");
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+
+        var system = root.GetProperty("system");
+        Assert.Equal(JsonValueKind.Array, system.ValueKind);
+        var block = Assert.Single(system.EnumerateArray());
+        Assert.Equal("text", block.GetProperty("type").GetString());
+        Assert.Equal("sys", block.GetProperty("text").GetString());
+        Assert.Equal("ephemeral", block.GetProperty("cache_control").GetProperty("type").GetString());
+        Assert.Equal("ephemeral", root.GetProperty("tools")[0].GetProperty("cache_control").GetProperty("type").GetString());
+
+        var withoutCache = protocol.BuildBody(new LlmRequestOptions("sys", "user", "m")
+        {
+            Tuning = LlmProtocolTuning.Default with { DisablePromptCache = true },
+        });
+        Assert.DoesNotContain("cache_control", withoutCache);
     }
 
     [Fact]
@@ -890,6 +1003,167 @@ public sealed class LlmPhraseAnalyzerTests
             _captureAuth?.Invoke(request.Headers.Authorization?.ToString() ?? "");
             _captureRequest?.Invoke(request);
             return Task.FromResult(new HttpResponseMessage(_status) { Content = new StringContent(_body, Encoding.UTF8) });
+        }
+    }
+}
+
+public sealed class LlmProtocolTuningTests
+{
+    private const string ChatEnvelope = """{"choices":[{"message":{"content":"{\"groups\":[],\"words\":[]}"}}]}""";
+    private const string AnthropicEnvelope = """{"content":[{"type":"tool_use","name":"return_groups","input":{"groups":[],"words":[]}}]}""";
+    private const string Rejected = """{"error":"unsupported field"}""";
+
+    [Fact]
+    public async Task A_proxy_rejecting_reasoning_effort_retries_on_the_same_endpoint_and_caches_the_accepted_shape()
+    {
+        var handler = new RecordingHandler(request => ReasoningEffort(request.Body) == "low"
+            ? (HttpStatusCode.OK, ChatEnvelope)
+            : (HttpStatusCode.BadRequest, Rejected));
+        var analyzer = new LlmPhraseAnalyzer(Settings(), new HttpClient(handler));
+
+        var first = await analyzer.AnalyzeAsync(Request());
+        var second = await analyzer.AnalyzeAsync(Request());
+
+        Assert.True(first.Succeeded);
+        Assert.True(second.Succeeded);
+        Assert.Equal(["none", "low", "low"], handler.Requests.Select(request => ReasoningEffort(request.Body)).ToArray());
+        Assert.Single(handler.Requests.Select(request => request.Uri).Distinct());
+    }
+
+    [Fact]
+    public async Task Every_rejected_shape_is_stepped_through_before_reporting_refused_on_the_same_address()
+    {
+        var handler = new RecordingHandler(_ => (HttpStatusCode.BadRequest, Rejected));
+        var analyzer = new LlmPhraseAnalyzer(Settings(), new HttpClient(handler));
+
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.Equal(PhraseAnalysisOutcome.Refused, result.Outcome);
+        Assert.Equal(["none", "low", "<omitted>"],
+            handler.Requests.Select(request => ReasoningEffort(request.Body)).ToArray());
+        Assert.All(handler.Requests, request => Assert.Equal("/", request.Uri.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task An_anthropic_proxy_rejecting_cache_control_falls_back_and_caches_the_downgrade()
+    {
+        var handler = new RecordingHandler(request => request.Body.Contains("cache_control", StringComparison.Ordinal)
+            ? (HttpStatusCode.BadRequest, Rejected)
+            : (HttpStatusCode.OK, AnthropicEnvelope));
+        var analyzer = new LlmPhraseAnalyzer(
+            Settings(LlmProtocolIds.Anthropic, "https://example.com/v1/messages"), new HttpClient(handler));
+
+        var first = await analyzer.AnalyzeAsync(Request());
+        var second = await analyzer.AnalyzeAsync(Request());
+
+        Assert.True(first.Succeeded);
+        Assert.True(second.Succeeded);
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.All(handler.Requests, request => Assert.Equal("/v1/messages", request.Uri.AbsolutePath));
+        Assert.DoesNotContain("cache_control", handler.Requests[2].Body);
+    }
+
+    [Fact]
+    public async Task Single_endpoint_probes_do_not_step_through_compatibility_downgrades()
+    {
+        var handler = new RecordingHandler(_ => (HttpStatusCode.BadRequest, Rejected));
+        var analyzer = new LlmPhraseAnalyzer(Settings(), new HttpClient(handler));
+
+        var result = await analyzer.AnalyzeAsync(Request(),
+            new LlmConfiguration(LlmProtocolIds.OpenAiChat, "https://example.com", "secret", "test-model"),
+            singleEndpoint: true);
+
+        Assert.Equal(PhraseAnalysisOutcome.Refused, result.Outcome);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Single_endpoint_probes_ignore_a_downgrade_learned_by_the_real_analysis_path()
+    {
+        var handler = new RecordingHandler(request => ReasoningEffort(request.Body) == "low"
+            ? (HttpStatusCode.OK, ChatEnvelope)
+            : (HttpStatusCode.BadRequest, Rejected));
+        var analyzer = new LlmPhraseAnalyzer(Settings(), new HttpClient(handler));
+
+        Assert.True((await analyzer.AnalyzeAsync(Request())).Succeeded);
+        var probe = await analyzer.AnalyzeAsync(Request(),
+            new LlmConfiguration(LlmProtocolIds.OpenAiChat, "https://example.com", "secret", "test-model"),
+            singleEndpoint: true);
+
+        Assert.Equal(PhraseAnalysisOutcome.Refused, probe.Outcome);
+        Assert.Equal(["none", "low", "none"],
+            handler.Requests.Select(request => ReasoningEffort(request.Body)).ToArray());
+    }
+
+    [Fact]
+    public async Task A_downgrade_from_one_address_is_not_carried_to_the_next_candidate()
+    {
+        var handler = new RecordingHandler(request =>
+        {
+            var effort = ReasoningEffort(request.Body);
+            if (request.Uri.AbsolutePath != "/")
+                return effort == "none" ? (HttpStatusCode.OK, ChatEnvelope) : (HttpStatusCode.BadRequest, Rejected);
+            return effort == "none" ? (HttpStatusCode.BadRequest, Rejected) : (HttpStatusCode.NotFound, "");
+        });
+        var analyzer = new LlmPhraseAnalyzer(Settings(), new HttpClient(handler));
+
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["none", "low", "none"],
+            handler.Requests.Select(request => ReasoningEffort(request.Body)).ToArray());
+    }
+
+    private static string ReasoningEffort(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.TryGetProperty("reasoning_effort", out var value)
+            ? value.GetString() ?? string.Empty
+            : "<omitted>";
+    }
+
+    private static ISettingsService Settings(
+        string protocol = LlmProtocolIds.OpenAiChat, string endpoint = "https://example.com")
+        => new TuningSettings(protocol, endpoint);
+
+    private static PhraseAnalysisRequest Request()
+        => new(Guid.Parse("0123456789abcdef0123456789abcdef"), "s0", "あ",
+            [
+                new SentenceTokenReference(0, 0, 0, 0,
+                    new Token("あ", "あ", "あ", "あ", "あ", "あ", new PartsOfSpeech("", "", "", ""), "", "", "", 0),
+                    [new ScreenRect(0, 0, 10, 20)]),
+            ],
+            []);
+
+    private sealed class TuningSettings(string protocol, string endpoint) : KotobaSenpai.TestSupport.SettingsStub
+    {
+        public override string? GetValue(string key) => key switch
+        {
+            LlmSettingsKeys.Endpoint => endpoint,
+            LlmSettingsKeys.Protocol => protocol,
+            LlmSettingsKeys.ApiKey => "secret",
+            LlmSettingsKeys.Model => "test-model",
+            _ => null,
+        };
+
+        public override void SetValue(string key, string? value) { }
+    }
+
+    private sealed record SentRequest(Uri Uri, string Body);
+
+    private sealed class RecordingHandler(
+        Func<SentRequest, (HttpStatusCode Status, string Body)> respond) : HttpMessageHandler
+    {
+        public List<SentRequest> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var sent = new SentRequest(request.RequestUri!,
+                await request.Content!.ReadAsStringAsync(cancellationToken));
+            Requests.Add(sent);
+            var (status, body) = respond(sent);
+            return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         }
     }
 }

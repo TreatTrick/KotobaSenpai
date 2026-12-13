@@ -223,7 +223,8 @@ public sealed class LlmEndpointFallbackTests
             .AnalyzeAsync(Request());
 
         Assert.Equal(PhraseAnalysisOutcome.Refused, result.Outcome);
-        Assert.Single(handler.Requests);
+        // HTTP 400 may be retried with a compatibility downgrade, but the address must never change.
+        Assert.Single(handler.Requests.Select(request => request.Uri).Distinct());
         Assert.Contains(((int)status).ToString(), result.Warning!);
     }
 
@@ -312,6 +313,22 @@ public sealed class LlmEndpointFallbackTests
         Assert.Equal(2, logger.Messages.Count(entry => entry.Level == LogLevel.Warning));
         Assert.Contains(logger.Messages, entry => entry.Message.Contains("/v1/chat/completions", StringComparison.Ordinal));
         Assert.All(logger.Messages, entry => Assert.DoesNotContain("secret-api-key", entry.Message));
+    }
+
+    [Fact]
+    public async Task The_success_log_reports_the_real_status_code_and_the_accepted_address()
+    {
+        var logger = new RecordingLogger();
+        using var handler = new RecordingHandler((_, _) =>
+            Response(HttpStatusCode.Created, Envelope(LlmProtocolIds.OpenAiChat)));
+        var analyzer = CreateAnalyzer("https://provider.example", LlmProtocolIds.OpenAiChat, handler, logger: logger);
+
+        Assert.True((await analyzer.AnalyzeAsync(Request())).Succeeded);
+
+        var sent = Assert.Single(handler.Requests);
+        Assert.Contains(logger.Messages, entry => entry.Level == LogLevel.Information
+            && entry.Message.Contains("returned 201", StringComparison.Ordinal)
+            && entry.Message.Contains(sent.Uri.AbsolutePath, StringComparison.Ordinal));
     }
 
     [Fact]

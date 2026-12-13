@@ -41,8 +41,16 @@ public sealed class PhrasePromptBuilder
         Do not add language metadata fields or explanations outside the required result structure.
         """;
 
-    private const string WordsInstruction = """
+    private const string WordsEntryInstruction = """
         Populate `words` with exactly one entry for every local word chunk listed above, including particles and auxiliaries, in table order.
+        """;
+
+    private const string WordsEntryInstructionWithoutBasicFunctionalWords = """
+        Populate `words` with exactly one entry for every local word chunk listed above, in table order.
+        Basic particles and basic auxiliaries are deliberately absent from that chunk table and are explained locally: never return entries for them, even though they still appear in the segment text and the token table.
+        """;
+
+    private const string WordsRules = """
         Each entry must contain only `headword`, `pos`, `meaning`, `grammar`, and `reading` in that order.
         Copy `headword` exactly from the chunk's surface. Keep entries for repeated headwords in the same order as their occurrences in the table.
         First determine `pos`, `meaning` (single best contextual meaning), and `grammar` (concise grammar explanation) from the sentence context; both explanation fields must use the target explanation language.
@@ -78,6 +86,10 @@ public sealed class PhrasePromptBuilder
                 .Where(span => span.CandidateReadings.Count >= 2)
                 .SelectMany(span => span.TokenIds));
 
+        // Basic particles/auxiliaries stay in the segment text and token table for full grammatical context, but are
+        // omitted from the requested words[] chunks once the request carries a local glossary for them.
+        var skipBasicFunctionalWords = request.SkipsBasicParticles;
+
         var userContent = new StringBuilder(userInstruction).Append('\n');
         userContent.Append("Segment text:").Append(request.SegmentText).Append('\n');
         userContent.Append("token table (id/surface/lemma/reading/pos1/cType/cForm):").Append('\n');
@@ -92,6 +104,8 @@ public sealed class PhrasePromptBuilder
         userContent.Append("Locally recognized contiguous word chunks:").Append('\n');
         foreach (var span in request.LocalSpans)
         {
+            if (skipBasicFunctionalWords && span.SkipLlmWordMeaning)
+                continue;
             var localReading = span.CandidateReadings.Count >= 2 ? "?" : Kana.ToHiragana(span.Reading);
             userContent.Append(span.Surface).Append('|')
                 .Append(localReading).Append('|')
@@ -100,7 +114,10 @@ public sealed class PhrasePromptBuilder
                 userContent.Append("|candidates:").Append(string.Join(",", span.CandidateReadings));
             userContent.Append('\n');
         }
-        userContent.Append(WordsInstruction).Append('\n');
+        userContent.Append(skipBasicFunctionalWords
+            ? WordsEntryInstructionWithoutBasicFunctionalWords
+            : WordsEntryInstruction).Append('\n');
+        userContent.Append(WordsRules).Append('\n');
 
         var content = userContent.ToString();
         if (Encoding.UTF8.GetByteCount(content) > MaxBodyBytes)

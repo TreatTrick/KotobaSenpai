@@ -39,6 +39,17 @@ public interface ILlmProtocol
     string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation, Uri? endpoint)
         => BuildBody(systemPrompt, userContent, model, includeSentenceTranslation);
 
+    /// <summary>Builds a request body from the full option set, including latency/compatibility tuning.</summary>
+    string BuildBody(LlmRequestOptions options)
+        => BuildBody(options.SystemPrompt, options.UserContent, options.Model,
+            options.IncludeSentenceTranslation, options.Endpoint);
+
+    /// <summary>
+    /// Returns the next protocol-safe compatibility downgrade for a body the endpoint rejected with HTTP 400, or
+    /// <c>null</c> when no downgrade remains. Implementations must only drop optional tuning fields.
+    /// </summary>
+    LlmProtocolTuning? DowngradeTuning(LlmRequestOptions options) => null;
+
     /// <summary>Normalizes the configured endpoint URI for this protocol and model during auto-detection.</summary>
     Uri NormalizeEndpointForProtocol(Uri endpoint, string model)
         => LlmEndpointHelper.ForProtocol(endpoint, Path);

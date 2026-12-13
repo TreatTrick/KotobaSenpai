@@ -5,7 +5,10 @@ using KotobaSenpai.Core.Tokenization;
 namespace KotobaSenpai.Core.PhraseAnalysis;
 
 /// <summary>Retains completed sentence boundaries and binds their tokens to the current OCR layout.</summary>
-internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceTokenBuilder tokenBuilder)
+internal sealed class SentenceBlockLayout(
+    SentenceSegmenter segmenter,
+    SentenceTokenBuilder tokenBuilder,
+    ParticleGlossaryService? particleGlossary = null)
 {
     private readonly SentenceSegmenter _segmenter = segmenter;
     private readonly SentenceTokenBuilder _tokenBuilder = tokenBuilder;
@@ -24,6 +27,12 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
         IReadOnlyList<SentenceSegment> segments, IReadOnlyList<PhraseAnalysisRequest> previous,
         string language, bool translation)
     {
+        // One snapshot per prepared frame: it both decides what to omit from the prompt and what to synthesize locally.
+        // Resolved lazily on the first segment that really becomes a request, because a warmup is a provider call and a
+        // frame with no Japanese text (or no mappable token) must not trigger one.
+        IReadOnlyDictionary<(string Surface, string Pos1), BasicParticleEntry>? basicGlossary = null;
+        var glossaryResolved = false;
+
         var requests = new List<PhraseAnalysisRequest>();
         foreach (var segment in segments)
         {
@@ -35,6 +44,13 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
             if (segmentTokens.References.Count == 0)
                 continue;
 
+            if (!glossaryResolved)
+            {
+                glossaryResolved = true;
+                if (particleGlossary is not null && particleGlossary.TryGetEntries(language, out var entries))
+                    basicGlossary = entries;
+            }
+
             // Compare against the original analysis so successive one-character edits cannot drift indefinitely.
             var prior = previous.FirstOrDefault(item => item.SegmentId == segment.SegmentId
                 && item.ExplanationLanguage == language && item.IncludeSentenceTranslation == translation
@@ -45,7 +61,11 @@ internal sealed class SentenceBlockLayout(SentenceSegmenter segmenter, SentenceT
                 segmentText,
                 segmentTokens.References,
                 segmentTokens.LocalSpans,
-                language, translation) { AnalysisText = prior?.AnalysisText ?? segmentText });
+                language, translation)
+            {
+                AnalysisText = prior?.AnalysisText ?? segmentText,
+                BasicGlossary = basicGlossary,
+            });
         }
         return requests;
     }

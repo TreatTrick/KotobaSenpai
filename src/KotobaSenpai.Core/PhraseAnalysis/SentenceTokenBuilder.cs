@@ -73,12 +73,22 @@ public sealed class SentenceTokenBuilder
                     SpanIndex = localSpans.Count,
                     HasOverriddenReading = span.HasOverriddenReading,
                     CandidateReadings = ExtractCandidateReadings(span),
+                    SkipLlmWordMeaning = IsBasicFunctionalWord(span),
                 });
             }
         }
 
         return new SegmentTokens(references, localSpans);
     }
+
+    /// <summary>
+    /// A span can be explained locally only when <see cref="BasicParticleCatalog"/> accepts it: exactly one UniDic token
+    /// matching a basic particle/auxiliary by surface and part of speech; merged compounds always stay with the LLM.
+    /// </summary>
+    private static bool IsBasicFunctionalWord(LookupSpan span)
+        => span.Tokens.Count == 1
+            && BasicParticleCatalog.IsBasicFunctionalWord(
+                span.Surface, span.Tokens[0].PartsOfSpeech.Pos1, span.Tokens.Count);
 
     private static IReadOnlyList<string> ExtractCandidateReadings(LookupSpan span)
     {

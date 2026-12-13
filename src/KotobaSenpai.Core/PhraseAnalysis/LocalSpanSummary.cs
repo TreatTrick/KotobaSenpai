@@ -26,6 +26,15 @@ public sealed record LocalSpanSummary
     /// <summary>Distinct dictionary hiragana readings for exact kanji spans with multiple readings, used as disambiguation hints for the LLM.</summary>
     public IReadOnlyList<string> CandidateReadings { get; init; } = Array.Empty<string>();
 
+    /// <summary>
+    /// True when this span is an unmerged basic particle or isolated basic auxiliary covered by
+    /// <see cref="BasicParticleCatalog"/>. The prompt omits such spans from the requested <c>words[]</c> chunks once
+    /// <see cref="PhraseAnalysisRequest.SkipsBasicParticles"/> is set, and the request's local glossary serves their
+    /// hover explanation instead. Defaults to <c>false</c> so callers that build spans directly keep requesting every
+    /// chunk from the LLM.
+    /// </summary>
+    public bool SkipLlmWordMeaning { get; init; }
+
     public string Surface { get; }
     public string Reading { get; }
     public string LookupKey { get; }

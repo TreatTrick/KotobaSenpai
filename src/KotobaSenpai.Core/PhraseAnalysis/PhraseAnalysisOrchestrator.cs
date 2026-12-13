@@ -30,11 +30,13 @@ public sealed class PhraseAnalysisOrchestrator
         IExplanationLanguagePreferences? explanationLanguage = null,
         ILogger? logger = null,
         SentenceTranslationPreferences? sentenceTranslation = null,
-        SessionEpoch? sessionEpoch = null)
+        SessionEpoch? sessionEpoch = null,
+        ParticleGlossaryService? particleGlossary = null)
     {
         ArgumentNullException.ThrowIfNull(analyzer);
         _layout = new SentenceBlockLayout(segmenter ?? new SentenceSegmenter(),
-            tokenBuilder ?? throw new ArgumentNullException(nameof(tokenBuilder)));
+            tokenBuilder ?? throw new ArgumentNullException(nameof(tokenBuilder)),
+            particleGlossary);
         _sessionEpoch = sessionEpoch ?? new SessionEpoch();
         _assembler = new PhraseRunAssembler(_sessionEpoch);
         _cache = new PhraseAnalysisCache(analyzer, _assembler, _sessionEpoch);
@@ -71,7 +73,15 @@ public sealed class PhraseAnalysisOrchestrator
         CancellationToken cancellationToken = default)
         => AnalyzeAsync(PrepareAnalysis(recognitionId, lines), cancellationToken);
 
-    public async Task<PhraseAnalysisRun> AnalyzeAsync(PhraseAnalysisPlan plan, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Analyzes the prepared plan. When two or more segments must reach the provider and <paramref name="onProgress"/> is
+    /// supplied, partial runs are reported as each segment completes so a fast sentence is not held back by the slowest
+    /// one; the returned run is always the complete one.
+    /// </summary>
+    public async Task<PhraseAnalysisRun> AnalyzeAsync(
+        PhraseAnalysisPlan plan,
+        CancellationToken cancellationToken = default,
+        Action<PhraseAnalysisRun>? onProgress = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (!_cache.IsCurrent(plan.Epoch))
@@ -81,7 +91,7 @@ public sealed class PhraseAnalysisOrchestrator
         if (requests.Count == 0)
             return new PhraseAnalysisRun(PhraseAnalysisOutcome.Success, [], null);
 
-        PhraseAnalysisResult[] results;
+        var results = new PhraseAnalysisResult?[requests.Count];
         try
         {
             var (cached, uncached) = _cache.SplitByCache(requests);
@@ -93,6 +103,8 @@ public sealed class PhraseAnalysisOrchestrator
                     recognitionId, request.SegmentId, cached.ContainsKey(i), request.Tokens.Count,
                     request.SegmentText, OcrTextNormalizer.NormalizeSegmentText(request.AnalysisText));
             }
+            foreach (var (index, cachedResult) in cached)
+                results[index] = cachedResult;
             var tasks = new List<Task<PhraseAnalysisResult>>();
             var sharedRequests = 0;
             foreach (var item in uncached)
@@ -104,29 +116,83 @@ public sealed class PhraseAnalysisOrchestrator
                 recognitionId, requests.Count, cached.Count, uncached.Count - sharedRequests);
             if (sharedRequests > 0)
                 _logger?.LogInformation("[PHRASE] Recognition {0:N}: inFlightHits={1}.", recognitionId, sharedRequests);
-            var freshResults = await Task.WhenAll(tasks).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            // Merge: build a lookup for fresh results by request index in the uncached list
-            var freshByIndex = new Dictionary<int, PhraseAnalysisResult>();
-            for (int i = 0; i < uncached.Count; i++)
-                freshByIndex[uncached[i].OriginalIndex] = freshResults[i];
-            // Assemble final results array in original request order
-            results = new PhraseAnalysisResult[requests.Count];
-            for (int i = 0; i < requests.Count; i++)
+            if (uncached.Count >= 2 && onProgress is not null)
             {
-                if (freshByIndex.TryGetValue(i, out var fresh))
-                    results[i] = fresh;
-                else
-                    results[i] = cached[i];
+                await PublishProgressivelyAsync(requests, uncached, tasks, results, plan.Epoch, onProgress, cancellationToken)
+                    .ConfigureAwait(false);
             }
+            else
+            {
+                var freshResults = await Task.WhenAll(tasks).ConfigureAwait(false);
+                for (int i = 0; i < uncached.Count; i++)
+                    results[uncached[i].OriginalIndex] = freshResults[i];
+            }
+            cancellationToken.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException)
         {
             return Cancelled("Phrase analysis cancelled.");
         }
 
-        _cache.RememberCompletedBlocks(plan.Epoch, requests, results);
-        return _assembler.BuildRun(requests, results, plan.Epoch);
+        if (results.Any(result => result is null))
+            return Cancelled("The prepared analysis was superseded by a cache reset.");
+        var finalResults = results.Select(result => result!).ToArray();
+        _cache.RememberCompletedBlocks(plan.Epoch, requests, finalResults);
+        return _assembler.BuildRun(requests, finalResults, plan.Epoch);
+    }
+
+    /// <summary>
+    /// Awaits the concurrent uncached segment tasks in completion order and reports a partial run after every task except
+    /// the last, so intermediate updates merge the already-cached segments with the segments finished so far.
+    /// </summary>
+    private async Task PublishProgressivelyAsync(
+        IReadOnlyList<PhraseAnalysisRequest> requests,
+        IReadOnlyList<PhraseAnalysisCache.CacheableRequest> uncached,
+        IReadOnlyList<Task<PhraseAnalysisResult>> tasks,
+        PhraseAnalysisResult?[] results,
+        long epoch,
+        Action<PhraseAnalysisRun> onProgress,
+        CancellationToken cancellationToken)
+    {
+        var wrapped = new List<Task<(int Index, PhraseAnalysisResult Result)>>(tasks.Count);
+        for (var index = 0; index < tasks.Count; index++)
+            wrapped.Add(AwaitWithIndexAsync(tasks[index], index));
+
+        var completed = 0;
+        await foreach (var finished in Task.WhenEach(wrapped).ConfigureAwait(false))
+        {
+            var (index, result) = await finished.ConfigureAwait(false);
+            results[uncached[index].OriginalIndex] = result;
+            completed++;
+            if (completed >= uncached.Count)
+                break;
+            if (cancellationToken.IsCancellationRequested || !_cache.IsCurrent(epoch))
+                continue;
+            onProgress(BuildPartialRun(requests, results, epoch));
+        }
+    }
+
+    private static async Task<(int Index, PhraseAnalysisResult Result)> AwaitWithIndexAsync(
+        Task<PhraseAnalysisResult> task, int index)
+        => (index, await task.ConfigureAwait(false));
+
+    /// <summary>
+    /// Builds a run containing only the cached segments and the segments already completed, in request order, so
+    /// still-pending segments keep their local-only preview instead of being reported as failures.
+    /// </summary>
+    private PhraseAnalysisRun BuildPartialRun(
+        IReadOnlyList<PhraseAnalysisRequest> requests, PhraseAnalysisResult?[] results, long epoch)
+    {
+        var completedRequests = new List<PhraseAnalysisRequest>(requests.Count);
+        var completedResults = new List<PhraseAnalysisResult>(requests.Count);
+        for (var index = 0; index < requests.Count; index++)
+        {
+            if (results[index] is not { } result)
+                continue;
+            completedRequests.Add(requests[index]);
+            completedResults.Add(result);
+        }
+        return _assembler.BuildRun(completedRequests, completedResults, epoch);
     }
 
     /// <summary>Retains completed block boundaries before either local grouping or provider analysis begins.</summary>

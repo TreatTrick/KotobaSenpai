@@ -26,24 +26,49 @@ public sealed class AnthropicMessagesProtocol : ILlmProtocol
     private const int MaxTokens = 4096;
 
     public string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation = true)
+        => BuildBody(new LlmRequestOptions(systemPrompt, userContent, model)
+        {
+            IncludeSentenceTranslation = includeSentenceTranslation,
+        });
+
+    public string BuildBody(LlmRequestOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+
+        // The system prompt and tool schema are identical across requests, so marking them ephemeral lets the provider
+        // reuse its KV cache and lowers time-to-first-token.
+        var systemBlock = new JsonObject { ["type"] = "text", ["text"] = options.SystemPrompt };
+        var tool = new JsonObject
+        {
+            ["name"] = "return_groups",
+            ["description"] = "Return exactly one object with the required groups and words arrays. Copy token IDs exactly from the request.",
+            ["input_schema"] = PhraseGroupSchema.ForRequest(options.IncludeSentenceTranslation),
+        };
+        if (!options.Tuning.DisablePromptCache)
+        {
+            var ephemeral = new JsonObject { ["type"] = "ephemeral" };
+            systemBlock["cache_control"] = ephemeral.DeepClone();
+            tool["cache_control"] = ephemeral.DeepClone();
+        }
+
         var payload = new JsonObject
         {
-            ["model"] = model,
+            ["model"] = options.Model,
             ["max_tokens"] = MaxTokens,
             // Keep thinking disabled for a compact, deterministic structured response.
             ["thinking"] = new JsonObject { ["type"] = "disabled" },
-            ["system"] = systemPrompt,
-            ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = userContent }),
-            ["tools"] = new JsonArray(new JsonObject
-            {
-                ["name"] = "return_groups",
-                ["description"] = "Return exactly one object with the required groups and words arrays. Copy token IDs exactly from the request.",
-                ["input_schema"] = PhraseGroupSchema.ForRequest(includeSentenceTranslation),
-            }),
+            ["system"] = new JsonArray(systemBlock),
+            ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = options.UserContent }),
+            ["tools"] = new JsonArray(tool),
             ["tool_choice"] = new JsonObject { ["type"] = "tool", ["name"] = "return_groups" },
         };
         return payload.ToJsonString(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    }
+
+    public LlmProtocolTuning? DowngradeTuning(LlmRequestOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.Tuning.DisablePromptCache ? null : options.Tuning with { DisablePromptCache = true };
     }
 
     public JsonElement ExtractGroupsJson(string envelopeJson)

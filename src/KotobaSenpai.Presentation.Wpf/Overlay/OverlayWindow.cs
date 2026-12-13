@@ -24,6 +24,7 @@ internal sealed class OverlayWindow : Window
     private readonly IRegionSelector? _regionSelector;
     private readonly IOverlayWindowRegistry? _windowRegistry;
     private WordOverlaySession? _session;
+    private WordOverlaySession? _renderedSession;
     private bool _presentationSuspended;
     private bool IsPresentationSuppressed => _presentationSuspended || _regionSelector?.IsSelecting == true;
     private TargetWindowSnapshot? _renderedSnapshot;
@@ -269,7 +270,11 @@ internal sealed class OverlayWindow : Window
     {
         _ownerHandle = session.Target.Handle;
         SetOwnerHandle();
-        StopHover();
+        // A progressive publication only enriches annotations and meanings over an identical word layout, so an open
+        // popup is refreshed in place instead of being dismissed and reopened under the reader's cursor.
+        var preserveHover = IsVisible && HasIdenticalWordLayout(_renderedSession, session);
+        if (!preserveHover)
+            StopHover();
         var wasVisible = IsVisible;
         if (!IsVisible)
             Show();
@@ -285,7 +290,11 @@ internal sealed class OverlayWindow : Window
         PositionAboveTarget(session.Target);
         _annotations.Render(session, scale, fontScale);
         _renderedSnapshot = _tracker?.Current;
-        _hover.Start(session);
+        _renderedSession = session;
+        if (preserveHover)
+            _hover.UpdateSession(session);
+        else
+            _hover.Start(session);
 
         _logger?.Log(
             LogLevel.Trace,
@@ -320,6 +329,7 @@ internal sealed class OverlayWindow : Window
             _annotations.UnderlineCount,
             _session?.PhraseGroups.Count ?? 0);
         _session = null;
+        _renderedSession = null;
         _diagnostics.InvalidateScheduledLayout();
         _renderedSnapshot = null;
         _hover.ClearSession();
@@ -357,4 +367,24 @@ internal sealed class OverlayWindow : Window
             || rendered.Handle != current.Handle
             || rendered.Bounds != current.Bounds
             || rendered.DpiScale != current.DpiScale;
+
+    /// <summary>
+    /// True when the incoming session keeps exactly the same word text and screen rectangles as the rendered one, i.e. it
+    /// only adds underlines, meanings or translations, so hover state can survive the refresh.
+    /// </summary>
+    internal static bool HasIdenticalWordLayout(WordOverlaySession? rendered, WordOverlaySession current)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        if (rendered is null || rendered.Words.Count != current.Words.Count)
+            return false;
+        for (var index = 0; index < current.Words.Count; index++)
+        {
+            var before = rendered.Words[index];
+            var after = current.Words[index];
+            if (!string.Equals(before.Surface, after.Surface, StringComparison.Ordinal)
+                || !before.Rects.SequenceEqual(after.Rects))
+                return false;
+        }
+        return true;
+    }
 }

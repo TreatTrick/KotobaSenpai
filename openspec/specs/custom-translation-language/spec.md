@@ -3,9 +3,7 @@
 ## Purpose
 
 Allow independently saved explanation-language preferences and apply them consistently to analysis requests, prompts, caches, and localized settings feedback.
-
 ## Requirements
-
 ### Requirement: 用户可以填写并保存释义语言
 
 系统 SHALL 在设置页提供独立的“释义语言”输入框和保存操作。输入框中的草稿 SHALL 只在用户保存且校验通过后生效。保存前 SHALL 去掉两端空白；空值表示跟随界面语言，非空值允许 1～80 个字符，但不得包含内部换行或控制字符。系统 SHALL 接受符合格式的语言名称，不以现有界面语言列表或固定语言代码列表限制输入。
@@ -76,15 +74,19 @@ Allow independently saved explanation-language preferences and apply them consis
 
 ### Requirement: 保存语言不额外调用模型
 
-系统 SHALL 在本地完成释义语言保存，不要求先配置 API Key，不发送翻译提示词、验证语言或重新识别请求。后续实际分析 SHALL 使用当前协议、API 地址、API Key 和模型，并遵守必需云端分析及配置校验规则。系统 SHALL 说明自定义语言的实际输出效果取决于所选模型，不承诺所有模型都准确支持所有语言。
+系统 SHALL 在本地完成释义语言保存，不要求先配置 API Key，不发送翻译提示词、验证语言、基础助词词表预热或重新识别请求。后续实际分析 SHALL 使用当前协议、API 地址、API Key 和模型，并遵守必需云端分析及配置校验规则。对于需要按语言生成并持久化本地基础助词词表的自定义语言，系统 SHALL 仅在用户实际启动识别/句段分析时按需惰性触发一次后台预热，并以去除两端空白后的完整有效语言名称作为持久化缓存键（跨重启复用）。系统 SHALL 说明自定义语言的实际输出效果取决于所选模型，不承诺所有模型都准确支持所有语言。
 
 #### Scenario: 没有 API Key 也能保存
 - **WHEN** 用户未配置 API Key，仍保存“法语”
-- **THEN** 设置正常保留，不产生网络调用；实际分析是否可用继续遵守原有规则
+- **THEN** 设置正常保留，不产生任何网络调用（含助词词表预热）；实际分析是否可用继续遵守原有规则
 
 #### Scenario: 下一次识别才使用新语言
 - **WHEN** 有效语言发生变化但用户没有发起识别，自动识别也未因画面变化触发
-- **THEN** 系统不主动运行 OCR 或模型请求，并显示“下次识别生效”的界面提示
+- **THEN** 系统不主动运行 OCR、短语分析或基础助词词表预热，并显示“下次识别生效”的界面提示
+
+#### Scenario: 仅在真正开始识别时触发自定义语言词表预热
+- **WHEN** 用户保存“法语”后，后续真正启动一次识别且本地尚无法语基础助词缓存
+- **THEN** 该次识别按需惰性触发法语 23 词词表的后台生成与持久化，后续识别及重启后按“法语”键直接命中
 
 ### Requirement: 设置说明和状态跟随界面语言
 
@@ -93,3 +95,4 @@ Allow independently saved explanation-language preferences and apply them consis
 #### Scenario: 中文界面使用法语释义
 - **WHEN** 界面为中文、自定义释义语言为“法语”
 - **THEN** 设置页仍显示中文标签，明确展示生效语言为“法语”，后续模型分析要求法语释义
+

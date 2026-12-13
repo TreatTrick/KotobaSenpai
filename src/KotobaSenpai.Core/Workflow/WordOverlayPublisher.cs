@@ -60,58 +60,63 @@ internal sealed class WordOverlayPublisher(
         if (cancellationToken.IsCancellationRequested || !sessionEpoch.IsCurrent(epoch))
             return;
 
-        bool CanRender() => !cancellationToken.IsCancellationRequested && sessionEpoch.IsCurrent(epoch);
         // Reproject cached annotations immediately; an OCR correction in one segment must not erase the others.
         var cachedRun = phraseOrchestrator.GetCachedAnalysis(analysis);
         var effectiveWords = ApplyReadingOverrides(screenWords, cachedRun);
         if (!ReferenceEquals(effectiveWords, screenWords))
             diagnostics?.RecordPublishedTokens(recognitionId, activeTarget, effectiveWords);
-        overlay.Show(WordOverlaySession.Start(
-            activeTarget,
-            effectiveWords,
-            cachedRun.Groups.Select(group => ToScreen(group, result.FrameWidth, result.FrameHeight, activeTarget.Bounds)).ToArray(),
-            cachedRun.Warning,
-            cachedRun.Words,
-            cachedRun.SuccessfulSegmentIds,
-            cachedRun.Sentences), CanRender);
+        Publish(activeTarget, result, effectiveWords, cachedRun, CanRender(epoch, cancellationToken));
     }
 
     public async Task<PhraseAnalysisOutcome?> AnalyzeAndPublishAsync(PreparedPublication prepared, CancellationToken cancellationToken)
     {
         var (recognitionId, epoch, activeTarget, result, screenWords, analysis) = prepared;
-        bool CanRender() => !cancellationToken.IsCancellationRequested && sessionEpoch.IsCurrent(epoch);
+        var canRender = CanRender(epoch, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (!sessionEpoch.IsCurrent(epoch))
             return null;
 
         var phraseRun = await phraseOrchestrator
-            .AnalyzeAsync(analysis, cancellationToken)
+            .AnalyzeAsync(analysis, cancellationToken, PublishProgress)
             .ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
         if (!sessionEpoch.IsCurrent(epoch))
             return null;
 
-        var phraseGroups = phraseRun.Groups
-            .Select(group => ToScreen(group, result.FrameWidth, result.FrameHeight, activeTarget.Bounds))
-            .ToArray();
         var effectiveWords = ApplyReadingOverrides(screenWords, phraseRun);
         diagnostics?.RecordPhraseAnalysis(recognitionId, phraseRun.Outcome, phraseRun.Groups, phraseRun.Warning);
         diagnostics?.RecordPublishedTokens(recognitionId, activeTarget, effectiveWords);
-        overlay.Show(WordOverlaySession.Start(
-            activeTarget,
-            effectiveWords,
-            phraseGroups,
-            phraseRun.Warning,
-            phraseRun.Words,
-            phraseRun.SuccessfulSegmentIds,
-            phraseRun.Sentences), CanRender);
+        Publish(activeTarget, result, effectiveWords, phraseRun, canRender);
         return phraseRun.Outcome;
+
+        // Progressive publications enrich the overlay as each segment finishes; the final publish above still runs once.
+        void PublishProgress(PhraseAnalysisRun partial)
+        {
+            if (!canRender())
+                return;
+            Publish(activeTarget, result, ApplyReadingOverrides(screenWords, partial), partial, canRender);
+        }
     }
 
     public void Hide() => overlay.Hide();
 
     public void Suspend() => overlay.Suspend();
+
+    /// <summary>Reports whether a publication is still allowed for this epoch (not cancelled, not superseded).</summary>
+    private Func<bool> CanRender(SessionEpochSnapshot epoch, CancellationToken cancellationToken)
+        => () => !cancellationToken.IsCancellationRequested && sessionEpoch.IsCurrent(epoch);
+
+    private void Publish(WindowTarget activeTarget, WordRecognitionResult result, IReadOnlyList<GroupedWord> words,
+        PhraseAnalysisRun run, Func<bool> canRender)
+        => overlay.Show(WordOverlaySession.Start(
+            activeTarget,
+            words,
+            run.Groups.Select(group => ToScreen(group, result.FrameWidth, result.FrameHeight, activeTarget.Bounds)).ToArray(),
+            run.Warning,
+            run.Words,
+            run.SuccessfulSegmentIds,
+            run.Sentences), canRender);
 
     private IReadOnlyList<GroupedWord> ApplyReadingOverrides(IReadOnlyList<GroupedWord> words, PhraseAnalysisRun run)
     {

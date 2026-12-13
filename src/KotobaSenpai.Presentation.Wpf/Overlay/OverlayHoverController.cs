@@ -31,6 +31,66 @@ internal sealed class OverlayHoverController
         _hoverTimer.Start();
     }
 
+    /// <summary>
+    /// Applies a layout-preserving session update: the hover probe keeps polling and any open popup is refreshed in place
+    /// with the newly arrived annotations instead of being dismissed and reopened. A hovered phrase group is re-resolved
+    /// by its session identity so a reordered group list cannot retarget the popup.
+    /// </summary>
+    internal void UpdateSession(WordOverlaySession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var previous = _session;
+        _session = session;
+        _hoverTimer.Start();
+
+        // Refresh only a popup that is actually open: the user may have dismissed it while still resting on the same
+        // source, and a dismissed popup must not resurrect its underline highlight.
+        if (!_phrasePopup.IsVisible)
+            return;
+
+        if (_hoveredGroup >= 0)
+        {
+            var groupIndex = previous is not null && _hoveredGroup < previous.PhraseGroups.Count
+                ? IndexOfGroup(session, previous.PhraseGroups[_hoveredGroup].SessionGroupId)
+                : -1;
+            if (groupIndex < 0)
+            {
+                ClearHover();
+                return;
+            }
+
+            _hoveredGroup = groupIndex;
+            var group = session.PhraseGroups[groupIndex];
+            _hoveredGroupLines = OverlayAnnotationLayer.GetLineIndicesForWords(
+                session.GetCoveredWordIndices(group), _annotations.LineOwners);
+            _annotations.SetHighlight(_hoveredGroupLines, true);
+            var reading = string.Join(" ", group.Parts.Select(part => part.Reading)
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
+            _phrasePopup.RefreshGroupContent(group.Label, group.Meaning, group.Grammar,
+                session.GetCoveredWordMeanings(group), reading, session.GetSentenceTranslation(group.SegmentId));
+            return;
+        }
+
+        if (_hoverIndex < 0 || _hoverIndex >= session.Words.Count)
+            return;
+
+        _annotations.SetHighlight(WordLineIndices(_hoverIndex), true);
+        var word = session.Words[_hoverIndex];
+        var sentence = session.GetSentenceTranslation(word.SegmentId);
+        if (session.TryGetMeaning(word) is { } meaning)
+            _phrasePopup.RefreshWordContent(meaning, sentence, hasMeaning: true);
+        else
+            _phrasePopup.RefreshWordContent(session.GetMeaningOrDefault(word), sentence, hasMeaning: false);
+    }
+
+    private static int IndexOfGroup(WordOverlaySession session, Guid sessionGroupId)
+    {
+        for (var index = 0; index < session.PhraseGroups.Count; index++)
+            if (session.PhraseGroups[index].SessionGroupId == sessionGroupId)
+                return index;
+        return -1;
+    }
+
     public void ClearSession()
     {
         Stop();

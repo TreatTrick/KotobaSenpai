@@ -93,6 +93,58 @@ public sealed partial class PhrasePopup : Window
             Hide();
     }
 
+    /// <summary>
+    /// Refreshes an already open word popup in place with enriched session content instead of hiding and reopening it, so
+    /// a progressive publication does not flicker a popup the user is reading. Returns <c>false</c> when it is not open.
+    /// </summary>
+    internal bool RefreshWordContent(WordMeaningView meaning, SentenceTranslation? sentence, bool hasMeaning)
+    {
+        if (!IsVisible || _anchor is not { } anchor)
+            return false;
+        RefreshContent(anchor, hasMeaning
+            ? PhrasePopupViewModel.ForWord(meaning, _localizer, sentence: sentence)
+            : PhrasePopupViewModel.ForWord(meaning, _localizer, showMeaning: false, sentence));
+        return true;
+    }
+
+    /// <summary>Refreshes an already open phrase-group popup in place, preserving its scroll offset and translation state.</summary>
+    internal bool RefreshGroupContent(
+        string label, string meaning, string grammar,
+        IReadOnlyList<WordMeaningView>? memberMeanings, string reading, SentenceTranslation? sentence)
+    {
+        if (!IsVisible || _anchor is not { } anchor)
+            return false;
+        RefreshContent(anchor,
+            PhrasePopupViewModel.ForPhrase(label, meaning, grammar, memberMeanings, _localizer, reading, sentence));
+        return true;
+    }
+
+    private void RefreshContent(ScreenRect anchor, PhrasePopupViewModel model)
+    {
+        if (HasSameContent(model))
+            return;
+        DataContext = model;
+        // Re-measure and re-place against the same anchor: the popup stays visible and keeps its expanded translation.
+        Position(anchor);
+        // New content can grow the popup or flip it to the other side, moving it away from the cursor; re-establish the
+        // leave distance so the next poll cannot mistake that move for the pointer leaving the popup.
+        _hoverTracker.Reset();
+    }
+
+    private bool HasSameContent(PhrasePopupViewModel model)
+        => DataContext is PhrasePopupViewModel current
+            && current.Heading == model.Heading
+            && current.Reading == model.Reading
+            && current.Pos == model.Pos
+            && current.Pitch == model.Pitch
+            && current.PitchMarker == model.PitchMarker
+            && current.Meaning == model.Meaning
+            && current.Grammar == model.Grammar
+            && current.NoMeaningHint == model.NoMeaningHint
+            && current.OriginalText == model.OriginalText
+            && current.TranslationText == model.TranslationText
+            && current.Words.SequenceEqual(model.Words);
+
     internal void ApplyAppearance(OverlayAppearance appearance)
         => PopupFrame.Opacity = 1 - appearance.PopupBackgroundTransparency;
 

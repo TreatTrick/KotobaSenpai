@@ -3,9 +3,7 @@
 ## Purpose
 
 Define thread-safe publication lifecycle, cohesive workflow collaborator contracts, and managed HTTP update transport.
-
 ## Requirements
-
 ### Requirement: Recognition workflow state and background publication are synchronized and bounded
 
 `WordOverlayApplicationService` MUST synchronize all reads and writes to `_lastRecognizedText` across threads, MUST track the `PublishLatestAsync` background worker task, and MUST cancel and observe any in-flight/pending background publication cleanly when `Hide()`, `Suspend()`, or `Dispose()` runs.
@@ -37,3 +35,16 @@ Define thread-safe publication lifecycle, cohesive workflow collaborator contrac
 
 - **WHEN** `DesktopComposition` constructs `IAppUpdateSource` across window scopes
 - **THEN** HTTP transport SHALL use a shared pooled handler policy (`SocketsHttpHandler.PooledConnectionLifetime`) rather than creating unmanaged per-scope `HttpClient` instances.
+
+### Requirement: LLM HTTP transport uses pooled, compressed, keep-alive connections
+`LlmHttpClient.Create()` SHALL construct `HttpClient` over `SocketsHttpHandler` configured for low-latency, secure API reuse:
+- `AllowAutoRedirect = false` (preserving redirect rejection);
+- `AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Brotli | DecompressionMethods.Deflate`;
+- `PooledConnectionLifetime = TimeSpan.FromMinutes(10)` and `PooledConnectionIdleTimeout = TimeSpan.FromMinutes(5)`;
+- `EnableMultipleHttp2Connections = true`, `ConnectTimeout = TimeSpan.FromSeconds(8)`, and HTTP/2 keep-alive pings (`KeepAlivePingDelay = TimeSpan.FromSeconds(30)`, `KeepAlivePingTimeout = TimeSpan.FromSeconds(5)`, `KeepAlivePingPolicy = HttpKeepAlivePingPolicy.WithActiveRequests`);
+- `Timeout = TimeSpan.FromSeconds(30)`.
+
+#### Scenario: LlmHttpClient enforces non-redirecting pooled transport with decompression
+- **WHEN** `LlmHttpClient.Create()` initializes the shared HTTP client for `LlmPhraseAnalyzer`
+- **THEN** it uses `SocketsHttpHandler` with `AllowAutoRedirect = false`, automatic gzip/brotli/deflate decompression, bounded connection pooling, HTTP/2 keep-alive pings, and a 30-second request timeout
+

@@ -24,7 +24,11 @@ public sealed record LlmConfiguration(string Protocol, string Endpoint, string A
         [LlmSettingsKeys.Model] = Model,
     };
 
-    internal string Fingerprint() => Convert.ToHexString(SHA256.HashData(
+    /// <summary>
+    /// Stable one-way fingerprint of the whole configuration, used to invalidate cached provider-dependent state (such as
+    /// the particle-glossary failure cooldown) when the user changes protocol, endpoint, key, or model.
+    /// </summary>
+    public string Fingerprint() => Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(new[] { Protocol, Endpoint, ApiKey, Model })));
 
     public override string ToString() => $"{Protocol}: model configured={Model.Length > 0}, key configured={ApiKey.Length > 0}";
