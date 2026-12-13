@@ -13,4 +13,5 @@ public sealed record WordOverlayWorkflowOptions(
     ITargetWindowTracker? Tracker = null,
     IExplanationLanguagePreferences? ExplanationLanguage = null,
     SentenceTranslationPreferences? SentenceTranslation = null,
-    WordPitchResolver? PitchResolver = null);
+    WordPitchResolver? PitchResolver = null,
+    IOcrLineAuthenticityFilter? LineAuthenticityFilter = null);

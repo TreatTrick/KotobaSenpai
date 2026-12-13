@@ -4,6 +4,7 @@ using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Geometry;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using KotobaSenpai.Core.Localization;
@@ -82,7 +83,8 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
                     .Where(charBox => !char.IsWhiteSpace(charBox.Char) && charBox.Char != '\0')
                     .Select(charBox => new CoreOcrWord(
                         charBox.Char.ToString(),
-                        ToValidRect(charBox, frameWidth, frameHeight, offsetX, offsetY)))
+                        ToValidRect(charBox, frameWidth, frameHeight, offsetX, offsetY),
+                        Math.Clamp(charBox.Conf, 0f, 1f)))
                     .ToArray()))
             .Where(line => line.Words.Count > 0)
             .ToArray();
@@ -113,7 +115,15 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
         $"target={target.Title} bounds={target.Bounds}",
         $"frame={frame.Width}x{frame.Height} lines={lines.Count}",
         };
-        text.AddRange(lines.Select(l => $"[{l.Text}] chars={l.Chars.Count}"));
+        text.AddRange(lines.Select(l =>
+        {
+            var meanConf = l.Chars.Count == 0 ? 0f : l.Chars.Average(c => c.Conf);
+            var minConf = l.Chars.Count == 0 ? 0f : l.Chars.Min(c => c.Conf);
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "[{0}] chars={1} meanConf={2:F2} minConf={3:F2}",
+                l.Text, l.Chars.Count, meanConf, minConf);
+        }));
         File.WriteAllLines(Path.Combine(dir, $"ocr-{runId}.txt"), text);
         PruneToLatest(dir, "frame-");
         PruneToLatest(dir, "ocr-");

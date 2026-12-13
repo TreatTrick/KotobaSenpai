@@ -38,7 +38,8 @@ public sealed record Token
         string aType,
         int startOffset,
         string aConType = "",
-        string aModType = "")
+        string aModType = "",
+        bool isUnknown = false)
     {
         if (string.IsNullOrEmpty(surface))
             throw new ArgumentException("Token surface must not be empty.", nameof(surface));
@@ -59,6 +60,7 @@ public sealed record Token
         AModType = aModType ?? string.Empty;
         PitchAccentPosition = PitchAccent.ParsePosition(aType, reading);
         StartOffset = startOffset;
+        IsUnknown = isUnknown;
     }
 
     /// <summary>Surface (occurring form).</summary>
@@ -102,4 +104,7 @@ public sealed record Token
 
     /// <summary>UTF-16 code-unit start offset in the input string.</summary>
     public int StartOffset { get; }
+
+    /// <summary>True when the tokenizer classified this surface as an unknown out-of-vocabulary word.</summary>
+    public bool IsUnknown { get; }
 }
