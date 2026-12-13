@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.App.Support;
 
@@ -38,11 +39,12 @@ public sealed partial class SupportService : ObservableObject, IDisposable
     private bool _disposed;
     private string? _errorKey;
 
-    public SupportService(ISettingsService settings, IStringLocalizer localizer, ILogger logger)
+    public SupportService(ISettingsService settings, IStringLocalizer localizer, ILogger logger, ISupportWindowHost? windowHost = null)
     {
         _settings = settings;
         _localizer = localizer;
         _logger = logger;
+        WindowHost = windowHost;
         try
         {
             var raw = settings.GetValue(SettingsKey);
@@ -57,6 +59,7 @@ public sealed partial class SupportService : ObservableObject, IDisposable
     }
 
     public SupportState State { get; private set; } = new();
+    public ISupportWindowHost? WindowHost { get; }
     public bool IsSupported => State.HasTipped;
     public string EntryText => _localizer.Get(IsSupported ? "support.already" : "support.button");
     public string EntryHelp => _localizer.Get(IsSupported ? "support.supported.help" : "support.button")

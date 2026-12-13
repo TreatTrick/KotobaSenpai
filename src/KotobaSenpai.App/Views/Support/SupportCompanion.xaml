@@ -7,7 +7,8 @@
     <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
     <Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Bottom" Margin="0,0,0,12">
       <support:MascotControl Height="300" Width="134" IsSupported="{Binding IsSupported}"
-                             TargetElement="{Binding ElementName=CoffeeButton}" />
+                             TargetElement="{Binding ElementName=CoffeeButton}"
+                             WindowHost="{Binding WindowHost}" />
     </Viewbox>
     <Button x:Name="CoffeeButton" Grid.Row="1" Command="{Binding OpenCommand}" Content="{Binding EntryText}"
             controls:FluentLight.Kind="Button" controls:FluentLight.CornerRadius="20"

@@ -170,7 +170,7 @@ public sealed class ContextualHomographReadingTests
             new WordGroupingService(tokenizer, segmenter, spanResolver),
             overlay,
             orchestrator,
-            pitchResolver: pitchResolver);
+            new WordOverlayWorkflowOptions(PitchResolver: pitchResolver));
     }
 
     private static WindowTarget Target() => new((nint)42, "VN", new ScreenRect(0, 0, 1000, 500));

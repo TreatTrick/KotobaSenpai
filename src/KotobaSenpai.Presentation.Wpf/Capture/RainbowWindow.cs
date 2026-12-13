@@ -19,11 +19,17 @@ internal sealed class RainbowWindow : DesktopOverlayWindow
     private readonly Border _hint;
     private readonly string _defaultHint;
     private readonly Func<WindowTarget, string>? _elevatedHintFormatter;
+    private readonly IOverlayWindowRegistry? _windowRegistry;
 
-    public RainbowWindow(string? hint = null, Func<WindowTarget, string>? elevatedHintFormatter = null)
+    public RainbowWindow(
+        string? hint = null,
+        Func<WindowTarget, string>? elevatedHintFormatter = null,
+        IOverlayWindowRegistry? windowRegistry = null)
+        : base(windowRegistry)
     {
         _defaultHint = hint ?? string.Empty;
         _elevatedHintFormatter = elevatedHintFormatter;
+        _windowRegistry = windowRegistry;
         _hintText = new TextBlock { Text = _defaultHint, Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap };
         _hint = new Border
         {
@@ -60,7 +66,7 @@ internal sealed class RainbowWindow : DesktopOverlayWindow
                     return;
                 }
                 // Recheck identity even while hidden, so a reused HWND never acquires the old outline.
-                var current = WindowPickerCandidates.ReadCandidate(handle, 0);
+                var current = WindowPickerCandidates.ReadCandidate(handle, 0, windowRegistry: _windowRegistry);
                 if (current is null) { Hide(); return; }
                 if (current.ProcessId != selected.ProcessId || current.ThreadId != selected.ThreadId) { Close(); return; }
                 if (!IsVisible || DesktopBounds != desktop)

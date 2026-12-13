@@ -1,17 +1,15 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using Native = KotobaSenpai.Platform.Windows.Overlay.PhrasePopupNativeMethods;
+using KotobaSenpai.Core.Overlay;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
 public sealed partial class PhrasePopup
 {
-    private readonly Native.MouseHook _mouseInputCallback;
-    private nint _mouseInputHook;
+    private IDisposable? _mouseInputHook;
     private bool _translationMouseDown;
     private int _translationVersion;
     private int _pressedTranslationVersion;
@@ -24,37 +22,39 @@ public sealed partial class PhrasePopup
             ReleaseMouseInputHook();
             return;
         }
-        if (_mouseInputHook != 0) return;
-        _mouseInputHook = Native.SetWindowsHookEx(14, _mouseInputCallback, Native.GetModuleHandle(null), 0);
-        if (_mouseInputHook == 0)
-            _logger?.LogWarning("[OVERLAY] Popup mouse input hook could not be installed: error={0}.", Marshal.GetLastWin32Error());
+        if (_mouseInputHook is not null || _mouseHook is null) return;
+        _mouseInputHook = _mouseHook.Install(InterceptMouseEvent);
     }
 
     private void ReleaseMouseInputHook()
     {
-        if (_mouseInputHook == 0) return;
-        Native.UnhookWindowsHookEx(_mouseInputHook);
-        _mouseInputHook = 0;
+        _mouseInputHook?.Dispose();
+        _mouseInputHook = null;
     }
 
-    private nint InterceptMouseInput(int code, nint message, nint data)
+    private bool InterceptMouseEvent(PopupMouseEvent mouseEvent)
     {
-        var kind = (int)message;
-        if (code >= 0 && kind is Native.WmLeftButtonDown or Native.WmLeftButtonUp or Native.WmMouseWheel)
-        {
-            var input = Marshal.PtrToStructure<Native.MouseHookData>(data);
-            var overPopup = IsVisible && Native.WindowFromPoint(input.Point) == new WindowInteropHelper(this).Handle;
-            var overTranslation = overPopup && TranslationButton.IsVisible
-                && TranslationButton.InputHitTest(TranslationButton.PointFromScreen(new Point(input.Point.X, input.Point.Y))) is not null;
-            if (HandleMouseInput(kind, overPopup, overTranslation, unchecked((short)(input.MouseData >> 16))))
-                return 1;
-        }
-        return Native.CallNextHookEx(0, code, message, data);
+        var overPopup = IsVisible && mouseEvent.WindowHandleAtPoint == new WindowInteropHelper(this).Handle;
+        var overTranslation = overPopup && TranslationButton.IsVisible
+            && TranslationButton.InputHitTest(TranslationButton.PointFromScreen(new Point(mouseEvent.ScreenX, mouseEvent.ScreenY))) is not null;
+        return HandleMouseInput(mouseEvent.Kind, overPopup, overTranslation, mouseEvent.WheelDelta);
     }
 
     internal bool HandleMouseInput(int message, bool isOverPopup, bool isOverTranslation, int wheelDelta = 0)
     {
-        if (message == Native.WmLeftButtonUp && _translationMouseDown)
+        PopupMouseEventKind? kind = message switch
+        {
+            0x0201 => PopupMouseEventKind.LeftButtonDown,
+            0x0202 => PopupMouseEventKind.LeftButtonUp,
+            0x020A => PopupMouseEventKind.MouseWheel,
+            _ => null,
+        };
+        return kind is { } mapped && HandleMouseInput(mapped, isOverPopup, isOverTranslation, wheelDelta);
+    }
+
+    internal bool HandleMouseInput(PopupMouseEventKind kind, bool isOverPopup, bool isOverTranslation, int wheelDelta = 0)
+    {
+        if (kind == PopupMouseEventKind.LeftButtonUp && _translationMouseDown)
         {
             _translationMouseDown = false;
             TranslationButton.Opacity = 1;
@@ -74,14 +74,14 @@ public sealed partial class PhrasePopup
             return true;
         }
         if (!IsVisible || !isOverPopup) return false;
-        if (message == Native.WmLeftButtonDown && isOverTranslation && TranslationButton.IsVisible && TranslationButton.IsEnabled)
+        if (kind == PopupMouseEventKind.LeftButtonDown && isOverTranslation && TranslationButton.IsVisible && TranslationButton.IsEnabled)
         {
             _translationMouseDown = true;
             _pressedTranslationVersion = _translationVersion;
             TranslationButton.Opacity = 0.6;
             return true;
         }
-        if (message != Native.WmMouseWheel) return false;
+        if (kind != PopupMouseEventKind.MouseWheel) return false;
         var wheelVersion = _translationVersion;
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {

@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using KotobaSenpai.Core.Diagnostics;
 
-namespace KotobaSenpai.App.Diagnostics;
+namespace KotobaSenpai.Platform.Windows.Diagnostics;
 
-public sealed record DiagnosticBundleFile(string SourcePath, string EntryName);
-
-public static class DiagnosticBundleExporter
+/// <summary>File-system implementation of <see cref="IDiagnosticBundleExporter"/>.</summary>
+public sealed class DiagnosticBundleExporter : IDiagnosticBundleExporter
 {
     private static readonly (string Prefix, string Extension)[] DiagnosticTypes =
     [
@@ -19,6 +19,22 @@ public static class DiagnosticBundleExporter
         ("llm-groups-", ".json"),
         ("llm-words-", ".json"),
     ];
+
+    private readonly string _logsDirectory;
+    private readonly string _diagnosticsDirectory;
+
+    public DiagnosticBundleExporter(string logsDirectory, string diagnosticsDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(logsDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(diagnosticsDirectory);
+        _logsDirectory = logsDirectory;
+        _diagnosticsDirectory = diagnosticsDirectory;
+    }
+
+    public IReadOnlyList<DiagnosticBundleFile> Collect() => Collect(_logsDirectory, _diagnosticsDirectory);
+
+    void IDiagnosticBundleExporter.Create(IReadOnlyList<DiagnosticBundleFile> files, string destinationPath)
+        => Create(files, destinationPath);
 
     public static IReadOnlyList<DiagnosticBundleFile> Collect(string logsDirectory, string diagnosticsDirectory)
     {

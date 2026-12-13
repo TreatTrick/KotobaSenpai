@@ -260,7 +260,8 @@ public sealed class RecognitionSessionTests
         ITargetWindowTracker? tracker = null, PhraseAnalysisOrchestrator? phraseOrchestrator = null)
         => new(recognizer, new Grouping(), overlay,
             phraseOrchestrator ?? new PhraseAnalysisOrchestrator(analyzer,
-                tokenBuilder: new SentenceTokenBuilder(new Tokenizer())), tracker: tracker);
+                tokenBuilder: new SentenceTokenBuilder(new Tokenizer())),
+            new WordOverlayWorkflowOptions(Tracker: tracker));
 
     private sealed class Tracker : ITargetWindowTracker
     {

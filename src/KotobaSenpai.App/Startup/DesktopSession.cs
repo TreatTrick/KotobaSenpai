@@ -6,12 +6,14 @@ using KotobaSenpai.App.Themes;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.App.Startup;
 
 /// <summary>Owns window startup, interaction wiring and orderly shutdown for one desktop scope.</summary>
 internal sealed class DesktopSession(MainWindowViewModel main, ReadingShortcutCoordinator shortcuts,
-    RecognitionStartup recognition, FluentThemeService theme, IStringLocalizer localizer, ILogger logger) : IDisposable
+    RecognitionStartup recognition, FluentThemeService theme, IStringLocalizer localizer, ILogger logger,
+    ISupportWindowHost supportWindowHost) : IDisposable
 {
     private SupportCoordinator? _support;
     private MainWindow? _window;
@@ -32,7 +34,7 @@ internal sealed class DesktopSession(MainWindowViewModel main, ReadingShortcutCo
         main.About.InstallStarted += OnUpdateInstallStarted;
         _window = new MainWindow { ThemeService = theme, DataContext = main };
         application.MainWindow = _window;
-        _support = new SupportCoordinator(main.Support!, main, _window, localizer, logger);
+        _support = new SupportCoordinator(main.Support!, main, _window, localizer, logger, supportWindowHost);
         _window.Closing += OnMainWindowClosing;
         _window.Show();
         _ = main.Onboarding.InitializeCommand.ExecuteAsync(null);

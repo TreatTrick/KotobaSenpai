@@ -4,7 +4,7 @@ using KotobaSenpai.Core.TargetWindow;
 namespace KotobaSenpai.Platform.Windows.Overlay;
 
 /// <summary>Owns native input styles, DPI and target-relative placement shared by overlay surfaces.</summary>
-internal static class OverlayWindowNativeHost
+public static class OverlayWindowNativeHost
 {
     public static double ReadDpiScale(nint handle)
     {

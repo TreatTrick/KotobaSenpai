@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using KotobaSenpai.App.Support;
+using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.App.Views.Support;
 
@@ -13,9 +14,12 @@ public sealed class MascotControl : Image
         nameof(IsSupported), typeof(bool), typeof(MascotControl), new PropertyMetadata(false, OnSupportChanged));
     public static readonly DependencyProperty TargetElementProperty = DependencyProperty.Register(
         nameof(TargetElement), typeof(FrameworkElement), typeof(MascotControl));
+    public static readonly DependencyProperty WindowHostProperty = DependencyProperty.Register(
+        nameof(WindowHost), typeof(ISupportWindowHost), typeof(MascotControl));
     public bool IsSupported { get => (bool)GetValue(IsSupportedProperty); set => SetValue(IsSupportedProperty, value); }
     public FrameworkElement? TargetElement { get => (FrameworkElement?)GetValue(TargetElementProperty); set => SetValue(TargetElementProperty, value); }
     public bool IsPopup { get; set; }
+    public ISupportWindowHost? WindowHost { get => (ISupportWindowHost?)GetValue(WindowHostProperty); set => SetValue(WindowHostProperty, value); }
     private readonly MascotPlayback _playback = new();
     private readonly ScaleTransform _breath = new();
     private Window? _window;
@@ -138,9 +142,9 @@ public sealed class MascotControl : Image
     private void OnRendering(object? sender, EventArgs e)
     {
         var now = Stopwatch.GetTimestamp();
-        if (_playback.Phase == MascotPhase.FollowingMouse && TargetElement is { IsVisible: true } target && _window is not null)
+        if (_playback.Phase == MascotPhase.FollowingMouse && TargetElement is { IsVisible: true } target && _window is not null && WindowHost is { } host)
         {
-            var cursor = SupportWindows.GetCursorPosition();
+            var cursor = host.GetCursorScreenPosition();
             var dpi = VisualTreeHelper.GetDpi(_window);
             if (!_lastDpi.Equals(dpi))
             {

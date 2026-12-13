@@ -22,12 +22,13 @@ public sealed class WindowPickerTests
     {
         var target = new Window { Title = "Target", Width = 240, Height = 180, ShowActivated = false, ShowInTaskbar = false };
         var logger = new RecordingLogger();
-        using var picker = new Win32WindowPicker(new FakeLocalizer(), logger);
+        var registry = new OverlayWindowRegistry();
+        using var picker = new Win32WindowPicker(new FakeLocalizer(), logger, registry);
         try
         {
             target.Show();
-            var candidate = WindowPickerCandidates.ReadCandidate(new WindowInteropHelper(target).Handle, 0)!;
-            nint[] Helpers() => OverlayWindowRegistry.Snapshot()
+            var candidate = WindowPickerCandidates.ReadCandidate(new WindowInteropHelper(target).Handle, 0, windowRegistry: registry)!;
+            nint[] Helpers() => registry.Snapshot()
                 .Where(handle => Native.GetWindowThreadProcessId(handle, out _) == candidate.ThreadId).ToArray();
             picker.Highlight(candidate.Target, 0);
             var handle = Assert.Single(Helpers());
@@ -50,7 +51,8 @@ public sealed class WindowPickerTests
     public Task A_selected_outline_follows_geometry_and_visibility_and_releases_itself_when_the_target_closes() => RunSta(() =>
     {
         var target = new Window { Title = "Target", Width = 240, Height = 180, Left = 30, Top = 40, ShowActivated = false, ShowInTaskbar = false };
-        var outline = new RainbowWindow();
+        var registry = new OverlayWindowRegistry();
+        var outline = new RainbowWindow(windowRegistry: registry);
         var logger = new RecordingLogger();
         var closed = false;
         outline.Closed += (_, _) => closed = true;
@@ -58,7 +60,7 @@ public sealed class WindowPickerTests
         try
         {
             target.Show();
-            var candidate = WindowPickerCandidates.ReadCandidate(new WindowInteropHelper(target).Handle, 0)!;
+            var candidate = WindowPickerCandidates.ReadCandidate(new WindowInteropHelper(target).Handle, 0, windowRegistry: registry)!;
             outline.Follow(candidate, logger);
             handle = new WindowInteropHelper(outline).Handle;
             Pump(TimeSpan.FromMilliseconds(100));
@@ -81,7 +83,7 @@ public sealed class WindowPickerTests
             target.Close();
             Pump(TimeSpan.FromMilliseconds(100));
             Assert.True(closed);
-            Assert.DoesNotContain(handle, OverlayWindowRegistry.Snapshot());
+            Assert.DoesNotContain(handle, registry.Snapshot());
             Pump(TimeSpan.FromMilliseconds(100));
             Assert.False(outline.IsVisible);
             Assert.Empty(logger.Errors);
@@ -134,7 +136,8 @@ public sealed class WindowPickerTests
     public Task Desktop_surfaces_are_native_click_through_registered_and_map_negative_pixels() => RunSta(() =>
     {
         var active = Native.GetActiveWindow();
-        var surface = new DesktopOverlayWindow();
+        var registry = new OverlayWindowRegistry();
+        var surface = new DesktopOverlayWindow(registry);
         nint handle = 0;
         try
         {
@@ -143,15 +146,15 @@ public sealed class WindowPickerTests
             var style = Native.GetWindowLongPtr(handle, -20).ToInt64();
             Assert.Equal(0x08000020, style & 0x08000020);
             Assert.Equal(active, Native.GetActiveWindow());
-            Assert.Contains(handle, OverlayWindowRegistry.Snapshot());
-            Assert.Null(WindowPickerCandidates.ReadCandidate(handle, 0));
+            Assert.Contains(handle, registry.Snapshot());
+            Assert.Null(WindowPickerCandidates.ReadCandidate(handle, 0, windowRegistry: registry));
             var pixels = new Rect(-240, -100, 160, 90);
             var mapped = surface.FromScreenPixels(pixels);
             Assert.Equal(pixels.TopLeft, surface.PointToScreen(mapped.TopLeft));
             Assert.Equal(pixels.BottomRight, surface.PointToScreen(mapped.BottomRight));
         }
         finally { surface.Close(); }
-        Assert.DoesNotContain(handle, OverlayWindowRegistry.Snapshot());
+        Assert.DoesNotContain(handle, registry.Snapshot());
     });
 
     [Fact]

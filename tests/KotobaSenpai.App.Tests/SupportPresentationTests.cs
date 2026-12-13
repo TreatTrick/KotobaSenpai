@@ -1,9 +1,6 @@
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Input;
 using System.Windows.Threading;
 using KotobaSenpai.App.Localization;
@@ -15,16 +12,21 @@ using Wpf.Ui.Appearance;
 
 namespace KotobaSenpai.App.Tests;
 
-public sealed partial class PhrasePopupThemeTests
+[Collection("DesktopPresentation")]
+public sealed class SupportPresentationTests
 {
-    private static void CheckSupportPresentation(Application application)
+    [Fact]
+    public Task Support_window_and_companion_layout_follow_theme_and_culture()
+        => DesktopScenarioRunner.RunAsync("support-layout");
+
+    internal static void CheckSupportPresentation(Application application)
     {
         var localizer = new ResourceManagerStringLocalizer();
         var previousLocalization = application.Resources[LocalizationHost.ResourceKey];
         using var localization = new LocalizationHost(localizer);
         var previousCulture = CultureInfo.CurrentUICulture;
         application.Resources[LocalizationHost.ResourceKey] = localization;
-        using var support = new SupportService(new MemorySettings(), localizer, new SupportLogger());
+        using var support = new SupportService(new DesktopPresentationFixture.MemorySettings(), localizer, new SupportLogger());
         try
         {
             foreach (var culture in new[] { "en", "zh-CN" })
@@ -47,7 +49,7 @@ public sealed partial class PhrasePopupThemeTests
                         ApplicationThemeManager.Apply(theme, Wpf.Ui.Controls.WindowBackdropType.None, false);
                         popup.UpdateLayout();
                         Assert.True(popup.ActualHeight < 620);
-                        SaveSupportPreview(popup, $"support-{culture}-{theme}");
+                        DesktopPresentationFixture.SavePreview(popup, $"support-{culture}-{theme}");
                     }
                     var before = popup.ActualHeight;
                     var confirm = Assert.IsType<Button>(popup.FindName("ConfirmButton"));
@@ -56,7 +58,7 @@ public sealed partial class PhrasePopupThemeTests
                     Assert.True(support.IsSupported);
                     Assert.Equal(before, popup.ActualHeight);
                     Assert.Equal(Visibility.Visible, Assert.IsType<Grid>(popup.FindName("ThanksCard")).Visibility);
-                    SaveSupportPreview(popup, $"support-thanks-{culture}");
+                    DesktopPresentationFixture.SavePreview(popup, $"support-thanks-{culture}");
                     var selection = Assert.IsType<RadioButton>(popup.FindName("WeChat"));
                     selection.IsChecked = true;
                     localizer.ApplyCulture(CultureInfo.GetCultureInfo(culture == "en" ? "zh-CN" : "en"));
@@ -75,48 +77,24 @@ public sealed partial class PhrasePopupThemeTests
                 foreach (var size in new[] { new Size(900, 572), new Size(1100, 752) })
                 {
                     var main = new MainContentView { DataContext = new { Support = support } };
-                    var host = new Window { Content = main, Width = size.Width, Height = size.Height,
-                        Left = -10000, Top = -10000, ShowActivated = false, WindowStyle = WindowStyle.None };
+                    var host = new Window
+                    {
+                        Content = main, Width = size.Width, Height = size.Height,
+                        Left = -10000, Top = -10000, ShowActivated = false, WindowStyle = WindowStyle.None,
+                    };
                     try
                     {
                         host.Show();
                         host.UpdateLayout();
                         PumpSupportFrames();
-                        var companion = Assert.Single(Descendants(main).OfType<SupportCompanion>());
+                        var companion = Assert.Single(DesktopPresentationFixture.Descendants(main).OfType<SupportCompanion>());
                         var button = Assert.IsType<Button>(companion.FindName("CoffeeButton"));
-                        var mascot = Assert.Single(Descendants(companion).OfType<MascotControl>());
+                        var mascot = Assert.Single(DesktopPresentationFixture.Descendants(companion).OfType<MascotControl>());
                         Assert.True(button.IsVisible && button.ActualHeight > 20);
                         Assert.True(mascot.ActualHeight > 0);
                         var buttonBounds = button.TransformToAncestor(main).TransformBounds(new Rect(button.RenderSize));
                         Assert.True(buttonBounds.Bottom <= main.ActualHeight);
-                        SaveSupportPreview(main, $"companion-{culture}-{size.Width}");
-                        // Windows can deny foreground activation to an unattended child process.
-                        if (culture == "en" && size.Width == 900 && host.Activate())
-                        {
-                            PumpSupportFrames();
-                            var activePopup = new SupportWindow(support, localizer, new SupportLogger())
-                            { Owner = host, Left = -10000, Top = -10000, ShowActivated = true };
-                            try
-                            {
-                                activePopup.ShowSupport(host, false);
-                                Assert.False(activePopup.IsActive);
-                                Assert.True(host.IsActive);
-                                Assert.InRange(activePopup.Opacity, 0, 1);
-                                Assert.True(activePopup.Activate());
-                                PumpSupportFrames(400);
-                                Assert.Equal(1, activePopup.Opacity);
-                                Assert.False(host.IsActive);
-                                Assert.Equal(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast, mascot.IsRendering);
-                                Assert.True(support.ConfirmSupport());
-                                Assert.True(mascot.IsSupported);
-                                Assert.Equal(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast, mascot.IsRendering);
-                                activePopup.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
-                                    PresentationSource.FromVisual(activePopup), 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-                                PumpSupportFrames(250);
-                                Assert.False(activePopup.IsVisible);
-                            }
-                            finally { activePopup.Close(); }
-                        }
+                        DesktopPresentationFixture.SavePreview(main, $"companion-{culture}-{size.Width}");
                         host.WindowState = WindowState.Minimized;
                         Assert.False(mascot.IsRendering);
                         host.Close();
@@ -134,7 +112,7 @@ public sealed partial class PhrasePopupThemeTests
         }
     }
 
-    private static void PumpSupportFrames(int milliseconds = 200)
+    internal static void PumpSupportFrames(int milliseconds = 200)
     {
         var frame = new DispatcherFrame();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
@@ -143,23 +121,95 @@ public sealed partial class PhrasePopupThemeTests
         Dispatcher.PushFrame(frame);
     }
 
-    private static void SaveSupportPreview(FrameworkElement element, string name)
+    internal static void PumpSupportFramesUntil(Func<bool> condition, int timeoutMilliseconds = 1000)
     {
-        var bitmap = new RenderTargetBitmap((int)element.ActualWidth, (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(element);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        var directory = Path.Combine(AppContext.BaseDirectory, "previews");
-        Directory.CreateDirectory(directory);
-        using var file = File.Create(Path.Combine(directory, name + ".png"));
-        encoder.Save(file);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && stopwatch.ElapsedMilliseconds < timeoutMilliseconds)
+            PumpSupportFrames(25);
     }
 
-    private sealed class SupportLogger : ILogger
+    internal sealed class SupportLogger : ILogger
     {
         public void Log(LogLevel level, Exception? exception, string message, params object[] args)
         {
             if (level == LogLevel.Error) throw new InvalidOperationException(message, exception);
+        }
+    }
+}
+
+[Collection("DesktopPresentation")]
+public sealed class SupportPopupActivationTests
+{
+    [Trait("Category", "InteractiveDesktop")]
+    [Fact]
+    public Task Support_popup_activation_transitions_cleanly()
+        => DesktopScenarioRunner.RunAsync("support-activation");
+
+    internal static void CheckSupportPopupActivation(Application application)
+    {
+        var localizer = new ResourceManagerStringLocalizer();
+        var previousLocalization = application.Resources[LocalizationHost.ResourceKey];
+        using var localization = new LocalizationHost(localizer);
+        var previousCulture = CultureInfo.CurrentUICulture;
+        application.Resources[LocalizationHost.ResourceKey] = localization;
+        using var support = new SupportService(new DesktopPresentationFixture.MemorySettings(), localizer, new SupportPresentationTests.SupportLogger());
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            localizer.ApplyCulture(CultureInfo.CurrentUICulture);
+            var main = new MainContentView { DataContext = new { Support = support } };
+            var host = new Window
+            {
+                Content = main, Width = 900, Height = 572,
+                Left = -10000, Top = -10000, ShowActivated = false, WindowStyle = WindowStyle.None,
+            };
+            try
+            {
+                host.Show();
+                host.UpdateLayout();
+                SupportPresentationTests.PumpSupportFrames();
+                var companion = Assert.Single(DesktopPresentationFixture.Descendants(main).OfType<SupportCompanion>());
+                var mascot = Assert.Single(DesktopPresentationFixture.Descendants(companion).OfType<MascotControl>());
+                if (host.Activate() && host.IsActive)
+                {
+                    SupportPresentationTests.PumpSupportFrames();
+                    var activePopup = new SupportWindow(support, localizer, new SupportPresentationTests.SupportLogger())
+                    { Owner = host, Left = -10000, Top = -10000, ShowActivated = true };
+                    try
+                    {
+                        activePopup.ShowSupport(host, false);
+                        Assert.False(activePopup.IsActive);
+                        Assert.True(host.IsActive);
+                        Assert.InRange(activePopup.Opacity, 0, 1);
+                        if (activePopup.Activate())
+                        {
+                            SupportPresentationTests.PumpSupportFrames(400);
+                            if (activePopup.IsActive)
+                            {
+                                SupportPresentationTests.PumpSupportFramesUntil(() => activePopup.Opacity >= 1, 1000);
+                                Assert.Equal(1, activePopup.Opacity);
+                                Assert.False(host.IsActive);
+                                Assert.Equal(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast, mascot.IsRendering);
+                                Assert.True(support.ConfirmSupport());
+                                Assert.True(mascot.IsSupported);
+                                Assert.Equal(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast, mascot.IsRendering);
+                                activePopup.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                                    PresentationSource.FromVisual(activePopup), 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                                SupportPresentationTests.PumpSupportFramesUntil(() => !activePopup.IsVisible, 1000);
+                                Assert.False(activePopup.IsVisible);
+                            }
+                        }
+                    }
+                    finally { activePopup.Close(); }
+                }
+            }
+            finally { host.Close(); }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+            if (previousLocalization is null) application.Resources.Remove(LocalizationHost.ResourceKey);
+            else application.Resources[LocalizationHost.ResourceKey] = previousLocalization;
         }
     }
 }

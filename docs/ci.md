@@ -21,11 +21,11 @@
 | Job（显示名） | 作用 |
 | --- | --- |
 | `Build` | 全解决方案 Release 编译。源工程全部开启 `TreatWarningsAsErrors`，所以编译失败同时意味着引入了警告 |
-| `Test / Core` | 领域逻辑：分词、词典跨度、短语校验、会话状态机、缓存（265 例） |
-| `Test / Architecture` | **分层门禁**：Core 不得依赖 `System.IO`/`Http`/WPF；Platform 不得依赖 Presentation/App；ViewModel、Guidance、Onboarding 与 CLI 不得依赖 `Presentation.Wpf`；17 个 Core 切片只能依赖更低层 |
-| `Test / Platform.Windows` | Win32/WGC/OCR/LLM 适配器，不引用 WPF 呈现项目 |
+| `Test / Core` | 领域逻辑：分词、词典跨度、短语校验、会话状态机、缓存、并发工作流与释放语义 |
+| `Test / Architecture` | **分层门禁**：Core 不得依赖 `System.IO`/`Http`/WPF；Platform 不得依赖 Presentation/App（也不向 Presentation 暴露 `InternalsVisibleTo`）；原生 P/Invoke 仅限 `Platform.Windows`；ViewModel、Guidance、Onboarding 与 CLI 不得依赖 `Presentation.Wpf` 或直接文件/HTTP/进程 I/O；Core 切片只能依赖更低层 |
+| `Test / Platform.Windows` | Win32/WGC/OCR/LLM/日志与诊断包适配器，不引用 WPF 呈现项目 |
 | `Test / Presentation.Wpf` | WPF 覆层、短语弹窗、注音布局、区域选择与窗口拾取的独立回归测试 |
-| `Test / App` | 表现层与组合根。**已排除**桌面验收 fixture（416 例） |
+| `Test / App` | 表现层与组合根（`Category!=InteractiveDesktop`）。独立拆分的 WPF 主题、启动、设置/引导、关于页、支持弹窗布局、窗口选择、浮层挂起与区域选择场景全部作为 PR 门禁运行；仅排除强依赖真实桌面焦点的 `InteractiveDesktop` 用例 |
 | `Agent CLI contract` | `dotnet publish` 后执行 `tests/Check-AgentCli.ps1`：能力发现、输入校验、凭据脱敏不泄漏 |
 | `Gate` | **唯一建议设为必需检查的状态**：上面任一 Job 不是 `success` 就失败 |
 
@@ -35,21 +35,11 @@
 
 | Job | 说明 |
 | --- | --- |
-| `Desktop acceptance (not gating)` | 只在 `main` 和手动触发时运行，且 `continue-on-error: true` |
+| `Desktop acceptance (not gating)` | 仅在 `push` 到 `main` 和手动触发时运行 `Category=InteractiveDesktop` 用例，且 `continue-on-error: true` |
 
-它跑的是 `PhrasePopupThemeTests` —— 一个「桌面验收大 fixture」：真实 WPF 窗口、注册全局热键、
-`RenderTargetBitmap` 出图，并断言 `host.IsActive` / 前台窗口等**全局桌面状态**。
+确定性的 WPF 渲染与页面布局场景已拆分到独立的 `[Collection("DesktopPresentation")]` 测试类并并入 PR 必检门禁 `Test / App`；`Desktop acceptance (not gating)` 仅保留强依赖真实 OS 前台激活、焦点抓取或全局热键 `SendInput` 的少量交互式验收用例（`SupportPopupActivationTests`、`ShortcutFocusRecordingTests`、`NativeShortcutAcceptanceTests`）。
 
-**为什么它现在不能拦合并**：无交互会话、前台锁（foreground lock）、DPI、动画开关都会让
-「窗口能否被激活」这件事本身不可控。实测同一提交连续 4 次运行失败 3 次（Debug/Release 均复现），
-与代码改动无关。把这样的测试设为必需，维护者只会用管理员权限绕过，反而摧毁门禁的可信度。
-
-**升级为必需检查的前提**（做完即可把它并入 `Gate`）：
-
-1. 把 fixture 拆成可独立选择的测试（当前 1 个 `[Fact]` 里塞了主题、引导页、设置页、窗口选择、浮层、热键等 7 组检查）；
-2. 激活相关断言加上能力前置判断，例如 `if (host.Activate() && host.IsActive)`，OS 拒绝授予前台时跳过该组；
-3. 断言改为「本进程的窗口未成为前台」而不是「全局前台句柄逐字节不变」——后者会被无关桌面活动打断
-   （热键测试已按此修正）。
+**为什么这一小部分用例仍不阻塞 PR 合并**：无人值守运行器无法稳定授予前台焦点（foreground lock），而全局热键测试在共享桌面会话上也依赖未被占用的系统按键（如 `F1`）。确定性 UI 测试已经拆分到 `Test / App`，`InteractiveDesktop` 作为补充回归信号运行并上传 `previews` 工件供人工排查。
 
 ## 3. 本地等价命令
 
@@ -63,10 +53,11 @@ dotnet test tests/KotobaSenpai.Core.Tests/KotobaSenpai.Core.Tests.csproj -c Rele
 dotnet test tests/KotobaSenpai.Architecture.Tests/KotobaSenpai.Architecture.Tests.csproj -c Release
 dotnet test tests/KotobaSenpai.Platform.Windows.Tests/KotobaSenpai.Platform.Windows.Tests.csproj -c Release
 dotnet test tests/KotobaSenpai.Presentation.Wpf.Tests/KotobaSenpai.Presentation.Wpf.Tests.csproj -c Release
-dotnet test tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj -c Release --filter "FullyQualifiedName!~PhrasePopupThemeTests"
+dotnet test tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj -c Release --filter "Category!=InteractiveDesktop"
 
 ./scripts/Prepare-UniDic.ps1
 ./scripts/Prepare-Jmdict.ps1
+./scripts/Prepare-PitchAccent.ps1
 dotnet publish src/KotobaSenpai.App/KotobaSenpai.App.csproj -c Release -o artifacts/publish
 ./tests/Check-AgentCli.ps1 -PublishDirectory ./artifacts/publish
 ```
@@ -113,7 +104,7 @@ provider connection.
 桌面验收（本地有真实桌面时才有意义）：
 
 ```powershell
-dotnet test tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj -c Release --filter "FullyQualifiedName~PhrasePopupThemeTests"
+dotnet test tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj -c Release --filter "Category=InteractiveDesktop"
 ```
 
 SDK 版本由仓库根的 `global.json` 固定（`10.0.400`，`rollForward: latestFeature`，

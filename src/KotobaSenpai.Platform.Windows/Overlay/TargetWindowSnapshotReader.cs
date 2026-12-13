@@ -5,9 +5,9 @@ using KotobaSenpai.Core.TargetWindow;
 namespace KotobaSenpai.Platform.Windows.Overlay;
 
 /// <summary>Reads a target snapshot without owning event hooks or publication.</summary>
-internal sealed class TargetWindowSnapshotReader(ILogger? logger)
+internal sealed class TargetWindowSnapshotReader(ILogger? logger, IOverlayWindowRegistry? windowRegistry = null)
 {
-    private readonly WindowOcclusionEvaluator _occlusion = new(logger);
+    private readonly WindowOcclusionEvaluator _occlusion = new(logger, windowRegistry);
 
     public void Reset() => _occlusion.Reset();
 

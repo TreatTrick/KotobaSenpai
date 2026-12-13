@@ -1,0 +1,105 @@
+using System.IO;
+using System.Net.Http;
+using System.Windows;
+using KotobaSenpai.App.Localization;
+using KotobaSenpai.App.Logging;
+using KotobaSenpai.Core.Diagnostics;
+using KotobaSenpai.Core.Dictionary;
+using KotobaSenpai.Core.Japanese;
+using KotobaSenpai.Core.Llm;
+using KotobaSenpai.Core.Localization;
+using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.Overlay;
+using KotobaSenpai.Core.PhraseAnalysis;
+using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Shortcuts;
+using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Core.Tokenization;
+using KotobaSenpai.Core.Updates;
+using KotobaSenpai.Core.WordGrouping;
+using KotobaSenpai.Core.Workflow;
+using KotobaSenpai.Platform.Windows.AutoRecognition;
+using KotobaSenpai.Platform.Windows.Capture;
+using KotobaSenpai.Platform.Windows.Diagnostics;
+using KotobaSenpai.Platform.Windows.Dictionary;
+using KotobaSenpai.Platform.Windows.Japanese;
+using KotobaSenpai.Platform.Windows.Llm;
+using KotobaSenpai.Platform.Windows.Logging;
+using KotobaSenpai.Platform.Windows.Ocr;
+using KotobaSenpai.Platform.Windows.Overlay;
+using KotobaSenpai.Platform.Windows.Settings;
+using KotobaSenpai.Platform.Windows.Shortcuts;
+using KotobaSenpai.Platform.Windows.Updates;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace KotobaSenpai.App.Composition;
+
+/// <summary>Registers Windows infrastructure adapters implementing Core ports.</summary>
+internal static class PlatformAdapterRegistration
+{
+    public static IServiceCollection AddWindowsPlatformAdapters(this IServiceCollection services)
+    {
+        services.AddSingleton<IAppElevationService>(_ => new WindowsAppElevationService(() =>
+            Application.Current?.Dispatcher.Invoke(() => Application.Current.Shutdown())));
+        services.AddScoped<IWindowFrameCapture, WgcWindowFrameCapture>();
+        services.AddScoped<MeikiOcrWordRecognizer>();
+        services.AddScoped<IWindowWordRecognizer>(sp => new StableWindowWordRecognizer(
+            sp.GetRequiredService<MeikiOcrWordRecognizer>(), logger: sp.GetRequiredService<ILogger>()));
+        services.AddScoped<ITargetWindowTracker, WinEventTargetWindowTracker>();
+        services.AddSingleton<ISupportWindowHost, Win32SupportWindowHost>();
+        services.AddSingleton<IPopupMouseHook, Win32PopupMouseHook>();
+        services.AddScoped<IAutoRecognitionController, AutoRecognitionController>();
+        services.AddScoped<IGlobalShortcutRegistrar, Win32GlobalShortcutRegistrar>();
+
+        services.AddSingleton<PhrasePromptBuilder>();
+        services.AddSingleton<PhraseResponseParser>();
+        services.AddSingleton(_ => LlmHttpClient.Create());
+        services.AddSingleton<LlmProtocolRegistry>();
+        services.AddSingleton<ILlmModelCatalog, HttpLlmModelCatalog>();
+        services.AddSingleton<LlmPhraseAnalyzer>();
+        services.AddSingleton<ILlmPhraseAnalyzer>(sp => sp.GetRequiredService<LlmPhraseAnalyzer>());
+        services.AddSingleton<ILlmConnectionDetector, LlmConnectionDetector>();
+
+        var appDataRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "KotobaSenpai");
+        var logsDirectory = Path.Combine(appDataRoot, "logs");
+        var diagnosticsDirectory = Path.Combine(appDataRoot, "diag");
+        services.AddSingleton<IDiagnosticReporter>(sp => new FileDiagnosticReporter(
+            sp.GetRequiredService<ISettingsService>(), diagnosticsDirectory));
+        services.AddSingleton<IDiagnosticBundleExporter>(_ => new DiagnosticBundleExporter(
+            logsDirectory, diagnosticsDirectory));
+
+        var jmdictDbPath = Path.Combine(AppContext.BaseDirectory, "jmdict.db");
+        services.AddSingleton<IJmdictRepository>(sp => new JmdictSqliteRepository(jmdictDbPath, sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<IPitchAccentDictionary>(sp => new PitchAccentSqliteRepository(
+            Path.Combine(AppContext.BaseDirectory, "pitch-accent.db"), sp.GetRequiredService<ILogger>()));
+
+        services.AddSingleton<UniDicTokenizer>();
+        services.AddSingleton<ITokenizer>(sp => sp.GetRequiredService<UniDicTokenizer>());
+        services.AddSingleton<IWordPitchLookup>(sp => sp.GetRequiredService<UniDicTokenizer>());
+        services.AddSingleton<IUniDicDictionaryInstaller>(_ => new UniDicDictionaryInstaller());
+
+        services.AddSingleton<ISettingsService>(_ => new SettingsService());
+        services.AddSingleton<ILanguagePreferenceStore, LocalAppDataLanguagePreferenceStore>();
+        services.AddSingleton<IThemePreferenceStore, LocalAppDataThemePreferenceStore>();
+
+        services.AddSingleton(_ => new LogRetentionPolicy(logsDirectory));
+        services.AddSingleton(sp =>
+        {
+            var settings = sp.GetRequiredService<ISettingsService>();
+            return new FileLogger(logsDirectory, () => LogConfiguration.LoadMinimumLevel(settings),
+                sp.GetRequiredService<LogRetentionPolicy>());
+        });
+        services.AddSingleton<ILogger>(sp => sp.GetRequiredService<FileLogger>());
+
+        services.AddSingleton<AppUpdateHttpClient>();
+        services.AddScoped<IAppUpdateSource>(sp => new GitHubAppUpdateSource(
+            sp.GetRequiredService<AppUpdateHttpClient>().Client,
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KotobaSenpai", "updates"),
+            ownsHttpClient: false));
+        services.AddScoped<IAppUpdateInstaller>(_ => new InnoSetupUpdateInstaller(AppContext.BaseDirectory));
+        return services;
+    }
+}

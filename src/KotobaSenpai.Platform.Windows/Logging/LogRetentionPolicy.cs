@@ -2,7 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace KotobaSenpai.App.Logging;
+namespace KotobaSenpai.Platform.Windows.Logging;
 
 /// <summary>
 /// Log retention policy: scans the log directory and deletes log files older than <see cref="RetentionDays"/> days.
@@ -51,11 +51,9 @@ public sealed class LogRetentionPolicy
 
         foreach (var file in files)
         {
-            // Only process files matching the naming rule; non-log files are never deleted.
             if (!TryGetFileDate(Path.GetFileName(file), out var fileDate))
                 continue;
 
-            // Exactly N days are kept (< cutoff), N+1 days are deleted.
             if (fileDate < cutoff)
             {
                 try { File.Delete(file); }
@@ -65,7 +63,6 @@ public sealed class LogRetentionPolicy
         }
     }
 
-    /// <summary>Parses the date from the file name; falls back to LastWriteTime when the pattern matches but the date is invalid; returns false when there is no match.</summary>
     private bool TryGetFileDate(string fileName, out DateTime fileDate)
     {
         var match = FileNamePattern.Match(fileName);
@@ -82,7 +79,6 @@ public sealed class LogRetentionPolicy
             return true;
         }
 
-        // Name matches but the date is invalid (e.g. 2026-13-45): fall back to LastWriteTime and still apply the expiry check.
         try
         {
             fileDate = File.GetLastWriteTime(Path.Combine(_logsDirectory, fileName));

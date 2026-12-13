@@ -26,6 +26,7 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
     private readonly IStringLocalizer? _localizer;
     private readonly ITargetWindowTracker? _tracker;
     private readonly ITourPresentation? _guidance;
+    private readonly IOverlayWindowRegistry? _windowRegistry;
     private readonly RegionSelectionVisuals _visuals;
     private Canvas _canvas => _visuals.Canvas;
     private Button _confirmButton => _visuals.ConfirmButton;
@@ -44,12 +45,14 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
         IStringLocalizer? localizer = null,
         ITargetWindowTracker? tracker = null,
         ITourPresentation? guidance = null,
-        Func<Border, Button, FrameworkElement>? decorateBubble = null)
+        Func<Border, Button, FrameworkElement>? decorateBubble = null,
+        IOverlayWindowRegistry? windowRegistry = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _localizer = localizer;
         _tracker = tracker;
         _guidance = guidance;
+        _windowRegistry = windowRegistry;
         _visuals = new RegionSelectionVisuals(localizer, guidance, decorateBubble);
         _confirmButton.Click += (_, _) => Confirm();
         if (_guidance is not null) _guidance.Changed += OnGuidanceChanged;
@@ -78,9 +81,9 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
             SetOwnerHandle();
             SetNoActivate();
             var handle = new WindowInteropHelper(this).Handle;
-            OverlayWindowRegistry.Register(handle);
+            _windowRegistry?.Register(handle);
             // WPF clears the native handle before raising Closed.
-            Closed += (_, _) => OverlayWindowRegistry.Unregister(handle);
+            Closed += (_, _) => _windowRegistry?.Unregister(handle);
         };
         if (_tracker is not null)
             _tracker.Changed += OnTargetChanged;

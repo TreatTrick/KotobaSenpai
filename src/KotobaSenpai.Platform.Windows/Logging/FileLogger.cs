@@ -1,11 +1,11 @@
-using KotobaSenpai.Core.Errors;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 
-namespace KotobaSenpai.App.Logging;
+namespace KotobaSenpai.Platform.Windows.Logging;
 
 /// <summary>
 /// File implementation of <see cref="ILogger"/>: writes to per-local-date rolling files
@@ -65,7 +65,7 @@ public sealed class FileLogger : ILogger, IDisposable
         catch (UnauthorizedAccessException) { }
         catch (ArgumentException) { }
         catch (FormatException) { }
-        // ponytail: logging must never throw to callers; swallowing fs/format failures is intentional.
+        // Logging must never throw to callers; swallowing fs/format failures is intentional.
     }
 
     // Convenience overloads: default interface methods are only available through an interface reference; the same-named methods on the concrete type let the composition root and tests call them directly.
@@ -92,26 +92,13 @@ public sealed class FileLogger : ILogger, IDisposable
         _retention.Cleanup(_now);
     }
 
-    /// <summary>
-    /// Assembles a single-line log entry for writing (exception info is appended on following lines).
-    /// Output looks like:
-    /// <c>yyyy-MM-ddTHH:mm:ss.fffzzz [LVL] (ErrorCode=…) message text</c>,
-    /// and when an exception is present, "type full name: message" and the stack trace are appended after a newline.
-    /// </summary>
-    /// <param name="level">The log level, mapped to a <c>[TRC]/[INF]/…</c> tag.</param>
-    /// <param name="exception">The associated exception; when null only the message is recorded. If it implements <see cref="IUserFacingException"/>, its error code is extracted.</param>
-    /// <param name="message">A composite format string, with the same semantics as <see cref="string.Format(IFormatProvider, string, object?[])"/>.</param>
-    /// <param name="args">Arguments used to fill the <paramref name="message"/> placeholders; output verbatim when empty.</param>
-    /// <returns>The assembled log text (possibly spanning multiple lines).</returns>
     private string FormatEntry(LogLevel level, Exception? exception, string message, params object[] args)
     {
         // Timestamp is fixed to ISO 8601 with a timezone-offset format; InvariantCulture avoids locale influence.
         var timestamp = _now().ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
         var tag = LevelTag(level);
-        // Only when the exception is marked as user-facing is the error code extracted; ordinary exceptions do not get that segment.
         var errorCode = (exception as IUserFacingException)?.ErrorCode;
         var codeSegment = errorCode is null ? string.Empty : $" (ErrorCode={errorCode})";
-        // Skip string.Format when there are no arguments, to avoid mis-parsing a literal message containing { } as a format string.
         string formatted;
         try
         {
@@ -119,8 +106,6 @@ public sealed class FileLogger : ILogger, IDisposable
         }
         catch (FormatException)
         {
-            // A message with named placeholders (e.g. "{segment}") or stray braces is not a valid composite format string.
-            // Fall back to the raw message so the log entry is never silently dropped.
             formatted = message;
         }
 
@@ -128,7 +113,6 @@ public sealed class FileLogger : ILogger, IDisposable
         sb.Append(timestamp).Append(' ').Append(tag).Append(codeSegment).Append(' ').Append(formatted);
         if (exception is not null)
         {
-            // Exception info goes on its own line, separated from the first log line; the type full name is preferred so the originating assembly can be located.
             sb.AppendLine();
             sb.Append(exception.GetType().FullName ?? exception.GetType().Name).Append(": ").Append(exception.Message);
             if (!string.IsNullOrEmpty(exception.StackTrace))

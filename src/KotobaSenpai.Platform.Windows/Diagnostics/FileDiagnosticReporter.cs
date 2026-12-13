@@ -1,16 +1,16 @@
-using KotobaSenpai.Core.Diagnostics;
-using KotobaSenpai.Core.PhraseAnalysis;
-using KotobaSenpai.Core.WordGrouping;
-using KotobaSenpai.Core.Tokenization;
-using KotobaSenpai.Core.TargetWindow;
 using System.IO;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KotobaSenpai.Core.Diagnostics;
+using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Core.Tokenization;
+using KotobaSenpai.Core.WordGrouping;
 
-namespace KotobaSenpai.App.Diagnostics;
+namespace KotobaSenpai.Platform.Windows.Diagnostics;
 
 /// <summary>
 /// Diagnostics: when the setting <c>DiagEnabled</c> is "true", writes the final lookup phrase groups (source token details + bounding boxes)

@@ -22,6 +22,7 @@ internal sealed class OverlayWindow : Window
     private readonly ITargetWindowTracker? _tracker;
     private readonly ILogger? _logger;
     private readonly IRegionSelector? _regionSelector;
+    private readonly IOverlayWindowRegistry? _windowRegistry;
     private WordOverlaySession? _session;
     private bool _presentationSuspended;
     private bool IsPresentationSuppressed => _presentationSuspended || _regionSelector?.IsSelecting == true;
@@ -34,14 +35,17 @@ internal sealed class OverlayWindow : Window
         IStringLocalizer? localizer = null,
         ITargetWindowTracker? tracker = null,
         ILogger? logger = null,
-        IRegionSelector? regionSelector = null)
+        IRegionSelector? regionSelector = null,
+        IOverlayWindowRegistry? windowRegistry = null,
+        IPopupMouseHook? mouseHook = null)
     {
-        _phrasePopup = new PhrasePopup(localizer, logger);
+        _phrasePopup = new PhrasePopup(localizer, logger, windowRegistry, mouseHook);
         _hover = new OverlayHoverController(_annotations, _phrasePopup);
         _diagnostics = new OverlayDiagnostics(logger);
         _tracker = tracker;
         _logger = logger;
         _regionSelector = regionSelector;
+        _windowRegistry = windowRegistry;
 
         if (_tracker is not null)
             _tracker.Changed += OnTargetChanged;
@@ -70,8 +74,8 @@ internal sealed class OverlayWindow : Window
             SetOwnerHandle();
             SetClickThrough();
             var handle = new WindowInteropHelper(this).Handle;
-            OverlayWindowRegistry.Register(handle);
-            Closed += (_, _) => OverlayWindowRegistry.Unregister(handle);
+            _windowRegistry?.Register(handle);
+            Closed += (_, _) => _windowRegistry?.Unregister(handle);
         };
         IsVisibleChanged += (_, _) => _diagnostics.LogWindowState(this, _ownerHandle, _session, "visibility-changed");
         StateChanged += (_, _) => _diagnostics.LogWindowState(this, _ownerHandle, _session, "window-state-changed");

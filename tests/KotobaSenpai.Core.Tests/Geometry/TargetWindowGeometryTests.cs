@@ -112,7 +112,7 @@ public sealed class TargetWindowGeometryTests
             new EmptyGroupingService(),
             new NullOverlay(),
             KotobaSenpai.TestSupport.PhraseAnalysisStub.Create(),
-            tracker: tracker);
+            new WordOverlayWorkflowOptions(Tracker: tracker));
 
         if (expectedCapture)
         {

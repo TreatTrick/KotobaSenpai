@@ -8,7 +8,10 @@ using KotobaSenpai.Platform.Windows.Capture;
 namespace KotobaSenpai.Presentation.Wpf.Capture;
 
 /// <summary>Picks a top-level window without sending the selection gesture to the source application.</summary>
-public sealed class Win32WindowPicker(IStringLocalizer localizer, ILogger logger) : IWindowPicker, IDisposable
+public sealed class Win32WindowPicker(
+    IStringLocalizer localizer,
+    ILogger logger,
+    IOverlayWindowRegistry? windowRegistry = null) : IWindowPicker, IDisposable
 {
     private int _active;
     private RainbowWindow? _highlight;
@@ -25,9 +28,9 @@ public sealed class Win32WindowPicker(IStringLocalizer localizer, ILogger logger
         _highlight?.Close();
         _highlight = null;
         _highlightTarget = 0;
-        if (target is null || WindowPickerCandidates.ReadCandidate(target.Handle, excludedProcessId) is not { } candidate) return;
+        if (target is null || WindowPickerCandidates.ReadCandidate(target.Handle, excludedProcessId, windowRegistry: windowRegistry) is not { } candidate) return;
         _highlightTarget = target.Handle;
-        var outline = new RainbowWindow();
+        var outline = new RainbowWindow(windowRegistry: windowRegistry);
         _highlight = outline;
         outline.Closed += (_, _) => { if (ReferenceEquals(_highlight, outline)) _highlight = null; };
         outline.Follow(candidate, logger);
@@ -49,9 +52,10 @@ public sealed class Win32WindowPicker(IStringLocalizer localizer, ILogger logger
                 localizer.Get("WindowPicker_Hint"),
                 target => string.IsNullOrWhiteSpace(target.Title)
                     ? localizer.Get("WindowPicker_ElevatedHintUntitled")
-                    : localizer.Get("WindowPicker_ElevatedHint", target.Title));
+                    : localizer.Get("WindowPicker_ElevatedHint", target.Title),
+                windowRegistry);
             outline.ShowOverDesktop();
-            var session = new WindowPickingSession(logger, cancellationToken);
+            var session = new WindowPickingSession(logger, cancellationToken, windowRegistry: windowRegistry);
             WindowPickHover? latest = null;
             var updateQueued = 0;
             var finished = 0;

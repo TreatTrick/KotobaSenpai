@@ -100,19 +100,25 @@ public sealed class CoreSliceArchitectureTests
 
         foreach (var participant in participants)
         {
-            var epochField = participant.GetField("_sessionEpoch", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(epochField);
-            Assert.Equal(typeof(SessionEpoch), epochField!.FieldType);
+            var hasSessionEpoch = participant
+                .GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Any(field => field.FieldType == typeof(SessionEpoch))
+                || participant.GetProperties(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                    .Any(property => property.PropertyType == typeof(SessionEpoch));
+            Assert.True(hasSessionEpoch, $"{participant.Name} must share the Core SessionEpoch contract.");
         }
 
-        var localGenerationFields = new[] { "_recognitionGeneration", "_cacheGeneration", "_version" }
-            .SelectMany(name => participants.SelectMany(participant => participant.GetFields(
-                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                .Where(field => field.Name == name)
-                .Select(field => $"{participant.Name}.{field.Name}")))
+        var competingEpochCounters = participants
+            .SelectMany(participant => participant.GetFields(
+                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Where(field => field.FieldType == typeof(long) || field.FieldType == typeof(int))
+                .Where(field => field.Name.Contains("generation", StringComparison.OrdinalIgnoreCase)
+                    || field.Name.Contains("epoch", StringComparison.OrdinalIgnoreCase)
+                    || field.Name.Contains("version", StringComparison.OrdinalIgnoreCase))
+                .Select(field => $"{participant.Name}.{field.Name}"))
             .ToArray();
 
-        Assert.Empty(localGenerationFields);
+        Assert.Empty(competingEpochCounters);
     }
 
     [Fact]

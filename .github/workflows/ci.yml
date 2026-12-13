@@ -1,4 +1,4 @@
-name: CI
+﻿name: CI
 
 # Every pull request must run this workflow: there are no path filters, so a PR
 # that touches a single comment still selects the merge gate.
@@ -59,14 +59,12 @@ jobs:
             project: tests/KotobaSenpai.Platform.Windows.Tests/KotobaSenpai.Platform.Windows.Tests.csproj
           - suite: Presentation.Wpf
             project: tests/KotobaSenpai.Presentation.Wpf.Tests/KotobaSenpai.Presentation.Wpf.Tests.csproj
-          # The desktop acceptance fixture (PhrasePopupThemeTests) is excluded
-          # here: it asserts global focus/activation state, which an unattended
-          # runner does not grant, so it is reported by the separate
-          # "Desktop acceptance" job instead of gating merges. Everything else
-          # in this project is deterministic (verified over repeated runs).
+          # Only OS-foreground and SendInput tests (Category=InteractiveDesktop) are
+          # excluded here because unattended runners do not reliably grant foreground focus;
+          # deterministic WPF theme, layout, dialog, and overlay presentation tests gate every PR.
           - suite: App
             project: tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj
-            filter: FullyQualifiedName!~PhrasePopupThemeTests
+            filter: Category!=InteractiveDesktop
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -94,10 +92,8 @@ jobs:
 
   desktop-acceptance:
     name: Desktop acceptance (not gating)
-    # Runs the full WPF desktop fixture: real windows, global shortcuts, rendered
-    # previews. It needs an interactive session, so it reports signal on main and
-    # on demand instead of blocking every PR. Promotion to a required check is
-    # tracked in docs/ci.md.
+    # Runs OS-foreground and SendInput desktop tests (Category=InteractiveDesktop)
+    # that depend on an interactive desktop session.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     continue-on-error: true
     runs-on: windows-latest
@@ -111,7 +107,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet test tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj -c Release --nologo `
-            --filter "FullyQualifiedName~PhrasePopupThemeTests" `
+            --filter "Category=InteractiveDesktop" `
             --logger "trx;LogFileName=desktop-acceptance.trx" `
             --results-directory TestResults --blame-hang --blame-hang-timeout 10m
           exit $LASTEXITCODE

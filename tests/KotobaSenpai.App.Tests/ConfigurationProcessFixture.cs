@@ -21,11 +21,9 @@ public static class ConfigurationProcessFixture
             Console.ReadLine();
             return 0;
         }
-        if (Environment.GetEnvironmentVariable("KOTOBA_POPUP_THEME_FIXTURE") == "1")
-        {
-            try { PhrasePopupThemeTests.CheckDesktopPresentationAsync().GetAwaiter().GetResult(); return 0; }
-            catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
-        }
+        var scenario = Environment.GetEnvironmentVariable(DesktopScenarioRunner.ScenarioEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(scenario))
+            return DesktopPresentationFixture.Run(scenario);
         var guidanceDirectory = Environment.GetEnvironmentVariable(GuidanceDesktopFixture.DirectoryEnvironmentVariable);
         if (guidanceDirectory is not null) return GuidanceDesktopFixture.Run(guidanceDirectory);
         var pickerDirectory = Environment.GetEnvironmentVariable("KOTOBA_PICKER_FIXTURE_DIRECTORY");

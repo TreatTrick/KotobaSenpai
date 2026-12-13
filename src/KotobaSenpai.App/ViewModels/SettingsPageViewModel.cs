@@ -1,10 +1,9 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.IO;
-using KotobaSenpai.App.Diagnostics;
 using KotobaSenpai.App.Logging;
 using KotobaSenpai.App.Resources;
+using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Settings;
@@ -32,6 +31,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     private readonly IExplanationLanguagePreferences _explanationPreferences;
     private readonly CaptureBorderPreferences _captureBorder;
     private readonly SentenceTranslationPreferences _sentenceTranslation;
+    private readonly IDiagnosticBundleExporter _diagnosticBundleExporter;
     private readonly ILogger _logger;
     private bool _isExportingDiagnosticBundle;
     private bool _diagnosticRecordingSaveFailed;
@@ -47,7 +47,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         ILanguagePreferences language, LlmSettingsViewModel llm, IStringLocalizer localizer,
         IExplanationLanguagePreferences explanationLanguage, OverlayAppearanceViewModel overlayAppearance,
         CaptureBorderPreferences captureBorder, SentenceTranslationPreferences sentenceTranslation,
-        ShortcutSettingsViewModel shortcuts, ILogger logger)
+        ShortcutSettingsViewModel shortcuts, IDiagnosticBundleExporter diagnosticBundleExporter, ILogger logger)
     {
         _settings = settings;
         Shortcuts = shortcuts ?? throw new ArgumentNullException(nameof(shortcuts));
@@ -56,6 +56,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         _explanationPreferences = explanationLanguage;
         _captureBorder = captureBorder ?? throw new ArgumentNullException(nameof(captureBorder));
         _sentenceTranslation = sentenceTranslation ?? throw new ArgumentNullException(nameof(sentenceTranslation));
+        _diagnosticBundleExporter = diagnosticBundleExporter ?? throw new ArgumentNullException(nameof(diagnosticBundleExporter));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _explanationLanguage = explanationLanguage.CustomLanguage ?? string.Empty;
         Language = language;
@@ -86,7 +87,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
                 _sentenceTranslation.Enabled = value;
                 _sentenceTranslationStatusKey = ResourceKeys.SentenceTranslation_Saved;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
             {
                 _sentenceTranslationStatusKey = ResourceKeys.SentenceTranslation_SaveFailed;
             }
@@ -124,7 +125,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
             else
                 _explanationStatusKey = ResourceKeys.ExplanationLanguage_Invalid;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             _explanationStatusKey = ResourceKeys.ExplanationLanguage_SaveFailed;
         }
@@ -160,7 +161,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
                 _captureBorder.ShowBorder = value;
                 _captureBorderErrorKey = null;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
             {
                 _captureBorderErrorKey = ResourceKeys.CaptureBorder_SaveFailed;
             }
@@ -183,7 +184,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
                 _selectedLogLevel = value;
                 _logLevelErrorKey = null;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
             {
                 _logLevelErrorKey = ResourceKeys.LogLevel_SaveFailed;
             }
@@ -209,7 +210,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
             _settings.SetValue(DiagnosticRecordingSettings.EnabledKey, enabled ? "false" : "true");
             _diagnosticRecordingSaveFailed = false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             _diagnosticRecordingSaveFailed = true;
         }
@@ -230,10 +231,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     public bool CanExportDiagnosticBundle => !IsExportingDiagnosticBundle;
 
     public IReadOnlyList<DiagnosticBundleFile> CollectDiagnosticBundleFiles()
-    {
-        var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KotobaSenpai");
-        return DiagnosticBundleExporter.Collect(Path.Combine(appData, "logs"), Path.Combine(appData, "diag"));
-    }
+        => _diagnosticBundleExporter.Collect();
 
     public string BuildDiagnosticBundleContents(IReadOnlyList<DiagnosticBundleFile> files)
     {
@@ -269,10 +267,10 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         IsExportingDiagnosticBundle = true;
         try
         {
-            await Task.Run(() => DiagnosticBundleExporter.Create(files, destinationPath));
+            await Task.Run(() => _diagnosticBundleExporter.Create(files, destinationPath));
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException
             or InvalidOperationException or NotSupportedException)
         {
             LogDiagnosticExportFailure(ex);

@@ -1,14 +1,16 @@
 using System.Globalization;
 using System.IO;
-using KotobaSenpai.App.Diagnostics;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Logging;
 using KotobaSenpai.App.ViewModels;
+using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Platform.Windows.Diagnostics;
+using KotobaSenpai.Platform.Windows.Logging;
 
 namespace KotobaSenpai.App.Tests;
 
@@ -539,7 +541,7 @@ public sealed class SettingsPageViewModelTests
         using var llm = ViewModelDependencies.Llm(settings, new EmptyCatalog(), localizer);
         using var viewModel = new SettingsPageViewModel(settings, theme, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
-            ViewModelDependencies.Logger);
+            ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
         var choice = viewModel.ThemeModes.Single(option => option.Mode == AppThemeMode.Dark);
         var originalName = choice.Name;
 
@@ -563,7 +565,7 @@ public sealed class SettingsPageViewModelTests
             new RecordingLanguageStore(), () => new CultureInfo("en"), _ => { });
         var viewModel = new SettingsPageViewModel(settings, new RecordingThemeStore(), language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
-            ViewModelDependencies.Logger);
+            ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
         Assert.Equal(2, localizer.SubscriberCount);
 
         viewModel.Dispose();
@@ -580,7 +582,7 @@ public sealed class SettingsPageViewModelTests
         return new SettingsPageViewModel(settings, theme, language,
             ViewModelDependencies.Llm(settings, new EmptyCatalog(), localizer), localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
-            ViewModelDependencies.Logger);
+            ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
     }
 
     private sealed class RecordingSettings : KotobaSenpai.TestSupport.SettingsStub

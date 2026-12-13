@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.IO;
-using KotobaSenpai.App.Diagnostics;
+using KotobaSenpai.Core.Diagnostics;
+using KotobaSenpai.Platform.Windows.Diagnostics;
 
 namespace KotobaSenpai.App.Tests;
 

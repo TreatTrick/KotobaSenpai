@@ -5,8 +5,8 @@ using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Geometry;
 using System.IO;
 using System.Text.Json;
-using KotobaSenpai.App.Diagnostics;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Platform.Windows.Diagnostics;
 
 namespace KotobaSenpai.App.Tests;
 
