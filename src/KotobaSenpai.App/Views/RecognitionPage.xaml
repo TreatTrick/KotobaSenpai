@@ -38,7 +38,6 @@
       </controls:SettingsCard>
 
       <ui:Card x:Name="AnnotationLegendCard" Padding="{StaticResource FluentCardPadding}" Margin="{StaticResource FluentCardGap}"
-               controls:FluentLight.Kind="Surface" controls:FluentLight.CornerRadius="8"
                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" HorizontalContentAlignment="Stretch">
         <StackPanel>

@@ -269,7 +269,7 @@ public sealed class UniDicTokenizerTests
         var tokens = tokenizer.Tokenize("買った");
         var buy = tokens.Single(t => t.Surface == "買っ");
 
-        Assert.Equal("買う", buy.Lemma);            // 語彙素 = 辞书形
+        Assert.Equal("買う", buy.Lemma);            // 語彙素 = dictionary form
         Assert.Equal("買う", buy.OrthBase);          // 書字形基本形
         Assert.Equal("カッ", buy.Reading);           // 仮名形出現形
         Assert.Equal("カウ", buy.BaseReading);       // 仮名形基本形

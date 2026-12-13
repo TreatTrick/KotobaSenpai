@@ -34,6 +34,11 @@
     <Setter Property="Padding" Value="{StaticResource FluentPagePadding}" />
   </Style>
 
+  <Style TargetType="ui:Card" BasedOn="{StaticResource {x:Type ui:Card}}">
+    <Setter Property="controls:FluentLight.Kind" Value="Surface" />
+    <Setter Property="controls:FluentLight.CornerRadius" Value="4" />
+  </Style>
+
   <Style TargetType="controls:SettingsCard" BasedOn="{StaticResource DefaultUiCardControlStyle}">
     <Setter Property="controls:FluentLight.Kind" Value="Surface" />
     <Setter Property="controls:FluentLight.CornerRadius" Value="8" />

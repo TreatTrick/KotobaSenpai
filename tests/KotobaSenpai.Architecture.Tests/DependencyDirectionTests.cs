@@ -293,7 +293,7 @@ public sealed class DependencyDirectionTests
     // Presentation boundary: WPF surfaces live in KotobaSenpai.Presentation.Wpf, never in the
     // platform adapter. These rules exist because the adapter previously shipped PhrasePopup.xaml,
     // GuidanceOverlay.xaml and the design tokens, and owned a contract (ITourPresentation) that only
-    // the App implemented 鈥?the dependency direction was inverted at the type level.
+    // the App implemented — the dependency direction was inverted at the type level.
     // ---------------------------------------------------------------------------------------------
 
     /// <summary>Platform.Windows is an adapter: it must not know about the WPF presentation assembly.</summary>
@@ -398,7 +398,7 @@ public sealed class DependencyDirectionTests
 
     /// <summary>
     /// The guided-tour contract is consumed by the presentation assembly and implemented by the
-    /// composition root, so it is owned by presentation 鈥?not by the adapter it used to live in.
+    /// composition root, so it is owned by presentation — not by the adapter it used to live in.
     /// </summary>
     [Fact]
     public void Guided_tour_contract_is_owned_by_presentation_and_implemented_by_app()
