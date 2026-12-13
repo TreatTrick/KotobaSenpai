@@ -625,9 +625,12 @@ public sealed class AutoRecognitionWorkflowTests
             recognizer,
             new WordGroupingService(new CharTokenizer(), new SentenceSegmenter(), new IdentitySpanResolver()),
             overlay,
-            phraseOrchestrator: new PhraseAnalysisOrchestrator(analyzer, new SentenceSegmenter(),
+            new PhraseAnalysisOrchestrator(analyzer, new SentenceSegmenter(),
                 new SentenceTokenBuilder(new CharTokenizer(), new IdentitySpanResolver()), language, sentenceTranslation: translation),
-            explanationLanguage: language, sentenceTranslation: translation, pitchResolver: pitchResolver);
+            new WordOverlayWorkflowOptions(
+                ExplanationLanguage: language,
+                SentenceTranslation: translation,
+                PitchResolver: pitchResolver));
 
     private static WindowTarget Target() => new((nint)42, "VN", new ScreenRect(0, 0, 1000, 500));
 

@@ -1,6 +1,7 @@
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Session;
-using static KotobaSenpai.Core.PhraseAnalysis.SentenceBlockLayout;
+using static KotobaSenpai.Core.PhraseAnalysis.OcrTextNormalizer;
+using static KotobaSenpai.Core.PhraseAnalysis.TokenRebinder;
 
 namespace KotobaSenpai.Core.PhraseAnalysis;
 

@@ -1,9 +1,9 @@
-using KotobaSenpai.Core.Overlay;
-using KotobaSenpai.Core.TargetWindow;
-using System.Windows;
-using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Localization;
+using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Core.Threading;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -15,40 +15,49 @@ namespace KotobaSenpai.Presentation.Wpf.Overlay;
 /// </summary>
 public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
 {
+    private readonly IUiThread _uiThread;
     private readonly IStringLocalizer? _localizer;
     private readonly ISettingsService? _settings;
     private readonly ITargetWindowTracker? _tracker;
     private readonly ILogger? _logger;
     private readonly SentenceTranslationPreferences? _sentenceTranslation;
     private readonly IRegionSelector? _regionSelector;
+    private readonly IOverlayWindowRegistry? _windowRegistry;
+    private readonly IPopupMouseHook? _mouseHook;
     private OverlayWindow? _window;
     private bool _disposed;
 
     public WpfOverlayRenderer(
+        IUiThread uiThread,
         IStringLocalizer? localizer = null,
         ISettingsService? settings = null,
         ITargetWindowTracker? tracker = null,
         ILogger? logger = null,
         SentenceTranslationPreferences? sentenceTranslation = null,
-        IRegionSelector? regionSelector = null)
+        IRegionSelector? regionSelector = null,
+        IOverlayWindowRegistry? windowRegistry = null,
+        IPopupMouseHook? mouseHook = null)
     {
+        _uiThread = uiThread ?? throw new ArgumentNullException(nameof(uiThread));
         _localizer = localizer;
         _settings = settings;
         _tracker = tracker;
         _logger = logger;
         _regionSelector = regionSelector;
+        _windowRegistry = windowRegistry;
+        _mouseHook = mouseHook;
         _sentenceTranslation = sentenceTranslation ?? (settings is null ? null : new SentenceTranslationPreferences(settings));
         if (_sentenceTranslation is not null)
             _sentenceTranslation.Changed += OnSentenceTranslationChanged;
     }
 
     private void OnSentenceTranslationChanged(object? sender, EventArgs e)
-        => _window?.Dispatcher.Invoke(() => _window?.SetSentenceTranslationEnabled(_sentenceTranslation!.Enabled));
+        => _uiThread.Invoke(() => _window?.SetSentenceTranslationEnabled(_sentenceTranslation!.Enabled));
 
     public void Show(WordOverlaySession session, Func<bool>? canRender = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        Application.Current.Dispatcher.Invoke(() =>
+        _uiThread.Invoke(() =>
         {
             if (canRender?.Invoke() == false)
             {
@@ -67,7 +76,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
                 session.PhraseGroups.Count,
                 _tracker is not null,
                 session.Target.Bounds);
-            _window ??= new OverlayWindow(_localizer, _tracker, _logger, _regionSelector);
+            _window ??= new OverlayWindow(_localizer, _tracker, _logger, _regionSelector, _windowRegistry, _mouseHook);
             _window.SetSentenceTranslationEnabled(_sentenceTranslation?.Enabled ?? true);
             _window.ApplyAppearance(ResolveAppearance());
             _window.Render(session, ResolveFontScale());
@@ -82,11 +91,11 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
         => _settings is null ? OverlayAppearanceSettings.Default : OverlayAppearanceSettings.Load(_settings);
 
     public void RefreshAppearance()
-        => Application.Current.Dispatcher.Invoke(() => _window?.ApplyAppearance(ResolveAppearance()));
+        => _uiThread.Invoke(() => _window?.ApplyAppearance(ResolveAppearance()));
 
     public void Hide()
     {
-        Application.Current.Dispatcher.Invoke(() =>
+        _uiThread.Invoke(() =>
         {
             _logger?.LogInformation("[OVERLAY] Explicit Hide requested.");
             _window?.ClearSession();
@@ -95,7 +104,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
     }
 
     public void Suspend()
-        => Application.Current.Dispatcher.Invoke(() => _window?.SuspendPresentation());
+        => _uiThread.Invoke(() => _window?.SuspendPresentation());
 
     public void Dispose()
     {
@@ -104,7 +113,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
         if (_sentenceTranslation is not null) _sentenceTranslation.Changed -= OnSentenceTranslationChanged;
         if (_window is not null)
         {
-            _window.Dispatcher.Invoke(() => _window.Close());
+            _uiThread.Invoke(() => _window.Close());
             _window = null;
         }
     }

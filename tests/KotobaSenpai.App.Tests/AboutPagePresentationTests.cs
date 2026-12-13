@@ -11,9 +11,14 @@ using Wpf.Ui.Appearance;
 
 namespace KotobaSenpai.App.Tests;
 
-public sealed partial class PhrasePopupThemeTests
+[Collection("DesktopPresentation")]
+public sealed class AboutPagePresentationTests
 {
-    private static void CheckAboutPresentation(Application application)
+    [Fact]
+    public Task About_page_layout_theme_and_update_states()
+        => DesktopScenarioRunner.RunAsync("about-page");
+
+    internal static void CheckAboutPresentation(Application application)
     {
         var previousLocalization = application.Resources[LocalizationHost.ResourceKey];
         var localizer = LocalizerFactory.Create(CultureInfo.GetCultureInfo("en"));
@@ -36,8 +41,11 @@ public sealed partial class PhrasePopupThemeTests
                 var indicator = Assert.IsType<Image>(main.FindName("AboutUpdateIndicator"));
                 var light = new FluentLightHost { Child = main };
                 var frame = new Border { Background = (Brush)application.FindResource("SolidBackgroundFillColorBaseBrush"), Child = light };
-                var window = new Window { Content = frame, Width = 900, Height = 752, WindowStyle = WindowStyle.None,
-                    Left = -10000, Top = -10000, ShowActivated = false, ShowInTaskbar = false };
+                var window = new Window
+                {
+                    Content = frame, Width = 900, Height = 752, WindowStyle = WindowStyle.None,
+                    Left = -10000, Top = -10000, ShowActivated = false, ShowInTaskbar = false,
+                };
                 try
                 {
                     window.Show();
@@ -54,15 +62,15 @@ public sealed partial class PhrasePopupThemeTests
                         Assert.True(light.IsAncestorOf(surface));
                         Assert.Same(application.FindResource("CardBackgroundFillColorDefaultBrush"), surface.Background);
                     }
-                    foreach (var button in Descendants(page).OfType<Wpf.Ui.Controls.Button>())
+                    foreach (var button in DesktopPresentationFixture.Descendants(page).OfType<Wpf.Ui.Controls.Button>())
                     {
                         Assert.Equal(FluentLightKind.Button, FluentLight.GetKind(button));
                         Assert.Equal(4, FluentLight.GetCornerRadius(button));
                         Assert.Equal(new CornerRadius(4), button.CornerRadius);
                     }
-                    Assert.Contains(Descendants(page).OfType<TextBlock>(), text => text.Text == localizer.Get("Tab_About"));
-                    Assert.Contains(Descendants(page).OfType<TextBlock>(), text => text.Text == state.CurrentVersionText);
-                    Assert.Contains(Descendants(page).OfType<TextBlock>(), text => text.Text == state.Status);
+                    Assert.Contains(DesktopPresentationFixture.Descendants(page).OfType<TextBlock>(), text => text.Text == localizer.Get("Tab_About"));
+                    Assert.Contains(DesktopPresentationFixture.Descendants(page).OfType<TextBlock>(), text => text.Text == state.CurrentVersionText);
+                    Assert.Contains(DesktopPresentationFixture.Descendants(page).OfType<TextBlock>(), text => text.Text == state.Status);
                     var version = Assert.IsType<TextBlock>(page.FindName("LatestVersionLabel"));
                     var download = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("DownloadUpdateButton"));
                     var release = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("OpenReleaseButton"));
@@ -77,14 +85,14 @@ public sealed partial class PhrasePopupThemeTests
                         release.TransformToAncestor(page).Transform(new Point()).Y);
                     Assert.True(download.TransformToAncestor(page).Transform(new Point(0, download.ActualHeight)).Y < page.ActualHeight,
                         "The update action must remain visible above long release notes.");
-                    SaveSupportPreview(frame, $"about-{theme}-{culture}");
+                    DesktopPresentationFixture.SavePreview(frame, $"about-{theme}-{culture}");
                     state.DownloadCommand.ExecuteAsync(null).GetAwaiter().GetResult();
                     window.UpdateLayout();
-                    var install = Assert.Single(Descendants(page).OfType<Wpf.Ui.Controls.Button>(), button => ReferenceEquals(button.Command, state.InstallCommand));
+                    var install = Assert.Single(DesktopPresentationFixture.Descendants(page).OfType<Wpf.Ui.Controls.Button>(), button => ReferenceEquals(button.Command, state.InstallCommand));
                     Assert.True(install.IsVisible);
                     Assert.True(install.IsEnabled);
                     Assert.True(indicator.IsVisible);
-                    SaveSupportPreview(frame, $"about-ready-{theme}-{culture}");
+                    DesktopPresentationFixture.SavePreview(frame, $"about-ready-{theme}-{culture}");
                     source.Latest = null;
                     state.CheckCommand.ExecuteAsync(null).GetAwaiter().GetResult();
                     window.UpdateLayout();
@@ -107,6 +115,7 @@ public sealed partial class PhrasePopupThemeTests
         public Task<DownloadedAppUpdate> DownloadAsync(AppRelease release, IProgress<AppUpdateProgress> progress, CancellationToken cancellationToken)
             => Task.FromResult(new DownloadedAppUpdate(release, "fixture.exe"));
     }
+
     private sealed class AboutUpdateInstaller : IAppUpdateInstaller
     {
         public bool IsAvailable => true;

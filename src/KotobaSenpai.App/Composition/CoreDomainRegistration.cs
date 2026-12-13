@@ -1,0 +1,61 @@
+using KotobaSenpai.Core.Diagnostics;
+using KotobaSenpai.Core.Dictionary;
+using KotobaSenpai.Core.Llm;
+using KotobaSenpai.Core.Localization;
+using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.Overlay;
+using KotobaSenpai.Core.PhraseAnalysis;
+using KotobaSenpai.Core.Session;
+using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Core.Tokenization;
+using KotobaSenpai.Core.WordGrouping;
+using KotobaSenpai.Core.Workflow;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace KotobaSenpai.App.Composition;
+
+/// <summary>Registers platform-independent Core domain workflows, grouping, and preference services.</summary>
+internal static class CoreDomainRegistration
+{
+    public static IServiceCollection AddCoreDomainServices(this IServiceCollection services)
+    {
+        services.AddScoped<SessionEpoch>();
+        services.AddSingleton<IOverlayWindowRegistry, OverlayWindowRegistry>();
+
+        services.AddSingleton<LlmConfigurationService>();
+        services.AddSingleton<SentenceSegmenter>();
+        services.AddSingleton<SentenceTokenBuilder>();
+        services.AddScoped<PhraseAnalysisOrchestrator>();
+
+        services.AddScoped(sp => new WordOverlayApplicationService(
+            sp.GetRequiredService<IWindowWordRecognizer>(),
+            sp.GetRequiredService<IOcrWordGroupingService>(),
+            sp.GetRequiredService<IOverlayRenderer>(),
+            sp.GetRequiredService<PhraseAnalysisOrchestrator>(),
+            new WordOverlayWorkflowOptions(
+                Diagnostics: sp.GetRequiredService<IDiagnosticReporter>(),
+                Settings: sp.GetRequiredService<ISettingsService>(),
+                Tracker: sp.GetRequiredService<ITargetWindowTracker>(),
+                ExplanationLanguage: sp.GetRequiredService<IExplanationLanguagePreferences>(),
+                SentenceTranslation: sp.GetRequiredService<SentenceTranslationPreferences>(),
+                PitchResolver: sp.GetRequiredService<WordPitchResolver>())));
+        services.AddScoped<RecognitionSessionController>();
+
+        services.AddSingleton<JmdictLookupService>();
+        services.AddSingleton<IDictionaryLookup>(sp => sp.GetRequiredService<JmdictLookupService>());
+        services.AddSingleton<IBatchDictionaryLookup>(sp => sp.GetRequiredService<JmdictLookupService>());
+        services.AddSingleton<ITokenSpanResolver, TokenBoundarySpanResolver>();
+        services.AddSingleton<ISpanPitchResolver, SpanPitchResolver>();
+        services.AddSingleton<WordPitchResolver>();
+
+        services.AddSingleton<IOcrWordGroupingService>(sp => new WordGroupingService(
+            sp.GetRequiredService<ITokenizer>(),
+            sp.GetRequiredService<SentenceSegmenter>(),
+            sp.GetRequiredService<ITokenSpanResolver>()));
+
+        services.AddSingleton<CaptureBorderPreferences>();
+        services.AddSingleton<SentenceTranslationPreferences>();
+        return services;
+    }
+}

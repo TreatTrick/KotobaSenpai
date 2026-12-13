@@ -17,6 +17,20 @@ public sealed class OverlaySeamArchitectureTests
     }
 
     [Fact]
+    public void Only_platform_windows_may_declare_native_imports()
+    {
+        var nonPlatformAssemblies = new[]
+        {
+            typeof(WindowTarget).Assembly,
+            Presentation,
+            typeof(KotobaSenpai.App.App).Assembly,
+            typeof(KotobaSenpai.Cli.Program).Assembly,
+        };
+
+        AssertNoNativeImports(nonPlatformAssemblies.SelectMany(assembly => assembly.GetTypes()));
+    }
+
+    [Fact]
     public void Target_tracking_orchestration_delegates_native_imports()
     {
         var tracker = typeof(KotobaSenpai.Platform.Windows.Overlay.WinEventTargetWindowTracker);
@@ -52,16 +66,13 @@ public sealed class OverlaySeamArchitectureTests
     [Fact]
     public void Overlay_window_delegates_visual_diagnostics_to_an_independent_module()
     {
-        var diagnostics = Presentation.GetType("KotobaSenpai.Presentation.Wpf.Overlay.OverlayDiagnostics");
-        Assert.NotNull(diagnostics);
+        var diagnostics = Presentation.GetType("KotobaSenpai.Presentation.Wpf.Overlay.OverlayDiagnostics", throwOnError: true)!;
         var overlayWindow = Presentation.GetType("KotobaSenpai.Presentation.Wpf.Overlay.OverlayWindow", throwOnError: true)!;
+        Assert.False(typeof(System.Windows.Window).IsAssignableFrom(diagnostics));
         Assert.False(overlayWindow.IsAssignableFrom(diagnostics));
-
-        var windowDiagnosticMethods = overlayWindow
-            .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(method => method.Name is "LogWindowDiagnostics" or "LogCanvasDiagnostics")
-            .ToArray();
-        Assert.Empty(windowDiagnosticMethods);
+        Assert.Contains(
+            overlayWindow.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly),
+            field => field.FieldType == diagnostics);
     }
 
     private static void AssertNoNativeImports(IEnumerable<Type> types)

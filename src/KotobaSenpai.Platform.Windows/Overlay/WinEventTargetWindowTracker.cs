@@ -13,6 +13,7 @@ public sealed class WinEventTargetWindowTracker : ITargetWindowTracker
     private readonly object _gate = new();
     private readonly IUiThread _uiThread;
     private readonly ILogger? _logger;
+    private readonly IOverlayWindowRegistry? _windowRegistry;
     private readonly TargetWindowSnapshotReader _snapshotReader;
     private WinEventHooks? _hooks;
     private nint _targetHandle;
@@ -23,11 +24,12 @@ public sealed class WinEventTargetWindowTracker : ITargetWindowTracker
     private bool _disposed;
     private TargetWindowSnapshot? _current;
 
-    public WinEventTargetWindowTracker(IUiThread uiThread, ILogger? logger = null)
+    public WinEventTargetWindowTracker(IUiThread uiThread, ILogger? logger = null, IOverlayWindowRegistry? windowRegistry = null)
     {
         _logger = logger;
+        _windowRegistry = windowRegistry;
         _uiThread = uiThread ?? throw new ArgumentNullException(nameof(uiThread));
-        _snapshotReader = new TargetWindowSnapshotReader(logger);
+        _snapshotReader = new TargetWindowSnapshotReader(logger, windowRegistry);
         var assembly = typeof(WinEventTargetWindowTracker).Assembly;
         _logger?.LogInformation("[OVERLAY] Diagnostics initialized: diagnosticsVersion=coverage30-v2, processId={0}, assemblyPath={1}, moduleVersionId={2}, occlusionRule=client-union-area, hideAboveRatio={3:R}.",
             Environment.ProcessId, assembly.Location, assembly.ManifestModule.ModuleVersionId, OcclusionHideThreshold);
@@ -147,7 +149,7 @@ public sealed class WinEventTargetWindowTracker : ITargetWindowTracker
             {
                 if (_disposed || _targetHandle == nint.Zero)
                     return;
-                if (!IsRelevantEvent(eventType, hwnd, _targetHandle, idObject, idChild, OverlayWindowRegistry.Snapshot()))
+                if (!IsRelevantEvent(eventType, hwnd, _targetHandle, idObject, idChild, _windowRegistry?.Snapshot()))
                     return;
                 if (eventType == EventObjectDestroy && hwnd == _targetHandle) _targetDestroyed = true;
                 if (_refreshPosted)

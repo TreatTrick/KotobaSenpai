@@ -4,6 +4,7 @@ using KotobaSenpai.App.Onboarding;
 using KotobaSenpai.App.Shortcuts;
 using KotobaSenpai.App.Support;
 using KotobaSenpai.App.ViewModels;
+using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
@@ -41,6 +42,7 @@ internal static class ViewModelDependencies
     public static ITargetWindowTracker Tracker() => new TrackerStub();
     public static IWindowFrameCapture Capture() => new CaptureStub();
     public static IAppElevationService Elevation() => new ElevationStub();
+    public static IDiagnosticBundleExporter DiagnosticBundleExporter() => new DiagnosticBundleExporterStub();
     public static IUiThread UiThread() => new InlineUiThread();
 
     private sealed class InlineUiThread : IUiThread
@@ -107,5 +109,10 @@ internal static class ViewModelDependencies
     {
         public bool IsCurrentProcessElevated => false;
         public ElevationRestartOutcome RestartAsAdministrator() => ElevationRestartOutcome.Started;
+    }
+    private sealed class DiagnosticBundleExporterStub : IDiagnosticBundleExporter
+    {
+        public IReadOnlyList<DiagnosticBundleFile> Collect() => [];
+        public void Create(IReadOnlyList<DiagnosticBundleFile> files, string destinationPath) { }
     }
 }

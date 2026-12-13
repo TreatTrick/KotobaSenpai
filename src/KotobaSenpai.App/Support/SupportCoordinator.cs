@@ -4,6 +4,7 @@ using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.App.Views.Support;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.App.Support;
 
@@ -15,19 +16,21 @@ internal sealed class SupportCoordinator : IDisposable
     private readonly Window _owner;
     private readonly IStringLocalizer _localizer;
     private readonly ILogger _logger;
+    private readonly ISupportWindowHost _windowHost;
     private readonly CancellationTokenSource _lifetime = new();
     private SupportWindow? _window;
     private bool _scheduled;
     private bool _disposed;
 
     public SupportCoordinator(SupportService support, MainWindowViewModel main, Window owner,
-        IStringLocalizer localizer, ILogger logger)
+        IStringLocalizer localizer, ILogger logger, ISupportWindowHost windowHost)
     {
         _support = support;
         _main = main;
         _owner = owner;
         _localizer = localizer;
         _logger = logger;
+        _windowHost = windowHost ?? throw new ArgumentNullException(nameof(windowHost));
         support.OpenRequested += OnOpen;
         support.MainViewReady += OnMainViewReady;
     }
@@ -42,7 +45,7 @@ internal sealed class SupportCoordinator : IDisposable
             if (_disposed) return;
             var canShow = _main.Onboarding.IsMain && _owner.IsVisible && _owner.WindowState != WindowState.Minimized
                 && _window is null && _main.Guidance?.IsActive != true
-                && _main.Selection?.IsSelectingWindow != true && !SupportWindows.ForegroundIsFullScreen();
+                && _main.Selection?.IsSelectingWindow != true && !_windowHost.IsForegroundFullScreen();
             if (_support.TryMarkStartupPrompt(DateTime.Now, canShow)) Show(false);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
@@ -72,7 +75,7 @@ internal sealed class SupportCoordinator : IDisposable
         }
         try
         {
-            var window = new SupportWindow(_support, _localizer, _logger);
+            var window = new SupportWindow(_support, _localizer, _logger, _windowHost);
             _window = window;
             window.Closed += (_, _) => { if (ReferenceEquals(_window, window)) _window = null; };
             window.ShowSupport(_owner, manually);

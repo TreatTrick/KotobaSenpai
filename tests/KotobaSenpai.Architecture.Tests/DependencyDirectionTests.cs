@@ -1,10 +1,13 @@
-using KotobaSenpai.Core.Workflow;
+﻿using KotobaSenpai.Core.Workflow;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.IO;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Logging;
+using KotobaSenpai.Core.Diagnostics;
+using KotobaSenpai.Platform.Windows.Diagnostics;
+using KotobaSenpai.Platform.Windows.Logging;
 using KotobaSenpai.Platform.Windows.Settings;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
@@ -157,16 +160,38 @@ public sealed class DependencyDirectionTests
         Assert.True(result.IsSuccessful, FormatFailure("ViewModels must not depend on the localization implementation ResourceManagerStringLocalizer (should depend on the Core port)", result));
     }
 
-    /// <summary>The logging port ILogger/LogLevel must live in Core; the file implementation FileLogger must live in App.</summary>
+    /// <summary>The logging port ILogger/LogLevel must live in Core; the file implementation FileLogger must live in Platform.Windows.</summary>
     [Fact]
-    public void Logging_Port_ResidesInCore_Implementation_ResidesInApp()
+    public void Logging_Port_ResidesInCore_Implementation_ResidesInPlatform()
     {
         var coreAssembly = typeof(KotobaSenpai.Core.Workflow.WordOverlayApplicationService).Assembly;
-        var appAssembly = typeof(KotobaSenpai.App.App).Assembly;
+        var platformAssembly = typeof(KotobaSenpai.Platform.Windows.Settings.SettingsService).Assembly;
 
         Assert.Same(coreAssembly, typeof(ILogger).Assembly);
         Assert.Same(coreAssembly, typeof(LogLevel).Assembly);
-        Assert.Same(appAssembly, typeof(FileLogger).Assembly);
+        Assert.Same(platformAssembly, typeof(FileLogger).Assembly);
+        Assert.Same(coreAssembly, typeof(IDiagnosticReporter).Assembly);
+        Assert.Same(coreAssembly, typeof(IDiagnosticBundleExporter).Assembly);
+        Assert.Same(platformAssembly, typeof(FileDiagnosticReporter).Assembly);
+        Assert.Same(platformAssembly, typeof(DiagnosticBundleExporter).Assembly);
+    }
+
+    /// <summary>All ViewModels must remain free of direct filesystem, HTTP, and process I/O.</summary>
+    [Fact]
+    public void ViewModels_ShouldNotDependOn_FileSystem_Http_Or_Process()
+    {
+        var result = Types.InAssemblies(Assemblies)
+            .That().ResideInNamespaceMatching(ViewModelsNamespace)
+            .ShouldNot().HaveDependencyOnAny(
+                "System.IO.File",
+                "System.IO.Directory",
+                "System.IO.Path",
+                "System.IO.Compression",
+                "System.Net.Http",
+                "System.Diagnostics.Process")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, FormatFailure("App.ViewModels must delegate file, HTTP, and process I/O to Core ports", result));
     }
 
     /// <summary>ViewModels depend only on Core's ILogger port, not the App implementation FileLogger.</summary>
@@ -268,7 +293,7 @@ public sealed class DependencyDirectionTests
     // Presentation boundary: WPF surfaces live in KotobaSenpai.Presentation.Wpf, never in the
     // platform adapter. These rules exist because the adapter previously shipped PhrasePopup.xaml,
     // GuidanceOverlay.xaml and the design tokens, and owned a contract (ITourPresentation) that only
-    // the App implemented — the dependency direction was inverted at the type level.
+    // the App implemented 鈥?the dependency direction was inverted at the type level.
     // ---------------------------------------------------------------------------------------------
 
     /// <summary>Platform.Windows is an adapter: it must not know about the WPF presentation assembly.</summary>
@@ -278,6 +303,18 @@ public sealed class DependencyDirectionTests
         var platformAssembly = typeof(KotobaSenpai.Platform.Windows.Settings.SettingsService).Assembly;
         var references = platformAssembly.GetReferencedAssemblies().Select(a => a.Name).ToArray();
         Assert.DoesNotContain(PresentationNamespace, references);
+    }
+
+    /// <summary>Platform.Windows must not expose internals to Presentation.Wpf.</summary>
+    [Fact]
+    public void Platform_must_not_grant_internals_to_presentation()
+    {
+        var platformAssembly = typeof(KotobaSenpai.Platform.Windows.Settings.SettingsService).Assembly;
+        var friends = platformAssembly
+            .GetCustomAttributes<System.Runtime.CompilerServices.InternalsVisibleToAttribute>()
+            .Select(attribute => attribute.AssemblyName)
+            .ToArray();
+        Assert.DoesNotContain(PresentationNamespace, friends);
     }
 
     /// <summary>Presentation.Wpf is below the composition root; it must not depend on App.</summary>
@@ -361,7 +398,7 @@ public sealed class DependencyDirectionTests
 
     /// <summary>
     /// The guided-tour contract is consumed by the presentation assembly and implemented by the
-    /// composition root, so it is owned by presentation — not by the adapter it used to live in.
+    /// composition root, so it is owned by presentation 鈥?not by the adapter it used to live in.
     /// </summary>
     [Fact]
     public void Guided_tour_contract_is_owned_by_presentation_and_implemented_by_app()

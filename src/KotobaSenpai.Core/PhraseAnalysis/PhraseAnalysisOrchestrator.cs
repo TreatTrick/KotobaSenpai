@@ -45,6 +45,10 @@ public sealed class PhraseAnalysisOrchestrator
 
     public SessionEpoch SessionEpoch => _sessionEpoch;
 
+    internal string CurrentExplanationLanguage => _explanationLanguage?.EffectiveLanguage ?? "English";
+
+    internal bool CurrentSentenceTranslationEnabled => _sentenceTranslation?.Enabled ?? true;
+
     /// <summary>Rebuilds successful cached annotations against the current OCR geometry without calling the provider.</summary>
     public PhraseAnalysisRun GetCachedAnalysis(Guid recognitionId, IReadOnlyList<OcrLine> lines)
         => GetCachedAnalysis(PrepareAnalysis(recognitionId, lines));
@@ -87,7 +91,7 @@ public sealed class PhraseAnalysisOrchestrator
                 _logger?.Log(LogLevel.Debug, null,
                     "[PHRASE] Recognition {0:N}: segment={1}, cached={2}, tokens={3}, source='{4}', normalized='{5}'.",
                     recognitionId, request.SegmentId, cached.ContainsKey(i), request.Tokens.Count,
-                    request.SegmentText, SentenceBlockLayout.NormalizeSegmentText(request.AnalysisText));
+                    request.SegmentText, OcrTextNormalizer.NormalizeSegmentText(request.AnalysisText));
             }
             var tasks = new List<Task<PhraseAnalysisResult>>();
             var sharedRequests = 0;

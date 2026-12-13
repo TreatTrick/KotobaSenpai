@@ -668,9 +668,9 @@ public sealed class PhraseOrchestratorConcurrencyTests
             recognizer,
             new WordGroupingService(new CharTokenizer(), new SentenceSegmenter(), new IdentitySpanResolver()),
             overlay,
-            diagnostics: diagnostics,
-            phraseOrchestrator: phraseOrchestrator,
-            settings: settings);
+            phraseOrchestrator,
+            new WordOverlayWorkflowOptions(Diagnostics: diagnostics, Settings: settings));
+
         return (service, overlay, recognizer);
     }
 

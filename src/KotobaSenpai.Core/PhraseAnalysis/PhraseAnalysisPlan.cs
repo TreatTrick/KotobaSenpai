@@ -9,14 +9,22 @@ namespace KotobaSenpai.Core.PhraseAnalysis;
 /// </summary>
 public sealed class PhraseAnalysisPlan
 {
-    internal PhraseAnalysisPlan(Guid recognitionId, long epoch, IReadOnlyList<OcrLine> lines,
-        IReadOnlyList<SentenceSegment> segments, IReadOnlyList<PhraseAnalysisRequest> requests)
+    internal PhraseAnalysisPlan(
+        Guid recognitionId,
+        long epoch,
+        IReadOnlyList<OcrLine> lines,
+        IReadOnlyList<SentenceSegment> segments,
+        IReadOnlyList<PhraseAnalysisRequest> requests,
+        string explanationLanguage = "English",
+        bool includeSentenceTranslation = true)
     {
         RecognitionId = recognitionId;
         Epoch = epoch;
         Lines = lines.ToArray();
         Segments = segments.ToArray();
         Requests = requests.ToArray();
+        ExplanationLanguage = explanationLanguage;
+        IncludeSentenceTranslation = includeSentenceTranslation;
     }
 
     public IReadOnlyList<OcrLine> Lines { get; }
@@ -24,4 +32,6 @@ public sealed class PhraseAnalysisPlan
     internal Guid RecognitionId { get; }
     internal long Epoch { get; }
     internal IReadOnlyList<PhraseAnalysisRequest> Requests { get; }
+    internal string ExplanationLanguage { get; }
+    internal bool IncludeSentenceTranslation { get; }
 }

@@ -3,12 +3,14 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using KotobaSenpai.App.Support;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.App.Views.Support;
 
@@ -17,18 +19,21 @@ public partial class SupportWindow : Window
     private readonly SupportService _support;
     private readonly IStringLocalizer _localizer;
     private readonly ILogger _logger;
+    private readonly ISupportWindowHost? _windowHost;
     private bool _showCodes;
     private bool _closing;
     private string _payment = "payPal";
     private string? _feedbackKey;
     private static bool Animate => SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
 
-    public SupportWindow(SupportService support, IStringLocalizer localizer, ILogger logger)
+    public SupportWindow(SupportService support, IStringLocalizer localizer, ILogger logger, ISupportWindowHost? windowHost = null)
     {
         _support = support;
         _localizer = localizer;
         _logger = logger;
+        _windowHost = windowHost ?? support.WindowHost;
         InitializeComponent();
+        Mascot.WindowHost = _windowHost;
         _showCodes = !support.IsSupported;
         Mascot.IsSupported = support.IsSupported;
         _support.PropertyChanged += OnSupportChanged;
@@ -50,7 +55,8 @@ public partial class SupportWindow : Window
         Opacity = 0;
         Show();
         UpdateLayout();
-        SupportWindows.Position(this, owner, centerOnOwner: manually);
+        _windowHost?.PositionNearOwner(new WindowInteropHelper(this).Handle, new WindowInteropHelper(owner).Handle,
+            ActualWidth, ActualHeight, centerOnOwner: manually);
         if (Animate)
         {
             var top = Top;
@@ -64,7 +70,11 @@ public partial class SupportWindow : Window
     public void ActivateCentered()
     {
         BeginAnimation(TopProperty, null);
-        SupportWindows.Position(this, Owner, centerOnOwner: true);
+        if (Owner is not null)
+        {
+            _windowHost?.PositionNearOwner(new WindowInteropHelper(this).Handle, new WindowInteropHelper(Owner).Handle,
+                ActualWidth, ActualHeight, centerOnOwner: true);
+        }
         Activate();
     }
 

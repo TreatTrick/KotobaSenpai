@@ -5,10 +5,14 @@ using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.Platform.Windows.Capture;
 
-internal sealed record WindowPickHover(WindowPickerCandidate? Candidate, int X, int Y);
+public sealed record WindowPickHover(WindowPickerCandidate? Candidate, int X, int Y);
 
 /// <summary>Owns the native picking thread, hooks and message pump; presentation receives immutable hover observations.</summary>
-internal sealed class WindowPickingSession(ILogger logger, CancellationToken token, Func<uint, bool>? requiresElevation = null)
+public sealed class WindowPickingSession(
+    ILogger logger,
+    CancellationToken token,
+    Func<uint, bool>? requiresElevation = null,
+    IOverlayWindowRegistry? windowRegistry = null)
 {
     private const int EscapeHotkeyId = 1;
     private const uint ModNoRepeat = 0x4000;
@@ -137,7 +141,7 @@ internal sealed class WindowPickingSession(ILogger logger, CancellationToken tok
         try
         {
             var point = Marshal.PtrToStructure<WindowPickerNativeMethods.Point>(data);
-            var isOwnProcess = WindowPickerCandidates.IsProcessWindowAt(point.X, point.Y, Environment.ProcessId);
+            var isOwnProcess = WindowPickerCandidates.IsProcessWindowAt(point.X, point.Y, Environment.ProcessId, windowRegistry);
             if (message == 0x0201)
             {
                 if (isOwnProcess)
@@ -161,7 +165,7 @@ internal sealed class WindowPickingSession(ILogger logger, CancellationToken tok
 
             var candidate = isOwnProcess
                 ? null
-                : WindowPickerCandidates.ResolveAt(point.X, point.Y, Environment.ProcessId, IsElevatedProcess);
+                : WindowPickerCandidates.ResolveAt(point.X, point.Y, Environment.ProcessId, IsElevatedProcess, windowRegistry);
             if (candidate is { RequiresElevation: true })
             {
                 Volatile.Write(ref _lastBlockedElevatedTarget, candidate.Target);
@@ -223,7 +227,7 @@ internal sealed class WindowPickingSession(ILogger logger, CancellationToken tok
             if (_ending) return;
             if (!WindowPickerNativeMethods.GetCursorPos(out var point))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "The interactive desktop cursor is unavailable.");
-            var candidate = WindowPickerCandidates.ResolveAt(point.X, point.Y, Environment.ProcessId, IsElevatedProcess);
+            var candidate = WindowPickerCandidates.ResolveAt(point.X, point.Y, Environment.ProcessId, IsElevatedProcess, windowRegistry);
             if (candidate is { RequiresElevation: true })
             {
                 Volatile.Write(ref _lastBlockedElevatedTarget, candidate.Target);

@@ -49,6 +49,7 @@ public sealed class CompositionBoundaryTests
     [InlineData(typeof(RecognitionPageViewModel), typeof(KotobaSenpai.App.Reading.ReadingActions))]
     [InlineData(typeof(SettingsPageViewModel), typeof(CaptureBorderPreferences))]
     [InlineData(typeof(SettingsPageViewModel), typeof(SentenceTranslationPreferences))]
+    [InlineData(typeof(SettingsPageViewModel), typeof(KotobaSenpai.Core.Diagnostics.IDiagnosticBundleExporter))]
     [InlineData(typeof(AboutPageViewModel), typeof(KotobaSenpai.Core.Updates.IAppUpdateSource))]
     [InlineData(typeof(AboutPageViewModel), typeof(KotobaSenpai.Core.Updates.IAppUpdateInstaller))]
     public void Page_dependencies_are_required_constructor_parameters(Type page, Type dependency)

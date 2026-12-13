@@ -24,7 +24,8 @@ public sealed class RegionSelectorWindowTests
     {
         var localizer = new FeedbackLocalizer();
         var tracker = new FakeTracker();
-        var selector = new RegionSelectorWindow(new RecordingSettings(), localizer, tracker);
+        var registry = new OverlayWindowRegistry();
+        var selector = new RegionSelectorWindow(new RecordingSettings(), localizer, tracker, windowRegistry: registry);
         Window? target = null;
         nint handle = 0;
         try
@@ -38,7 +39,7 @@ public sealed class RegionSelectorWindowTests
                 tracker.Attach(created.Target);
                 selector.Show(created.Target);
                 handle = new WindowInteropHelper(selector).Handle;
-                Assert.Contains(handle, OverlayWindowRegistry.Snapshot());
+                Assert.Contains(handle, registry.Snapshot());
             }
 
             selector.Dispose();
@@ -47,7 +48,7 @@ public sealed class RegionSelectorWindowTests
             Assert.False(selector.IsVisible);
             Assert.Equal(0, localizer.SubscriberCount);
             Assert.Equal(0, tracker.SubscriberCount);
-            Assert.DoesNotContain(handle, OverlayWindowRegistry.Snapshot());
+            Assert.DoesNotContain(handle, registry.Snapshot());
         }
         finally { selector.Dispose(); target?.Close(); }
     });
@@ -131,7 +132,8 @@ public sealed class RegionSelectorWindowTests
     public Task Editor_region_has_a_nearly_transparent_input_surface_around_the_confirm_button() => RunSta(() =>
     {
         var (window, target) = CreateTarget();
-        var selector = new RegionSelectorWindow(new RecordingSettings());
+        var registry = new OverlayWindowRegistry();
+        var selector = new RegionSelectorWindow(new RecordingSettings(), windowRegistry: registry);
         try
         {
             var region = new RecognitionRegion(0.1, 0.2, 0.6, 0.5);
@@ -211,7 +213,8 @@ public sealed class RegionSelectorWindowTests
     {
         var (window, target) = CreateTarget();
         var settings = new RecordingSettings();
-        var selector = new RegionSelectorWindow(settings);
+        var registry = new OverlayWindowRegistry();
+        var selector = new RegionSelectorWindow(settings, windowRegistry: registry);
         try
         {
             var region = savedRegion ? new RecognitionRegion(0.1, 0.6, 0.8, 0.3) : null;
@@ -230,7 +233,7 @@ public sealed class RegionSelectorWindowTests
             Assert.Equal(activeBefore, Native.GetActiveWindow());
             var handle = new WindowInteropHelper(selector).Handle;
             Assert.Equal(0x20, Native.GetWindowLongPtr(handle, -20).ToInt64() & 0x20);
-            Assert.Contains(handle, OverlayWindowRegistry.Snapshot());
+            Assert.Contains(handle, registry.Snapshot());
             var scale = PresentationSource.FromVisual(selector)!.CompositionTarget!.TransformToDevice.M11;
             var pixels = (region ?? RecognitionRegion.Full).ToPixelRect(target.Bounds.Width, target.Bounds.Height);
             Assert.Equal(pixels.X / scale, Canvas.GetLeft(outline), precision: 3);
@@ -262,7 +265,8 @@ public sealed class RegionSelectorWindowTests
     public Task Feedback_flashes_exactly_five_times_then_hides_and_unregisters_on_close() => RunSta(() =>
     {
         var (window, target) = CreateTarget();
-        var selector = new RegionSelectorWindow(new RecordingSettings());
+        var registry = new OverlayWindowRegistry();
+        var selector = new RegionSelectorWindow(new RecordingSettings(), windowRegistry: registry);
         var handle = nint.Zero;
         try
         {
@@ -309,14 +313,15 @@ public sealed class RegionSelectorWindowTests
             selector.Close();
             window.Close();
         }
-        Assert.DoesNotContain(handle, OverlayWindowRegistry.Snapshot());
+        Assert.DoesNotContain(handle, registry.Snapshot());
     });
 
     [Fact]
     public Task Opening_the_editor_cancels_feedback_and_restores_mouse_input() => RunSta(() =>
     {
         var (window, target) = CreateTarget();
-        var selector = new RegionSelectorWindow(new RecordingSettings());
+        var registry = new OverlayWindowRegistry();
+        var selector = new RegionSelectorWindow(new RecordingSettings(), windowRegistry: registry);
         try
         {
             selector.Flash(target);

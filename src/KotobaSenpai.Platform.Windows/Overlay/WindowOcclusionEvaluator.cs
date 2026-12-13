@@ -8,17 +8,18 @@ using static KotobaSenpai.Platform.Windows.Overlay.WindowNativeMethods;
 namespace KotobaSenpai.Platform.Windows.Overlay;
 
 /// <summary>Collects native occluders and reports changes in their coverage diagnostics.</summary>
-internal sealed class WindowOcclusionEvaluator(ILogger? logger)
+internal sealed class WindowOcclusionEvaluator(ILogger? logger, IOverlayWindowRegistry? windowRegistry = null)
 {
     private const long WsExLayered = 0x00080000;
     private readonly ILogger? _logger = logger;
+    private readonly IOverlayWindowRegistry? _windowRegistry = windowRegistry;
     private string? _lastDiagnosticState;
 
     public void Reset() => _lastDiagnosticState = null;
 
     public bool IsOccluded(ScreenRect targetBounds, nint targetHandle)
     {
-        var auxiliaryWindowHandles = OverlayWindowRegistry.Snapshot();
+        var auxiliaryWindowHandles = _windowRegistry?.Snapshot();
         var occluders = new List<ScreenRect>();
         var candidates = new List<(nint Handle, ScreenRect Bounds, int ExtendedStyle, string Exclusion)>();
         for (var above = WindowNativeMethods.GetWindow(targetHandle, GwHwndPrev);
@@ -36,7 +37,7 @@ internal sealed class WindowOcclusionEvaluator(ILogger? logger)
             if (!HasPositiveAreaIntersection(targetBounds, occluderBounds))
                 continue;
             var extendedStyle = WindowNativeMethods.GetWindowLong(above, GwlExStyle);
-            var exclusion = auxiliaryWindowHandles.Contains(above) ? "auxiliary"
+            var exclusion = auxiliaryWindowHandles?.Contains(above) == true ? "auxiliary"
                 : !CanOcclude(extendedStyle) ? "layered-click-through" : "none";
             candidates.Add((above, occluderBounds, extendedStyle, exclusion));
             if (exclusion == "none")

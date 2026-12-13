@@ -7,33 +7,38 @@ using KotobaSenpai.Platform.Windows.Overlay;
 namespace KotobaSenpai.Platform.Windows.Capture;
 
 /// <summary>Reads native window identities, bounds and visible candidates independently of presentation.</summary>
-internal static class WindowPickerCandidates
+public static class WindowPickerCandidates
 {
-    public static WindowPickerCandidate? ResolveAt(int x, int y, int excludedProcessId, Func<uint, bool>? requiresElevation = null)
+    public static WindowPickerCandidate? ResolveAt(
+        int x,
+        int y,
+        int excludedProcessId,
+        Func<uint, bool>? requiresElevation = null,
+        IOverlayWindowRegistry? windowRegistry = null)
     {
         var point = new WindowPickerNativeMethods.Point { X = x, Y = y };
-        var helpers = OverlayWindowRegistry.Snapshot();
+        var helpers = windowRegistry?.Snapshot();
         var hit = WindowPickerNativeMethods.GetAncestor(WindowPickerNativeMethods.WindowFromPoint(point), 2);
         WindowPickerNativeMethods.GetWindowThreadProcessId(hit, out var processId);
-        if (hit != 0 && processId != excludedProcessId && !helpers.Contains(hit))
-            return ReadCandidate(hit, excludedProcessId, requiresElevation);
+        if (hit != 0 && processId != excludedProcessId && helpers?.Contains(hit) != true)
+            return ReadCandidate(hit, excludedProcessId, requiresElevation, windowRegistry);
 
         WindowPickerCandidate? result = null;
         // Only our own presentation surfaces are skipped; a real external window blocks windows behind it.
         WindowPickerNativeMethods.EnumWindows((handle, _) =>
         {
             WindowPickerNativeMethods.GetWindowThreadProcessId(handle, out var pid);
-            if (pid == excludedProcessId || helpers.Contains(handle) || !WindowPickerNativeMethods.IsWindowVisible(handle) || WindowPickerNativeMethods.IsIconic(handle)
+            if (pid == excludedProcessId || helpers?.Contains(handle) == true || !WindowPickerNativeMethods.IsWindowVisible(handle) || WindowPickerNativeMethods.IsIconic(handle)
                 || IsCloaked(handle) || !WindowPickerNativeMethods.GetWindowRect(handle, out var bounds)) return true;
             if (WindowPickerNativeMethods.DwmGetWindowAttribute(handle, 9, out WindowPickerNativeMethods.Rect visible, 16) >= 0) bounds = visible;
             if (x < bounds.Left || x >= bounds.Right || y < bounds.Top || y >= bounds.Bottom) return true;
-            result = ReadCandidate(handle, excludedProcessId, requiresElevation);
+            result = ReadCandidate(handle, excludedProcessId, requiresElevation, windowRegistry);
             return false;
         }, 0);
         return result;
     }
 
-    public static bool IsProcessWindowAt(int x, int y, int processId)
+    public static bool IsProcessWindowAt(int x, int y, int processId, IOverlayWindowRegistry? windowRegistry = null)
     {
         var point = new WindowPickerNativeMethods.Point { X = x, Y = y };
         var hit = WindowPickerNativeMethods.GetAncestor(WindowPickerNativeMethods.WindowFromPoint(point), 2);
@@ -41,17 +46,21 @@ internal static class WindowPickerCandidates
             return false;
 
         WindowPickerNativeMethods.GetWindowThreadProcessId(hit, out var hitProcessId);
-        return hitProcessId == processId && !OverlayWindowRegistry.Snapshot().Contains(hit);
+        return hitProcessId == processId && windowRegistry?.Snapshot().Contains(hit) != true;
     }
 
     private static bool IsCloaked(nint handle)
         => WindowPickerNativeMethods.DwmGetWindowAttribute(handle, 14, out uint cloaked, sizeof(uint)) >= 0 && cloaked != 0;
 
-    public static WindowPickerCandidate? ReadCandidate(nint handle, int excludedProcessId, Func<uint, bool>? requiresElevation = null)
+    public static WindowPickerCandidate? ReadCandidate(
+        nint handle,
+        int excludedProcessId,
+        Func<uint, bool>? requiresElevation = null,
+        IOverlayWindowRegistry? windowRegistry = null)
     {
         var threadId = WindowPickerNativeMethods.GetWindowThreadProcessId(handle, out var processId);
         if (handle == 0 || processId == excludedProcessId || threadId == 0
-            || OverlayWindowRegistry.Snapshot().Contains(handle)
+            || windowRegistry?.Snapshot().Contains(handle) == true
             || !WindowPickerNativeMethods.IsWindow(handle) || !WindowPickerNativeMethods.IsWindowVisible(handle) || WindowPickerNativeMethods.IsIconic(handle)
             || handle == WindowPickerNativeMethods.GetDesktopWindow() || handle == WindowPickerNativeMethods.GetShellWindow() || IsCloaked(handle)) return null;
         var className = new StringBuilder(256);

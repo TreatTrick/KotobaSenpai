@@ -1,5 +1,5 @@
 using System.IO;
-using KotobaSenpai.App.Logging;
+using KotobaSenpai.Platform.Windows.Logging;
 
 namespace KotobaSenpai.App.Tests;
 

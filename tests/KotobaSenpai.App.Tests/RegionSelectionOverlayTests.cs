@@ -13,9 +13,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace KotobaSenpai.App.Tests;
 
-public sealed partial class PhrasePopupThemeTests
+[Collection("DesktopPresentation")]
+public sealed class RegionSelectionOverlayTests
 {
-    private static void CheckRegionSelectionOverlay()
+    [Fact]
+    public Task Region_selection_hides_and_restores_overlay_cleanly()
+        => DesktopScenarioRunner.RunAsync("region-selection");
+
+    internal static void CheckRegionSelectionOverlay()
     {
         foreach (var ending in new[] { "confirm", "cancel", "suspend", "hide", "target-close", "target-switch", "dispose" })
         {
@@ -25,10 +30,10 @@ public sealed partial class PhrasePopupThemeTests
                 Left = -10000, Top = -10000, Width = 400, Height = 200,
             };
             target.Show();
-            var tracker = new PresentationTracker();
+            var tracker = new DesktopPresentationFixture.PresentationTracker();
             var snapshot = tracker.Attach(new(new WindowInteropHelper(target).Handle,
                 "Region selection target", new(-10000, -10000, 400, 200)));
-            var settings = new MemorySettings();
+            var settings = new DesktopPresentationFixture.MemorySettings();
             using var selector = new RegionSelectorWindow(settings, tracker: tracker);
             var services = new ServiceCollection();
             DesktopComposition.ConfigureServices(services);

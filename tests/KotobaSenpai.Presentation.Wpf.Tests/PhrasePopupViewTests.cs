@@ -25,7 +25,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Translation_mouse_gesture_is_consumed_and_toggles_once_without_activation() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             var activeBefore = Native.GetActiveWindow();
@@ -60,7 +61,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Hiding_or_replacing_a_pressed_translation_consumes_release_without_toggling() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             var anchor = new ScreenRect(100, 100, 100, 30);
@@ -100,7 +102,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Intercepted_wheel_scrolls_only_the_visible_popup() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             var activeBefore = Native.GetActiveWindow();
@@ -122,7 +125,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Collapsing_a_translation_above_its_source_does_not_dismiss_at_the_old_button_position() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         Native.GetCursorPos(out var originalCursor);
         try
         {
@@ -151,7 +155,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Translation_opens_above_word_details_and_setting_changes_preserve_the_bound_result() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             var word = new WordMeaningView("学校", "がっこう", "Noun", "School", "Word grammar");
@@ -194,7 +199,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Background_defaults_to_thirty_percent_transparency_without_fading_content() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             popup.ShowResult("Phrase", "Meaning", "", new ScreenRect(100, 100, 100, 30));
@@ -214,7 +220,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [InlineData(1, 0)]
     public Task Background_transparency_changes_preserve_opaque_content(double transparency, double opacity) => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             popup.ShowResult("Phrase", "Meaning", "", new ScreenRect(100, 100, 100, 30));
@@ -236,7 +243,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Wrapped_sources_anchor_the_popup_to_the_hovered_line(bool phrase) => RunSta(() =>
     {
         var target = new Window { ShowActivated = false, ShowInTaskbar = false, Left = 100, Top = 100, Width = 700, Height = 600 };
-        var overlay = new OverlayWindow();
+        var registry = new OverlayWindowRegistry();
+        var overlay = new OverlayWindow(windowRegistry: registry);
         try
         {
             target.Show();
@@ -297,7 +305,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Appearance_roles_share_the_live_renderer_and_edges_keep_source_alignment() => RunSta(() =>
     {
         var target = new Window { ShowActivated = false, ShowInTaskbar = false, Left = 100, Top = 100, Width = 700, Height = 500 };
-        var overlay = new OverlayWindow();
+        var registry = new OverlayWindowRegistry();
+        var overlay = new OverlayWindow(windowRegistry: registry);
         try
         {
             target.Show();
@@ -333,7 +342,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Contextual_reading_and_pitch_are_displayed_in_the_word_popup_and_phrase_member_list() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             var anchor = new ScreenRect(100, 100, 100, 30);
@@ -427,7 +437,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Known_pitch_is_superscript_and_the_metadata_cards_have_distinct_underlines() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             var word = new WordMeaningView("尽きる", "ツキル", "Verb", "Run out", "",
@@ -449,7 +460,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Theme_brush_changes_update_the_existing_popup() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             popup.ShowWordMeaning(new WordMeaningView("Word", "Reading", "Noun", "Meaning", ""), new ScreenRect(100, 100, 100, 30));
@@ -476,7 +488,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Long_headings_can_expand_beyond_the_preferred_reading_column() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             popup.ShowResult(string.Join(" ", Enumerable.Repeat("Wide heading", 12)), "Meaning", "", new ScreenRect(100, 100, 100, 30));
@@ -491,7 +504,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Replacing_short_long_short_content_measures_the_current_templates() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             var anchor = new ScreenRect(100, 100, 100, 30);
@@ -530,7 +544,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             WindowStyle = WindowStyle.None, ShowActivated = false, ShowInTaskbar = false,
             Left = 100, Top = 100, Width = 600, Height = 450, Background = Brushes.White,
         };
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         nint handle = 0;
         try
         {
@@ -551,7 +566,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             Assert.Equal(0, Native.GetWindowLongPtr(handle, -20).ToInt64() & 0x20);
             Assert.Equal((nint)3, Native.SendMessage(handle, 0x0021, targetHandle, (nint)0x02010001));
             Assert.Equal(activeBefore, Native.GetActiveWindow());
-            Assert.Contains(handle, OverlayWindowRegistry.Snapshot());
+            Assert.Contains(handle, registry.Snapshot());
             Assert.True(Native.GetWindowRect(handle, out var bounds));
             // Isolate the native hit-test probe from unrelated desktop windows without taking focus.
             const uint positionFlags = 0x0001 | 0x0002 | 0x0010;
@@ -572,7 +587,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
 
             popup.HidePopup();
             Assert.False(popup.IsVisible);
-            Assert.Contains(handle, OverlayWindowRegistry.Snapshot());
+            Assert.Contains(handle, registry.Snapshot());
             popup.ShowWordWithoutMeaning(new WordMeaningView("Word", "", "", "", ""), anchor);
             Assert.Equal(handle, new WindowInteropHelper(popup).Handle);
             Assert.True(popup.IsVisible);
@@ -595,7 +610,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             popup.Close();
             target.Close();
         }
-        Assert.DoesNotContain(handle, OverlayWindowRegistry.Snapshot());
+        Assert.DoesNotContain(handle, registry.Snapshot());
     });
 
     private static ContentControl Section(PhrasePopup popup, string name)
@@ -604,7 +619,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [Fact]
     public Task Mouse_entry_between_poll_ticks_enables_the_exit_margin() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             popup.ShowResult("Phrase", "Meaning", "", new ScreenRect(100, 100, 100, 30));
@@ -632,7 +648,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Hover_retains_the_popup_during_transfer_and_after_entry(bool phrase, bool longContent) => RunSta(() =>
     {
         var target = new Window { ShowActivated = false, ShowInTaskbar = false, Left = 100, Top = 100, Width = 700, Height = 600 };
-        var overlay = new OverlayWindow();
+        var registry = new OverlayWindowRegistry();
+        var overlay = new OverlayWindow(windowRegistry: registry);
         nint overlayHandle = 0;
         nint popupHandle = 0;
         try
@@ -712,14 +729,15 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             Assert.False(popup.IsVisible);
         }
         finally { overlay.Close(); target.Close(); }
-        Assert.DoesNotContain(overlayHandle, OverlayWindowRegistry.Snapshot());
-        Assert.DoesNotContain(popupHandle, OverlayWindowRegistry.Snapshot());
+        Assert.DoesNotContain(overlayHandle, registry.Snapshot());
+        Assert.DoesNotContain(popupHandle, registry.Snapshot());
     });
 
     [Fact]
     public Task Long_content_has_a_scrollbar_and_accepts_wheel_input_without_activation() => RunSta(() =>
     {
-        var popup = new PhrasePopup();
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry);
         try
         {
             var anchor = new ScreenRect(100, 100, 100, 30);

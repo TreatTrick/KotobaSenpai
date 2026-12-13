@@ -1,6 +1,6 @@
 using KotobaSenpai.Core.Errors;
 using System.IO;
-using KotobaSenpai.App.Logging;
+using KotobaSenpai.Platform.Windows.Logging;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 

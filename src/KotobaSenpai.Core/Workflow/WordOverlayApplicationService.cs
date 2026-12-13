@@ -1,14 +1,13 @@
-using KotobaSenpai.Core.Overlay;
-using KotobaSenpai.Core.Diagnostics;
-using KotobaSenpai.Core.PhraseAnalysis;
-using KotobaSenpai.Core.WordGrouping;
-using KotobaSenpai.Core.Ocr;
-using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Localization;
-using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.Overlay;
+using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Session;
+using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Core.WordGrouping;
 
 namespace KotobaSenpai.Core.Workflow;
 
@@ -19,49 +18,60 @@ namespace KotobaSenpai.Core.Workflow;
 public sealed class WordOverlayApplicationService : IDisposable
 {
     private readonly IWindowWordRecognizer _recognizer;
-    private readonly IOcrWordGroupingService _grouping;
-    private readonly IOverlayRenderer _overlay;
-    private readonly IDiagnosticReporter? _diagnostics;
     private readonly PhraseAnalysisOrchestrator _phraseOrchestrator;
     private readonly ISettingsService? _settings;
     private readonly ITargetWindowTracker? _tracker;
     private readonly IExplanationLanguagePreferences? _explanationLanguage;
     private readonly SentenceTranslationPreferences? _sentenceTranslation;
     private readonly SessionEpoch _sessionEpoch;
-    private readonly WordPitchResolver? _pitchResolver;
-    private string? _lastRecognizedText;
-    private readonly object _publicationGate = new();
-    private QueuedPublication? _pendingPublication;
-    private bool _publishing;
+    private readonly WordOverlayPublisher _publisher;
+    private readonly LatestPublicationQueue<QueuedPublicationItem> _publicationQueue;
+    private readonly object _textStateGate = new();
+    private object _preferenceStamp = new();
+    private RecognizedFrameKey? _completedFrame;
+    private InFlightFrame? _inFlightFrame;
 
-    private sealed record PreparedPublication(Guid RecognitionId, SessionEpochSnapshot Epoch, WindowTarget Target,
-        WordRecognitionResult Result, IReadOnlyList<GroupedWord> Words, PhraseAnalysisPlan Analysis);
-    private sealed record QueuedPublication(PreparedPublication Prepared, CancellationToken CancellationToken,
-        TaskCompletionSource<bool> Completion);
+    private readonly record struct RecognizedFrameKey(
+        string Text,
+        string ExplanationLanguage,
+        bool SentenceTranslationEnabled,
+        object PreferenceStamp);
+
+    private sealed record InFlightFrame(RecognizedFrameKey Key, SessionEpochSnapshot Epoch);
+
+    private sealed record QueuedPublicationItem(
+        PreparedPublication Prepared,
+        string Text,
+        RecognizedFrameKey FrameKey);
 
     public WordOverlayApplicationService(
         IWindowWordRecognizer recognizer,
         IOcrWordGroupingService grouping,
         IOverlayRenderer overlay,
         PhraseAnalysisOrchestrator phraseOrchestrator,
-        IDiagnosticReporter? diagnostics = null,
-        ISettingsService? settings = null,
-        ITargetWindowTracker? tracker = null,
-        IExplanationLanguagePreferences? explanationLanguage = null,
-        SentenceTranslationPreferences? sentenceTranslation = null,
-        WordPitchResolver? pitchResolver = null)
+        WordOverlayWorkflowOptions? options = null)
     {
-        _recognizer = recognizer;
-        _grouping = grouping;
-        _overlay = overlay;
-        _diagnostics = diagnostics;
+        _recognizer = recognizer ?? throw new ArgumentNullException(nameof(recognizer));
+        ArgumentNullException.ThrowIfNull(grouping);
+        ArgumentNullException.ThrowIfNull(overlay);
         _phraseOrchestrator = phraseOrchestrator ?? throw new ArgumentNullException(nameof(phraseOrchestrator));
         _sessionEpoch = phraseOrchestrator.SessionEpoch;
-        _settings = settings;
-        _tracker = tracker;
-        _explanationLanguage = explanationLanguage;
-        _sentenceTranslation = sentenceTranslation;
-        _pitchResolver = pitchResolver;
+        options ??= new WordOverlayWorkflowOptions();
+        _settings = options.Settings;
+        _tracker = options.Tracker;
+        _explanationLanguage = options.ExplanationLanguage;
+        _sentenceTranslation = options.SentenceTranslation;
+        _publisher = new WordOverlayPublisher(
+            grouping,
+            overlay,
+            phraseOrchestrator,
+            _sessionEpoch,
+            options.Diagnostics,
+            options.PitchResolver);
+        _publicationQueue = new LatestPublicationQueue<QueuedPublicationItem>(
+            PublishQueuedAsync,
+            item => ClearInFlight(item.Prepared.Epoch));
+
         if (_sentenceTranslation is not null)
             _sentenceTranslation.Changed += OnSentenceTranslationChanged;
         if (_explanationLanguage is not null)
@@ -70,13 +80,26 @@ public sealed class WordOverlayApplicationService : IDisposable
 
     internal SessionEpoch SessionEpoch => _sessionEpoch;
 
-    private void OnSentenceTranslationChanged(object? sender, EventArgs e) => _lastRecognizedText = null;
+    private void OnSentenceTranslationChanged(object? sender, EventArgs e)
+    {
+        lock (_textStateGate)
+        {
+            _preferenceStamp = new object();
+            _completedFrame = null;
+            _inFlightFrame = null;
+        }
+    }
 
     private void OnExplanationLanguageChanged(object? sender, EventArgs e)
     {
-        // ponytail: in-flight requests finish normally; add cancellation only if mid-analysis language switching needs support.
-        _phraseOrchestrator?.ClearCache();
-        _lastRecognizedText = null;
+        // In-flight requests finish normally; add cancellation only if mid-analysis language switching needs support.
+        _phraseOrchestrator.ClearCache();
+        lock (_textStateGate)
+        {
+            _preferenceStamp = new object();
+            _completedFrame = null;
+            _inFlightFrame = null;
+        }
     }
 
     public void Dispose()
@@ -85,7 +108,18 @@ public sealed class WordOverlayApplicationService : IDisposable
             _sentenceTranslation.Changed -= OnSentenceTranslationChanged;
         if (_explanationLanguage is not null)
             _explanationLanguage.EffectiveLanguageChanged -= OnExplanationLanguageChanged;
+
+        lock (_textStateGate)
+        {
+            _preferenceStamp = new object();
+            _completedFrame = null;
+            _inFlightFrame = null;
+        }
+
+        _publicationQueue.Dispose();
     }
+
+    internal Task DrainPublicationsAsync() => _publicationQueue.DrainAsync();
 
     public async Task<WordRecognitionResult> RecognizeAndShowAsync(
         WindowTarget target,
@@ -94,13 +128,15 @@ public sealed class WordOverlayApplicationService : IDisposable
         var recognitionId = Guid.NewGuid();
         var activeTarget = ValidateTarget(target);
         var epoch = _phraseOrchestrator.ClearCacheAndCaptureEpoch();
-        _overlay.Hide();
+        _publicationQueue.CancelCurrentAndPending();
+        ClearDeduplicationState();
+        _publisher.Hide();
+
         var result = await RecognizeCoreAsync(recognitionId, activeTarget, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!IsCurrent(epoch))
+        if (!IsCurrent(epoch) || _publicationQueue.IsDisposed)
             return result;
 
-        _lastRecognizedText = GetRecognizedText(result.Lines);
         await PublishAsync(recognitionId, epoch, activeTarget, result, cancellationToken)
             .ConfigureAwait(false);
         return result;
@@ -118,26 +154,32 @@ public sealed class WordOverlayApplicationService : IDisposable
             return new RecognitionUpdate(result, Task.FromResult(false)) { Epoch = observedEpoch };
 
         var newText = GetRecognizedText(result.Lines);
-        if (string.Equals(_lastRecognizedText, newText, StringComparison.Ordinal))
-            return new RecognitionUpdate(result, Task.FromResult(true)) { Epoch = observedEpoch };
+        var currentKey = CaptureCurrentFrameKey(newText);
+        lock (_textStateGate)
+        {
+            if (_publicationQueue.IsDisposed)
+                return new RecognitionUpdate(result, Task.FromResult(false)) { Epoch = observedEpoch };
+            if (_completedFrame == currentKey
+                || (_inFlightFrame is { } inFlight && inFlight.Key == currentKey && IsCurrent(inFlight.Epoch)))
+                return new RecognitionUpdate(result, Task.FromResult(true)) { Epoch = observedEpoch };
+        }
 
         if (!_sessionEpoch.TryAdvancePublication(observedEpoch, out var epoch))
             return new RecognitionUpdate(result, Task.FromResult(false)) { Epoch = epoch };
 
-        _lastRecognizedText = newText;
-        var prepared = PreparePublication(recognitionId, epoch, activeTarget, result);
-        ShowPreview(prepared, cancellationToken);
-        var queued = new QueuedPublication(prepared, cancellationToken,
-            new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously));
-        var startWorker = false;
-        lock (_publicationGate)
-        {
-            _pendingPublication?.Completion.TrySetResult(false);
-            _pendingPublication = queued;
-            if (!_publishing) { _publishing = true; startWorker = true; }
-        }
-        if (startWorker) _ = PublishLatestAsync();
-        return new RecognitionUpdate(result, queued.Completion.Task) { Epoch = epoch };
+        var stampBeforePrepare = CapturePreferenceStamp();
+        var prepared = _publisher.Prepare(recognitionId, epoch, activeTarget, result);
+        var frameKey = BuildPreparedFrameKey(newText, prepared.Analysis, stampBeforePrepare);
+        if (!TryBeginInFlight(frameKey, epoch, stampBeforePrepare))
+            return new RecognitionUpdate(result, Task.FromResult(false)) { Epoch = epoch };
+
+        // Always show the immediate preview before queuing background or synchronous final publication.
+        _publisher.ShowPreview(prepared, cancellationToken);
+        var completion = _publicationQueue.Enqueue(
+            new QueuedPublicationItem(prepared, newText, frameKey),
+            item => IsCurrent(item.Prepared.Epoch),
+            cancellationToken);
+        return new RecognitionUpdate(result, completion) { Epoch = epoch };
     }
 
     /// <summary>Waits for both local confirmation and the queued cloud publication.</summary>
@@ -149,49 +191,49 @@ public sealed class WordOverlayApplicationService : IDisposable
         return update.Result;
     }
 
-    private async Task PublishLatestAsync()
+    private async Task<bool> PublishQueuedAsync(
+        QueuedPublicationItem queued,
+        bool isDeferred,
+        CancellationToken cancellationToken)
     {
-        var refreshPreview = false;
-        while (true)
+        PreparedPublication prepared;
+        RecognizedFrameKey frameKey;
+        if (isDeferred)
         {
-            QueuedPublication? queued;
-            lock (_publicationGate)
-            {
-                queued = _pendingPublication;
-                _pendingPublication = null;
-                if (queued is null) { _publishing = false; return; }
-            }
-            try
-            {
-                queued.CancellationToken.ThrowIfCancellationRequested();
-                // Rebuild the shared layout after the preceding batch establishes new completed boundaries.
-                var prepared = refreshPreview ? PreparePublication(queued.Prepared.RecognitionId, queued.Prepared.Epoch,
-                    queued.Prepared.Target, queued.Prepared.Result) : queued.Prepared;
-                if (refreshPreview) ShowPreview(prepared, queued.CancellationToken);
-                await AnalyzeAndPublishAsync(prepared, queued.CancellationToken).ConfigureAwait(false);
-                queued.CancellationToken.ThrowIfCancellationRequested();
-                queued.Completion.TrySetResult(IsCurrent(queued.Prepared.Epoch));
-            }
-            catch (OperationCanceledException exception)
-            {
-                queued.Completion.TrySetCanceled(exception.CancellationToken);
-            }
-            catch (Exception exception)
-            {
-                queued.Completion.TrySetException(exception);
-            }
-            refreshPreview = true;
+            var stampBeforePrepare = CapturePreferenceStamp();
+            prepared = _publisher.Prepare(queued.Prepared.RecognitionId, queued.Prepared.Epoch, queued.Prepared.Target, queued.Prepared.Result);
+            frameKey = BuildPreparedFrameKey(queued.Text, prepared.Analysis, stampBeforePrepare);
+            if (!TryBeginInFlight(frameKey, prepared.Epoch, stampBeforePrepare))
+                return false;
+            _publisher.ShowPreview(prepared, cancellationToken);
+        }
+        else
+        {
+            prepared = queued.Prepared;
+            frameKey = queued.FrameKey;
+        }
+
+        PhraseAnalysisOutcome? outcome = null;
+        var completedNormally = false;
+        try
+        {
+            outcome = await _publisher.AnalyzeAndPublishAsync(prepared, cancellationToken).ConfigureAwait(false);
+            completedNormally = true;
+            return IsCurrent(prepared.Epoch);
+        }
+        finally
+        {
+            FinalizeFrame(frameKey, prepared.Epoch, completedNormally ? outcome : null);
         }
     }
 
-    private async Task<WordRecognitionResult> RecognizeCoreAsync(
+    private Task<WordRecognitionResult> RecognizeCoreAsync(
         Guid recognitionId,
         WindowTarget activeTarget,
         CancellationToken cancellationToken)
     {
         var regionPixels = ReadRegionPixels(activeTarget);
-        return await _recognizer.RecognizeAsync(recognitionId, activeTarget, cancellationToken, regionPixels)
-            .ConfigureAwait(false);
+        return _recognizer.RecognizeAsync(recognitionId, activeTarget, cancellationToken, regionPixels);
     }
 
     /// <summary>Checks the current frame and reuses successful analysis without clearing its cache.</summary>
@@ -202,11 +244,15 @@ public sealed class WordOverlayApplicationService : IDisposable
             throw new BusinessRuleValidationException(ErrorCodes.TargetWindowUnavailable,
                 "The target window must be renderable before resuming reading.");
         var epoch = _sessionEpoch.Advance();
+        _publicationQueue.CancelCurrentAndPending();
+        ClearDeduplicationState();
+
         var recognitionId = Guid.NewGuid();
         var result = await RecognizeCoreAsync(recognitionId, activeTarget, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!IsCurrent(epoch)) return result;
-        _lastRecognizedText = GetRecognizedText(result.Lines);
+        if (!IsCurrent(epoch) || _publicationQueue.IsDisposed)
+            return result;
+
         await PublishAsync(recognitionId, epoch, activeTarget, result, cancellationToken).ConfigureAwait(false);
         return result;
     }
@@ -214,10 +260,20 @@ public sealed class WordOverlayApplicationService : IDisposable
     public void Suspend()
     {
         _sessionEpoch.Advance();
-        _overlay.Suspend();
+        ClearDeduplicationState();
+        _publicationQueue.CancelCurrentAndPending();
+        _publisher.Suspend();
     }
 
-    private Task PublishAsync(
+    public void Hide()
+    {
+        _sessionEpoch.Advance();
+        ClearDeduplicationState();
+        _publicationQueue.CancelCurrentAndPending();
+        _publisher.Hide();
+    }
+
+    private async Task PublishAsync(
         Guid recognitionId,
         SessionEpochSnapshot epoch,
         WindowTarget activeTarget,
@@ -225,124 +281,98 @@ public sealed class WordOverlayApplicationService : IDisposable
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var prepared = PreparePublication(recognitionId, epoch, activeTarget, result);
-        ShowPreview(prepared, cancellationToken);
-        return AnalyzeAndPublishAsync(prepared, cancellationToken);
-    }
-
-    private PreparedPublication PreparePublication(Guid recognitionId, SessionEpochSnapshot epoch, WindowTarget activeTarget, WordRecognitionResult result)
-    {
-        // First regroup characters into words in the frame coordinate system via the tokenizer (pure logic, coordinates unchanged), then map each word's union box to screen.
-        var analysis = _phraseOrchestrator.PrepareAnalysis(recognitionId, result.Lines);
-        var screenWords = _grouping.Group(analysis.Lines, analysis.Segments)
-            .Select(word =>
-            {
-                var map = (ScreenRect rect) =>
-                    CoordinateMapper.ToScreen(rect, result.FrameWidth, result.FrameHeight, activeTarget.Bounds);
-                var rects = word.Rects.Select(map).ToArray();
-                var sourceTokenLines = word.SourceTokenLines
-                    .Select(lines => (IReadOnlyList<SourceTokenLineGeometry>)lines
-                        .Select(line => line with { Bounds = map(line.Bounds) })
-                        .ToArray())
-                    .ToArray();
-                return word.WithRects(rects, sourceTokenLines);
-            })
-            .ToArray();
-
-        _pitchResolver?.ApplyTo(screenWords);
-        _diagnostics?.RecordTokens(recognitionId, activeTarget, screenWords);
-        return new PreparedPublication(recognitionId, epoch, activeTarget, result, screenWords, analysis);
-    }
-
-    private void ShowPreview(PreparedPublication prepared, CancellationToken cancellationToken)
-    {
-        var (recognitionId, epoch, activeTarget, result, screenWords, analysis) = prepared;
-        bool CanRender() => !cancellationToken.IsCancellationRequested && IsCurrent(epoch);
-        // Reproject cached annotations immediately; an OCR correction in one segment must not erase the others.
-        if (!IsCurrent(epoch))
-            return;
-        var cachedRun = _phraseOrchestrator.GetCachedAnalysis(analysis);
-        var effectiveWords = ApplyReadingOverrides(screenWords, cachedRun);
-        if (!ReferenceEquals(effectiveWords, screenWords))
-            _diagnostics?.RecordPublishedTokens(recognitionId, activeTarget, effectiveWords);
-        _overlay.Show(WordOverlaySession.Start(
-            activeTarget,
-            effectiveWords,
-            cachedRun.Groups.Select(group => ToScreen(group, result.FrameWidth, result.FrameHeight, activeTarget.Bounds)).ToArray(),
-            cachedRun.Warning,
-            cachedRun.Words,
-            cachedRun.SuccessfulSegmentIds,
-            cachedRun.Sentences), CanRender);
-    }
-
-    private async Task AnalyzeAndPublishAsync(PreparedPublication prepared, CancellationToken cancellationToken)
-    {
-        var (recognitionId, epoch, activeTarget, result, screenWords, analysis) = prepared;
-        bool CanRender() => !cancellationToken.IsCancellationRequested && IsCurrent(epoch);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!IsCurrent(epoch)) return;
-        var phraseRun = await _phraseOrchestrator
-            .AnalyzeAsync(analysis, cancellationToken)
-            .ConfigureAwait(false);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!IsCurrent(epoch))
+        var recognizedText = GetRecognizedText(result.Lines);
+        var stampBeforePrepare = CapturePreferenceStamp();
+        var prepared = _publisher.Prepare(recognitionId, epoch, activeTarget, result);
+        var frameKey = BuildPreparedFrameKey(recognizedText, prepared.Analysis, stampBeforePrepare);
+        if (!TryBeginInFlight(frameKey, epoch, stampBeforePrepare))
             return;
 
-        var phraseGroups = phraseRun.Groups
-            .Select(group => ToScreen(group, result.FrameWidth, result.FrameHeight, activeTarget.Bounds))
-            .ToArray();
-        var effectiveWords = ApplyReadingOverrides(screenWords, phraseRun);
-        _diagnostics?.RecordPhraseAnalysis(recognitionId, phraseRun.Outcome, phraseRun.Groups, phraseRun.Warning);
-        _diagnostics?.RecordPublishedTokens(recognitionId, activeTarget, effectiveWords);
-        _overlay.Show(WordOverlaySession.Start(
-            activeTarget,
-            effectiveWords,
-            phraseGroups,
-            phraseRun.Warning,
-            phraseRun.Words,
-            phraseRun.SuccessfulSegmentIds,
-            phraseRun.Sentences), CanRender);
+        _publisher.ShowPreview(prepared, cancellationToken);
+        PhraseAnalysisOutcome? outcome = null;
+        var completedNormally = false;
+        try
+        {
+            outcome = await _publisher.AnalyzeAndPublishAsync(prepared, cancellationToken).ConfigureAwait(false);
+            completedNormally = true;
+        }
+        finally
+        {
+            FinalizeFrame(frameKey, epoch, completedNormally ? outcome : null);
+        }
     }
 
-    private IReadOnlyList<GroupedWord> ApplyReadingOverrides(IReadOnlyList<GroupedWord> words, PhraseAnalysisRun run)
+    private object CapturePreferenceStamp()
     {
-        var overrides = new Dictionary<(string SegmentId, int SpanIndex), WordMeaningView>();
-        foreach (var meaning in run.Words)
-        {
-            if (meaning.HasOverriddenReading && meaning.SegmentId is { } segmentId
-                && meaning.SpanIndex is { } spanIndex && run.SuccessfulSegmentIds.Contains(segmentId))
-                overrides.TryAdd((segmentId, spanIndex), meaning);
-        }
-        if (overrides.Count == 0)
-            return words;
-
-        var changes = new List<(int Index, GroupedWord Word)>();
-        for (var i = 0; i < words.Count; i++)
-        {
-            var word = words[i];
-            if (word.SegmentId is not { } segmentId || word.SegmentSpanIndex is not { } spanIndex
-                || !overrides.TryGetValue((segmentId, spanIndex), out var meaning)
-                || meaning.Headword != word.Surface || meaning.Reading == word.Reading)
-                continue;
-            changes.Add((i, word.WithContextualReading(meaning.Reading)));
-        }
-        if (changes.Count == 0)
-            return words;
-
-        var correctedWords = changes.Select(change => change.Word).ToArray();
-        _pitchResolver?.ApplyTo(correctedWords);
-        var updatedWords = words.ToArray();
-        for (var i = 0; i < changes.Count; i++)
-            updatedWords[changes[i].Index] = correctedWords[i];
-        return updatedWords;
+        lock (_textStateGate)
+            return _preferenceStamp;
     }
 
-    public void Hide()
+    private RecognizedFrameKey CaptureCurrentFrameKey(string text)
     {
-        _sessionEpoch.Advance();
-        _lastRecognizedText = null;
-        _overlay.Hide();
+        lock (_textStateGate)
+        {
+            return new RecognizedFrameKey(
+                text,
+                _phraseOrchestrator.CurrentExplanationLanguage,
+                _phraseOrchestrator.CurrentSentenceTranslationEnabled,
+                _preferenceStamp);
+        }
+    }
+
+    private static RecognizedFrameKey BuildPreparedFrameKey(string text, PhraseAnalysisPlan plan, object preferenceStamp)
+        => new(text, plan.ExplanationLanguage, plan.IncludeSentenceTranslation, preferenceStamp);
+
+    private bool TryBeginInFlight(RecognizedFrameKey frameKey, SessionEpochSnapshot epoch, object stampBeforePrepare)
+    {
+        lock (_textStateGate)
+        {
+            if (_publicationQueue.IsDisposed || !IsCurrent(epoch))
+                return false;
+            _completedFrame = null;
+            _inFlightFrame = ReferenceEquals(stampBeforePrepare, _preferenceStamp)
+                ? new InFlightFrame(frameKey, epoch)
+                : null;
+            return true;
+        }
+    }
+
+    private void ClearInFlight(SessionEpochSnapshot epoch)
+    {
+        lock (_textStateGate)
+        {
+            if (_inFlightFrame?.Epoch == epoch)
+                _inFlightFrame = null;
+        }
+    }
+
+    private void ClearDeduplicationState()
+    {
+        lock (_textStateGate)
+        {
+            _completedFrame = null;
+            _inFlightFrame = null;
+        }
+    }
+
+    private void FinalizeFrame(RecognizedFrameKey frameKey, SessionEpochSnapshot epoch, PhraseAnalysisOutcome? outcome)
+    {
+        lock (_textStateGate)
+        {
+            if (_inFlightFrame?.Epoch == epoch)
+                _inFlightFrame = null;
+
+            if (_publicationQueue.IsDisposed
+                || outcome is null
+                || outcome == PhraseAnalysisOutcome.Cancelled
+                || !IsCurrent(epoch)
+                || !ReferenceEquals(frameKey.PreferenceStamp, _preferenceStamp)
+                || frameKey.ExplanationLanguage != _phraseOrchestrator.CurrentExplanationLanguage
+                || frameKey.SentenceTranslationEnabled != _phraseOrchestrator.CurrentSentenceTranslationEnabled)
+                return;
+
+            _completedFrame = frameKey;
+        }
     }
 
     private bool IsCurrent(SessionEpochSnapshot epoch) => _sessionEpoch.IsCurrent(epoch);
@@ -380,25 +410,6 @@ public sealed class WordOverlayApplicationService : IDisposable
             ? region.ToPixelRect(target.Bounds.Width, target.Bounds.Height)
             : null;
     }
-
-    private static PhraseGroupView ToScreen(PhraseGroupView group, int frameWidth, int frameHeight, ScreenRect windowBounds)
-        => new(
-            group.SessionGroupId,
-            group.Label,
-            group.Type,
-            group.Meaning,
-            group.Grammar,
-            group.ProviderOrder,
-            group.DistinctTokenCount,
-            group.Parts
-                .Select(part => new PhrasePartView(
-                    part.Rects.Select(rect => CoordinateMapper.ToScreen(rect, frameWidth, frameHeight, windowBounds)).ToArray())
-                {
-                    Surface = part.Surface,
-                    Reading = part.Reading,
-                    PitchAccents = part.PitchAccents,
-                })
-                .ToArray()) { SegmentId = group.SegmentId };
 }
 
 /// <summary>A confirmed local snapshot and its tracked publication; false completion means it was superseded.</summary>

@@ -5,7 +5,7 @@ using KotobaSenpai.Core.Geometry;
 namespace KotobaSenpai.Platform.Windows.Overlay;
 
 /// <summary>Positions click-through HWNDs over the physical virtual desktop.</summary>
-internal static class DesktopOverlayNativeHost
+public static class DesktopOverlayNativeHost
 {
     public static ScreenRect DesktopBounds => new(
         Native.GetSystemMetrics(76), Native.GetSystemMetrics(77),

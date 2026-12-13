@@ -10,7 +10,7 @@ using KotobaSenpai.Core.Updates;
 namespace KotobaSenpai.Platform.Windows.Updates;
 
 /// <summary>Downloads only versioned Windows installers from the project's public GitHub releases.</summary>
-public sealed class GitHubAppUpdateSource(HttpClient http, string downloadDirectory) : IAppUpdateSource, IDisposable
+public sealed class GitHubAppUpdateSource(HttpClient http, string downloadDirectory, bool ownsHttpClient = true) : IAppUpdateSource, IDisposable
 {
     public async Task<AppRelease?> CheckAsync(Version currentVersion, CancellationToken cancellationToken)
     {
@@ -113,7 +113,10 @@ public sealed class GitHubAppUpdateSource(HttpClient http, string downloadDirect
         }
     }
 
-    public void Dispose() => http.Dispose();
+    public void Dispose()
+    {
+        if (ownsHttpClient) http.Dispose();
+    }
 
     private sealed record ReleaseResponse(
         [property: JsonPropertyName("tag_name")] string? Tag,
