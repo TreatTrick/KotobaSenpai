@@ -17,6 +17,7 @@ public sealed class AutoRecognitionController : IAutoRecognitionController
     private readonly ISettingsService _settings;
     private readonly IUiThread _uiThread;
     private readonly ILogger? _logger;
+    private readonly LatestRecognizedFrame? _latestRecognizedFrame;
     private readonly Timer _timer;
     private int _tickPosted;
     private int _timerGeneration;
@@ -37,13 +38,15 @@ public sealed class AutoRecognitionController : IAutoRecognitionController
         ITargetWindowTracker tracker,
         ISettingsService settings,
         IUiThread uiThread,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        LatestRecognizedFrame? latestRecognizedFrame = null)
     {
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         _tracker = tracker ?? throw new ArgumentNullException(nameof(tracker));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _logger = logger;
         _uiThread = uiThread ?? throw new ArgumentNullException(nameof(uiThread));
+        _latestRecognizedFrame = latestRecognizedFrame;
         _timer = new Timer(_ => SchedulePoll(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -180,7 +183,9 @@ public sealed class AutoRecognitionController : IAutoRecognitionController
             if (!changed || onChange is null)
                 return;
 
+            var sequenceBefore = _latestRecognizedFrame?.CurrentSequence ?? 0;
             await onChange(cancellationToken);
+            SyncBaselineToConfirmedFrame(sequenceBefore, snapshot, region, frame, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -201,6 +206,33 @@ public sealed class AutoRecognitionController : IAutoRecognitionController
     {
         lock (_gate)
             if (_cancellation?.Token == cancellationToken) _baseline = null;
+    }
+
+    /// <summary>
+    /// Moves the comparison baseline onto the frame the OCR stabilization settled on, so the next poll of the finished
+    /// dialogue does not re-run OCR against the pre-typewriter trigger frame. The confirmed frame is adopted only when a
+    /// recognition actually advanced the sequence for this exact poll geometry and this poll is still the active run.
+    /// </summary>
+    private void SyncBaselineToConfirmedFrame(long sequenceBefore, TargetWindowSnapshot snapshot,
+        ScreenRect? region, CapturedFrame frame, CancellationToken cancellationToken)
+    {
+        if (_latestRecognizedFrame?.Current is not { } confirmed || confirmed.Sequence <= sequenceBefore)
+            return;
+        var resolvedCrop = CropRegion.Resolve(region, snapshot.Bounds.Width, snapshot.Bounds.Height);
+        if (confirmed.Handle != snapshot.Handle
+            || confirmed.Crop != resolvedCrop
+            || confirmed.ClientWidth != snapshot.Bounds.Width
+            || confirmed.ClientHeight != snapshot.Bounds.Height
+            || confirmed.Frame.Width != frame.Width
+            || confirmed.Frame.Height != frame.Height
+            || confirmed.Frame.CaptureGeneration != frame.CaptureGeneration)
+            return;
+        lock (_gate)
+        {
+            if (_cancellation?.Token != cancellationToken || cancellationToken.IsCancellationRequested)
+                return;
+            _baseline = new Baseline(snapshot.Handle, region, snapshot.Bounds.Width, snapshot.Bounds.Height, confirmed.Frame);
+        }
     }
 
     private int ReadIntervalMilliseconds()
