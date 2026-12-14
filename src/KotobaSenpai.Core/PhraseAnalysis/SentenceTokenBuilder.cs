@@ -72,6 +72,7 @@ public sealed class SentenceTokenBuilder
                 {
                     SpanIndex = localSpans.Count,
                     HasOverriddenReading = span.HasOverriddenReading,
+                    LocalPos = ExtractLocalPos(span),
                     CandidateReadings = ExtractCandidateReadings(span),
                     SkipLlmWordMeaning = IsBasicFunctionalWord(span),
                 });
@@ -89,6 +90,19 @@ public sealed class SentenceTokenBuilder
         => span.Tokens.Count == 1
             && BasicParticleCatalog.IsBasicFunctionalWord(
                 span.Surface, span.Tokens[0].PartsOfSpeech.Pos1, span.Tokens.Count);
+
+    /// <summary>
+    /// Extracts the head token's UniDic <c>Pos1</c> so the validator can restore it when the provider omits a redundant POS.
+    /// </summary>
+    private static string ExtractLocalPos(LookupSpan span)
+    {
+        var pos1 = span.Tokens[0].PartsOfSpeech.Pos1;
+        if (string.IsNullOrWhiteSpace(pos1)
+            || string.Equals(pos1, "*", StringComparison.Ordinal)
+            || string.Equals(pos1, "補助記号", StringComparison.Ordinal))
+            return string.Empty;
+        return pos1.Trim();
+    }
 
     private static IReadOnlyList<string> ExtractCandidateReadings(LookupSpan span)
     {

@@ -10,9 +10,14 @@ namespace KotobaSenpai.Platform.Windows.Llm;
 /// </summary>
 public static class PhraseGroupSchema
 {
-    public static JsonObject ForRequest(bool includeSentenceTranslation)
+    public static JsonObject ForRequest(bool includeSentenceTranslation, bool strictRequired = false)
     {
         var schema = (JsonObject)Root.DeepClone();
+        if (strictRequired)
+        {
+            schema["properties"]!["words"]!["items"]!["required"] =
+                new JsonArray("headword", "pos", "meaning", "grammar", "reading");
+        }
         if (includeSentenceTranslation)
         {
             schema["properties"]!.AsObject()["translation"] = new JsonObject { ["type"] = "string" };
@@ -68,7 +73,7 @@ public static class PhraseGroupSchema
                         ["grammar"] = new JsonObject { ["type"] = "string" },
                         ["reading"] = new JsonObject { ["type"] = "string" },
                     },
-                    ["required"] = new JsonArray("headword", "pos", "meaning", "grammar", "reading"),
+                    ["required"] = new JsonArray("headword", "meaning", "grammar"),
                     ["additionalProperties"] = false,
                 },
             },

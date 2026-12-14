@@ -73,9 +73,10 @@ public sealed class PhrasePromptBuilderTests
 
         Assert.Contains("Call the `return_groups` tool exactly once", system);
         Assert.Contains("Do not emit a plain-text or Markdown answer", system);
-        Assert.Contains("one JSON object with the top-level arrays `groups` and `words`", user);
+        Assert.Contains("top-level arrays `groups` and `words`", system);
         Assert.Contains("groups contains only meaningful multi-token combinations", system);
-        Assert.Contains("exactly one entry for every local word chunk", user);
+        Assert.Contains("exactly one entry for every local word chunk", system);
+        Assert.StartsWith("Segment text:", user, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -94,10 +95,10 @@ public sealed class PhrasePromptBuilderTests
         Assert.DoesNotContain("Call the `return_groups` tool", responses.SystemPrompt);
         Assert.DoesNotContain("Call the `return_groups` tool", gemini.SystemPrompt);
         Assert.DoesNotContain("Call the `return_groups` tool", geminiInteractions.SystemPrompt);
-        Assert.Contains("JSON object", chat.UserContent);
-        Assert.Contains("JSON object", responses.UserContent);
-        Assert.Contains("JSON object", gemini.UserContent);
-        Assert.Contains("JSON object", geminiInteractions.UserContent);
+        Assert.Contains("minified single-line JSON", chat.SystemPrompt);
+        Assert.Contains("minified single-line JSON", responses.SystemPrompt);
+        Assert.Contains("minified single-line JSON", gemini.SystemPrompt);
+        Assert.Contains("minified single-line JSON", geminiInteractions.SystemPrompt);
     }
 
     [Theory]
@@ -148,21 +149,29 @@ public sealed class PhrasePromptBuilderTests
             [Ref(Token("表")), new SentenceTokenReference(1, 0, 1, 1, Token("に"), [new ScreenRect(10, 0, 10, 20)])],
             [span, kanaSpan]);
 
-        var (_, user) = _builder.Build(request);
+        var (system, user) = _builder.Build(request);
 
-        Assert.Contains("`headword`, `pos`, `meaning`, `grammar`, and `reading` in that order", user);
-        Assert.Contains("ALWAYS write its exact full hiragana reading", user);
-        Assert.Contains("for chunks with no kanji, set `reading` to the empty string \"\"", user);
+        Assert.Contains("ALWAYS include `reading` with its exact full hiragana reading", system);
+        Assert.Contains("for chunks with no kanji, omit `reading`", system);
+        Assert.Contains("Omit `pos` when the token's UniDic `pos1` from the token table already matches context", system);
         Assert.Contains("l0:t0|表|表|?|pos1|cType|cForm\n", user);
         Assert.Contains("表|?|l0:t0|candidates:おもて,ひょう\n", user);
         Assert.Contains("に|に|l0:t1\n", user);
 
+        var strictSystem = _builder.Build(request, LlmPromptProfile.OpenAiResponses).SystemPrompt;
+        Assert.Contains("`headword`, `pos`, `meaning`, `grammar`, and `reading` in that order", strictSystem);
+        Assert.Contains("Set `pos` to the empty string \"\"", strictSystem);
+        Assert.Contains("for chunks with no kanji, set `reading` to the empty string \"\"", strictSystem);
+
         var wordProps = PhraseGroupSchema.Root["properties"]!["words"]!["items"]!["properties"]!.AsObject()
             .Select(pair => pair.Key).ToArray();
-        var required = PhraseGroupSchema.Root["properties"]!["words"]!["items"]!["required"]!.AsArray()
+        var compactRequired = PhraseGroupSchema.ForRequest(includeSentenceTranslation: false)["properties"]!["words"]!["items"]!["required"]!.AsArray()
+            .Select(node => node!.GetValue<string>()).ToArray();
+        var strictRequired = PhraseGroupSchema.ForRequest(includeSentenceTranslation: false, strictRequired: true)["properties"]!["words"]!["items"]!["required"]!.AsArray()
             .Select(node => node!.GetValue<string>()).ToArray();
         Assert.Equal(["headword", "pos", "meaning", "grammar", "reading"], wordProps);
-        Assert.Equal(["headword", "pos", "meaning", "grammar", "reading"], required);
+        Assert.Equal(["headword", "meaning", "grammar"], compactRequired);
+        Assert.Equal(["headword", "pos", "meaning", "grammar", "reading"], strictRequired);
     }
 
     private static SentenceTokenReference Ref(Token? token = null)
@@ -181,8 +190,8 @@ public sealed class PhrasePromptBuilderTests
         Assert.Contains("l0:t1|に|に|に|pos1|cType|cForm\n", user);
         Assert.Contains("昨日|きのう|l0:t0\n", user);
         Assert.DoesNotContain("に|に|l0:t1", user);
-        Assert.Contains("never return entries for them", user);
-        Assert.DoesNotContain("including particles and auxiliaries", user);
+        Assert.Contains("never return entries for them", system);
+        Assert.DoesNotContain("including particles and auxiliaries", system);
         Assert.Contains("Target explanation language: \"" + language + "\"", system);
     }
 
@@ -191,11 +200,43 @@ public sealed class PhrasePromptBuilderTests
     [InlineData("Korean")]
     public void Prompt_keeps_basic_particles_for_custom_explanation_languages(string language)
     {
-        var (_, user) = _builder.Build(PairRequest(language));
+        var (system, user) = _builder.Build(PairRequest(language));
 
         Assert.Contains("に|に|l0:t1", user);
-        Assert.Contains("including particles and auxiliaries", user);
-        Assert.DoesNotContain("never return entries for them", user);
+        Assert.Contains("including particles and auxiliaries", system);
+        Assert.DoesNotContain("never return entries for them", system);
+    }
+
+    [Fact]
+    public void System_prompt_stays_identical_across_distinct_segments_and_skips_unreferenced_punctuation_tokens()
+    {
+        var quotedPunctuation = new Token("「", "「", "「", "*", "*", "*", new PartsOfSpeech("補助記号", "", "", ""), "", "", "", 0);
+        var referencedSymbol = new Token("？", "？", "？", "*", "*", "*", new PartsOfSpeech("補助記号", "", "", ""), "", "", "", 3);
+        var first = new PhraseAnalysisRequest(
+            Guid.Parse("0123456789abcdef0123456789abcdef"),
+            "s0",
+            "「明日？」",
+            [
+                RefAt(0, quotedPunctuation),
+                RefAt(1, Token("明日")),
+                RefAt(2, referencedSymbol),
+                RefAt(3, new Token("」", "」", "」", "*", "*", "*", new PartsOfSpeech("補助記号", "", "", ""), "", "", "", 4)),
+            ],
+            [
+                new LocalSpanSummary("明日", "アシタ", "明日", [SentenceTokenId.Parse("l0:t1")]),
+                new LocalSpanSummary("？", "*", "？", [SentenceTokenId.Parse("l0:t2")]),
+            ]);
+        var second = Request(Segment("昨日"));
+
+        var builtFirst = _builder.Build(first, LlmPromptProfile.GeminiInteractions);
+        var builtSecond = _builder.Build(second, LlmPromptProfile.GeminiInteractions);
+
+        Assert.Equal(builtSecond.SystemPrompt, builtFirst.SystemPrompt);
+        Assert.StartsWith("Segment text:「明日？」\n", builtFirst.UserContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("l0:t0|「", builtFirst.UserContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("l0:t3|」", builtFirst.UserContent, StringComparison.Ordinal);
+        Assert.Contains("l0:t1|明日|", builtFirst.UserContent, StringComparison.Ordinal);
+        Assert.Contains("l0:t2|？|", builtFirst.UserContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -347,6 +388,19 @@ public sealed class PhraseResponseParserTests
         Assert.Equal("forehead", word.Meaning);
     }
 
+    [Theory]
+    [InlineData("", "")]
+    [InlineData(",\"pos\":null", "")]
+    [InlineData(",\"pos\":123", "")]
+    [InlineData(",\"pos\":\"固有名詞\"", "固有名詞")]
+    public void Reads_optional_pos_without_failing_the_word(string field, string expected)
+    {
+        using var json = JsonDocument.Parse("""[{"headword":"青子","meaning":"Aoko","grammar":"character name" """ + field + "}]");
+        var word = Assert.Single(_parser.ParseWords(json.RootElement));
+        Assert.Equal(expected, word.Pos);
+        Assert.Equal("Aoko", word.Meaning);
+    }
+
     [Fact]
     public void Rejects_word_missing_headword()
     {
@@ -461,7 +515,7 @@ public sealed class LlmProtocolTests
         Assert.True(root.TryGetProperty("tools", out var tools));
         var tool = tools[0];
         Assert.Equal("return_groups", tool.GetProperty("name").GetString());
-        AssertRequiredReadingField(tool.GetProperty("input_schema"));
+        AssertCompactWordSchema(tool.GetProperty("input_schema"));
         Assert.True(root.TryGetProperty("tool_choice", out var toolChoice));
         Assert.Equal("tool", toolChoice.GetProperty("type").GetString());
         Assert.Equal("return_groups", toolChoice.GetProperty("name").GetString());
@@ -547,6 +601,15 @@ public sealed class LlmProtocolTests
     {
         var protocol = new AnthropicMessagesProtocol();
         Assert.Throws<PhraseResponseException>(() => protocol.ExtractGroupsJson("""{"content":[{"type":"text","text":"{}"}]}"""));
+    }
+
+    private static void AssertCompactWordSchema(JsonElement schema)
+    {
+        var word = schema.GetProperty("properties").GetProperty("words").GetProperty("items");
+        Assert.Equal("string", word.GetProperty("properties").GetProperty("pos").GetProperty("type").GetString());
+        Assert.Equal("string", word.GetProperty("properties").GetProperty("reading").GetProperty("type").GetString());
+        Assert.Equal(["headword", "meaning", "grammar"],
+            word.GetProperty("required").EnumerateArray().Select(field => field.GetString()!).ToArray());
     }
 
     private static void AssertRequiredReadingField(JsonElement schema)

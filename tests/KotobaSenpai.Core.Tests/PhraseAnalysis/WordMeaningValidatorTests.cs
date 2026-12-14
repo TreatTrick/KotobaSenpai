@@ -1,3 +1,6 @@
+using KotobaSenpai.Core.Dictionary;
+using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Tokenization;
 
@@ -103,10 +106,103 @@ public sealed class WordMeaningValidatorTests
         Assert.Equal(1, result.DroppedCount);
     }
 
-    private static LocalSpanSummary Span(string surface, int spanIndex, bool skipped = false)
+    [Fact]
+    public void Blank_or_omitted_pos_falls_back_to_local_pos_and_preserves_explicit_overrides()
+    {
+        var spans = new[]
+        {
+            Span("分かって", 0, localPos: "動詞"),
+            Span("青子", 1, localPos: "名詞"),
+        };
+        var parsed = new[]
+        {
+            new ParsedWordMeaning("分かって", "", "understand", "continuative verb with て", "わかって"),
+            new ParsedWordMeaning("青子", "固有名詞", "Aoko", "character name", "あおこ"),
+        };
+
+        var result = WordMeaningValidator.ValidateAndBuild(parsed, spans);
+
+        Assert.Equal(2, result.ValidWords.Count);
+        Assert.Equal("動詞", result.ValidWords[0].Pos);
+        Assert.Equal("固有名詞", result.ValidWords[1].Pos);
+        Assert.Empty(result.Warnings);
+        Assert.Equal(0, result.DroppedCount);
+    }
+
+    [Fact]
+    public void Blank_pos_is_rejected_when_local_pos_is_missing_or_explicit_pos_overflows()
+    {
+        var spans = new[]
+        {
+            Span("謎", 0, localPos: ""),
+            Span("本", 1, localPos: "名詞"),
+        };
+        var parsed = new[]
+        {
+            new ParsedWordMeaning("謎", "", "mystery", "noun"),
+            new ParsedWordMeaning("本", new string('あ', ParsedWordMeaning.MaxPosLength + 1), "book", "noun"),
+        };
+
+        var result = WordMeaningValidator.ValidateAndBuild(parsed, spans);
+
+        Assert.Empty(result.ValidWords);
+        Assert.Equal(2, result.DroppedCount);
+        Assert.Contains(result.Warnings, warning => warning.Contains("missing pos", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, warning => warning.Contains("pos too long", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Sentence_token_builder_populates_local_pos_except_for_wildcard_or_punctuation()
+    {
+        var tokenizer = new ScriptedTokenizer(
+        [
+            ("明日", "名詞"),
+            ("謎", "*"),
+            ("。", "補助記号"),
+        ]);
+        var builder = new SentenceTokenBuilder(tokenizer, new PerTokenSpanResolver());
+        var line = new OcrLine(
+        [
+            new OcrWord("明", new ScreenRect(0, 0, 10, 20)),
+            new OcrWord("日", new ScreenRect(10, 0, 10, 20)),
+            new OcrWord("謎", new ScreenRect(20, 0, 10, 20)),
+            new OcrWord("。", new ScreenRect(30, 0, 10, 20)),
+        ]);
+
+        var tokens = builder.Build([line], new SentenceSegment([0]));
+
+        Assert.Equal("名詞", tokens.LocalSpans[0].LocalPos);
+        Assert.Equal(string.Empty, tokens.LocalSpans[1].LocalPos);
+        Assert.Equal(string.Empty, tokens.LocalSpans[2].LocalPos);
+    }
+
+    private static LocalSpanSummary Span(string surface, int spanIndex, bool skipped = false, string localPos = "")
         => new(surface, surface, surface, [SentenceTokenId.Parse($"l0:t{spanIndex}")])
         {
             SpanIndex = spanIndex,
             SkipLlmWordMeaning = skipped,
+            LocalPos = localPos,
         };
+
+    private sealed class ScriptedTokenizer(IReadOnlyList<(string Surface, string Pos1)> entries) : ITokenizer
+    {
+        public IReadOnlyList<Token> Tokenize(string? text)
+        {
+            var tokens = new List<Token>(entries.Count);
+            var offset = 0;
+            foreach (var (surface, pos1) in entries)
+            {
+                tokens.Add(new Token(surface, surface, surface, surface, surface, surface,
+                    new PartsOfSpeech(pos1, "", "", ""), "", "", "", offset));
+                offset += surface.Length;
+            }
+            return tokens;
+        }
+    }
+
+    private sealed class PerTokenSpanResolver : ITokenSpanResolver
+    {
+        public IReadOnlyList<LookupSpan> Resolve(IReadOnlyList<Token> tokens)
+            => tokens.Select(token => new LookupSpan([token], token.Surface, [])).ToArray();
+    }
 }

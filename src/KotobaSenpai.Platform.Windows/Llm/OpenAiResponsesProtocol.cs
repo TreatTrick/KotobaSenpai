@@ -44,7 +44,7 @@ public sealed class OpenAiResponsesProtocol : ILlmProtocol
             {
                 ["type"] = "json_schema",
                 ["name"] = "return_groups",
-                ["schema"] = PhraseGroupSchema.ForRequest(options.IncludeSentenceTranslation),
+                ["schema"] = PhraseGroupSchema.ForRequest(options.IncludeSentenceTranslation, strictRequired: true),
                 ["strict"] = true,
             },
         };

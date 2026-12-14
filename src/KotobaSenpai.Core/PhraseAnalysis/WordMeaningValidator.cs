@@ -61,7 +61,10 @@ public static class WordMeaningValidator
                 silentEchoRemaining[parsed.Headword] = remaining - 1;
                 continue;
             }
-            var reason = FirstInvalidReason(parsed, span);
+            var effectivePos = span is not null && string.IsNullOrWhiteSpace(parsed.Pos)
+                ? span.LocalPos
+                : parsed.Pos;
+            var reason = FirstInvalidReason(parsed, span, effectivePos);
             if (reason is not null)
             {
                 warnings.Add($"Dropping word '{parsed.Headword}': {reason}");
@@ -73,7 +76,7 @@ public static class WordMeaningValidator
             var overrideReading = GetReadingOverride(parsed, local, warnings);
             var pitchUnknown = local.HasOverriddenReading || overrideReading is not null;
             valid.Add(new WordMeaningView(local.Surface, overrideReading ?? local.Reading,
-                parsed.Pos, parsed.Meaning, parsed.Grammar, pitchUnknown ? [] : local.PitchAccents)
+                effectivePos.Trim(), parsed.Meaning, parsed.Grammar, pitchUnknown ? [] : local.PitchAccents)
             {
                 SpanIndex = local.SpanIndex,
                 HasOverriddenReading = pitchUnknown,
@@ -98,7 +101,7 @@ public static class WordMeaningValidator
         return reading;
     }
 
-    private static string? FirstInvalidReason(ParsedWordMeaning word, LocalSpanSummary? span)
+    private static string? FirstInvalidReason(ParsedWordMeaning word, LocalSpanSummary? span, string? effectivePos)
     {
         if (string.IsNullOrWhiteSpace(word.Headword))
             return "missing headword";
@@ -106,14 +109,16 @@ public static class WordMeaningValidator
             return "headword too long";
         if (span is null)
             return "no remaining local span for this headword";
-        if (string.IsNullOrWhiteSpace(word.Pos))
+        if (word.Pos.Length > ParsedWordMeaning.MaxPosLength)
+            return "pos too long";
+        if (string.IsNullOrWhiteSpace(effectivePos))
             return "missing pos";
+        if (effectivePos.Length > ParsedWordMeaning.MaxPosLength)
+            return "pos too long";
         if (string.IsNullOrWhiteSpace(word.Meaning))
             return "missing meaning";
         if (string.IsNullOrWhiteSpace(word.Grammar))
             return "missing grammar explanation";
-        if (word.Pos.Length > ParsedWordMeaning.MaxPosLength)
-            return "pos too long";
         if (word.Meaning.Length > ParsedWordMeaning.MaxMeaningLength)
             return "meaning too long";
         if (word.Grammar.Length > ParsedWordMeaning.MaxGrammarLength)

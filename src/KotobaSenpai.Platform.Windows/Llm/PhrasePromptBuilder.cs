@@ -50,11 +50,19 @@ public sealed class PhrasePromptBuilder
         Basic particles and basic auxiliaries are deliberately absent from that chunk table and are explained locally: never return entries for them, even though they still appear in the segment text and the token table.
         """;
 
-    private const string WordsRules = """
+    private const string StrictWordsRules = """
         Each entry must contain only `headword`, `pos`, `meaning`, `grammar`, and `reading` in that order.
         Copy `headword` exactly from the chunk's surface. Keep entries for repeated headwords in the same order as their occurrences in the table.
-        First determine `pos`, `meaning` (single best contextual meaning), and `grammar` (concise grammar explanation) from the sentence context; both explanation fields must use the target explanation language.
+        First determine `pos`, `meaning` (full contextual meaning), and `grammar` (clear, complete contextual grammar explanation) from the sentence context; both explanation fields must use the target explanation language. Set `pos` to the empty string "" when the token's UniDic `pos1` from the token table already matches context; otherwise write concise Japanese POS notation (such as 自動・五段 or 形状詞).
         Then set `reading` to match that contextual meaning: for every chunk containing kanji, ALWAYS write its exact full hiragana reading (including any okurigana) — never leave `reading` empty for a kanji chunk (when `?` is shown instead of a local reading or `candidates:` lists multiple readings, select the reading matching the sentence context, or supply another valid reading if context requires one); for chunks with no kanji, set `reading` to the empty string "".
+        Do not omit chunks or add entries for anything not in the table.
+        """;
+
+    private const string CompactWordsRules = """
+        Each entry must contain `headword`, `meaning`, and `grammar`, plus `pos` and `reading` only when needed.
+        Copy `headword` exactly from the chunk's surface. Keep entries for repeated headwords in the same order as their occurrences in the table.
+        First determine `pos`, `meaning` (full contextual meaning), and `grammar` (clear, complete contextual grammar explanation) from the sentence context; both explanation fields must use the target explanation language. Omit `pos` when the token's UniDic `pos1` from the token table already matches context; include `pos` (in concise Japanese POS notation such as 自動・五段 or 形状詞) only when refining or correcting it.
+        Then set `reading` to match that contextual meaning: for every chunk containing kanji, ALWAYS include `reading` with its exact full hiragana reading (including any okurigana) — never omit `reading` or leave it empty for a kanji chunk (when `?` is shown instead of a local reading or `candidates:` lists multiple readings, select the reading matching the sentence context, or supply another valid reading if context requires one); for chunks with no kanji, omit `reading` (or set it to "").
         Do not omit chunks or add entries for anything not in the table.
         """;
 
@@ -69,32 +77,51 @@ public sealed class PhrasePromptBuilder
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var (outputInstruction, userInstruction) = OutputInstructions(profile);
-        var systemPrompt = string.Join('\n', "You analyze Japanese visual-novel text for teaching value.",
+        // Basic particles/auxiliaries stay in the segment text and token table for full grammatical context, but are
+        // omitted from the requested words[] chunks once the request carries a local glossary for them.
+        var skipBasicFunctionalWords = request.SkipsBasicParticles;
+        var outputInstruction = OutputInstruction(profile);
+        var wordsRules = profile == LlmPromptProfile.OpenAiResponses ? StrictWordsRules : CompactWordsRules;
+
+        var systemParts = new List<string>(10)
+        {
+            "You analyze Japanese visual-novel text for teaching value.",
             outputInstruction,
             request.IncludeSentenceTranslation
-                ? "The result must contain exactly the top-level arrays `groups` and `words` and the string `translation`, with no other top-level fields."
-                : "The result must contain exactly two top-level arrays, `groups` and `words`, and no other top-level fields.",
-            GroupInstructions, LanguageInstructions,
-            request.IncludeSentenceTranslation
-                ? "Write `translation` exclusively in the target explanation language. Translate the complete segment naturally and faithfully, preserving negation and conditions. Do not invent character names or plot details. Return an empty string if no translation is available."
-                : string.Empty,
-            "Target explanation language: " + JsonSerializer.Serialize(request.ExplanationLanguage, LanguageJsonOptions));
+                ? "The result must contain only the top-level arrays `groups` and `words` and the string `translation`, with no other top-level fields."
+                : "The result must contain only two top-level arrays, `groups` and `words`, and no other top-level fields.",
+            GroupInstructions,
+            LanguageInstructions,
+            skipBasicFunctionalWords
+                ? WordsEntryInstructionWithoutBasicFunctionalWords
+                : WordsEntryInstruction,
+            wordsRules,
+        };
+        if (request.IncludeSentenceTranslation)
+        {
+            systemParts.Add(
+                "Write `translation` exclusively in the target explanation language. Translate the complete segment naturally and faithfully, preserving negation and conditions. Do not invent character names or plot details. Return an empty string if no translation is available.");
+        }
+        systemParts.Add("Target explanation language: " + JsonSerializer.Serialize(request.ExplanationLanguage, LanguageJsonOptions));
+        var systemPrompt = string.Join('\n', systemParts);
 
         var ambiguousTokenIds = new HashSet<SentenceTokenId>(
             request.LocalSpans
                 .Where(span => span.CandidateReadings.Count >= 2)
                 .SelectMany(span => span.TokenIds));
+        var spanTokenIds = request.LocalSpans
+            .SelectMany(span => span.TokenIds)
+            .ToHashSet();
 
-        // Basic particles/auxiliaries stay in the segment text and token table for full grammatical context, but are
-        // omitted from the requested words[] chunks once the request carries a local glossary for them.
-        var skipBasicFunctionalWords = request.SkipsBasicParticles;
-
-        var userContent = new StringBuilder(userInstruction).Append('\n');
+        var userContent = new StringBuilder();
         userContent.Append("Segment text:").Append(request.SegmentText).Append('\n');
         userContent.Append("token table (id/surface/lemma/reading/pos1/cType/cForm):").Append('\n');
         foreach (var token in request.Tokens)
         {
+            // Keep punctuation in Segment text for reading context, but skip unreferenced symbol rows to trim input tokens.
+            if (string.Equals(token.Token.PartsOfSpeech.Pos1, "補助記号", StringComparison.Ordinal)
+                && !spanTokenIds.Contains(token.Id))
+                continue;
             var tokenReading = ambiguousTokenIds.Contains(token.Id) ? "?" : token.Token.Reading;
             userContent.Append(token.Id).Append('|').Append(token.Token.Surface).Append('|')
                 .Append(token.Token.Lemma).Append('|').Append(tokenReading).Append('|')
@@ -114,10 +141,6 @@ public sealed class PhrasePromptBuilder
                 userContent.Append("|candidates:").Append(string.Join(",", span.CandidateReadings));
             userContent.Append('\n');
         }
-        userContent.Append(skipBasicFunctionalWords
-            ? WordsEntryInstructionWithoutBasicFunctionalWords
-            : WordsEntryInstruction).Append('\n');
-        userContent.Append(WordsRules).Append('\n');
 
         var content = userContent.ToString();
         if (Encoding.UTF8.GetByteCount(content) > MaxBodyBytes)
@@ -126,24 +149,19 @@ public sealed class PhrasePromptBuilder
         return (systemPrompt, content);
     }
 
-    private static (string SystemInstruction, string UserInstruction) OutputInstructions(LlmPromptProfile profile)
+    private static string OutputInstruction(LlmPromptProfile profile)
         => profile switch
         {
-            LlmPromptProfile.AnthropicMessages => (
-                "Call the `return_groups` tool exactly once and put the complete answer in its input. Do not emit a plain-text or Markdown answer.",
-                "Call the `return_groups` tool now. Its input must be exactly one JSON object with the top-level arrays `groups` and `words`; `groups` may be empty. Do not return JSON as normal assistant text."),
-            LlmPromptProfile.OpenAiChatCompletions => (
-                "Return exactly one JSON object following the supplied JSON structure example as assistant content. Do not call tools and do not emit Markdown or other text.",
-                "Return exactly one JSON object with the top-level arrays `groups` and `words`, even when `groups` is empty. Do not call tools. Follow the supplied JSON structure exactly."),
-            LlmPromptProfile.OpenAiResponses => (
-                "Return exactly one JSON object matching the `text.format` schema as output text. Do not call tools and do not emit Markdown or other text.",
-                "Return exactly one JSON object with the top-level arrays `groups` and `words`, even when `groups` is empty. Do not call tools. Follow the `text.format` schema exactly."),
-            LlmPromptProfile.GeminiGenerateContent => (
-                "Return exactly one JSON object matching the response JSON schema as plain JSON text. Do not call tools and do not emit Markdown or other text.",
-                "Return exactly one JSON object with the top-level arrays `groups` and `words`, even when `groups` is empty. Do not call tools. Follow the response JSON schema exactly."),
-            LlmPromptProfile.GeminiInteractions => (
-                "Return exactly one JSON object matching the `response_format` JSON schema as plain JSON text. Do not call tools and do not emit Markdown or other text.",
-                "Return exactly one JSON object with the top-level arrays `groups` and `words`, even when `groups` is empty. Do not call tools. Follow the `response_format` JSON schema exactly."),
+            LlmPromptProfile.AnthropicMessages =>
+                "Call the `return_groups` tool exactly once and put the complete answer in its input as a JSON object with the top-level arrays `groups` and `words` (`groups` may be empty). Do not emit a plain-text or Markdown answer.",
+            LlmPromptProfile.OpenAiChatCompletions =>
+                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) following the supplied JSON structure example with the top-level arrays `groups` and `words` (`groups` may be empty) as assistant content. Do not call tools and do not emit Markdown or other text.",
+            LlmPromptProfile.OpenAiResponses =>
+                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) matching the `text.format` schema with the top-level arrays `groups` and `words` (`groups` may be empty) as output text. Do not call tools and do not emit Markdown or other text.",
+            LlmPromptProfile.GeminiGenerateContent =>
+                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) matching the response JSON schema with the top-level arrays `groups` and `words` (`groups` may be empty) as plain JSON text. Do not call tools and do not emit Markdown or other text.",
+            LlmPromptProfile.GeminiInteractions =>
+                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) matching the `response_format` JSON schema with the top-level arrays `groups` and `words` (`groups` may be empty) as plain JSON text. Do not call tools and do not emit Markdown or other text.",
             _ => throw new ArgumentOutOfRangeException(nameof(profile), profile, "Unknown LLM prompt profile."),
         };
 }
