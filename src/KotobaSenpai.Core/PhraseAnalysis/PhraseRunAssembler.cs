@@ -210,6 +210,7 @@ internal sealed class PhraseRunAssembler
     private static bool LocalSpanContentMatches(LocalSpanSummary left, LocalSpanSummary right)
         => left.Surface == right.Surface
             && left.Reading == right.Reading
+            && left.LocalPos == right.LocalPos
             && left.LookupKey == right.LookupKey
             && left.HasOverriddenReading == right.HasOverriddenReading
             && left.SkipLlmWordMeaning == right.SkipLlmWordMeaning

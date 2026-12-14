@@ -52,7 +52,9 @@ public sealed class PhraseResponseParser
         foreach (var element in words.EnumerateArray())
         {
             var headword = Str(element, "headword");
-            var pos = Str(element, "pos");
+            var pos = element.TryGetProperty("pos", out var posValue) && posValue.ValueKind == JsonValueKind.String
+                ? posValue.GetString()!
+                : string.Empty;
             var meaning = Str(element, "meaning");
             var grammar = Str(element, "grammar");
             var reading = element.TryGetProperty("reading", out var value) && value.ValueKind == JsonValueKind.String
