@@ -4,6 +4,7 @@ using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Platform.Windows.AutoRecognition;
+using KotobaSenpai.Platform.Windows.Capture;
 
 namespace KotobaSenpai.Platform.Windows.Tests;
 
@@ -166,6 +167,222 @@ public sealed class AutoRecognitionControllerTests
         Assert.Equal(1, callbackCount);
         controller.Dispose();
     }
+
+    [Fact]
+    public async Task Post_stabilization_confirmation_advances_the_baseline_without_a_second_ocr_cycle()
+    {
+        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var trigger = Filled(255);
+        var settled = Filled(128);
+        var later = Filled(200);
+        // The trigger frame still shows a half-typed line; the confirmation settles on a different frame.
+        var capture = new SequencedCapture(Blank(), trigger, settled, later);
+        using var confirmedFrame = new LatestRecognizedFrame();
+        using var controller = new AutoRecognitionController(capture, new FakeTracker(target), new FakeSettings(),
+            new InlineUiThread(), latestRecognizedFrame: confirmedFrame);
+        var changes = 0;
+        controller.Start(target, _ =>
+        {
+            changes++;
+            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            return Task.CompletedTask;
+        });
+
+        await controller.PollOnceAsync();
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+
+        // The settled screen was already recognized, so polling it again must not start a second OCR cycle.
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+
+        // A genuinely new frame still triggers.
+        await controller.PollOnceAsync();
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public async Task A_confirmation_that_recognized_nothing_keeps_the_trigger_frame_baseline()
+    {
+        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var trigger = Filled(255);
+        var settled = Filled(128);
+        var capture = new SequencedCapture(Blank(), trigger, settled);
+        using var confirmedFrame = new LatestRecognizedFrame();
+        using var controller = new AutoRecognitionController(capture, new FakeTracker(target), new FakeSettings(),
+            new InlineUiThread(), latestRecognizedFrame: confirmedFrame);
+        var changes = 0;
+        controller.Start(target, _ =>
+        {
+            changes++;
+            return Task.CompletedTask;
+        });
+
+        await controller.PollOnceAsync();
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+
+        // No recognition advanced the sequence, so the trigger frame stays the baseline and the settled frame differs.
+        await controller.PollOnceAsync();
+        Assert.Equal(2, changes);
+    }
+
+    [Theory]
+    [InlineData("handle")]
+    [InlineData("crop")]
+    [InlineData("client-size")]
+    [InlineData("frame-size")]
+    [InlineData("generation")]
+    public async Task An_incompatible_confirmed_frame_never_advances_the_baseline(string mismatch)
+    {
+        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var trigger = Filled(255);
+        var settled = Filled(128);
+        var capture = new SequencedCapture(Blank(), trigger, settled, settled);
+        using var confirmedFrame = new LatestRecognizedFrame();
+        using var controller = new AutoRecognitionController(capture, new FakeTracker(target), new FakeSettings(),
+            new InlineUiThread(), latestRecognizedFrame: confirmedFrame);
+        var changes = 0;
+        controller.Start(target, _ =>
+        {
+            changes++;
+            confirmedFrame.Record(
+                mismatch == "handle" ? (nint)43 : target.Handle,
+                mismatch == "crop" ? new ScreenRect(0, 0, 1, 1) : null,
+                mismatch == "client-size" ? 3 : 2,
+                1,
+                mismatch switch
+                {
+                    "frame-size" => new CapturedFrame(4, 1, new byte[16]),
+                    "generation" => new CapturedFrame(2, 1, Filled(128).Bgra32.ToArray(), 5),
+                    _ => settled,
+                });
+            return Task.CompletedTask;
+        });
+
+        await controller.PollOnceAsync();
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+
+        // The baseline stayed on the trigger frame, so the settled frame still differs from it.
+        await controller.PollOnceAsync();
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public async Task A_failed_confirmation_clears_the_baseline_instead_of_syncing_a_frame()
+    {
+        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var settled = Filled(128);
+        var capture = new SequencedCapture(Blank(), Filled(255), Filled(200));
+        using var confirmedFrame = new LatestRecognizedFrame();
+        using var controller = new AutoRecognitionController(capture, new FakeTracker(target), new FakeSettings(),
+            new InlineUiThread(), latestRecognizedFrame: confirmedFrame);
+        var changes = 0;
+        controller.Start(target, _ =>
+        {
+            changes++;
+            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            throw new InvalidOperationException("OCR failed.");
+        });
+
+        await controller.PollOnceAsync();
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+
+        // The baseline was cleared, so the next arbitrary frame only establishes a new one.
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public async Task A_cancelled_confirmation_clears_the_baseline_instead_of_syncing_a_frame()
+    {
+        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var settled = Filled(128);
+        var capture = new SequencedCapture(Blank(), Filled(255), Filled(200));
+        using var confirmedFrame = new LatestRecognizedFrame();
+        using var controller = new AutoRecognitionController(capture, new FakeTracker(target), new FakeSettings(),
+            new InlineUiThread(), latestRecognizedFrame: confirmedFrame);
+        var changes = 0;
+        controller.Start(target, _ =>
+        {
+            changes++;
+            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            throw new OperationCanceledException();
+        });
+
+        await controller.PollOnceAsync();
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public async Task Stopping_while_awaiting_the_confirmation_skips_the_baseline_sync()
+    {
+        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var settled = Filled(128);
+        var capture = new SequencedCapture(Blank(), Filled(255), Filled(200));
+        using var confirmedFrame = new LatestRecognizedFrame();
+        using var controller = new AutoRecognitionController(capture, new FakeTracker(target), new FakeSettings(),
+            new InlineUiThread(), latestRecognizedFrame: confirmedFrame);
+        var changes = 0;
+        controller.Start(target, _ =>
+        {
+            changes++;
+            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            controller.Stop();
+            return Task.CompletedTask;
+        });
+
+        await controller.PollOnceAsync();
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+        Assert.False(controller.IsRunning);
+
+        // A restarted run establishes its own baseline instead of adopting the stopped run's frame.
+        controller.Start(target);
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public async Task A_swallowed_failure_that_cleared_the_latest_frame_keeps_the_trigger_frame_baseline()
+    {
+        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var trigger = Filled(255);
+        var settled = Filled(128);
+        var capture = new SequencedCapture(Blank(), trigger, settled);
+        using var confirmedFrame = new LatestRecognizedFrame();
+        using var controller = new AutoRecognitionController(capture, new FakeTracker(target), new FakeSettings(),
+            new InlineUiThread(), latestRecognizedFrame: confirmedFrame);
+        var changes = 0;
+        controller.Start(target, _ =>
+        {
+            changes++;
+            // Sample 1 recorded a frame, then sample 2 failed and cleared LatestRecognizedFrame before returning normally
+            // (matching RecognitionSessionController.RunAutomaticAsync catching workflow exceptions).
+            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            confirmedFrame.Clear();
+            return Task.CompletedTask;
+        });
+
+        await controller.PollOnceAsync();
+        await controller.PollOnceAsync();
+        Assert.Equal(1, changes);
+
+        // Because the unconfirmed frame was cleared, the baseline stays on trigger and settled still triggers again.
+        await controller.PollOnceAsync();
+        Assert.Equal(2, changes);
+    }
+
+    private static CapturedFrame Blank() => new(2, 1, new byte[8]);
+
+    private static CapturedFrame Filled(byte value)
+        => new(2, 1, new byte[] { value, value, value, 255, value, value, value, 255 });
 
     private sealed class SequencedCapture(params CapturedFrame[] frames) : IWindowFrameCapture
     {

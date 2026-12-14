@@ -21,12 +21,12 @@ public sealed class StableWindowWordRecognizerTests
         const string first = "「僕は職員室にいるから、終わったら来るように。";
         const string second = "いいかい蒼崎くん、くれぐれも、くれぐれもだぜ?";
         var clock = new ManualClock();
-        var raw = new Recognizer([partial, .. Enumerable.Repeat(first, 4), first + "\n" + second]);
+        var raw = new Recognizer([partial, .. Enumerable.Repeat(first, 5), first + "\n" + second]);
         var analyzer = new RecordingAnalyzer();
         using var workflow = new WordOverlayApplicationService(new StableWindowWordRecognizer(raw, clock),
             new Grouping(), new Overlay(), new PhraseAnalysisOrchestrator(analyzer, tokenBuilder: new SentenceTokenBuilder(new Tokenizer())));
         var initial = workflow.RecognizeAndShowAsync(Target);
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 5; i++)
         {
             Assert.Empty(analyzer.Texts);
             await clock.TickAsync();
@@ -35,7 +35,7 @@ public sealed class StableWindowWordRecognizerTests
         Assert.Equal([first], analyzer.Texts);
 
         var appended = workflow.RecognizeChangedAndShowAsync(Target);
-        for (var i = 0; i < 3; i++) await clock.TickAsync();
+        for (var i = 0; i < 4; i++) await clock.TickAsync();
         await appended.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal([first, second], analyzer.Texts);
@@ -59,7 +59,7 @@ public sealed class StableWindowWordRecognizerTests
     }
 
     [Fact]
-    public async Task Typewriter_text_is_confirmed_only_after_the_complete_text_has_stayed_unchanged_for_600_ms()
+    public async Task Typewriter_text_is_confirmed_only_after_the_complete_text_has_stayed_unchanged_for_350_ms()
     {
         var clock = new ManualClock();
         var raw = new Recognizer("「僕は職員室にいるから、終わったらん", "「僕は職員室にいるから、終わったら来るように。");
@@ -68,7 +68,8 @@ public sealed class StableWindowWordRecognizerTests
         var region = new ScreenRect(0, 0, 900, 400);
         var pending = stable.RecognizeAsync(id, Target, region: region);
 
-        for (var i = 0; i < 3; i++)
+        // 100 ms polling: the completed text must survive four follow-up samples before the 350 ms window closes.
+        for (var i = 0; i < 4; i++)
         {
             Assert.False(pending.IsCompleted);
             await clock.TickAsync();
@@ -78,10 +79,10 @@ public sealed class StableWindowWordRecognizerTests
         var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal("「僕は職員室にいるから、終わったら来るように。", Assert.Single(result.Lines).Text);
-        Assert.Equal(5, raw.Calls);
+        Assert.Equal(6, raw.Calls);
         Assert.All(raw.Ids, value => Assert.Equal(id, value));
         Assert.All(raw.Regions, value => Assert.Equal(region, value));
-        Assert.Equal(5, result.Lines[0].Words[0].FrameBounds.Y);
+        Assert.Equal(6, result.Lines[0].Words[0].FrameBounds.Y);
     }
 
     [Fact]
@@ -91,11 +92,11 @@ public sealed class StableWindowWordRecognizerTests
         var raw = new Recognizer("同じ。");
         var stable = new StableWindowWordRecognizer(raw, clock);
         var pending = stable.RecognizeAsync(Guid.NewGuid(), Target);
-        for (var i = 0; i < 3; i++) await clock.TickAsync();
+        for (var i = 0; i < 4; i++) await clock.TickAsync();
 
         var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(4, raw.Calls);
-        Assert.Equal(4, result.Lines[0].Words[0].FrameBounds.Y);
+        Assert.Equal(5, raw.Calls);
+        Assert.Equal(5, result.Lines[0].Words[0].FrameBounds.Y);
     }
 
     [Fact]

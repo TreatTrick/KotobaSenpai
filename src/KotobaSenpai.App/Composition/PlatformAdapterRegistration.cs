@@ -15,6 +15,7 @@ using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Shortcuts;
 using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Core.Threading;
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Updates;
 using KotobaSenpai.Core.WordGrouping;
@@ -43,13 +44,26 @@ internal static class PlatformAdapterRegistration
         services.AddSingleton<IAppElevationService>(_ => new WindowsAppElevationService(() =>
             Application.Current?.Dispatcher.Invoke(() => Application.Current.Shutdown())));
         services.AddScoped<IWindowFrameCapture, WgcWindowFrameCapture>();
-        services.AddScoped<MeikiOcrWordRecognizer>();
+        // One carrier per window scope: the recognizer publishes the frame it recognized and the poller adopts it as the
+        // next pixel-difference baseline, so a settled dialogue is not recognized twice.
+        services.AddScoped<LatestRecognizedFrame>();
+        services.AddScoped<MeikiOcrWordRecognizer>(sp => new MeikiOcrWordRecognizer(
+            sp.GetRequiredService<IWindowFrameCapture>(),
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<LatestRecognizedFrame>()));
         services.AddScoped<IWindowWordRecognizer>(sp => new StableWindowWordRecognizer(
             sp.GetRequiredService<MeikiOcrWordRecognizer>(), logger: sp.GetRequiredService<ILogger>()));
         services.AddScoped<ITargetWindowTracker, WinEventTargetWindowTracker>();
         services.AddSingleton<ISupportWindowHost, Win32SupportWindowHost>();
         services.AddSingleton<IPopupMouseHook, Win32PopupMouseHook>();
-        services.AddScoped<IAutoRecognitionController, AutoRecognitionController>();
+        services.AddScoped<IAutoRecognitionController>(sp => new AutoRecognitionController(
+            sp.GetRequiredService<IWindowFrameCapture>(),
+            sp.GetRequiredService<ITargetWindowTracker>(),
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<IUiThread>(),
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<LatestRecognizedFrame>()));
         services.AddScoped<IGlobalShortcutRegistrar, Win32GlobalShortcutRegistrar>();
 
         services.AddSingleton<PhrasePromptBuilder>();
