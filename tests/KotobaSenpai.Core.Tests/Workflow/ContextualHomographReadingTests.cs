@@ -151,6 +151,102 @@ public sealed class ContextualHomographReadingTests
         Assert.Equal("sum of money", session.TryGetMeaning(gakuWords[1])!.Meaning);
     }
 
+    [Fact]
+    public async Task Overridden_inflected_homograph_recalculates_whole_span_morphological_pitch()
+    {
+        var tokenizer = new HomographTestTokenizer();
+        var spanResolver = new TokenBoundarySpanResolver(new HomographDictionaryLookup());
+        var segmenter = new SentenceSegmenter();
+        var lookup = new InflectedCandidateLookup([
+            new WordPitchCandidate([2], "2", "C1", "M4@1", "下一段-カ行", "連用形-一般"),
+        ]);
+        var pitchResolver = new WordPitchResolver(new SpanPitchResolver(new HomographPitchDictionary()), lookup);
+        var overlay = new RecordingOverlay();
+        var analyzer = new StubHomographAnalyzer(_ =>
+        [
+            new ParsedWordMeaning("避けて", "動詞", "avoid/dodge", "contextual override", "よけて"),
+        ]);
+        var orchestrator = new PhraseAnalysisOrchestrator(
+            analyzer,
+            segmenter,
+            new SentenceTokenBuilder(tokenizer, spanResolver));
+
+        using var service = new WordOverlayApplicationService(
+            new SingleSentenceRecognizer("避けて"),
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
+            overlay,
+            orchestrator,
+            new WordOverlayWorkflowOptions(PitchResolver: pitchResolver));
+
+        await service.RecognizeAndShowAsync(Target());
+
+        Assert.Equal(2, overlay.Sessions.Count);
+        var finalSession = overlay.Sessions[1];
+        var finalWord = Assert.Single(finalSession.Words);
+        Assert.Equal("避けて", finalWord.Surface);
+        Assert.Equal("よけて", Kana.ToHiragana(finalWord.Reading));
+        Assert.True(finalWord.HasOverriddenReading);
+        Assert.NotNull(finalWord.SpanPitch);
+        Assert.Equal(SpanPitchSource.MorphologicalRule, finalWord.SpanPitch.Source);
+        Assert.Equal([1], finalWord.SpanPitch.Positions);
+        Assert.Null(finalWord.WordPitch);
+        Assert.Empty(finalWord.CorrectedPitchAccents);
+
+        var meaning = finalSession.TryGetMeaning(finalWord);
+        Assert.NotNull(meaning);
+        Assert.NotNull(meaning.SpanPitch);
+        Assert.Equal(SpanPitchSource.MorphologicalRule, meaning.SpanPitch.Source);
+        Assert.Equal([1], meaning.SpanPitch.Positions);
+        Assert.Null(meaning.WordPitch);
+    }
+
+    [Fact]
+    public async Task ApplyReadingOverrides_refreshes_accentual_phrase_pitch_on_host_and_adjacent_particle()
+    {
+        var tokenizer = new HomographTestTokenizer();
+        var spanResolver = new TokenBoundarySpanResolver(new HomographDictionaryLookup());
+        var segmenter = new SentenceSegmenter();
+        var pitchResolver = new WordPitchResolver(new SpanPitchResolver(new HomographPitchDictionary()), new EmptyWordPitchLookup());
+        var overlay = new RecordingOverlay();
+        var analyzer = new StubHomographAnalyzer(_ =>
+        [
+            new ParsedWordMeaning("額", "名詞", "forehead", "contextual reading", "ひたい"),
+            new ParsedWordMeaning("に", "助詞", "on", "particle", ""),
+        ]);
+        var orchestrator = new PhraseAnalysisOrchestrator(
+            analyzer,
+            segmenter,
+            new SentenceTokenBuilder(tokenizer, spanResolver));
+
+        using var service = new WordOverlayApplicationService(
+            new SingleSentenceRecognizer("額に"),
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
+            overlay,
+            orchestrator,
+            new WordOverlayWorkflowOptions(PitchResolver: pitchResolver));
+
+        await service.RecognizeAndShowAsync(Target());
+
+        Assert.Equal(2, overlay.Sessions.Count);
+        var previewWords = overlay.Sessions[0].Words;
+        var finalWords = overlay.Sessions[1].Words;
+        Assert.Equal(previewWords.Select(w => (w.Surface, w.SegmentSpanIndex)),
+            finalWords.Select(w => (w.Surface, w.SegmentSpanIndex)));
+
+        // Preview: 額(がく)[0,2] -> [0] + に(F1) -> [0] (LHH)
+        Assert.Equal([false, true], previewWords[0].PhrasePitch!.HighMorae);
+        Assert.Equal([true], previewWords[1].PhrasePitch!.HighMorae);
+        Assert.True(previewWords[1].PhrasePitch!.EndsHeibanPhrase);
+
+        // Final: 額(ひたい)[0] + に(F1) -> [0] (LHHH)
+        Assert.Equal("ひたい", Kana.ToHiragana(finalWords[0].Reading));
+        Assert.Equal([false, true, true], finalWords[0].PhrasePitch!.HighMorae);
+        Assert.False(finalWords[0].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true], finalWords[1].PhrasePitch!.HighMorae);
+        Assert.True(finalWords[1].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Null(finalWords[1].SpanPitch);
+    }
+
     private static WordOverlayApplicationService CreateService(
         string sentence,
         RecordingOverlay overlay,
@@ -213,6 +309,15 @@ public sealed class ContextualHomographReadingTests
         public IReadOnlyList<int> FindWordPitch(Token source, string reading) => [];
     }
 
+    private sealed class InflectedCandidateLookup(IReadOnlyList<WordPitchCandidate> candidates) : IWordPitchLookup
+    {
+        public IReadOnlyList<int> FindWordPitch(Token source, string reading)
+            => candidates.SelectMany(candidate => candidate.Positions).Distinct().ToArray();
+
+        public IReadOnlyList<WordPitchCandidate> FindWordPitchCandidates(Token source, string reading)
+            => candidates;
+    }
+
     private sealed class HomographDictionaryLookup : IBatchDictionaryLookup
     {
         private static readonly Dictionary<string, IReadOnlyList<DictionaryEntry>> Entries = new(StringComparer.Ordinal)
@@ -233,6 +338,7 @@ public sealed class ContextualHomographReadingTests
             ["工夫"] = [new DictionaryEntry("工夫", "くふう", []), new DictionaryEntry("工夫", "こうふ", [])],
             ["心中"] = [new DictionaryEntry("心中", "しんじゅう", []), new DictionaryEntry("心中", "しんちゅう", [])],
             ["表"] = [new DictionaryEntry("表", "おもて", []), new DictionaryEntry("表", "ひょう", [])],
+            ["避ける"] = [new DictionaryEntry("避ける", "さける", []), new DictionaryEntry("避ける", "よける", [])],
         };
 
         public IReadOnlyDictionary<string, IReadOnlyList<DictionaryEntry>> LookupForms(IReadOnlyCollection<string> forms)
@@ -300,11 +406,11 @@ public sealed class ContextualHomographReadingTests
             ("大家", "オオヤ", "名詞", "普通名詞", "1"),
             ("工夫", "クフウ", "名詞", "普通名詞", "0"),
             ("心中", "シンジュウ", "名詞", "普通名詞", "0"),
-            ("に", "ニ", "助詞", "格助詞", "*"),
-            ("は", "ハ", "助詞", "係助詞", "*"),
-            ("が", "ガ", "助詞", "格助詞", "*"),
-            ("を", "ヲ", "助詞", "格助詞", "*"),
-            ("の", "ノ", "助詞", "格助詞", "*"),
+            ("に", "ニ", "助詞", "格助詞", "名詞%F1,動詞%F1"),
+            ("は", "ハ", "助詞", "係助詞", "名詞%F1,動詞%F1"),
+            ("が", "ガ", "助詞", "格助詞", "名詞%F1,動詞%F1"),
+            ("を", "ヲ", "助詞", "格助詞", "名詞%F1,動詞%F1"),
+            ("の", "ノ", "助詞", "格助詞", "名詞%F1,動詞%F1"),
             ("。", "", "補助記号", "句点", "*"),
             ("、", "", "補助記号", "読点", "*"),
         ];
@@ -331,12 +437,30 @@ public sealed class ContextualHomographReadingTests
                     continue;
                 }
 
+                if (text.AsSpan(index).StartsWith("避け", StringComparison.Ordinal))
+                {
+                    tokens.Add(new Token("避け", "避ける", "避ける", "サケ", "サケル", "サケ",
+                        new PartsOfSpeech("動詞", "一般", "", ""), "下一段-カ行", "連用形-一般", "2", index, "C1", "M4@1"));
+                    index += 2;
+                    continue;
+                }
+                if (text.AsSpan(index).StartsWith("て", StringComparison.Ordinal))
+                {
+                    tokens.Add(new Token("て", "て", "て", "テ", "テ", "テ",
+                        new PartsOfSpeech("助詞", "接続助詞", "", ""), "*", "*", "*", index, "動詞%F1,形容詞%F2@-1", "*"));
+                    index += 1;
+                    continue;
+                }
+
                 var matched = false;
                 foreach (var entry in Vocabulary)
                 {
                     if (!text.AsSpan(index).StartsWith(entry.Surface, StringComparison.Ordinal))
                         continue;
-                    tokens.Add(MakeToken(entry.Surface, entry.Reading, entry.Pos1, entry.Pos2, entry.AType, index));
+                    tokens.Add(entry.Pos1 == "助詞"
+                        ? new Token(entry.Surface, entry.Surface, entry.Surface, entry.Reading, entry.Reading, entry.Reading,
+                            new PartsOfSpeech(entry.Pos1, entry.Pos2, "", ""), "*", "*", "*", index, entry.AType, "*")
+                        : MakeToken(entry.Surface, entry.Reading, entry.Pos1, entry.Pos2, entry.AType, index));
                     index += entry.Surface.Length;
                     matched = true;
                     break;

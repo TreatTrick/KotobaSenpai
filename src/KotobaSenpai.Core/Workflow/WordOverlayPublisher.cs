@@ -148,6 +148,7 @@ internal sealed class WordOverlayPublisher(
         var updatedWords = words.ToArray();
         for (var i = 0; i < changes.Count; i++)
             updatedWords[changes[i].Index] = correctedWords[i];
+        pitchResolver?.ApplyAccentualPhrases(updatedWords);
         return updatedWords;
     }
 

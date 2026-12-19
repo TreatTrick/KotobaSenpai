@@ -235,6 +235,71 @@ public sealed class OverlayAnnotationLayerTests
         AssertFurigana(Assert.Single(layer.Canvas.Children.OfType<OverlayAnnotation>()), "あああ", bounds, target);
     });
 
+    [Fact]
+    public Task Accentual_phrase_pitch_draws_particle_dots_moves_heiban_marker_and_keeps_popup_lexical() => RunOnSta(() =>
+    {
+        var target = Target();
+        var layer = new OverlayAnnotationLayer();
+
+        var hana = new GroupedWord(
+            new Token("花", "花", "花", "ハナ", "ハナ", "ハナ", new("名詞", "普通名詞", "", ""), "*", "*", "2", 0),
+            new ScreenRect(200, 160, 40, 36))
+        {
+            SpanPitch = new("はな", [2], SpanPitchSource.Dictionary),
+            PhrasePitch = new("はな", [false, true], 2, 0, 3),
+        }.WithSegmentId("s0-0");
+        var gaOdaka = new GroupedWord(
+            new Token("が", "が", "が", "ガ", "ガ", "ガ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1, "名詞%F1", "*"),
+            new ScreenRect(240, 160, 40, 36))
+        {
+            PhrasePitch = new("が", [false], 2, 2, 3),
+        }.WithSegmentId("s0-0");
+        var odakaWords = new[] { hana, gaOdaka };
+
+        layer.Render(WordOverlaySession.Start(target, odakaWords, underlineSegmentIds: []), 1, 1d / 3);
+        Assert.Equal([OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.Low], RenderedRoles(layer));
+
+        var hanaPopup = PhrasePopupViewModel.ForWord(
+            new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("花", "はな", "名詞", "flower", "noun", [])
+            {
+                SpanPitch = odakaWords[0].SpanPitch,
+            });
+        Assert.Equal("②", hanaPopup.PitchMarker);
+        Assert.Contains("LH↓", hanaPopup.Pitch);
+        var gaPopup = PhrasePopupViewModel.ForWord(
+            new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("が", "が", "助詞", "subject marker", "particle", []));
+        Assert.Equal(string.Empty, gaPopup.PitchMarker);
+        Assert.Equal("pitch unknown", gaPopup.Pitch);
+
+        var hanaHeiban = new GroupedWord(
+            new Token("鼻", "鼻", "鼻", "ハナ", "ハナ", "ハナ", new("名詞", "普通名詞", "", ""), "*", "*", "0", 0),
+            new ScreenRect(200, 160, 40, 36))
+        {
+            SpanPitch = new("はな", [0], SpanPitchSource.Dictionary),
+            PhrasePitch = new("はな", [false, true], 0, 0, 3),
+        }.WithSegmentId("s0-0");
+        var gaHeiban = new GroupedWord(
+            new Token("が", "が", "が", "ガ", "ガ", "ガ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1, "名詞%F1", "*"),
+            new ScreenRect(240, 160, 40, 36))
+        {
+            PhrasePitch = new("が", [true], 0, 2, 3),
+        }.WithSegmentId("s0-0");
+        var heibanWords = new[] { hanaHeiban, gaHeiban };
+
+        layer.Render(WordOverlaySession.Start(target, heibanWords, underlineSegmentIds: []), 1, 1d / 3);
+        Assert.Equal(
+            [OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.High, OverlayColorRole.Heiban],
+            RenderedRoles(layer));
+
+        // Changing PhrasePitch.HighMorae alone must trigger an incremental repaint.
+        var flippedParticle = heibanWords[1] with
+        {
+            PhrasePitch = heibanWords[1].PhrasePitch! with { HighMorae = [false], PhraseAccentPosition = 2 },
+        };
+        layer.Render(WordOverlaySession.Start(target, [heibanWords[0], flippedParticle], underlineSegmentIds: []), 1, 1d / 3);
+        Assert.Equal([OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.Low], RenderedRoles(layer));
+    });
+
     private static OverlayColorRole[] RenderedRoles(OverlayAnnotationLayer layer)
         => layer.Canvas.Children.OfType<OverlayAnnotation>().Select(annotation => annotation.Role).ToArray();
 

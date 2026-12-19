@@ -205,6 +205,57 @@ public sealed class PitchAccentEndToEndIntegrationTests
         var words = pipeline.Analyze("なにが起きたの？");
         Assert.Null(FindWord(words, "が").SpanPitch);
         Assert.Null(FindWord(words, "の").SpanPitch);
+
+        var particleWords = pipeline.Analyze("彼は学校に行った。ここで遊ぶ。私も行く。");
+        foreach (var particle in new[] { "は", "に", "で", "も" })
+            Assert.Null(FindWord(particleWords, particle).SpanPitch);
+    }
+
+    [Fact]
+    public void Accentual_phrases_resolve_connected_particle_pitch_end_to_end()
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var kareWords = pipeline.Analyze("彼は静かに頭を垂れた。");
+        var wa = FindWord(kareWords, "は");
+        Assert.Null(wa.SpanPitch);
+        Assert.NotNull(wa.PhrasePitch);
+        Assert.Equal([false], wa.PhrasePitch.HighMorae);
+        Assert.False(wa.PhrasePitch.EndsHeibanPhrase);
+
+        var hanaOdaka = pipeline.Analyze("花が美しい。");
+        var hanaOdakaWord = FindWord(hanaOdaka, "花");
+        var gaOdaka = FindWord(hanaOdaka, "が");
+        Assert.Equal([false, true], hanaOdakaWord.PhrasePitch!.HighMorae);
+        Assert.Equal([false], gaOdaka.PhrasePitch!.HighMorae);
+        Assert.False(gaOdaka.PhrasePitch.EndsHeibanPhrase);
+
+        var hanaHeiban = pipeline.Analyze("鼻が赤い。");
+        var hanaHeibanWord = FindWord(hanaHeiban, "鼻");
+        var gaHeiban = FindWord(hanaHeiban, "が");
+        Assert.Equal([false, true], hanaHeibanWord.PhrasePitch!.HighMorae);
+        Assert.False(hanaHeibanWord.PhrasePitch.EndsHeibanPhrase);
+        Assert.Equal([true], gaHeiban.PhrasePitch!.HighMorae);
+        Assert.True(gaHeiban.PhrasePitch.EndsHeibanPhrase);
+
+        // Diagnostic summary assertions for particle sandhi cases against real UniDic 3.1.0.
+        foreach (var (sentence, host, particle) in new[]
+        {
+            ("東京まで行く。", "東京", "まで"),
+            ("京都まで行く。", "京都", "まで"),
+            ("私だけ行く。", "私", "だけ"),
+            ("五分くらいだ。", "五分", "くらい"),
+            ("学生です。", "学生", "です"),
+        })
+        {
+            var words = pipeline.Analyze(sentence);
+            var h = FindWord(words, host);
+            var p = FindWord(words, particle);
+            Assert.True(p.PhrasePitch is not null,
+                $"sentence='{sentence}', host={h.Surface}({Kana.ToHiragana(h.Reading)}, span={h.SpanPitch}, tok={h.Token.AType}, pos={h.SourceTokens[^1].PartsOfSpeech.Pos1}), "
+                + $"particle={p.Surface}({Kana.ToHiragana(p.Reading)}, pos={p.SourceTokens[0].PartsOfSpeech.Pos1}, aCon={p.SourceTokens[0].AConType}, aMod={p.SourceTokens[0].AModType})");
+        }
     }
 
     [Theory]
@@ -441,6 +492,37 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(expectedPrimaryPitch, word.SpanPitch.Positions[0]);
     }
 
+    [Theory]
+    [InlineData("会議を行った。", "行った", "いった", 0)]
+    [InlineData("学校へ行った。", "行った", "おこなった", 0)]
+    [InlineData("学校に通った。", "通った", "とおった", 1)]
+    [InlineData("席が空いた。", "空いた", "すいた", 0)]
+    [InlineData("ドアが開いた。", "開いた", "あいた", 0)]
+    [InlineData("水を避けて歩いた。", "避けて", "よけて", 1)]
+    [InlineData("とても辛かった。", "辛かった", "からかった", 2)]
+    public void Overridden_inflected_homographs_recalculate_whole_span_morphological_pitch_end_to_end(
+        string sentence, string targetSurface, string targetReading, int expectedPrimaryPitch)
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var original = FindWord(pipeline.Analyze(sentence), targetSurface);
+        Assert.NotEqual(targetReading, Kana.ToHiragana(original.Reading));
+
+        var corrected = original.WithOverriddenReading(targetReading);
+        pipeline.ResolvePitch(ref corrected);
+
+        var summary = $"sentence='{sentence}', surface='{targetSurface}', orig='{Kana.ToHiragana(original.Reading)}', "
+            + $"origTokens=[{string.Join(", ", original.SourceTokens.Select(t => $"{t.Surface}:{Kana.ToHiragana(t.Reading)}/{t.PartsOfSpeech.Pos1}/{t.ConjugationType}/{t.ConjugationForm}/a={t.AType}/c={t.AConType}/m={t.AModType}"))}], "
+            + $"spanPitch={corrected.SpanPitch}, wordPitch={corrected.WordPitch}, "
+            + $"segments=[{string.Join(", ", corrected.CorrectedPitchAccents.Select(s => $"{s.Surface}:{s.Reading}@{s.AccentPosition}"))}]";
+        Assert.True(corrected.SpanPitch is not null, summary);
+        Assert.Equal(SpanPitchSource.MorphologicalRule, corrected.SpanPitch.Source);
+        Assert.Equal(expectedPrimaryPitch, corrected.SpanPitch.Positions[0]);
+        Assert.Null(corrected.WordPitch);
+        Assert.Empty(corrected.CorrectedPitchAccents);
+    }
+
     private static GroupedWord FindWord(IReadOnlyList<GroupedWord> words, string surface)
     {
         var match = words.FirstOrDefault(word => word.Surface == surface);
@@ -494,6 +576,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
         private readonly UniDicTokenizer _tokenizer;
         private readonly WordGroupingService _grouping;
         private readonly SpanPitchResolver _spanPitchResolver;
+        private readonly WordPitchResolver _wordPitchResolver;
 
         public LocalPitchPipeline(string unidicDir, string jmdictDbPath, string pitchDbPath)
         {
@@ -504,6 +587,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
             _grouping = new WordGroupingService(_tokenizer, new SentenceSegmenter(), spanResolver);
             var pitchDictionary = new PitchAccentSqliteRepository(pitchDbPath, logger);
             _spanPitchResolver = new SpanPitchResolver(pitchDictionary);
+            _wordPitchResolver = new WordPitchResolver(_spanPitchResolver, _tokenizer);
         }
 
         public IReadOnlyList<GroupedWord> Analyze(string text)
@@ -532,16 +616,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
             return _spanPitchResolver.Resolve([word])[0];
         }
 
-        private void ApplyPitch(GroupedWord[] words)
-        {
-            var pitches = _spanPitchResolver.Resolve(words);
-            for (var i = 0; i < words.Length; i++)
-            {
-                words[i] = pitches[i] is { } pitch
-                    ? words[i] with { SpanPitch = pitch }
-                    : words[i].WithDictionaryWordPitch(_tokenizer);
-            }
-        }
+        private void ApplyPitch(GroupedWord[] words) => _wordPitchResolver.ApplyTo(words);
 
         public void Dispose() => _tokenizer.Dispose();
     }

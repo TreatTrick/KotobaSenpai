@@ -1,5 +1,6 @@
 using KotobaSenpai.Core.Dictionary;
 using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.WordGrouping;
 
@@ -149,6 +150,155 @@ public sealed class CorrectedWordPitchTests
             reverted.PitchAccents.Select(pitch => (pitch.Surface, pitch.AccentPosition)));
     }
 
+    [Fact]
+    public void Recalculates_whole_span_morphological_pitch_for_inflected_reading_override()
+    {
+        var word = CreateWord(
+        [
+            new Token("行っ", "行く", "行く", "イッ", "イク", "イッ", new("動詞", "非自立可能", "", ""), "五段-カ行", "連用形-促音便", "0", 0, "C2", "*"),
+            new Token("た", "た", "た", "タ", "タ", "タ", new("助動詞", "", "", ""), "助動詞-タ", "終止形-一般", "*", 2, "動詞%F2@1", "*"),
+        ], "おこなった");
+        var lookup = new CandidateLookup([
+            new WordPitchCandidate([0], "0", "C2", "*", "五段-ワア行", "連用形-促音便"),
+        ]);
+
+        var resolved = word.WithDictionaryWordPitch(lookup);
+
+        Assert.NotNull(resolved.SpanPitch);
+        Assert.Equal(SpanPitchSource.MorphologicalRule, resolved.SpanPitch.Source);
+        Assert.Equal("おこなった", resolved.SpanPitch.Reading);
+        Assert.Equal([0], resolved.SpanPitch.Positions);
+        Assert.Null(resolved.WordPitch);
+        Assert.Empty(resolved.CorrectedPitchAccents);
+    }
+
+    [Fact]
+    public void Derives_and_deduplicates_all_valid_positions_from_multi_position_candidate()
+    {
+        var word = CreateWord(
+        [
+            new Token("避け", "避ける", "避ける", "サケ", "サケル", "サケ", new("動詞", "一般", "", ""), "下一段-カ行", "連用形-一般", "2", 0, "C1", "M4@1"),
+            new Token("て", "て", "て", "テ", "テ", "テ", new("助詞", "接続助詞", "", ""), "*", "*", "*", 2, "動詞%F1", "*"),
+        ], "よけて");
+        var lookup = new CandidateLookup([
+            new WordPitchCandidate([2, 0, 2], "2,0", "C1", "M4@1", "下一段-カ行", "連用形-一般"),
+        ]);
+
+        var resolved = word.WithDictionaryWordPitch(lookup);
+
+        Assert.NotNull(resolved.SpanPitch);
+        Assert.Equal(SpanPitchSource.MorphologicalRule, resolved.SpanPitch.Source);
+        Assert.Equal([1, 0], resolved.SpanPitch.Positions);
+        Assert.Null(resolved.WordPitch);
+        Assert.Empty(resolved.CorrectedPitchAccents);
+    }
+
+    [Fact]
+    public void Recalculates_single_token_with_amod_type_and_keeps_plain_noun_on_word_pitch_fallback()
+    {
+        var volitional = CreateWord(
+        [
+            new Token("避けよう", "避ける", "避ける", "サケヨウ", "サケル", "サケヨー", new("動詞", "一般", "", ""), "下一段-カ行", "意志推量形", "0", 0, "C1", "*"),
+        ], "よけよう");
+        var volitionalLookup = new CandidateLookup([
+            new WordPitchCandidate([2], "2", "C1", "M1@1", "下一段-カ行", "意志推量形"),
+        ]);
+
+        var resolvedVerb = volitional.WithDictionaryWordPitch(volitionalLookup);
+        Assert.NotNull(resolvedVerb.SpanPitch);
+        Assert.Equal(SpanPitchSource.MorphologicalRule, resolvedVerb.SpanPitch.Source);
+        Assert.Equal([3], resolvedVerb.SpanPitch.Positions);
+        Assert.Null(resolvedVerb.WordPitch);
+        Assert.Empty(resolvedVerb.CorrectedPitchAccents);
+
+        var noun = CreateWord(
+        [
+            new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "*", "*", "2", 0, "C1", "*"),
+        ], "こうべ");
+        var nounLookup = new CandidateLookup([
+            new WordPitchCandidate([0, 3], "0,3", "C1", "*", "*", "*"),
+        ]);
+
+        var resolvedNoun = noun.WithDictionaryWordPitch(nounLookup);
+        Assert.Null(resolvedNoun.SpanPitch);
+        Assert.NotNull(resolvedNoun.WordPitch);
+        Assert.Equal([0, 3], resolvedNoun.WordPitch.Positions);
+        Assert.Single(resolvedNoun.CorrectedPitchAccents);
+    }
+
+    [Fact]
+    public void Merges_substituted_verb_inflection_run_inside_multi_clause_phrase()
+    {
+        var word = CreateWord(
+        [
+            new Token("心", "心", "心", "ココロ", "ココロ", "ココロ", new("名詞", "普通名詞", "", ""), "*", "*", "2", 0),
+            new Token("を", "を", "を", "ヲ", "ヲ", "オ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1),
+            new Token("開い", "開く", "開く", "ヒライ", "ヒラク", "ヒライ", new("動詞", "一般", "", ""), "五段-カ行", "連用形-イ音便", "2", 2, "C1", "*"),
+            new Token("た", "た", "た", "タ", "タ", "タ", new("助動詞", "", "", ""), "助動詞-タ", "終止形-一般", "*", 4, "動詞%F2@1", "*"),
+        ], "こころをあいた");
+        var lookup = new CandidateLookup([
+            new WordPitchCandidate([0], "0", "C2", "*", "五段-カ行", "連用形-イ音便"),
+        ]);
+
+        var resolved = word.WithDictionaryWordPitch(lookup);
+
+        Assert.Null(resolved.SpanPitch);
+        Assert.NotNull(resolved.WordPitch);
+        Assert.Collection(resolved.CorrectedPitchAccents,
+            noun =>
+            {
+                Assert.Equal("心", noun.Surface);
+                Assert.Equal(2, noun.AccentPosition);
+            },
+            particle =>
+            {
+                Assert.Equal("を", particle.Surface);
+                Assert.Null(particle.AccentPosition);
+            },
+            verb =>
+            {
+                Assert.Equal("開いた", verb.Surface);
+                Assert.Equal("あいた", verb.Reading);
+                Assert.Equal(2, verb.SurfaceOffset);
+                Assert.Equal(0, verb.AccentPosition);
+            });
+    }
+
+    [Fact]
+    public void Fails_closed_for_legacy_lookup_missing_rule_and_empty_position_candidate()
+    {
+        var tokens = new[]
+        {
+            new Token("避け", "避ける", "避ける", "サケ", "サケル", "サケ", new("動詞", "一般", "", ""), "下一段-カ行", "連用形-一般", "2", 0, "C1", "M4@1"),
+            new Token("て", "て", "て", "テ", "テ", "テ", new("助詞", "接続助詞", "", ""), "*", "*", "*", 2, "動詞%F1", "*"),
+        };
+        var word = CreateWord(tokens, "よけて");
+
+        var legacyResolved = word.WithDictionaryWordPitch(new RecordingLookup([2]));
+        Assert.Null(legacyResolved.SpanPitch);
+        Assert.NotNull(legacyResolved.WordPitch);
+        Assert.Equal(2, legacyResolved.CorrectedPitchAccents.Count);
+
+        var missingAuxRuleWord = CreateWord(
+        [
+            tokens[0],
+            new Token("て", "て", "て", "テ", "テ", "テ", new("助詞", "接続助詞", "", ""), "*", "*", "*", 2, "*", "*"),
+        ], "よけて");
+        var missingRuleResolved = missingAuxRuleWord.WithDictionaryWordPitch(new CandidateLookup([
+            new WordPitchCandidate([2], "2", "C1", "M4@1", "下一段-カ行", "連用形-一般"),
+        ]));
+        Assert.Null(missingRuleResolved.SpanPitch);
+        Assert.NotNull(missingRuleResolved.WordPitch);
+        Assert.Equal(2, missingRuleResolved.CorrectedPitchAccents.Count);
+
+        var emptyPositionsResolved = missingAuxRuleWord.WithDictionaryWordPitch(new CandidateLookup([
+            new WordPitchCandidate([], "*", "C1", "M4@1", "下一段-カ行", "連用形-一般"),
+        ]));
+        Assert.Null(emptyPositionsResolved.SpanPitch);
+        Assert.Null(emptyPositionsResolved.WordPitch);
+        Assert.Empty(emptyPositionsResolved.CorrectedPitchAccents);
+    }
+
     private static GroupedWord CreateWord(Token[] tokens, string correctedReading)
         => new(new LookupSpan(tokens, string.Concat(tokens.Select(token => token.Surface)), [],
             overriddenReading: correctedReading), new ScreenRect(0, 0, 100, 20));
@@ -165,5 +315,14 @@ public sealed class CorrectedWordPitchTests
             Calls.Add((source.Surface, reading));
             return positions;
         }
+    }
+
+    private sealed class CandidateLookup(IReadOnlyList<WordPitchCandidate> candidates) : IWordPitchLookup
+    {
+        public IReadOnlyList<int> FindWordPitch(Token source, string reading)
+            => candidates.SelectMany(candidate => candidate.Positions).Distinct().ToArray();
+
+        public IReadOnlyList<WordPitchCandidate> FindWordPitchCandidates(Token source, string reading)
+            => candidates;
     }
 }

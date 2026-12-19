@@ -162,6 +162,22 @@ public sealed class MorphologicalPitchRulesTests
         Assert.False(PitchAccent.IsDevoicedVowel(["た", "べ"], 0));
     }
 
+    [Fact]
+    public void ResolveAttachedFunctionPositionReusesFunctionRulesAndFailsClosed()
+    {
+        var ga = Particle("が", "ガ", "名詞%F1,動詞%F1");
+        var made = Particle("まで", "マデ", "名詞%F2@1,動詞%F2@1");
+        var ni = Particle("に", "ニ", "名詞%F1,動詞%F1");
+        var missing = Particle("ね", "ネ", "*");
+
+        Assert.Equal(2, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["は", "な"], 2, "名詞", [ga]));
+        Assert.Equal(0, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["は", "な"], 0, "名詞", [ga]));
+        Assert.Equal(5, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["と", "う", "きょ", "う"], 0, "名詞", [made, ni]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["きょ", "う", "と"], 1, "名詞", [made]));
+        Assert.Null(MorphologicalPitchRules.ResolveAttachedFunctionPosition(["は", "な"], 2, "名詞", [missing]));
+        Assert.Null(MorphologicalPitchRules.ResolveAttachedFunctionPosition([], 0, "名詞", [ga]));
+    }
+
     private static Token Verb(string surface, string reading, string aType, string aConType = "C1", string aModType = "*")
         => new(surface, surface, surface, reading, reading, reading,
             new("動詞", "一般", "", ""), "下一段", "連用形", aType, 0, aConType, aModType);

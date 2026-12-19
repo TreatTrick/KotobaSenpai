@@ -39,6 +39,36 @@ public sealed class UniDicTokenizerTests
     }
 
     [Theory]
+    [InlineData("行った", "おこなっ", "五段-ワア行")]
+    [InlineData("通った", "とおっ", "五段-ラ行")]
+    public void Finds_cross_conjugation_type_verb_candidates_with_morphological_metadata(
+        string text, string reading, string expectedConjugationType)
+    {
+        var dict = TryResolveDictionary();
+        if (dict is null) return;
+        using var tokenizer = new UniDicTokenizer(Logger, dict);
+        var token = tokenizer.Tokenize(text)[0];
+
+        Assert.NotEqual(reading, Kana.ToHiragana(token.Reading));
+        var candidates = tokenizer.FindWordPitchCandidates(token, reading);
+        Assert.NotEmpty(candidates);
+        Assert.Contains(candidates, candidate =>
+            candidate.HasMorphologicalMetadata
+            && candidate.ConjugationType == expectedConjugationType
+            && candidate.ConjugationForm == token.ConjugationForm);
+
+        var wrongPos = new Token(token.Surface, token.Lemma, token.OrthBase, token.Reading, token.BaseReading,
+            token.Pronunciation, new PartsOfSpeech("名詞", "普通名詞", "", ""), token.ConjugationType,
+            token.ConjugationForm, token.AType, token.StartOffset, token.AConType, token.AModType);
+        Assert.Empty(tokenizer.FindWordPitchCandidates(wrongPos, reading));
+
+        var wrongCForm = new Token(token.Surface, token.Lemma, token.OrthBase, token.Reading, token.BaseReading,
+            token.Pronunciation, token.PartsOfSpeech, token.ConjugationType, "未然形-一般",
+            token.AType, token.StartOffset, token.AConType, token.AModType);
+        Assert.Empty(tokenizer.FindWordPitchCandidates(wrongCForm, reading));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Completed_block_plan_keeps_real_UniDic_grouping_and_provider_requests_aligned_after_reflow(bool sameLine)

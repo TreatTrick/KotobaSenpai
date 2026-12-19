@@ -5,7 +5,7 @@ namespace KotobaSenpai.Core.WordGrouping;
 /// <summary>Resolves whole-span pitch in a batch and fills in corrected-token references for misses.</summary>
 public sealed class WordPitchResolver(ISpanPitchResolver spanPitchResolver, IWordPitchLookup wordPitchLookup)
 {
-    internal void ApplyTo(GroupedWord[] words)
+    public void ApplyTo(GroupedWord[] words)
     {
         if (words.Length == 0)
             return;
@@ -18,5 +18,15 @@ public sealed class WordPitchResolver(ISpanPitchResolver spanPitchResolver, IWor
                 ? word.WithSpanPitch(pitch)
                 : word.WithDictionaryWordPitch(wordPitchLookup);
         }
+
+        AccentualPhrasePitchResolver.ApplyTo(words);
+    }
+
+    internal void ApplyAccentualPhrases(GroupedWord[] words)
+    {
+        if (words.Length == 0)
+            return;
+
+        AccentualPhrasePitchResolver.ApplyTo(words);
     }
 }

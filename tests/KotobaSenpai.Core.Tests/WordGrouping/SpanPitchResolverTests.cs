@@ -296,6 +296,45 @@ public sealed class SpanPitchResolverTests
         Assert.DoesNotContain(("手", "て"), dictionary.LastRequest);
     }
 
+    [Fact]
+    public void DoesNotQueryDictionaryForStandaloneParticlesOrAuxiliaries()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries =
+            {
+                [("は", "は")] = [1],
+                [("に", "に")] = [1],
+                [("で", "で")] = [1],
+                [("も", "も")] = [1],
+                [("へ", "へ")] = [1],
+                [("や", "や")] = [1],
+                [("です", "です")] = [1],
+                [("だ", "だ")] = [1],
+            },
+        };
+        var words = new[]
+        {
+            FunctionWord("は", "ハ", "助詞"),
+            FunctionWord("に", "ニ", "助詞"),
+            FunctionWord("で", "デ", "助詞"),
+            FunctionWord("も", "モ", "助詞"),
+            FunctionWord("へ", "ヘ", "助詞"),
+            FunctionWord("や", "ヤ", "助詞"),
+            FunctionWord("です", "デス", "助動詞"),
+            FunctionWord("だ", "ダ", "助動詞"),
+        };
+
+        var results = new SpanPitchResolver(dictionary).Resolve(words);
+
+        Assert.All(results, Assert.Null);
+        Assert.Equal(0, dictionary.CallCount);
+    }
+
+    private static GroupedWord FunctionWord(string surface, string reading, string pos1)
+        => new(new Token(surface, surface, surface, reading, reading, reading,
+            new(pos1, "", "", ""), "*", "*", "*", 0), new ScreenRect(0, 0, 10, 10));
+
     private static GroupedWord Word(string surface, string reading, string? lemma = null)
         => new(new Token(surface, lemma ?? surface, lemma ?? surface, reading, reading, reading,
             new("名詞", "", "", ""), "", "", "", 0), new ScreenRect(0, 0, 10, 10));
