@@ -88,6 +88,9 @@ public sealed record GroupedWord
 
     public SpanPitch? SpanPitch { get; init; }
 
+    /// <summary>This word's slice of its enclosing Accentual Phrase pitch contour for overlay rendering.</summary>
+    public AccentualPhrasePitch? PhrasePitch { get; init; }
+
     public WordPitchReference? WordPitch { get; private init; }
 
     /// <summary>Per-clause pitch segments for an overridden word whose reading change aligns uniquely to one token.</summary>
@@ -101,13 +104,19 @@ public sealed record GroupedWord
             return this;
 
         var resolved = CorrectedWordPitch.Resolve(this, lookup);
-        return resolved is null
-            ? this with { WordPitch = null, CorrectedPitchAccents = [] }
-            : this with { WordPitch = resolved.WordPitch, CorrectedPitchAccents = resolved.Segments };
+        if (resolved is null)
+            return this with { WordPitch = null, CorrectedPitchAccents = [] };
+        if (resolved.SpanPitch is { } spanPitch)
+            return WithSpanPitch(spanPitch);
+
+        return this with { WordPitch = resolved.WordPitch, CorrectedPitchAccents = resolved.Segments };
     }
 
     internal GroupedWord WithSpanPitch(SpanPitch pitch)
         => this with { SpanPitch = pitch, WordPitch = null, CorrectedPitchAccents = [] };
+
+    internal GroupedWord WithPhrasePitch(AccentualPhrasePitch? phrasePitch)
+        => this with { PhrasePitch = phrasePitch };
 
     public string LookupKey { get; }
 
@@ -181,7 +190,15 @@ public sealed record GroupedWord
         var displayToken = new Token(Token.Surface, Token.Lemma, Token.OrthBase, reading,
             Token.BaseReading, Token.Pronunciation, Token.PartsOfSpeech, Token.ConjugationType,
             Token.ConjugationForm, aType, Token.StartOffset);
-        return this with { Token = displayToken, HasOverriddenReading = hasOverriddenReading, WordPitch = null, SpanPitch = null, CorrectedPitchAccents = [] };
+        return this with
+        {
+            Token = displayToken,
+            HasOverriddenReading = hasOverriddenReading,
+            WordPitch = null,
+            SpanPitch = null,
+            PhrasePitch = null,
+            CorrectedPitchAccents = [],
+        };
     }
 
     /// <summary>The added pre-resolution metadata does not change the token+union-bounds value-equality semantics.</summary>

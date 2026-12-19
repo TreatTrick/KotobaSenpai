@@ -1,10 +1,12 @@
+using System.Globalization;
 using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Tokenization;
 
 namespace KotobaSenpai.Core.WordGrouping;
 
 internal sealed record CorrectedWordPitchResolution(
-    WordPitchReference WordPitch,
+    SpanPitch? SpanPitch,
+    WordPitchReference? WordPitch,
     IReadOnlyList<PitchAccentSummary> Segments);
 
 internal static class CorrectedWordPitch
@@ -21,20 +23,113 @@ internal static class CorrectedWordPitch
         if (!JapaneseText.ContainsKanji(token.Surface))
             return null;
 
-        var positions = lookup.FindWordPitch(token, correction.Reading);
-        if (positions.Count == 0)
+        var candidates = lookup.FindWordPitchCandidates(token, correction.Reading);
+        if (candidates.Count == 0)
             return null;
 
-        var wordPitch = new WordPitchReference(token.Surface, correction.Reading, positions);
-        var segments = BuildSegments(word.SourceTokens, correction.TokenIndex, correction.Reading, positions[0]);
-        return new(wordPitch, segments);
+        var spanPitch = TryResolveSpanPitch(word, correction.TokenIndex, correction.Reading, candidates);
+        if (spanPitch is not null)
+            return new(spanPitch, null, []);
+
+        var wordPositions = new List<int>();
+        WordPitchCandidate? primaryCandidate = null;
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Positions.Count > 0 && primaryCandidate is null)
+                primaryCandidate = candidate;
+            foreach (var position in candidate.Positions)
+            {
+                if (!wordPositions.Contains(position))
+                    wordPositions.Add(position);
+            }
+        }
+        if (wordPositions.Count == 0 || primaryCandidate is null)
+            return null;
+
+        var primarySubstituted = primaryCandidate.HasMorphologicalMetadata
+            ? BuildSubstitutedToken(
+                token,
+                correction.Reading,
+                primaryCandidate,
+                primaryCandidate.Positions[0].ToString(CultureInfo.InvariantCulture))
+            : null;
+
+        var wordPitch = new WordPitchReference(token.Surface, correction.Reading, wordPositions.AsReadOnly());
+        var segments = BuildSegments(
+            word.SourceTokens,
+            correction.TokenIndex,
+            correction.Reading,
+            wordPositions[0],
+            primarySubstituted);
+        return new(null, wordPitch, segments);
     }
+
+    private static SpanPitch? TryResolveSpanPitch(
+        GroupedWord word,
+        int changedTokenIndex,
+        string correctedReading,
+        IReadOnlyList<WordPitchCandidate> candidates)
+    {
+        var effectiveReading = Kana.ToHiragana(word.Reading);
+        var spanMoraCount = PitchAccent.SplitMorae(effectiveReading).Count;
+        if (!JapaneseText.IsHiraganaReading(effectiveReading) || spanMoraCount == 0)
+            return null;
+
+        var sourceToken = word.SourceTokens[changedTokenIndex];
+        var derivedPositions = new List<int>();
+        foreach (var candidate in candidates)
+        {
+            if (!candidate.HasMorphologicalMetadata)
+                continue;
+
+            var accentValues = candidate.Positions.Count > 0
+                ? candidate.Positions.Select(position => position.ToString(CultureInfo.InvariantCulture)).ToArray()
+                : ["*"];
+            foreach (var aType in accentValues)
+            {
+                var substituted = word.SourceTokens.ToArray();
+                substituted[changedTokenIndex] = BuildSubstitutedToken(sourceToken, correctedReading, candidate, aType);
+                if (MorphologicalPitchRules.ResolvePosition(substituted) is int position
+                    && position >= 0
+                    && position <= spanMoraCount
+                    && !derivedPositions.Contains(position))
+                {
+                    derivedPositions.Add(position);
+                }
+            }
+        }
+
+        return derivedPositions.Count == 0
+            ? null
+            : new SpanPitch(effectiveReading, derivedPositions.AsReadOnly(), SpanPitchSource.MorphologicalRule);
+    }
+
+    private static Token BuildSubstitutedToken(
+        Token source,
+        string correctedReading,
+        WordPitchCandidate candidate,
+        string aType)
+        => new(
+            source.Surface,
+            source.Lemma,
+            source.OrthBase,
+            correctedReading,
+            source.BaseReading,
+            correctedReading,
+            source.PartsOfSpeech,
+            candidate.ConjugationType,
+            candidate.ConjugationForm,
+            aType,
+            source.StartOffset,
+            candidate.AConType,
+            candidate.AModType);
 
     private static IReadOnlyList<PitchAccentSummary> BuildSegments(
         IReadOnlyList<Token> tokens,
         int changedTokenIndex,
         string correctedReading,
-        int correctedPosition)
+        int correctedPosition,
+        Token? primarySubstituted)
     {
         var result = new List<PitchAccentSummary>(tokens.Count);
         var offset = 0;
@@ -43,6 +138,35 @@ internal static class CorrectedWordPitch
         {
             if (index == changedTokenIndex)
             {
+                if (primarySubstituted is not null && IsInflectingBase(primarySubstituted))
+                {
+                    var changedRunEnd = FindInflectionContinuationEnd(tokens, index + 1, tokens.Count);
+                    if (changedRunEnd > index + 1)
+                    {
+                        var run = new Token[changedRunEnd - index];
+                        run[0] = primarySubstituted;
+                        for (var i = 1; i < run.Length; i++)
+                            run[i] = tokens[index + i];
+
+                        var runSurface = string.Concat(run.Select(t => t.Surface));
+                        var runReading = string.Concat(run.Select(t => Kana.ToHiragana(t.Reading)));
+                        var runPosition = MorphologicalPitchRules.ResolvePosition(run);
+                        var runPattern = PitchAccent.CreatePattern(runReading, runPosition);
+                        if (runPattern is not null)
+                        {
+                            result.Add(new PitchAccentSummary(
+                                runSurface,
+                                runReading,
+                                offset,
+                                runPattern.AccentPosition,
+                                runPattern.Notation));
+                            offset += runSurface.Length;
+                            index = changedRunEnd;
+                            continue;
+                        }
+                    }
+                }
+
                 var changed = tokens[index];
                 var pattern = PitchAccent.CreatePattern(correctedReading, correctedPosition);
                 result.Add(new PitchAccentSummary(
@@ -97,13 +221,15 @@ internal static class CorrectedWordPitch
         if (!IsInflectingBase(first))
             return start + 1;
 
-        var end = start + 1;
-        while (end < tokens.Count
-            && end != changedTokenIndex
-            && IsInflectionContinuation(tokens[end]))
-        {
+        var limit = changedTokenIndex > start ? changedTokenIndex : tokens.Count;
+        return FindInflectionContinuationEnd(tokens, start + 1, limit);
+    }
+
+    private static int FindInflectionContinuationEnd(IReadOnlyList<Token> tokens, int start, int limit)
+    {
+        var end = start;
+        while (end < limit && IsInflectionContinuation(tokens[end]))
             end++;
-        }
         return end;
     }
 

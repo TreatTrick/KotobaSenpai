@@ -125,6 +125,7 @@ internal sealed class OverlayAnnotationLayer
             && Equals(previous.Word.SpanPitch?.Reading, word.SpanPitch?.Reading)
             && previous.Word.SpanPitch?.Source == word.SpanPitch?.Source
             && (previous.Word.SpanPitch?.Positions ?? []).SequenceEqual(word.SpanPitch?.Positions ?? [])
+            && PhrasePitchEquals(previous.Word.PhrasePitch, word.PhrasePitch)
             && previous.Word.CorrectedPitchAccents.SequenceEqual(word.CorrectedPitchAccents)
             && previous.Word.Rects.SequenceEqual(word.Rects)
             && previous.Word.SourceTokens.Select(token => (token.Surface, token.Reading, token.AType))
@@ -132,8 +133,37 @@ internal sealed class OverlayAnnotationLayer
             && previous.Word.SourceTokenLines.Count == word.SourceTokenLines.Count
             && previous.Word.SourceTokenLines.Zip(word.SourceTokenLines).All(pair => pair.First.SequenceEqual(pair.Second));
 
+    private static bool PhrasePitchEquals(AccentualPhrasePitch? left, AccentualPhrasePitch? right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left is null || right is null)
+            return false;
+
+        return left.Reading == right.Reading
+            && left.PhraseAccentPosition == right.PhraseAccentPosition
+            && left.PhraseMoraOffset == right.PhraseMoraOffset
+            && left.PhraseMoraCount == right.PhraseMoraCount
+            && left.HighMorae.SequenceEqual(right.HighMorae);
+    }
+
     private void AddPitchAnnotations(GroupedWord word, double scale, double fontScale)
     {
+        if (word.PhrasePitch is { HighMorae.Count: > 0 } phrasePitch)
+        {
+            var phraseMorae = PitchAccent.SplitMorae(phrasePitch.Reading);
+            if (phraseMorae.Count == phrasePitch.HighMorae.Count)
+            {
+                var slicePattern = new PitchAccentPattern(
+                    phrasePitch.PhraseAccentPosition,
+                    phraseMorae,
+                    phrasePitch.HighMorae,
+                    string.Empty);
+                AddPatternAnnotations(word.Surface, phrasePitch.Reading, slicePattern, null, 0, word, scale, fontScale,
+                    showHeibanMarker: phrasePitch.EndsHeibanPhrase);
+                return;
+            }
+        }
         if (word.SpanPitch is { Positions.Count: > 0 } spanPitch
             && PitchAccent.CreatePattern(spanPitch.Reading, spanPitch.Positions[0]) is { } spanPattern)
         {
@@ -172,8 +202,10 @@ internal sealed class OverlayAnnotationLayer
     }
 
     private void AddPatternAnnotations(string surface, string reading, PitchAccentPattern pattern,
-        int? sourceTokenIndex, int spanSurfaceOffset, GroupedWord word, double scale, double fontScale)
+        int? sourceTokenIndex, int spanSurfaceOffset, GroupedWord word, double scale, double fontScale,
+        bool? showHeibanMarker = null)
     {
+        var drawHeibanMarker = showHeibanMarker ?? (pattern.AccentPosition == 0 && pattern.Morae.Count > 1);
         var segments = FuriganaSettings.GetFuriganaSegments(surface, reading);
         var allowNumericFurigana = FuriganaSettings.ContainsKanji(surface);
         var moraOffset = 0;
@@ -185,9 +217,9 @@ internal sealed class OverlayAnnotationLayer
                 continue;
 
             if (segment.IsKana)
-                AddPitchDots(text, segment.SurfaceStart, pattern, moraOffset, sourceTokenIndex, spanSurfaceOffset, word, scale, fontScale);
+                AddPitchDots(text, segment.SurfaceStart, pattern, moraOffset, sourceTokenIndex, spanSurfaceOffset, word, scale, fontScale, drawHeibanMarker);
             else if (ShouldRenderFurigana(text, allowNumericFurigana))
-                AddColoredFurigana(segment, pattern, moraOffset, moraCount, sourceTokenIndex, spanSurfaceOffset, word, scale, fontScale);
+                AddColoredFurigana(segment, pattern, moraOffset, moraCount, sourceTokenIndex, spanSurfaceOffset, word, scale, fontScale, drawHeibanMarker);
             moraOffset += moraCount;
         }
     }
@@ -235,7 +267,8 @@ internal sealed class OverlayAnnotationLayer
         int spanSurfaceOffset,
         GroupedWord word,
         double scale,
-        double fontScale)
+        double fontScale,
+        bool showHeibanMarker)
     {
         if (string.IsNullOrEmpty(furiganaSegment.Reading) || moraCount <= 0)
             return;
@@ -271,8 +304,7 @@ internal sealed class OverlayAnnotationLayer
                 cursor += block.DesiredSize.Width;
             }
 
-            if (readingStart + fontMorae.Length == pattern.Morae.Count && fontMorae.Length > 0
-                && pattern.AccentPosition == 0 && pattern.Morae.Count > 1)
+            if (showHeibanMarker && readingStart + fontMorae.Length == pattern.Morae.Count && fontMorae.Length > 0)
                 AddHeibanMarker(cursor, top + fontSize / 2, fontSize);
         }
     }
@@ -286,7 +318,8 @@ internal sealed class OverlayAnnotationLayer
         int spanSurfaceOffset,
         GroupedWord word,
         double scale,
-        double fontScale)
+        double fontScale,
+        bool showHeibanMarker)
     {
         var kanaMorae = PitchAccent.SplitMorae(kanaSurface);
         for (var i = 0; i < kanaMorae.Count && moraOffset + i < pattern.Morae.Count; i++)
@@ -304,7 +337,7 @@ internal sealed class OverlayAnnotationLayer
                 Canvas.SetLeft(dot, centerX - dotRadius);
                 Canvas.SetTop(dot, centerY - dotRadius);
 
-                if (pattern.AccentPosition == 0 && moraOffset + i + 1 == pattern.Morae.Count && pattern.Morae.Count > 1)
+                if (showHeibanMarker && moraOffset + i + 1 == pattern.Morae.Count)
                     AddHeibanMarker((bounds.Right - _session.Target.Bounds.X) / scale, centerY, fontSize);
             }
             surfaceOffset += kanaMorae[i].Length;

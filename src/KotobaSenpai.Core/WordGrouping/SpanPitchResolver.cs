@@ -37,6 +37,9 @@ public sealed class SpanPitchResolver : ISpanPitchResolver
                 continue;
             }
 
+            if (IsPureFunctionWord(word))
+                continue;
+
             var kanjiHeadword = TryGetUniqueKanjiHeadword(word, reading);
             requests.Add((word.Surface, reading));
             requests.Add((normalized, reading));
@@ -66,12 +69,16 @@ public sealed class SpanPitchResolver : ISpanPitchResolver
         return results;
     }
 
+    private static bool IsPureFunctionWord(GroupedWord word)
+        => word.SourceTokens.Count > 0
+            && word.SourceTokens.All(token => token.PartsOfSpeech.Pos1 is "助詞" or "助動詞" or "補助記号" or "記号");
+
     private static string? TryGetUniqueKanjiHeadword(GroupedWord word, string reading)
     {
         if (JapaneseText.ContainsKanji(word.Surface) || word.Entries.Count == 0)
             return null;
 
-        if (word.SourceTokens.All(token => token.PartsOfSpeech.Pos1 is "助詞" or "助動詞" or "補助記号" or "記号"))
+        if (IsPureFunctionWord(word))
             return null;
 
         string? matchedHeadword = null;

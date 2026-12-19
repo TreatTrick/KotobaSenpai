@@ -100,6 +100,20 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
 
     public IReadOnlyList<int> FindWordPitch(Token source, string reading)
     {
+        var positions = new List<int>();
+        foreach (var candidate in FindWordPitchCandidates(source, reading))
+        {
+            foreach (var position in candidate.Positions)
+            {
+                if (!positions.Contains(position))
+                    positions.Add(position);
+            }
+        }
+        return positions.AsReadOnly();
+    }
+
+    public IReadOnlyList<WordPitchCandidate> FindWordPitchCandidates(Token source, string reading)
+    {
         ArgumentNullException.ThrowIfNull(source);
         var normalizedReading = Kana.ToHiragana(reading);
         if (normalizedReading.Length == 0)
@@ -109,25 +123,71 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             var lattice = _tagger.ParseToLattice(source.Surface, new MeCabParam());
-            var positions = new List<int>();
-            for (var node = lattice.BeginNodeList[0]; node is not null; node = node.BNext)
+            var candidates = CollectWordPitchCandidates(lattice, source, normalizedReading, requireExactConjugationType: true);
+            if (candidates.Count == 0
+                && source.PartsOfSpeech.Pos1 is "動詞" or "形容詞" or "助動詞"
+                && HasUniDicField(source.ConjugationForm))
             {
-                if (node.Stat != MeCabNodeStat.Nor || node.Surface != source.Surface
-                    || Kana.ToHiragana(node.Kana) != normalizedReading
-                    || node.Pos1 != source.PartsOfSpeech.Pos1
-                    || node.CType != source.ConjugationType || node.CForm != source.ConjugationForm)
-                    continue;
-
-                foreach (var variant in node.AType.Split(','))
-                {
-                    if (PitchAccent.ParsePosition(variant, normalizedReading) is { } position
-                        && !positions.Contains(position))
-                        positions.Add(position);
-                }
+                // Allow cross-paradigm inflecting homographs (e.g. 行っ: 五段-カ行 vs 五段-ワア行) with the same Pos1 and CForm.
+                candidates = CollectWordPitchCandidates(lattice, source, normalizedReading, requireExactConjugationType: false);
             }
-            return positions.AsReadOnly();
+            return candidates.AsReadOnly();
         }
     }
+
+    private static List<WordPitchCandidate> CollectWordPitchCandidates(
+        MeCabLattice<MeCabUniDic22Node> lattice,
+        Token source,
+        string normalizedReading,
+        bool requireExactConjugationType)
+    {
+        var candidates = new List<WordPitchCandidate>();
+        var seen = new HashSet<(string Positions, string AType, string AConType, string AModType, string CType, string CForm)>();
+        for (var node = lattice.BeginNodeList[0]; node is not null; node = node.BNext)
+        {
+            if (node.Stat != MeCabNodeStat.Nor || node.Surface != source.Surface
+                || Kana.ToHiragana(node.Kana) != normalizedReading
+                || node.Pos1 != source.PartsOfSpeech.Pos1
+                || (requireExactConjugationType && node.CType != source.ConjugationType)
+                || node.CForm != source.ConjugationForm)
+                continue;
+
+            var aType = node.AType ?? string.Empty;
+            var aConType = node.AConType ?? string.Empty;
+            var aModType = node.AModType ?? string.Empty;
+            var cType = node.CType ?? string.Empty;
+            var cForm = node.CForm ?? string.Empty;
+
+            var positions = new List<int>();
+            foreach (var variant in aType.Split(','))
+            {
+                if (PitchAccent.ParsePosition(variant, normalizedReading) is { } position
+                    && !positions.Contains(position))
+                    positions.Add(position);
+            }
+
+            var hasMorphologicalField = HasUniDicField(aConType) || HasUniDicField(aModType);
+            if (positions.Count == 0 && !hasMorphologicalField)
+                continue;
+
+            var key = (string.Join(',', positions), aType, aConType, aModType, cType, cForm);
+            if (!seen.Add(key))
+                continue;
+
+            candidates.Add(new WordPitchCandidate(
+                positions.AsReadOnly(),
+                aType,
+                aConType,
+                aModType,
+                cType,
+                cForm,
+                HasMorphologicalMetadata: true));
+        }
+        return candidates;
+    }
+
+    private static bool HasUniDicField(string? value)
+        => !string.IsNullOrWhiteSpace(value) && value.Trim() != "*";
 
     /// <summary>Truncates log text so a whole block of OCR garbage isn't written to the log.</summary>
     private static string Truncate(string text) => text.Length <= 200 ? text : text[..200] + "…";

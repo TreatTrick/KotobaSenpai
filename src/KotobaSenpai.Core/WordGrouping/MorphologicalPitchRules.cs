@@ -126,6 +126,98 @@ internal static class MorphologicalPitchRules
         return accent >= 0 && accent <= moraeBuffer.Count ? accent : null;
     }
 
+    /// <summary>
+    /// Extends a pre-resolved host content word with contiguous function tokens (particles/auxiliaries)
+    /// using UniDic <c>aConType</c> (<c>F1</c>–<c>F6</c>) and optional <c>aModType</c> (<c>M1</c>/<c>M2</c>/<c>M4</c>) rules.
+    /// Fails closed (returns <c>null</c>) whenever metadata is missing or an unsupported rule is encountered.
+    /// </summary>
+    internal static int? ResolveAttachedFunctionPosition(
+        IReadOnlyList<string> hostMorae,
+        int hostAccentPosition,
+        string hostCategory,
+        IReadOnlyList<Token> functionTokens)
+    {
+        ArgumentNullException.ThrowIfNull(hostMorae);
+        ArgumentNullException.ThrowIfNull(functionTokens);
+        if (hostMorae.Count == 0
+            || hostAccentPosition < 0
+            || hostAccentPosition > hostMorae.Count
+            || string.IsNullOrWhiteSpace(hostCategory)
+            || functionTokens.Count == 0)
+        {
+            return null;
+        }
+
+        var moraeBuffer = new List<string>(hostMorae);
+        var accent = hostAccentPosition;
+        var category = hostCategory;
+        foreach (var token in functionTokens)
+        {
+            if (token.PartsOfSpeech.Pos1 is not ("助動詞" or "助詞"))
+                return null;
+
+            var reading = Kana.ToHiragana(token.Reading);
+            if (!JapaneseText.IsHiraganaReading(reading))
+                return null;
+            var nextMorae = PitchAccent.SplitMorae(reading);
+            if (nextMorae.Count == 0)
+                return null;
+
+            if (!TryFindFunctionRule(token.AConType, category, out var functionRule))
+                return null;
+
+            var n1 = moraeBuffer.Count;
+            var n2 = nextMorae.Count;
+            var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category);
+            moraeBuffer.AddRange(nextMorae);
+            if (combined < 0 || combined > moraeBuffer.Count)
+                return null;
+            accent = combined;
+
+            if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
+                return null;
+        }
+
+        return accent >= 0 && accent <= moraeBuffer.Count ? accent : null;
+    }
+
+    internal static string? MapHostCategory(IReadOnlyList<Token> sourceTokens)
+    {
+        ArgumentNullException.ThrowIfNull(sourceTokens);
+        if (sourceTokens.Count == 0)
+            return null;
+
+        var last = sourceTokens[^1];
+        if (MapCategory(last) is { } direct)
+            return direct;
+
+        if (last.PartsOfSpeech.Pos1 == "助動詞")
+        {
+            if (last.ConjugationType is "助動詞-ナイ" or "助動詞-タイ")
+                return "形容詞";
+            if (last.ConjugationType is "助動詞-レル" or "助動詞-マス")
+                return "動詞";
+            if (last.ConjugationType == "助動詞-タ")
+            {
+                for (var i = sourceTokens.Count - 2; i >= 0; i--)
+                {
+                    var candidate = sourceTokens[i];
+                    if (candidate.PartsOfSpeech.Pos1 == "助動詞")
+                    {
+                        if (candidate.ConjugationType is "助動詞-ナイ" or "助動詞-タイ")
+                            return "形容詞";
+                        if (candidate.ConjugationType is "助動詞-レル" or "助動詞-マス")
+                            return "動詞";
+                        continue;
+                    }
+                    return MapCategory(candidate);
+                }
+            }
+        }
+
+        return null;
+    }
+
     private static bool TryInitializePrefix(
         Token prefix,
         IReadOnlyList<string> prefixMorae,
