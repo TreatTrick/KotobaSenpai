@@ -71,6 +71,9 @@ public sealed class LlmConnectionDetector(LlmPhraseAnalyzer analyzer, LlmProtoco
             new PartsOfSpeech("名詞", "普通名詞", "一般", ""), "", "", "", 0);
         var reference = new SentenceTokenReference(0, 0, 0, 0, token, []);
         return new(Guid.NewGuid(), "connection-test", "日本語", [reference],
-            [new LocalSpanSummary(token.Surface, token.Reading, token.Lemma, [reference.Id])], includeSentenceTranslation: includeSentenceTranslation);
+            [new LocalSpanSummary(token.Surface, token.Reading, token.Lemma, [reference.Id])
+            {
+                LocalPos = token.PartsOfSpeech.Pos1,
+            }], includeSentenceTranslation: includeSentenceTranslation);
     }
 }
