@@ -87,11 +87,12 @@ internal static class MorphologicalPitchRules
                 if (!TryFindFunctionRule(token.AConType, category, out var functionRule))
                     return null;
 
-                var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category);
+                var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category, moraeBuffer, !previousWasFunctionWord);
                 moraeBuffer.AddRange(nextMorae);
                 if (combined < 0 || combined > moraeBuffer.Count)
                     return null;
                 accent = combined;
+                UpdateFunctionCategory(token, ref category);
                 previousWasFunctionWord = true;
 
                 if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
@@ -151,6 +152,7 @@ internal static class MorphologicalPitchRules
         var moraeBuffer = new List<string>(hostMorae);
         var accent = hostAccentPosition;
         var category = hostCategory;
+        var previousWasFunctionWord = false;
         foreach (var token in functionTokens)
         {
             if (token.PartsOfSpeech.Pos1 is not ("助動詞" or "助詞"))
@@ -168,11 +170,13 @@ internal static class MorphologicalPitchRules
 
             var n1 = moraeBuffer.Count;
             var n2 = nextMorae.Count;
-            var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category);
+            var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category, moraeBuffer, !previousWasFunctionWord);
             moraeBuffer.AddRange(nextMorae);
             if (combined < 0 || combined > moraeBuffer.Count)
                 return null;
             accent = combined;
+            UpdateFunctionCategory(token, ref category);
+            previousWasFunctionWord = true;
 
             if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
                 return null;
@@ -252,11 +256,12 @@ internal static class MorphologicalPitchRules
                 if (!TryFindFunctionRule(token.AConType, category, out var functionRule))
                     return null;
 
-                var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category);
+                var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category, moraeBuffer, !previousWasFunctionWord);
                 moraeBuffer.AddRange(nextMorae);
                 if (combined < 0 || combined > moraeBuffer.Count)
                     return null;
                 accent = combined;
+                UpdateFunctionCategory(token, ref category);
                 previousWasFunctionWord = true;
 
                 if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
@@ -300,33 +305,56 @@ internal static class MorphologicalPitchRules
         if (MapCategory(last) is { } direct)
             return direct;
 
+        if (last.PartsOfSpeech.Pos1 == "助詞"
+            && last.PartsOfSpeech.Pos2 == "接続助詞"
+            && last.Surface is "て" or "で")
+        {
+            var prior = FindPriorHostCategory(sourceTokens, sourceTokens.Count - 2);
+            return prior is "動詞" or "形容詞" ? prior : null;
+        }
+
         if (last.PartsOfSpeech.Pos1 == "助動詞")
         {
-            if (last.ConjugationType == "助動詞-ダ" && last.ConjugationForm == "連用形-ニ")
-                return "名詞";
+            if (last.ConjugationType == "助動詞-ダ")
+                return last.ConjugationForm == "連用形-ニ" ? "名詞" : (FindPriorHostCategory(sourceTokens, sourceTokens.Count - 2) ?? "名詞");
             if (last.ConjugationType is "助動詞-ナイ" or "助動詞-タイ")
                 return "形容詞";
             if (last.ConjugationType is "助動詞-レル" or "助動詞-マス")
                 return "動詞";
-            if (last.ConjugationType == "助動詞-タ")
-            {
-                for (var i = sourceTokens.Count - 2; i >= 0; i--)
-                {
-                    var candidate = sourceTokens[i];
-                    if (candidate.PartsOfSpeech.Pos1 == "助動詞")
-                    {
-                        if (candidate.ConjugationType is "助動詞-ナイ" or "助動詞-タイ")
-                            return "形容詞";
-                        if (candidate.ConjugationType is "助動詞-レル" or "助動詞-マス")
-                            return "動詞";
-                        continue;
-                    }
-                    return MapCategory(candidate);
-                }
-            }
+            if (last.ConjugationType is "助動詞-タ" or "助動詞-デス" or "助動詞-ヌ")
+                return FindPriorHostCategory(sourceTokens, sourceTokens.Count - 2);
         }
 
         return null;
+    }
+
+    private static string? FindPriorHostCategory(IReadOnlyList<Token> sourceTokens, int startIndex)
+    {
+        for (var i = startIndex; i >= 0; i--)
+        {
+            var candidate = sourceTokens[i];
+            if (candidate.PartsOfSpeech.Pos1 == "助動詞")
+            {
+                if (candidate.ConjugationType is "助動詞-ナイ" or "助動詞-タイ")
+                    return "形容詞";
+                if (candidate.ConjugationType is "助動詞-レル" or "助動詞-マス")
+                    return "動詞";
+                continue;
+            }
+            return MapCategory(candidate);
+        }
+        return null;
+    }
+
+    private static void UpdateFunctionCategory(Token token, ref string category)
+    {
+        // UniDic 3.1.0 tags 助動詞-タ with 動詞%F2@1,形容詞%F4@-2, so だっ must transition to 動詞 before た.
+        if (token.PartsOfSpeech.Pos1 == "助動詞"
+            && token.ConjugationType == "助動詞-ダ"
+            && token.ConjugationForm == "連用形-促音便")
+        {
+            category = "動詞";
+        }
     }
 
     private static bool TryInitializePrefix(
@@ -417,11 +445,30 @@ internal static class MorphologicalPitchRules
     }
 
     private static int ApplyFunctionRule(
-        FunctionRule rule, int n1, int n2, int m1, Token token, string category)
+        FunctionRule rule,
+        int n1,
+        int n2,
+        int m1,
+        Token token,
+        string category,
+        IReadOnlyList<string> moraeBuffer,
+        bool isDirectHostAttachment)
     {
         switch (rule.Kind)
         {
             case FunctionKind.F1:
+                // Standard Tokyo Japanese flattens 2+ mora odaka nouns directly before case particle の (e.g. 花[2]+の -> [0]).
+                if (category == "名詞"
+                    && isDirectHostAttachment
+                    && token.Surface == "の"
+                    && token.PartsOfSpeech.Pos1 == "助詞"
+                    && token.PartsOfSpeech.Pos2 == "格助詞"
+                    && n1 >= 2
+                    && m1 == n1
+                    && !PitchAccent.IsSpecialMora(moraeBuffer[n1 - 1]))
+                {
+                    return 0;
+                }
                 return m1;
 
             case FunctionKind.F2:

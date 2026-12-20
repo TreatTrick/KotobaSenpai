@@ -171,6 +171,8 @@ public sealed class TokenBoundarySpanResolver : ITokenSpanResolver
             var reading = best?.CounterReading ?? (best is { IsCompound: true }
                 ? GetCompoundReading(source, entries, best.InflectingTokenIndex - start)
                 : null);
+            if (reading is null && canStartNumber && source.Any(token => string.IsNullOrEmpty(token.Reading)))
+                reading = WhitelistedCounterPitchRules.DeriveReading(string.Concat(source.Select(token => token.Surface)));
             output.Add(new LookupSpan(source, lookupKey, entries, reading));
             start = end;
         }

@@ -267,6 +267,52 @@ public sealed class MorphologicalPitchRulesTests
         Assert.Null(MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(["ひ", "め"], 1, "名詞", [unsupportedSuffix]));
     }
 
+    [Fact]
+    public void MapsTeDeDesuDaAndNuHostCategoriesTransitionsDattaAndFlattensOdakaNo()
+    {
+        var tabe = Verb("食べ", "タベ", "2", aModType: "M4@1");
+        var te = Particle("て", "テ", "動詞%F1,形容詞%F2@-1");
+        var nom = Verb("飲ん", "ノン", "1");
+        var de = Particle("で", "デ", "動詞%F1,形容詞%F2@-1");
+        var takaku = Adj("高く", "タカク", "2");
+        var takai = Adj("高い", "タカイ", "2");
+        var desu = Aux("です", "デス", "助動詞-デス", "形容詞%F2@-1,動詞%F2@0,名詞%F2@1");
+        var mase = Aux("ませ", "マセ", "助動詞-マス", "動詞%F4@1");
+        var n = Aux("ん", "ン", "助動詞-ヌ", "動詞%F4@0");
+        var dat = new Token("だっ", "だ", "だ", "ダッ", "ダ", "ダッ",
+            new("助動詞", "*", "", ""), "助動詞-ダ", "連用形-促音便", "*", 0, "名詞%F1", "M2@1");
+        var ta = Aux("た", "タ", "助動詞-タ", "動詞%F2@1,形容詞%F4@-2");
+        var yo = new Token("よ", "よ", "よ", "ヨ", "ヨ", "ヨ",
+            new("助詞", "終助詞", "", ""), "*", "*", "*", 0, "名詞%F1,動詞%F2@0,形容詞%F2@-1", "*");
+        var noCase = new Token("の", "の", "の", "ノ", "ノ", "ノ",
+            new("助詞", "格助詞", "", ""), "*", "*", "*", 0, "名詞%F1", "*");
+        var noFinal = new Token("の", "の", "の", "ノ", "ノ", "ノ",
+            new("助詞", "終助詞", "", ""), "*", "*", "*", 0, "名詞%F1", "*");
+        var ga = new Token("が", "が", "が", "ガ", "ガ", "ガ",
+            new("助詞", "格助詞", "", ""), "*", "*", "*", 0, "名詞%F1", "*");
+
+        Assert.Equal("動詞", MorphologicalPitchRules.MapHostCategory([tabe, te]));
+        Assert.Equal("動詞", MorphologicalPitchRules.MapHostCategory([nom, de]));
+        Assert.Equal("形容詞", MorphologicalPitchRules.MapHostCategory([takaku, te]));
+        Assert.Equal("形容詞", MorphologicalPitchRules.MapHostCategory([takai, desu]));
+        Assert.Equal("動詞", MorphologicalPitchRules.MapHostCategory([tabe, mase, n]));
+
+        // だっ transitions category to 動詞 so た (動詞%F2@1) chains cleanly.
+        Assert.Equal(5, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["が", "く", "せ", "い"], 0, "名詞", [dat, ta, yo]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["し", "ず", "か"], 1, "形状詞", [dat, ta, yo]));
+
+        // Odaka noun + case particle の flattens to 0 for 2+ mora non-special final mora nouns.
+        Assert.Equal(0, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["は", "な"], 2, "名詞", [noCase]));
+        Assert.Equal(0, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["お", "と", "こ"], 3, "名詞", [noCase]));
+
+        // Non-flattening cases: 1-mora noun, atamadaka/nakadaka, non-の particle, non-case の.
+        Assert.Equal(1, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["め"], 1, "名詞", [noCase]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["あ", "め"], 1, "名詞", [noCase]));
+        Assert.Equal(2, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["こ", "こ", "ろ"], 2, "名詞", [noCase]));
+        Assert.Equal(2, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["は", "な"], 2, "名詞", [ga]));
+        Assert.Equal(2, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["は", "な"], 2, "名詞", [noFinal]));
+    }
+
     private static Token Verb(string surface, string reading, string aType, string aConType = "C1", string aModType = "*")
         => new(surface, surface, surface, reading, reading, reading,
             new("動詞", "一般", "", ""), "下一段", "連用形", aType, 0, aConType, aModType);

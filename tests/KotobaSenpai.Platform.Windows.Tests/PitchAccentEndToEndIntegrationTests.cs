@@ -70,7 +70,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
         using var pipeline = TryCreatePipeline();
         if (pipeline is null) return;
 
-        Assert.DoesNotContain(pipeline.Analyze("本を三冊買った。"), word => word.Surface == "三冊");
+        Assert.DoesNotContain(pipeline.Analyze("家を三軒見た。"), word => word.Surface == "三軒");
         Assert.DoesNotContain(pipeline.Analyze("100週間も待てない。"), word => word.Surface == "100週間");
         Assert.DoesNotContain(pipeline.Analyze("1.5週間ほど休む。"), word => word.Surface == "5週間");
         Assert.DoesNotContain(pipeline.Analyze("01週間は番号だ。"), word => word.Surface == "01週間");
@@ -455,6 +455,94 @@ public sealed class PitchAccentEndToEndIntegrationTests
         var oneesama = pipeline.Analyze("お姉様だ。");
         Assert.Null(FindWord(oneesama, "お姉").PhrasePitch);
         Assert.Null(FindWord(oneesama, "様だ").PhrasePitch);
+    }
+
+    [Theory]
+    [InlineData("五人と12人。", "五人", "ごにん", 2)]
+    [InlineData("五人と12人。", "12人", "じゅうににん", 3)]
+    [InlineData("四回と12回。", "四回", "よんかい", 3)]
+    [InlineData("四回と12回。", "12回", "じゅうにかい", 4)]
+    [InlineData("五枚と12枚。", "五枚", "ごまい", 1)]
+    [InlineData("五枚と12枚。", "12枚", "じゅうにまい", 3)]
+    [InlineData("三冊と12冊。", "三冊", "さんさつ", 1)]
+    [InlineData("三冊と12冊。", "12冊", "じゅうにさつ", 3)]
+    [InlineData("九本と12本。", "九本", "きゅうほん", 1)]
+    [InlineData("九本と12本。", "12本", "じゅうにほん", 3)]
+    [InlineData("三個と12個。", "三個", "さんこ", 1)]
+    [InlineData("三個と12個。", "12個", "じゅうにこ", 3)]
+    [InlineData("3分と15分。", "3分", "さんぷん", 1)]
+    [InlineData("3分と15分。", "15分", "じゅうごふん", 3)]
+    [InlineData("五円と12円。", "五円", "ごえん", 1)]
+    [InlineData("五円と12円。", "12円", "じゅうにえん", 3)]
+    [InlineData("二年と12年。", "二年", "にねん", 1)]
+    [InlineData("二年と12年。", "12年", "じゅうにねん", 3)]
+    [InlineData("12日と14日。", "12日", "じゅうににち", 3)]
+    [InlineData("12日と14日。", "14日", "じゅうよっか", 3)]
+    [InlineData("三歳と12歳。", "三歳", "さんさい", 1)]
+    [InlineData("三歳と12歳。", "12歳", "じゅうにさい", 3)]
+    [InlineData("四階と12階。", "四階", "よんかい", 0)]
+    [InlineData("四階と12階。", "12階", "じゅうにかい", 0)]
+    [InlineData("十分だった。", "十分", "じゅうぶん", 3)]
+    public void Expanded_counters_resolve_reading_and_pitch_end_to_end(
+        string sentence, string targetSurface, string expectedReading, int expectedPrimary)
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var word = FindWord(pipeline.Analyze(sentence), targetSurface);
+        Assert.Equal(expectedReading, Kana.ToHiragana(word.Reading));
+        Assert.NotNull(word.SpanPitch);
+        Assert.Equal(expectedPrimary, word.SpanPitch.Positions[0]);
+    }
+
+    [Fact]
+    public void Phrase_continuation_rules_cover_te_de_odaka_no_trailing_clauses_and_final_particles_end_to_end()
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var teDe = pipeline.Analyze("食べてから行く。見てもいい。飲んではいけない。高くても買う。");
+        Assert.NotNull(FindWord(teDe, "から").PhrasePitch);
+        Assert.Equal(2, teDe.Count(word => word.Surface == "も" && word.PhrasePitch is not null));
+        Assert.NotNull(FindWord(teDe, "は").PhrasePitch);
+
+        var hanaNo = pipeline.Analyze("花の香り。");
+        Assert.Equal([true], FindWord(hanaNo, "の").PhrasePitch!.HighMorae);
+        Assert.True(FindWord(hanaNo, "の").PhrasePitch!.EndsHeibanPhrase);
+
+        var yamaNo = pipeline.Analyze("山の上。");
+        Assert.Equal([true], FindWord(yamaNo, "の").PhrasePitch!.HighMorae);
+        Assert.True(FindWord(yamaNo, "の").PhrasePitch!.EndsHeibanPhrase);
+
+        var otokoNo = pipeline.Analyze("男の声。");
+        Assert.Equal([true], FindWord(otokoNo, "の").PhrasePitch!.HighMorae);
+        Assert.True(FindWord(otokoNo, "の").PhrasePitch!.EndsHeibanPhrase);
+
+        var imoutoNo = pipeline.Analyze("妹の本。");
+        Assert.Equal([true], FindWord(imoutoNo, "の").PhrasePitch!.HighMorae);
+        Assert.True(FindWord(imoutoNo, "の").PhrasePitch!.EndsHeibanPhrase);
+
+        var ameNo = pipeline.Analyze("雨の日。");
+        Assert.Equal([false], FindWord(ameNo, "の").PhrasePitch!.HighMorae);
+        Assert.Equal(1, FindWord(ameNo, "の").PhrasePitch!.PhraseAccentPosition);
+
+        var meNo = pipeline.Analyze("目の形。");
+        Assert.Equal([false], FindWord(meNo, "の").PhrasePitch!.HighMorae);
+        Assert.Equal(1, FindWord(meNo, "の").PhrasePitch!.PhraseAccentPosition);
+
+        var nipponNo = pipeline.Analyze("日本の文化。");
+        Assert.Equal([false], FindWord(nipponNo, "の").PhrasePitch!.HighMorae);
+        Assert.Equal(3, FindWord(nipponNo, "の").PhrasePitch!.PhraseAccentPosition);
+
+        var anoKoro = pipeline.Analyze("あの頃の練習は本当に辛かった。");
+        Assert.NotEmpty(FindWord(anoKoro, "あの頃").PhraseSegments);
+        Assert.Equal([false], FindWord(anoKoro, "の").PhrasePitch!.HighMorae);
+
+        var finals = pipeline.Analyze(
+            "高いですよ。学生ですよ。学生ですね。学生ですか。学生だったよ。静かだったよ。静かだよ。食べますよ。食べますか。");
+        Assert.All(
+            finals.Where(word => word.Surface is "よ" or "ね" or "か" or "ですか"),
+            word => Assert.NotNull(word.PhrasePitch));
     }
 
     [Theory]

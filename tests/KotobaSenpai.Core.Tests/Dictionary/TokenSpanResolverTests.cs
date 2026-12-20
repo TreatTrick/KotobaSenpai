@@ -275,7 +275,7 @@ public sealed class TokenSpanResolverTests
     public void DoesNotMergeUnsupportedNumbersOrAcrossBoundaries()
     {
         var resolver = new TokenBoundarySpanResolver(new FakeLookup());
-        Assert.Equal(2, resolver.Resolve([Token("三", 0, ""), Token("冊", 1, "")]).Count);
+        Assert.Equal(2, resolver.Resolve([Token("三", 0, ""), Token("軒", 1, "")]).Count);
         Assert.Equal(2, resolver.Resolve([Token("100", 0, ""), Token("週間", 3, "")]).Count);
         Assert.Equal(3, resolver.Resolve([Token("10", 0, ""), Token("1", 2, ""), Token("週間", 3, "")]).Count);
         Assert.Equal(3, resolver.Resolve([Token("百", 0, ""), Token("三", 1, ""), Token("週間", 2, "")]).Count);
