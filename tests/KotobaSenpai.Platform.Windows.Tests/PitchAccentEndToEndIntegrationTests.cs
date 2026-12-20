@@ -381,6 +381,82 @@ public sealed class PitchAccentEndToEndIntegrationTests
             ni => Assert.NotNull(ni.Pitch));
     }
 
+    [Fact]
+    public void Cross_span_prefixes_and_suffixes_resolve_accentual_phrases_end_to_end()
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var sato = pipeline.Analyze("佐藤さんは優しい。");
+        Assert.Null(FindWord(sato, "さん").SpanPitch);
+        Assert.Equal([false, true, true], FindWord(sato, "佐藤").PhrasePitch!.HighMorae);
+        Assert.Equal([true, true], FindWord(sato, "さん").PhrasePitch!.HighMorae);
+        Assert.False(FindWord(sato, "さん").PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true], FindWord(sato, "は").PhrasePitch!.HighMorae);
+        Assert.True(FindWord(sato, "は").PhrasePitch!.EndsHeibanPhrase);
+
+        var tanaka = pipeline.Analyze("田中さんが来た。");
+        Assert.Equal([false, true, true], FindWord(tanaka, "田中").PhrasePitch!.HighMorae);
+        Assert.False(FindWord(tanaka, "田中").PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true, true, true], FindWord(tanaka, "さんが").PhrasePitch!.HighMorae);
+        Assert.True(FindWord(tanaka, "さんが").PhrasePitch!.EndsHeibanPhrase);
+
+        var misaki = pipeline.Analyze("美咲ちゃんも来た。");
+        Assert.Null(FindWord(misaki, "ちゃん").SpanPitch);
+        Assert.Equal([false, true, true], FindWord(misaki, "美咲").PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], FindWord(misaki, "ちゃん").PhrasePitch!.HighMorae);
+        Assert.Equal([false], FindWord(misaki, "も").PhrasePitch!.HighMorae);
+
+        var tarou = pipeline.Analyze("太郎君だ。");
+        Assert.Null(FindWord(tarou, "君").SpanPitch);
+        Assert.Equal([false, true, true], FindWord(tarou, "太郎").PhrasePitch!.HighMorae);
+        Assert.Equal([true, true], FindWord(tarou, "君").PhrasePitch!.HighMorae);
+        Assert.False(FindWord(tarou, "君").PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true], FindWord(tarou, "だ").PhrasePitch!.HighMorae);
+        Assert.True(FindWord(tarou, "だ").PhrasePitch!.EndsHeibanPhrase);
+
+        var kanojotachi = pipeline.Analyze("彼女達は笑った。");
+        Assert.Equal([false, true, true], FindWord(kanojotachi, "彼女").PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], FindWord(kanojotachi, "達").PhrasePitch!.HighMorae);
+        Assert.Equal([false], FindWord(kanojotachi, "は").PhrasePitch!.HighMorae);
+
+        var senpaitachi = pipeline.Analyze("先輩たちは強い。");
+        Assert.Equal([false, true, true, true], FindWord(senpaitachi, "先輩").PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], FindWord(senpaitachi, "たち").PhrasePitch!.HighMorae);
+        Assert.Equal([false], FindWord(senpaitachi, "は").PhrasePitch!.HighMorae);
+
+        var eigatake = pipeline.Analyze("映画的に現代化した。");
+        Assert.Null(FindWord(eigatake, "的").SpanPitch);
+        Assert.Equal([false, true, true], FindWord(eigatake, "映画").PhrasePitch!.HighMorae);
+        Assert.Equal([true, true], FindWord(eigatake, "的").PhrasePitch!.HighMorae);
+        Assert.False(FindWord(eigatake, "的").PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true], FindWord(eigatake, "に").PhrasePitch!.HighMorae);
+        Assert.True(FindWord(eigatake, "に").PhrasePitch!.EndsHeibanPhrase);
+
+        var nekofuu = pipeline.Analyze("猫風だ。");
+        Assert.Null(FindWord(nekofuu, "風").SpanPitch);
+        Assert.Equal([false, true], FindWord(nekofuu, "猫").PhrasePitch!.HighMorae);
+        Assert.Equal([true, true], FindWord(nekofuu, "風").PhrasePitch!.HighMorae);
+        Assert.False(FindWord(nekofuu, "風").PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true], FindWord(nekofuu, "だ").PhrasePitch!.HighMorae);
+        Assert.True(FindWord(nekofuu, "だ").PhrasePitch!.EndsHeibanPhrase);
+
+        var gokazoku = pipeline.Analyze("ご家族とご一緒だ。");
+        Assert.Equal([false], FindWord(gokazoku, "ご").PhrasePitch!.HighMorae);
+        Assert.Equal([true, false, false], FindWord(gokazoku, "家族").PhrasePitch!.HighMorae);
+        Assert.Equal([false], FindWord(gokazoku, "と").PhrasePitch!.HighMorae);
+
+        var osushi = pipeline.Analyze("お寿司を食べる。");
+        Assert.Null(FindWord(osushi, "お").SpanPitch);
+        Assert.NotNull(FindWord(osushi, "お").PhrasePitch);
+        Assert.NotNull(FindWord(osushi, "寿司").PhrasePitch);
+        Assert.NotNull(FindWord(osushi, "を").PhrasePitch);
+
+        var oneesama = pipeline.Analyze("お姉様だ。");
+        Assert.Null(FindWord(oneesama, "お姉").PhrasePitch);
+        Assert.Null(FindWord(oneesama, "様だ").PhrasePitch);
+    }
+
     [Theory]
     [InlineData("そろそろ食べよう。", "食べよう", 3)]
     [InlineData("一緒に行こう。", "行こう", 2)]

@@ -181,6 +181,115 @@ internal static class MorphologicalPitchRules
         return accent >= 0 && accent <= moraeBuffer.Count ? accent : null;
     }
 
+    /// <summary>
+    /// Combines a single prefix token with a pre-resolved host content word using UniDic <c>aConType</c>
+    /// (<c>P1</c>, <c>P2</c>, <c>P6</c>, <c>P13</c>, <c>P14</c>). Fails closed when metadata is missing or unsupported.
+    /// </summary>
+    internal static int? ResolveAttachedPrefixPosition(
+        Token prefix,
+        IReadOnlyList<string> prefixMorae,
+        IReadOnlyList<string> hostMorae,
+        int hostAccentPosition)
+    {
+        ArgumentNullException.ThrowIfNull(prefix);
+        ArgumentNullException.ThrowIfNull(prefixMorae);
+        ArgumentNullException.ThrowIfNull(hostMorae);
+        if (prefix.PartsOfSpeech.Pos1 != "接頭辞"
+            || prefixMorae.Count == 0
+            || hostMorae.Count == 0
+            || hostAccentPosition < 0
+            || hostAccentPosition > hostMorae.Count
+            || !TryParsePrefixRule(prefix.AConType, out var prefixKind))
+        {
+            return null;
+        }
+
+        var combined = ApplyPrefixRule(prefixKind, prefix, prefixMorae.Count, hostMorae.Count, hostAccentPosition);
+        return combined is int value && value >= 0 && value <= prefixMorae.Count + hostMorae.Count
+            ? value
+            : null;
+    }
+
+    /// <summary>
+    /// Extends a pre-resolved host content word with zero or more <c>接尾辞</c> tokens (<c>C1</c>–<c>C5</c>)
+    /// monotonically followed by <c>助詞</c>/<c>助動詞</c> tokens (<c>F1</c>–<c>F6</c>) and optional <c>M1</c>/<c>M2</c>/<c>M4</c> shifts.
+    /// Fails closed (returns <c>null</c>) whenever metadata is missing, ordering is violated, or an unsupported rule is encountered.
+    /// </summary>
+    internal static int? ResolveAttachedAffixAndFunctionPosition(
+        IReadOnlyList<string> hostMorae,
+        int hostAccentPosition,
+        string hostCategory,
+        IReadOnlyList<Token> attachedTokens)
+    {
+        ArgumentNullException.ThrowIfNull(hostMorae);
+        ArgumentNullException.ThrowIfNull(attachedTokens);
+        if (hostMorae.Count == 0
+            || hostAccentPosition < 0
+            || hostAccentPosition > hostMorae.Count
+            || string.IsNullOrWhiteSpace(hostCategory)
+            || attachedTokens.Count == 0)
+        {
+            return null;
+        }
+
+        var moraeBuffer = new List<string>(hostMorae);
+        var accent = hostAccentPosition;
+        var category = hostCategory;
+        var previousWasFunctionWord = false;
+        foreach (var token in attachedTokens)
+        {
+            var reading = Kana.ToHiragana(token.Reading);
+            if (!JapaneseText.IsHiraganaReading(reading))
+                return null;
+            var nextMorae = PitchAccent.SplitMorae(reading);
+            if (nextMorae.Count == 0)
+                return null;
+
+            var n1 = moraeBuffer.Count;
+            var n2 = nextMorae.Count;
+            if (token.PartsOfSpeech.Pos1 is "助動詞" or "助詞")
+            {
+                if (!TryFindFunctionRule(token.AConType, category, out var functionRule))
+                    return null;
+
+                var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category);
+                moraeBuffer.AddRange(nextMorae);
+                if (combined < 0 || combined > moraeBuffer.Count)
+                    return null;
+                accent = combined;
+                previousWasFunctionWord = true;
+
+                if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
+                    return null;
+            }
+            else if (!previousWasFunctionWord && token.PartsOfSpeech.Pos1 == "接尾辞")
+            {
+                if (!TryParseCompoundRule(token.AConType, out var compoundKind))
+                    return null;
+
+                var combined = ApplyCompoundRule(compoundKind, moraeBuffer, n1, accent, token);
+                if (combined is null)
+                    return null;
+
+                moraeBuffer.AddRange(nextMorae);
+                if (combined.Value < 0 || combined.Value > moraeBuffer.Count)
+                    return null;
+                accent = combined.Value;
+                category = MapCategory(token) ?? category;
+                previousWasFunctionWord = false;
+
+                if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
+                    return null;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return accent >= 0 && accent <= moraeBuffer.Count ? accent : null;
+    }
+
     internal static string? MapHostCategory(IReadOnlyList<Token> sourceTokens)
     {
         ArgumentNullException.ThrowIfNull(sourceTokens);
@@ -236,16 +345,7 @@ internal static class MorphologicalPitchRules
             || MapCategory(stem) is not { } stemCategory)
             return false;
 
-        var n1 = prefixMorae.Count;
-        var n2 = stemMorae.Count;
-        int? combined = prefixKind switch
-        {
-            PrefixKind.P1 => m2 == 0 || m2 == n2 ? 0 : n1 + m2,
-            PrefixKind.P2 or PrefixKind.P14 => m2 == 0 ? 0 : n1 + m2,
-            PrefixKind.P6 => 0,
-            PrefixKind.P13 => prefix.PitchAccentPosition,
-            _ => null,
-        };
+        var combined = ApplyPrefixRule(prefixKind, prefix, prefixMorae.Count, stemMorae.Count, m2);
         if (combined is null)
             return false;
 
@@ -258,6 +358,16 @@ internal static class MorphologicalPitchRules
         category = stemCategory;
         return TryApplyOptionalModification(stem.AModType, moraeBuffer, ref accent);
     }
+
+    private static int? ApplyPrefixRule(PrefixKind prefixKind, Token prefix, int n1, int n2, int m2)
+        => prefixKind switch
+        {
+            PrefixKind.P1 => m2 == 0 || m2 == n2 ? 0 : n1 + m2,
+            PrefixKind.P2 or PrefixKind.P14 => m2 == 0 ? 0 : n1 + m2,
+            PrefixKind.P6 => 0,
+            PrefixKind.P13 => prefix.PitchAccentPosition,
+            _ => null,
+        };
 
     private static bool TryApplyOptionalModification(string rawModType, IReadOnlyList<string> morae, ref int accent)
     {

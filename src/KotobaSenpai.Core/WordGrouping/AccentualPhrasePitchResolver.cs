@@ -20,32 +20,55 @@ internal static class AccentualPhrasePitchResolver
 
         for (var i = 0; i < words.Length;)
         {
-            if (!TryResolveHost(words[i], out var hostReading, out var hostMorae, out var hostAccent, out var hostCategory))
+            IReadOnlyList<string> phraseMorae;
+            int phraseBaseAccent;
+            string phraseCategory;
+            List<(int WordIndex, string Reading, int MoraCount)> memberSlices;
+            int? bestAccent;
+            int bestTotalMorae;
+            int nextIndex;
+
+            if (TryResolvePrefixedHost(
+                    words, i, out phraseMorae, out phraseBaseAccent, out phraseCategory, out memberSlices, out nextIndex))
+            {
+                bestAccent = phraseBaseAccent;
+                bestTotalMorae = phraseMorae.Count;
+            }
+            else if (TryResolveHost(words[i], out var hostReading, out var hostMorae, out var hostAccent, out var hostCategory))
+            {
+                phraseMorae = hostMorae;
+                phraseBaseAccent = hostAccent;
+                phraseCategory = hostCategory;
+                memberSlices = [(i, hostReading, hostMorae.Count)];
+                bestAccent = null;
+                bestTotalMorae = hostMorae.Count;
+                nextIndex = i + 1;
+            }
+            else
             {
                 i++;
                 continue;
             }
 
             var attachedTokens = new List<Token>();
-            var memberSlices = new List<(int WordIndex, string Reading, int MoraCount)>
-            {
-                (i, hostReading, hostMorae.Count),
-            };
-            int? bestAccent = null;
-            var bestTotalMorae = hostMorae.Count;
+            var hasAttachedFunctionWord = false;
 
-            var j = i + 1;
+            var j = nextIndex;
             while (j < words.Length)
             {
-                if (!CanAttach(words[j - 1], words[j], out var memberReading, out var memberMoraCount))
+                if (!CanAttachSuffixOrFunction(
+                        words[j - 1], words[j], hasAttachedFunctionWord,
+                        out var memberReading, out var memberMoraCount, out var endsWithFunctionWord))
+                {
                     break;
+                }
 
                 var candidateTokens = new List<Token>(attachedTokens.Count + words[j].SourceTokens.Count);
                 candidateTokens.AddRange(attachedTokens);
                 candidateTokens.AddRange(words[j].SourceTokens);
 
-                if (MorphologicalPitchRules.ResolveAttachedFunctionPosition(
-                        hostMorae, hostAccent, hostCategory, candidateTokens) is not int resolvedAccent
+                if (MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(
+                        phraseMorae, phraseBaseAccent, phraseCategory, candidateTokens) is not int resolvedAccent
                     || resolvedAccent < 0
                     || resolvedAccent > bestTotalMorae + memberMoraCount)
                 {
@@ -56,6 +79,7 @@ internal static class AccentualPhrasePitchResolver
                 bestAccent = resolvedAccent;
                 bestTotalMorae += memberMoraCount;
                 memberSlices.Add((j, memberReading, memberMoraCount));
+                hasAttachedFunctionWord = endsWithFunctionWord;
                 j++;
             }
 
@@ -442,7 +466,7 @@ internal static class AccentualPhrasePitchResolver
         hostCategory = string.Empty;
 
         if (word.SourceTokens.Count == 0
-            || word.SourceTokens.All(token => token.PartsOfSpeech.Pos1 is "助詞" or "助動詞" or "補助記号" or "記号"))
+            || word.SourceTokens.All(token => token.PartsOfSpeech.Pos1 is "助詞" or "助動詞" or "接頭辞" or "接尾辞" or "補助記号" or "記号"))
         {
             return false;
         }
@@ -490,14 +514,85 @@ internal static class AccentualPhrasePitchResolver
         return true;
     }
 
-    private static bool CanAttach(
+    private static bool TryResolvePrefixedHost(
+        GroupedWord[] words,
+        int prefixIndex,
+        out IReadOnlyList<string> phraseMorae,
+        out int phraseBaseAccent,
+        out string phraseCategory,
+        out List<(int WordIndex, string Reading, int MoraCount)> memberSlices,
+        out int nextIndex)
+    {
+        phraseMorae = [];
+        phraseBaseAccent = 0;
+        phraseCategory = string.Empty;
+        memberSlices = [];
+        nextIndex = prefixIndex + 1;
+
+        if (prefixIndex + 1 >= words.Length)
+            return false;
+
+        var prefixWord = words[prefixIndex];
+        var hostWord = words[prefixIndex + 1];
+        if (!string.Equals(prefixWord.SegmentId, hostWord.SegmentId, StringComparison.Ordinal)
+            || prefixWord.HasOverriddenReading
+            || prefixWord.SourceTokens.Count != 1
+            || prefixWord.SourceTokens[0].PartsOfSpeech.Pos1 != "接頭辞"
+            || hostWord.SourceTokens.Count == 0
+            || hostWord.SourceTokens[0].PartsOfSpeech.Pos1 == "接頭辞")
+        {
+            return false;
+        }
+
+        var prefixToken = prefixWord.SourceTokens[0];
+        var hostFirst = hostWord.SourceTokens[0];
+        if (prefixToken.StartOffset + prefixToken.Surface.Length != hostFirst.StartOffset)
+            return false;
+
+        var prefixReading = Kana.ToHiragana(prefixWord.Reading);
+        if (!JapaneseText.IsHiraganaReading(prefixReading))
+            return false;
+
+        var prefixMorae = PitchAccent.SplitMorae(prefixReading);
+        if (prefixMorae.Count == 0)
+            return false;
+
+        if (!TryResolveHost(hostWord, out var hostReading, out var hostMorae, out var hostAccent, out var hostCategory))
+            return false;
+
+        if (MorphologicalPitchRules.ResolveAttachedPrefixPosition(
+                prefixToken, prefixMorae, hostMorae, hostAccent) is not int combinedAccent)
+        {
+            return false;
+        }
+
+        var combined = new List<string>(prefixMorae.Count + hostMorae.Count);
+        combined.AddRange(prefixMorae);
+        combined.AddRange(hostMorae);
+
+        phraseMorae = combined;
+        phraseBaseAccent = combinedAccent;
+        phraseCategory = hostCategory;
+        memberSlices =
+        [
+            (prefixIndex, prefixReading, prefixMorae.Count),
+            (prefixIndex + 1, hostReading, hostMorae.Count),
+        ];
+        nextIndex = prefixIndex + 2;
+        return true;
+    }
+
+    private static bool CanAttachSuffixOrFunction(
         GroupedWord previous,
         GroupedWord next,
+        bool hasAttachedFunctionWord,
         out string memberReading,
-        out int memberMoraCount)
+        out int memberMoraCount,
+        out bool endsWithFunctionWord)
     {
         memberReading = string.Empty;
         memberMoraCount = 0;
+        endsWithFunctionWord = hasAttachedFunctionWord;
 
         if (!string.Equals(previous.SegmentId, next.SegmentId, StringComparison.Ordinal))
             return false;
@@ -510,10 +605,26 @@ internal static class AccentualPhrasePitchResolver
         if (prevLast.StartOffset + prevLast.Surface.Length != nextFirst.StartOffset)
             return false;
 
-        if (next.HasOverriddenReading
-            || !next.SourceTokens.All(token => token.PartsOfSpeech.Pos1 is "助詞" or "助動詞"))
-        {
+        if (next.HasOverriddenReading)
             return false;
+
+        // Enforce monotonic ordering: zero or more 接尾辞 followed by zero or more 助詞/助動詞.
+        var sawFunctionWord = hasAttachedFunctionWord;
+        foreach (var token in next.SourceTokens)
+        {
+            if (token.PartsOfSpeech.Pos1 == "接尾辞")
+            {
+                if (sawFunctionWord)
+                    return false;
+            }
+            else if (token.PartsOfSpeech.Pos1 is "助詞" or "助動詞")
+            {
+                sawFunctionWord = true;
+            }
+            else
+            {
+                return false;
+            }
         }
 
         var reading = Kana.ToHiragana(next.Reading);
@@ -526,6 +637,7 @@ internal static class AccentualPhrasePitchResolver
 
         memberReading = reading;
         memberMoraCount = morae.Count;
+        endsWithFunctionWord = sawFunctionWord;
         return true;
     }
 }

@@ -99,7 +99,7 @@
 ### Requirement: 整词优先的分层离线音调解析
 系统 SHALL 在确定每个词块的最终有效读音后（包括首次本地分组以及 LLM 返回经校验的语境读音纠偏之后），按以下优先级在本地离线解析该词块的整词音调（`SpanPitch`）：
 1. 项目人工校正表，优先按 `(原始表记, 平假名有效读音)` 精确匹配，未命中时再尝试适用的汉数字规范化表记；
-2. 离线 Kanjium SQLite 词典（`pitch-accent.db`），按 `(表记, 平假名有效读音)` 精确匹配（含对阿拉伯数字表记的汉数字规范化查表）；仅当词块不是纯付属語/符号（即并非全部 `SourceTokens` 均为 `助詞`/`助動詞`/`補助記号`/`記号`）时才发起整词词典查询，以防止独立助词/助动词（如 `は`、`に`、`で`、`も`、`へ`、`や`）误撞单拍词典条目；
+2. 离线 Kanjium SQLite 词典（`pitch-accent.db`），按 `(表记, 平假名有效读音)` 精确匹配（含对阿拉伯数字表记的汉数字规范化查表）；仅当词块不是纯付属語/接辞/符号（即并非全部 `SourceTokens` 均为 `助詞`/`助動詞`/`接頭辞`/`接尾辞`/`補助記号`/`記号`）时才发起整词词典查询，以防止独立助词、助动词、接头辞或接尾辞（如 `は`、`に`、`で`、`も`、`へ`、`や`、`お`、`ちゃん`、`君`、`的`、`風`）误撞单词词典条目；
 3. 高确定性白名单助数词规则（`週間`、`時間`、`年生`、`ヶ月` 变体、`曜日`）；
 4. 基于 UniDic `AType`/`AModType`/`AConType` 的形态学音调结合规则：对于未发生读音覆盖的词块，直接基于原 `SourceTokens` 计算；对于发生读音覆盖的词块，仅当唯一对齐到单个含汉字源词元并从 UniDic 词格取得新读音对应的有效词法与音调元数据时，才以替换后的词元序列计算整词音调，否则失败关闭并交由 `WordPitch` / `CorrectedPitchAccents` 回退或保持未知。
 
@@ -124,6 +124,10 @@
 #### Scenario: 独立助词与助动词不查离线整词词典
 - **WHEN** 独立词块为纯 `助詞` 或 `助動詞`（如 `は`、`に`、`で`、`も`、`へ`、`や`、`です`、`だ`），且 Kanjium 存在同名同读音的单拍条目
 - **THEN** 分层解析跳过离线词典查询并返回 `SpanPitch = null`，避免误标孤立红点
+
+#### Scenario: 独立接头辞与接尾辞不查离线整词词典
+- **WHEN** 独立词块为纯 `接頭辞` 或 `接尾辞`（如 `お`、`ちゃん`、`君`、`的`、`風`），且 Kanjium 存在同名同读音条目
+- **THEN** 分层解析跳过离线词典查询并返回 `SpanPitch = null`，而含实词词干的合并词块（如 `論理的`、`お米`）仍正常查表
 
 #### Scenario: 活用形不误用辞书形词典音调而由形态学规则解析
 - **WHEN** 词块 `Surface` 为 `食べて`、`LookupKey` 为 `食べる`、有效读音为 `たべて`，离线词典仅收录 `食べる` 而未收录 `食べて`
@@ -174,9 +178,9 @@
 
 ### Requirement: 音调短语（Accentual Phrase）跨词块连读变调计算
 在不改变 `GroupedWord` 词块边界、`Rects`、`LookupKey`、下划线命中检测或 LLM 请求负载的前提下，系统 SHALL 对同一句段（`SegmentId`）内有序排列的 `GroupedWord` 列表执行轻量的音调短语（Accentual Phrase / 文节）连读变调计算，并将结果按词块拍范围切片保存至 `GroupedWord.PhrasePitch`（`AccentualPhrasePitch`）以及多词元内部切片集合 `GroupedWord.PhraseSegments`（`IReadOnlyList<AccentualPhraseSegment>`）：
-- **短语起点（主词资格）**：音调短语仅可由有效词性可映射至 UniDic `F1–F6` 类别（`名詞`、`動詞`、`形容詞`、`形状詞`、`副詞`，以及以 `助動詞-ダ 連用形-ニ` 结尾的 `名詞` 主词）且具备明确整词基础音调核的主词发起；基础音调核按 `SpanPitch.Positions[0]` → 未覆盖单 token `PitchAccentPosition` → 单 token `WordPitch.Positions[0]` 取值。缺少有效整词音调的词块（包括 `SpanPitch` 为空的未合并多词惯用句）MUST NOT 发起跨词块音调短语。
-- **附着条件与硬边界**：仅当紧邻后续词块满足以下全部条件时，才顺序并入当前音调短语：(a) 与前驱词块属于同一个非空 `SegmentId`（或同为无 `SegmentId` 的单句测试序列）；(b) 源词元 UTF-16 `StartOffset` 严格紧邻连续（`prevLastToken.StartOffset + prevLastToken.Surface.Length == nextFirstToken.StartOffset`），任何标点、空白或跨段间隔 MUST 截断短语；(c) 该后续词块 `HasOverriddenReading == false` 且全部 `SourceTokens` 的 `Pos1` 均为 `助詞` 或 `助動詞`；(d) 调用 `MorphologicalPitchRules` 对累加后的付属語词元执行 `F1–F6` 及可选 `M1/M2/M4` 变调成功且结果位于 `[0, 短语总拍数]` 范围内。
-- **前缀失败关闭**：当后续某一个付属語词块缺少规则、出现不支持的标记或结果越界时，延伸立即在该词块之前停止；已验证合法的多词前缀（至少 2 个词块）SHALL 提交各自切片，长度为 1 的孤立词块则保留 `PhrasePitch = null`。
+- **短语起点（主词资格与可选前置接头辞）**：音调短语仅可由有效词性可映射至 UniDic `F1–F6` 类别（`名詞`、`動詞`、`形容詞`、`形状詞`、`副詞`，以及以 `助動詞-ダ 連用形-ニ` 结尾的 `名詞` 主词）且具备明确整词基础音调核的主词发起；纯 `助詞`/`助動詞`/`接頭辞`/`接尾辞`/`補助記号`/`記号` 词块 MUST NOT 作为独立主词发起短语。基础音调核按 `SpanPitch.Positions[0]` → 未覆盖单 token `PitchAccentPosition` → 单 token `WordPitch.Positions[0]` 取值。缺少有效整词音调的词块（包括 `SpanPitch` 为空的未合并多词惯用句）MUST NOT 发起跨词块音调短语。若主词前紧邻一个未覆盖读音、单 token、且 `Pos1 == "接頭辞"` 的词块，且主词首词元不是 `接頭辞`，系统 SHALL 先尝试复用 UniDic `P1`/`P2`/`P6`/`P13`/`P14` 规则（`MorphologicalPitchRules.ResolveAttachedPrefixPosition`）将前置接头辞并入短语起点；若前置接头辞规则不支持或缺少必需元数据（如 `P13` 且 `aType == "*"`），则仅跳过该接头辞，不影响主词自身与后续接尾辞/付属語的正常连读。
+- **附着条件与硬边界**：跨词块短语遵循 `[可选单 token 接頭辞] + 主词 + [0..N 接尾辞] + [0..M 助詞/助動詞]` 的单调顺序。仅当紧邻后续词块满足以下全部条件时，才顺序并入当前音调短语：(a) 与前驱词块属于同一个非空 `SegmentId`（或同为无 `SegmentId` 的单句测试序列）；(b) 源词元 UTF-16 `StartOffset` 严格紧邻连续（`prevLastToken.StartOffset + prevLastToken.Surface.Length == nextFirstToken.StartOffset`），任何标点、空白或跨段间隔 MUST 截断短语；(c) 该后续词块 `HasOverriddenReading == false` 且全部 `SourceTokens` 的 `Pos1` 均为 `接尾辞`、`助詞` 或 `助動詞`，并遵守单调阶段约束（一旦前驱或当前词块内已出现 `助詞`/`助動詞`，不得再附着 `接尾辞`；支持 `さんが` 等未覆盖的合并 `[接尾辞, 助詞]` 词块）；(d) 调用 `MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition` 对累加后的接尾辞与付属語词元依次执行 `C1`–`C5`（含更新主词类别，如 `的` 使 `名詞` 转为 `形状詞`）、`F1`–`F6` 及可选 `M1`/`M2`/`M4` 变调成功且结果位于 `[0, 短语总拍数]` 范围内。
+- **前缀失败关闭**：当后续某一个接尾辞或付属語词块缺少规则、出现不支持的标记、被读音覆盖（如 `様だ` → `ようだ`）或结果越界时，延伸立即在该词块之前停止；已验证合法的多词前缀（至少 2 个词块）SHALL 提交各自切片，长度为 1 的孤立词块则保留 `PhrasePitch = null`。
 - **切片映射**：系统 SHALL 基于整条短语的 `PitchAccent.BuildPattern(phraseAccentPosition, phraseMoraCount)` 生成全短语高低拍序列，按各成员词块在短语中的拍偏移精确切片写入 `AccentualPhrasePitch`（包含 `Reading`、`HighMorae`、`PhraseAccentPosition`、`PhraseMoraOffset`、`PhraseMoraCount`）。
 - **词块内部音调短语切片（`PhraseSegments`）**：跨词块计算结束后，对于 `PhrasePitch == null`、`SpanPitch == null` 且 `SourceTokens.Count > 1` 的多词元词块，系统 SHALL 执行词块内部连读切片并写入 `GroupedWord.PhraseSegments`：
   - 若 `HasOverriddenReading == true`，仅当 `CorrectedPitchAccents` 至少包含 2 个分句且能按 `SurfaceOffset` 与 `Surface` 严格对齐到连续的 `SourceTokens` 切片时，才将未覆盖的紧邻付属語单元经 `MorphologicalPitchRules.ResolveAttachedFunctionPosition` 并入前驱主词并生成切片；未验证覆盖、对齐失败或无任何内部附着发生时 MUST 保持 `PhraseSegments` 为空。
@@ -187,6 +191,14 @@
 #### Scenario: 尾高名词与平板名词后接格助词区分连读高低音
 - **WHEN** 句内连续词块为 `花`（`はな`, 音调核 `2`）+ `が`（`助詞`, `動詞/名詞%F1`），以及 `鼻`（`はな`, 音调核 `0`）+ `が`（`助詞`, `動詞/名詞%F1`）
 - **THEN** `花 + が` 计算为整组 `[2]`（`LH↓L`），`花` 得到 `HighMorae = [false, true]`、`EndsHeibanPhrase = false`，`が` 得到 `HighMorae = [false]`、`EndsHeibanPhrase = false`；`鼻 + が` 计算为整组 `[0]`（`LHH`），`鼻` 得到 `HighMorae = [false, true]`、`EndsHeibanPhrase = false`，`が` 得到 `HighMorae = [true]`、`EndsHeibanPhrase = true`
+
+#### Scenario: 跨词块接头辞与接尾辞复用 UniDic P 和 C 规则连读并继续附着助词
+- **WHEN** 句内连续词块为 `ご(P1) + 家族(1) + と`、`お(P2) + 寿司(2)`、`美咲(0) + ちゃん(C3) + も`、`太郎(1) + 君(C4) + だ`、`映画(1) + 的(C4,形状詞的) + に` 或 `田中(0) + さんが([さん(C4), が(F1)])`
+- **THEN** 系统分别将各组计算为完整跨词块短语（`ご+家族+と` → `[2]`、`お+寿司` → `[3]`、`美咲+ちゃん+も` → `[3]`、`太郎+君+だ` → `[0]`、`映画+的+に` → `[0]`、`田中+さんが` → `[0]`），并仅在平板短语最末词块标记 `EndsHeibanPhrase = true`
+
+#### Scenario: 跨词块接辞遵守单调顺序、读音覆盖与失败关闭边界
+- **WHEN** `接尾辞` 出现在 `助詞` 之后，或接尾辞词块发生读音覆盖（如 `お姉 + 様だ(ようだ)`），或独立 `接頭辞`/`接尾辞` 无合法主词，或前置 `接頭辞` 为缺少 `aType` 的 `P13`，或存在空格/跨段间隔
+- **THEN** `助詞` 后的 `接尾辞` 与覆盖态接尾辞词块不并入短语；孤立 `接頭辞`/`接尾辞` 保持 `PhrasePitch = null`；不支持的前置 `接頭辞` 失败关闭但不阻碍后续主词与助词正常连读；间隔处截断短语
 
 #### Scenario: 副助词与助动词按 UniDic F1–F6 触发连读变调并支持多层付属語连续附着
 - **WHEN** 连续词块为 `東京`（`0`）+ `まで`（`助詞`, 含 `名詞%F2@1`）或 `京都`（`1`）+ `まで`，以及连续三词块 `東京` + `まで` + `に`（`助詞`, `名詞%F1`）

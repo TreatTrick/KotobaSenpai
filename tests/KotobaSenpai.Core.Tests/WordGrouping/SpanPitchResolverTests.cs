@@ -331,6 +331,35 @@ public sealed class SpanPitchResolverTests
         Assert.Equal(0, dictionary.CallCount);
     }
 
+    [Fact]
+    public void DoesNotQueryDictionaryForStandalonePrefixesOrSuffixes()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries =
+            {
+                [("お", "お")] = [1],
+                [("ちゃん", "ちゃん")] = [1],
+                [("君", "くん")] = [0],
+                [("的", "てき")] = [0],
+                [("風", "ふう")] = [1],
+            },
+        };
+        var words = new[]
+        {
+            FunctionWord("お", "オ", "接頭辞"),
+            FunctionWord("ちゃん", "チャン", "接尾辞"),
+            FunctionWord("君", "クン", "接尾辞"),
+            FunctionWord("的", "テキ", "接尾辞"),
+            FunctionWord("風", "フウ", "接尾辞"),
+        };
+
+        var results = new SpanPitchResolver(dictionary).Resolve(words);
+
+        Assert.All(results, Assert.Null);
+        Assert.Equal(0, dictionary.CallCount);
+    }
+
     private static GroupedWord FunctionWord(string surface, string reading, string pos1)
         => new(new Token(surface, surface, surface, reading, reading, reading,
             new(pos1, "", "", ""), "*", "*", "*", 0), new ScreenRect(0, 0, 10, 10));
