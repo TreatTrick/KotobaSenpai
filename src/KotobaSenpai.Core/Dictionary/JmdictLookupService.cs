@@ -1,36 +1,19 @@
-using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Japanese;
 
 namespace KotobaSenpai.Core.Dictionary;
 
 /// <summary>
-/// Looks up the dictionary by the token's lemma (dictionary form), falling back through
-/// Lemma → OrthBase → Reading → BaseReading. Each key is looked up in the kanji table first, then the reading
-/// table (normalized to hiragana); returns empty when nothing matches. MeCab already provides the dictionary
-/// form, so no de-inflection engine is needed.
+/// Performs batched dictionary lookups by candidate forms via <see cref="LookupForms"/>, checking each form
+/// directly and falling back to its hiragana-normalized representation. Returns matching entries keyed by the
+/// original requested form.
 /// </summary>
-public sealed class JmdictLookupService : IDictionaryLookup, IBatchDictionaryLookup
+public sealed class JmdictLookupService : IBatchDictionaryLookup
 {
     private readonly IJmdictRepository _repository;
 
     public JmdictLookupService(IJmdictRepository repository)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
-    }
-
-    public IReadOnlyList<DictionaryEntry> Lookup(Token token)
-    {
-        ArgumentNullException.ThrowIfNull(token);
-
-        var forms = TokenLookupKeys(token).ToArray();
-        var matches = LookupForms(forms);
-        foreach (var form in forms)
-        {
-            if (matches.TryGetValue(form, out var result))
-                return result;
-        }
-
-        return Array.Empty<DictionaryEntry>();
     }
 
     public IReadOnlyDictionary<string, IReadOnlyList<DictionaryEntry>> LookupForms(
@@ -65,17 +48,5 @@ public sealed class JmdictLookupService : IDictionaryLookup, IBatchDictionaryLoo
                 result[form] = entries;
         }
         return result;
-    }
-
-    private static IEnumerable<string> TokenLookupKeys(Token token)
-    {
-        var keys = new[]
-        {
-            token.Lemma,
-            token.OrthBase,
-            Kana.ToHiragana(token.Reading),
-            Kana.ToHiragana(token.BaseReading),
-        };
-        return keys.Where(key => !string.IsNullOrEmpty(key)).Distinct(StringComparer.Ordinal);
     }
 }

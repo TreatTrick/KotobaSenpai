@@ -120,17 +120,25 @@ public sealed class LatestPublicationQueueTests
     {
         var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dropped = new List<string>();
+        var gate = new object();
 
-        var queue = new LatestPublicationQueue<string>(async (item, _, token) =>
-        {
-            if (item == "first")
+        var queue = new LatestPublicationQueue<string>(
+            async (item, _, token) =>
             {
-                firstEntered.TrySetResult();
-                await releaseFirst.Task.WaitAsync(token).ConfigureAwait(false);
-            }
-            token.ThrowIfCancellationRequested();
-            return true;
-        });
+                if (item == "first")
+                {
+                    firstEntered.TrySetResult();
+                    await releaseFirst.Task.WaitAsync(token).ConfigureAwait(false);
+                }
+                token.ThrowIfCancellationRequested();
+                return true;
+            },
+            item =>
+            {
+                lock (gate)
+                    dropped.Add(item);
+            });
 
         var first = queue.Enqueue("first", _ => true, CancellationToken.None);
         await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -142,6 +150,9 @@ public sealed class LatestPublicationQueueTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(TimeSpan.FromSeconds(5)));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
         await queue.DrainAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        lock (gate)
+            Assert.Equal(["pending"], dropped);
 
         var afterDispose = queue.Enqueue("after", _ => true, CancellationToken.None);
         Assert.False(await afterDispose.WaitAsync(TimeSpan.FromSeconds(5)));

@@ -138,7 +138,7 @@ public sealed class CompositionRootTests
     }
 
     [Fact]
-    public void Registers_one_shared_dictionary_lookup_for_single_and_batch_ports()
+    public void Registers_batch_dictionary_lookup_and_token_span_resolver()
     {
         var services = new ServiceCollection();
         DesktopComposition.ConfigureServices(services);
@@ -147,11 +147,10 @@ public sealed class CompositionRootTests
         using var scope = provider.CreateScope();
         var scoped = scope.ServiceProvider;
 
-        var single = scoped.GetRequiredService<IDictionaryLookup>();
         var batch = scoped.GetRequiredService<IBatchDictionaryLookup>();
         var resolver = scoped.GetRequiredService<ITokenSpanResolver>();
 
-        Assert.Same(single, batch);
+        Assert.IsType<KotobaSenpai.Core.Dictionary.JmdictLookupService>(batch);
         Assert.IsType<KotobaSenpai.Core.Dictionary.TokenBoundarySpanResolver>(resolver);
     }
 

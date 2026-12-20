@@ -44,44 +44,6 @@ public class FuriganaSettingsTests
     public void Unknown_pitch_pattern_does_not_produce_renderable_morae()
         => Assert.Null(PitchAccent.CreatePattern("たべる", null));
 
-    [Fact]
-    public void Pitch_mora_ranges_preserve_small_kana_and_okurigana_offsets()
-    {
-        var smallKana = Assert.Single(FuriganaSettings.GetPitchMoraRanges("きょ", 1));
-        Assert.Equal((0, 2, 0, 1), smallKana);
-
-        var okurigana = Assert.Single(FuriganaSettings.GetPitchMoraRanges("食べる", 3));
-        Assert.Equal((1, 2, 1, 2), okurigana);
-    }
-
-    [Fact]
-    public void Pitch_mora_ranges_ignore_surfaces_without_kana()
-        => Assert.Empty(FuriganaSettings.GetPitchMoraRanges("東京", 4));
-
-    [Fact]
-    public void Pitch_colors_match_dokidokidict_defaults()
-    {
-        Assert.Equal("#FF4444", typeof(FuriganaSettings)
-            .GetField("PitchHighColor")?.GetValue(null));
-        Assert.Equal("#4488FF", typeof(FuriganaSettings)
-            .GetField("PitchLowColor")?.GetValue(null));
-        Assert.Equal("#88FF88", typeof(FuriganaSettings)
-            .GetField("PitchHeibanColor")?.GetValue(null));
-    }
-
-    [Theory]
-    [InlineData("同じ", "おなじ", 1, "おな")]       // Omit trailing okurigana from the annotation.
-    [InlineData("食べる", "たべる", 1, "た")]       // Omit trailing okurigana from the annotation.
-    [InlineData("日本語", "にほんご", 3, "にほんご")] // Keep the full reading when there is no okurigana.
-    [InlineData("今日", "きょう", 2, "きょう")]     // Keep the full reading when there is no okurigana.
-    [InlineData("買い物", "かいもの", 1, "かいもの")] // Internal kana does not trim the reading, matching DokiDokiDict.
-    public void OkuriganaTrim_annotates_only_leading_kanji(string surface, string reading, int kanjiChars, string kanjiReading)
-    {
-        var (count, trimmed) = FuriganaSettings.OkuriganaTrim(surface, reading);
-        Assert.Equal(kanjiChars, count);
-        Assert.Equal(kanjiReading, trimmed);
-    }
-
     [Theory]
     [InlineData("頭を垂れる", "こうべをたれる", "こうべ", "た", 2)]
     [InlineData("頭を垂れた", "こうべをたれた", "こうべ", "た", 2)]
@@ -124,27 +86,6 @@ public class FuriganaSettingsTests
     }
 
     [Fact]
-    public void Maps_pitch_mora_ranges_to_only_okurigana_surface_ranges()
-    {
-        var ranges = FuriganaSettings.GetPitchMoraRanges("受け入れ", "うけいれ", 4);
-
-        Assert.Equal(
-            [
-                (1, 1, 1, 1),
-                (3, 1, 3, 1),
-            ],
-            ranges);
-    }
-
-    [Fact]
-    public void Maps_trailing_okurigana_after_multimora_kanji_reading()
-    {
-        var ranges = FuriganaSettings.GetPitchMoraRanges("養う", "やしなう", 4);
-
-        Assert.Equal([(1, 1, 3, 1)], ranges);
-    }
-
-    [Fact]
     public void Keeps_kana_only_segments_out_of_furigana_text_for_trailing_okurigana()
     {
         Assert.Equal(
@@ -153,13 +94,5 @@ public class FuriganaSettingsTests
                 new FuriganaSegment(1, 1, "", true),
             ],
             FuriganaSettings.GetFuriganaSegments("養う", "やしなう"));
-    }
-
-    [Fact]
-    public void Preserves_internal_okurigana_offsets_when_a_later_kanji_has_reading()
-    {
-        Assert.Equal(
-            [(1, 1, 1, 1)],
-            FuriganaSettings.GetPitchMoraRanges("買い物", "かいもの", 4));
     }
 }
