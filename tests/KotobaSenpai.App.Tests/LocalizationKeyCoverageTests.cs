@@ -116,6 +116,56 @@ public sealed partial class LocalizationKeyCoverageTests
     }
 
     [Fact]
+    public void Neutral_and_zh_cn_resources_have_identical_non_empty_key_sets()
+    {
+        var neutralSet = Strings.GetResourceSet(CultureInfo.InvariantCulture, true, false);
+        var translatedSet = Strings.GetResourceSet(CultureInfo.GetCultureInfo("zh-CN"), true, false);
+        Assert.NotNull(neutralSet);
+        Assert.NotNull(translatedSet);
+
+        var neutral = neutralSet!.Cast<DictionaryEntry>()
+            .ToDictionary(entry => (string)entry.Key, entry => entry.Value as string, StringComparer.Ordinal);
+        var translated = translatedSet!.Cast<DictionaryEntry>()
+            .ToDictionary(entry => (string)entry.Key, entry => entry.Value as string, StringComparer.Ordinal);
+
+        var missingInZh = neutral.Keys.Except(translated.Keys, StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        var extraInZh = translated.Keys.Except(neutral.Keys, StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        var emptyInNeutral = neutral.Where(kv => string.IsNullOrWhiteSpace(kv.Value)).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        var emptyInZh = translated.Where(kv => string.IsNullOrWhiteSpace(kv.Value)).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+
+        Assert.True(missingInZh.Length == 0, $"Keys missing in Strings.zh-CN.resx: {string.Join(", ", missingInZh)}");
+        Assert.True(extraInZh.Length == 0, $"Keys present only in Strings.zh-CN.resx: {string.Join(", ", extraInZh)}");
+        Assert.True(emptyInNeutral.Length == 0, $"Blank values in Strings.resx: {string.Join(", ", emptyInNeutral)}");
+        Assert.True(emptyInZh.Length == 0, $"Blank values in Strings.zh-CN.resx: {string.Join(", ", emptyInZh)}");
+    }
+
+    [Fact]
+    public void All_app_xaml_loc_keys_exist_in_english_and_chinese_resources()
+    {
+        var neutral = NeutralKeys;
+        var translated = Strings.GetResourceSet(CultureInfo.GetCultureInfo("zh-CN"), true, false);
+        Assert.NotNull(translated);
+
+        var appRoot = Path.GetDirectoryName(FindSourceFile("src/KotobaSenpai.App/App.xaml"))!;
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(appRoot, "*.xaml", SearchOption.AllDirectories)
+                     .Where(path => !path.Split(Path.DirectorySeparatorChar).Contains("bin", StringComparer.OrdinalIgnoreCase)
+                         && !path.Split(Path.DirectorySeparatorChar).Contains("obj", StringComparer.OrdinalIgnoreCase)))
+        {
+            var xaml = File.ReadAllText(file);
+            var relative = Path.GetRelativePath(appRoot, file).Replace(Path.DirectorySeparatorChar, '/');
+            foreach (var match in LocKeyRegex().Matches(xaml).Cast<Match>())
+            {
+                var key = match.Groups[1].Value;
+                if (!neutral.Contains(key)) offenders.Add($"{relative}: missing neutral key '{key}'");
+                if (translated!.GetString(key) is null) offenders.Add($"{relative}: missing zh-CN key '{key}'");
+            }
+        }
+
+        Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
     public void Empty_recognition_warning_has_distinct_english_and_chinese_translations()
     {
         var english = Strings.GetString("Region_NoJapanese", CultureInfo.GetCultureInfo("en"));
@@ -127,7 +177,7 @@ public sealed partial class LocalizationKeyCoverageTests
     }
 
     /// <summary>Searches upward from the test output directory for a source file in the repo, avoiding a hard-coded relative depth.</summary>
-    private static string FindSourceFile(string relativePathFromRepo)
+    internal static string FindSourceFile(string relativePathFromRepo)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {

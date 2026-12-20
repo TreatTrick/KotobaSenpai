@@ -98,7 +98,3 @@ gh pr checks <PR编号>     # 应看到 Gate 为 required
 - **`Agent CLI contract` 失败**：多半是 `AgentApiContract` 版本号/命令表被改动，或 `PublishAgentCli` 拷贝目标失效；可在发布后运行 `./tests/Check-AgentCli.ps1 -PublishDirectory ./artifacts/publish` 复现。
 - **`Desktop acceptance` 红**：下载 `previews/*.png` 区分「无人值守 runner 未授予前台锁」与真实渲染/交互回归。
 
-## 4. 维护约定
-
-- 断言里不要读取**全局桌面状态**（前台窗口、焦点、其他进程窗口）；这类断言会随宿主环境产生假红。
-- 新增第三方包时确认 `THIRD-PARTY-NOTICES` 与之一致（当前缺 WPF-UI、CommunityToolkit.Mvvm、Microsoft.Data.Sqlite、SQLitePCLRaw、FluentIcons 的署名）。

@@ -348,6 +348,40 @@ public sealed class ContributionConventionTests
         Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
     }
 
+    [Fact]
+    public void Remaining_markdown_docs_have_no_broken_local_links()
+    {
+        var root = FindRepositoryRoot();
+        var docs = new[] { "README.md", "README.zh-CN.md", "docs/app-updates.md", "docs/ci.md" };
+        var linkRegex = new Regex(@"\[[^\]]*\]\(([^)#\s]+)(?:#[^)]*)?\)", RegexOptions.Compiled);
+        var broken = new List<string>();
+
+        foreach (var relativeDoc in docs)
+        {
+            var docPath = Path.Combine(root, relativeDoc.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(docPath)) continue;
+
+            var docDir = Path.GetDirectoryName(docPath)!;
+            var content = File.ReadAllText(docPath);
+            foreach (Match match in linkRegex.Matches(content))
+            {
+                var target = match.Groups[1].Value;
+                if (target.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    || target.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                    || target.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var resolved = Path.GetFullPath(Path.Combine(docDir, target.Replace('/', Path.DirectorySeparatorChar)));
+                if (!File.Exists(resolved) && !Directory.Exists(resolved))
+                    broken.Add($"{relativeDoc} -> {target}");
+            }
+        }
+
+        Assert.True(broken.Count == 0, $"Broken relative links in markdown docs: {string.Join(", ", broken)}");
+    }
+
     private static List<string> ExtractTopLevelArguments(string source, int openParenEndIndex)
     {
         var args = new List<string>();
