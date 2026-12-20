@@ -503,6 +503,125 @@ public sealed class AccentualPhrasePitchResolverTests
         Assert.NotNull(unsupportedPrefix[2].PhrasePitch);
     }
 
+    [Fact]
+    public void Connects_te_de_final_particles_odaka_no_and_trailing_clauses()
+    {
+        // て/で-ending verb/adjective + particle.
+        var tabeteKara = new[]
+        {
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("食べ", "食べる", "食べる", "タベ", "タベル", "タベ",
+                            new("動詞", "一般", "", ""), "下一段-バ行", "連用形-一般", "2", 0, "C1", "M4@1"),
+                        new Token("て", "て", "て", "テ", "テ", "テ",
+                            new("助詞", "接続助詞", "", ""), "*", "*", "*", 2, "動詞%F1,形容詞%F2@-1", "*"),
+                    ],
+                    "食べる",
+                    []),
+                new ScreenRect(0, 0, 60, 20))
+            {
+                SpanPitch = new("たべて", [1], SpanPitchSource.MorphologicalRule),
+            }.WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("から", "から", "から", "カラ", "カラ", "カラ",
+                    new("助詞", "格助詞", "", ""), "*", "*", "*", 3, "動詞%F2@0,形容詞%F2@-1,名詞%F1", "*"),
+                new ScreenRect(60, 0, 40, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(tabeteKara);
+        Assert.Equal([true, false, false], tabeteKara[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], tabeteKara[1].PhrasePitch!.HighMorae);
+
+        // Odaka 花[2] + の flattens to [0] with heiban bar on の.
+        var hanaNo = new[]
+        {
+            Noun("花", "ハナ", "2", 0, "s0-0"),
+            Particle("の", "ノ", "名詞%F1", 1, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(hanaNo);
+        Assert.Equal([false, true], hanaNo[0].PhrasePitch!.HighMorae);
+        Assert.False(hanaNo[0].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true], hanaNo[1].PhrasePitch!.HighMorae);
+        Assert.True(hanaNo[1].PhrasePitch!.EndsHeibanPhrase);
+
+        // 学生 + だった + よ chains via だっ -> 動詞 category transition.
+        var gakuseiDattaYo = new[]
+        {
+            Noun("学生", "ガクセイ", "0", 0, "s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("だっ", "だ", "だ", "ダッ", "ダ", "ダッ",
+                            new("助動詞", "*", "", ""), "助動詞-ダ", "連用形-促音便", "*", 2, "名詞%F1", "M2@1"),
+                        new Token("た", "た", "た", "タ", "タ", "タ",
+                            new("助動詞", "*", "", ""), "助動詞-タ", "終止形-一般", "*", 4, "動詞%F2@1,形容詞%F4@-2", "*"),
+                    ],
+                    "だった",
+                    []),
+                new ScreenRect(40, 0, 60, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("よ", "よ", "よ", "ヨ", "ヨ", "ヨ",
+                    new("助詞", "終助詞", "", ""), "*", "*", "*", 5, "名詞%F1,動詞%F2@0,形容詞%F2@-1", "*"),
+                new ScreenRect(100, 0, 20, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(gakuseiDattaYo);
+        Assert.All(gakuseiDattaYo, w => Assert.Equal(5, w.PhrasePitch!.PhraseAccentPosition));
+        Assert.Equal([false], gakuseiDattaYo[2].PhrasePitch!.HighMorae);
+
+        // Trailing-clause attachment: あの頃 + の.
+        var anoKoroNo = new[]
+        {
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("あの", "あの", "あの", "アノ", "アノ", "アノ",
+                            new("連体詞", "*", "", ""), "*", "*", "0", 0, "*", "*"),
+                        new Token("頃", "頃", "頃", "コロ", "コロ", "コロ",
+                            new("名詞", "普通名詞", "", ""), "*", "*", "1", 2, "C3", "*"),
+                    ],
+                    "あの頃",
+                    []),
+                new ScreenRect(0, 0, 60, 20)).WithSegmentId("s0-0"),
+            Particle("の", "ノ", "名詞%F1", 3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(anoKoroNo);
+        Assert.Collection(anoKoroNo[0].PhraseSegments,
+            ano => Assert.Equal([false, true], ano.Pitch!.HighMorae),
+            koro =>
+            {
+                Assert.Equal([true, false], koro.Pitch!.HighMorae);
+                Assert.False(koro.Pitch.EndsHeibanPhrase);
+            });
+        Assert.Equal([false], anoKoroNo[1].PhrasePitch!.HighMorae);
+        Assert.False(anoKoroNo[1].PhrasePitch!.EndsHeibanPhrase);
+
+        // Trailing-clause attachment: 目の当たりにする + と.
+        var manoatariTo = new[]
+        {
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("目の当たり", "目の当たり", "目の当たり", "マノアタリ", "マノアタリ", "マノアタリ",
+                            new("名詞", "普通名詞", "", ""), "*", "*", "0,3", 0, "C2", "*"),
+                        new Token("に", "に", "に", "ニ", "ニ", "ニ",
+                            new("助詞", "格助詞", "", ""), "*", "*", "*", 5, "名詞%F1", "*"),
+                        new Token("する", "する", "する", "スル", "スル", "スル",
+                            new("動詞", "非自立可能", "", ""), "サ行変格", "終止形-一般", "0", 6, "C5", "*"),
+                    ],
+                    "目の当たりにする",
+                    []),
+                new ScreenRect(0, 0, 160, 20)).WithSegmentId("s0-0"),
+            Particle("と", "ト", "名詞%F1,動詞%F1,形容詞%F2@-1", 8, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(manoatariTo);
+        var suruSeg = manoatariTo[0].PhraseSegments[^1];
+        Assert.Equal("する", suruSeg.Surface);
+        Assert.Equal([false, true], suruSeg.Pitch!.HighMorae);
+        Assert.False(suruSeg.Pitch.EndsHeibanPhrase);
+        Assert.Equal([true], manoatariTo[1].PhrasePitch!.HighMorae);
+        Assert.True(manoatariTo[1].PhrasePitch!.EndsHeibanPhrase);
+    }
+
     private static GroupedWord Prefix(string surface, string reading, string aConType, string aType, int offset, string segmentId)
         => new GroupedWord(
             new Token(surface, surface, surface, reading, reading, reading,

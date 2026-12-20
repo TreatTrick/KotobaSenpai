@@ -122,6 +122,153 @@ internal static class AccentualPhrasePitchResolver
             if (segments.Count > 0)
                 words[i] = words[i].WithPhraseSegments(segments);
         }
+
+        ApplyTrailingClauseCrossSpanAttachments(words);
+    }
+
+    private static void ApplyTrailingClauseCrossSpanAttachments(GroupedWord[] words)
+    {
+        for (var i = 0; i < words.Length - 1;)
+        {
+            var hostWord = words[i];
+            if (hostWord.PhrasePitch is not null
+                || hostWord.SpanPitch is not null
+                || hostWord.HasOverriddenReading
+                || hostWord.SourceTokens.Count <= 1)
+            {
+                i++;
+                continue;
+            }
+
+            var tailToken = hostWord.SourceTokens[^1];
+            if (tailToken.PartsOfSpeech.Pos1 is "助詞" or "助動詞" or "補助記号" or "記号")
+            {
+                i++;
+                continue;
+            }
+
+            var existingSegments = hostWord.PhraseSegments;
+            if (existingSegments.Count > 0)
+            {
+                var trailing = existingSegments[^1];
+                if (trailing.Surface != tailToken.Surface
+                    || trailing.Pitch is not { } trailingPitch
+                    || trailingPitch.PhraseMoraOffset != 0
+                    || trailingPitch.HighMorae.Count != trailingPitch.PhraseMoraCount)
+                {
+                    i++;
+                    continue;
+                }
+            }
+
+            if (!TryGetHiraganaMoraCount(tailToken.Reading, out var tailReading, out var tailMoraCount)
+                || MorphologicalPitchRules.MapHostCategory([tailToken]) is not { } tailCategory)
+            {
+                i++;
+                continue;
+            }
+
+            var tailAccentCandidate = MorphologicalPitchRules.ResolvePosition([tailToken]) ?? tailToken.PitchAccentPosition;
+            if (tailAccentCandidate is not int tailAccent || tailAccent < 0 || tailAccent > tailMoraCount)
+            {
+                i++;
+                continue;
+            }
+
+            var tailMorae = PitchAccent.SplitMorae(tailReading);
+            var attachedTokens = new List<Token>();
+            var externalSlices = new List<(int WordIndex, string Reading, int MoraCount)>();
+            int? bestAccent = null;
+            var bestTotalMorae = tailMoraCount;
+
+            var j = i + 1;
+            while (j < words.Length)
+            {
+                var prev = words[j - 1];
+                var next = words[j];
+                if (next.PhrasePitch is not null
+                    || !string.Equals(prev.SegmentId, next.SegmentId, StringComparison.Ordinal)
+                    || prev.SourceTokens.Count == 0
+                    || next.SourceTokens.Count == 0
+                    || prev.SourceTokens[^1].StartOffset + prev.SourceTokens[^1].Surface.Length != next.SourceTokens[0].StartOffset
+                    || next.HasOverriddenReading
+                    || !next.SourceTokens.All(token => token.PartsOfSpeech.Pos1 is "助詞" or "助動詞")
+                    || !TryGetHiraganaMoraCount(next.Reading, out var memberReading, out var memberMoraCount))
+                {
+                    break;
+                }
+
+                var candidateTokens = new List<Token>(attachedTokens.Count + next.SourceTokens.Count);
+                candidateTokens.AddRange(attachedTokens);
+                candidateTokens.AddRange(next.SourceTokens);
+
+                if (MorphologicalPitchRules.ResolveAttachedFunctionPosition(
+                        tailMorae, tailAccent, tailCategory, candidateTokens) is not int resolvedAccent
+                    || resolvedAccent < 0
+                    || resolvedAccent > bestTotalMorae + memberMoraCount)
+                {
+                    break;
+                }
+
+                attachedTokens = candidateTokens;
+                bestAccent = resolvedAccent;
+                bestTotalMorae += memberMoraCount;
+                externalSlices.Add((j, memberReading, memberMoraCount));
+                j++;
+            }
+
+            if (externalSlices.Count == 0 || bestAccent is not int phraseAccent)
+            {
+                i++;
+                continue;
+            }
+
+            var fullPattern = PitchAccent.BuildPattern(phraseAccent, bestTotalMorae);
+            var updatedSegments = existingSegments.Count > 0
+                ? existingSegments.ToArray()
+                : BuildStandalonePrefixSegments(hostWord.SourceTokens);
+
+            var tailSurfaceOffset = updatedSegments[^1].SurfaceOffset;
+            updatedSegments[^1] = new AccentualPhraseSegment(
+                tailToken.Surface,
+                tailSurfaceOffset,
+                tailReading,
+                new AccentualPhrasePitch(
+                    tailReading,
+                    fullPattern.Take(tailMoraCount).ToArray(),
+                    phraseAccent,
+                    0,
+                    bestTotalMorae));
+            words[i] = hostWord.WithPhraseSegments(updatedSegments);
+
+            var moraOffset = tailMoraCount;
+            foreach (var (wordIndex, reading, moraCount) in externalSlices)
+            {
+                words[wordIndex] = words[wordIndex].WithPhrasePitch(new AccentualPhrasePitch(
+                    reading,
+                    fullPattern.Skip(moraOffset).Take(moraCount).ToArray(),
+                    phraseAccent,
+                    moraOffset,
+                    bestTotalMorae));
+                moraOffset += moraCount;
+            }
+
+            i = externalSlices[^1].WordIndex + 1;
+        }
+    }
+
+    private static AccentualPhraseSegment[] BuildStandalonePrefixSegments(IReadOnlyList<Token> tokens)
+    {
+        var segments = new AccentualPhraseSegment[tokens.Count];
+        var offset = 0;
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var token = tokens[i];
+            var position = MorphologicalPitchRules.ResolvePosition([token]) ?? token.PitchAccentPosition;
+            segments[i] = BuildStandaloneSegment(token.Surface, offset, token.Reading, position);
+            offset += token.Surface.Length;
+        }
+        return segments;
     }
 
     private static IReadOnlyList<AccentualPhraseSegment> ResolveOverriddenIntraSpan(GroupedWord word)
