@@ -2,13 +2,17 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace KotobaSenpai.Architecture.Tests;
 
 public sealed class ContributionConventionTests
 {
     private static readonly Regex CjkRegex = new(@"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]", RegexOptions.Compiled);
+    private static readonly Regex SimplifiedChineseOnlyRegex = new(@"[个为么们关创动发变响图块处实层应开换样检测现确种窗简类级线组结给统编缩节获规计认记设识词译语说请调质转载输过运还这进连选逻错长问阶隐页颜]", RegexOptions.Compiled);
     private static readonly Regex StringLiteralRegex = new(@"""([^""\\]*(?:\\.[^""\\]*)*)""", RegexOptions.Compiled);
+    private static readonly Regex QuotedSampleRegex = new(@"'[^']*'", RegexOptions.Compiled);
+    private static readonly Regex GlobalDesktopStateRegex = new(@"\b(GetForegroundWindow|Process\.GetProcesses)\b", RegexOptions.Compiled);
     private static readonly Regex TestAttributeMethodRegex = new(
         @"\[(?:Fact|Theory)\b[^\]]*\]\s*(?:\[[^\]]+\]\s*)*(?:public|internal|private|protected)\s+(?:static\s+)?(?:async\s+)?[\w<>.,\[\]?\s]+\s+([^\s(<]+)\s*\(",
         RegexOptions.Compiled | RegexOptions.Singleline);
@@ -148,6 +152,258 @@ public sealed class ContributionConventionTests
         var missing = testProjects.Where(project => !ciYaml.Contains(project, StringComparison.Ordinal)).ToArray();
         Assert.True(missing.Length == 0,
             $"Every test project must be gated in .github/workflows/ci.yml: {string.Join(", ", missing)}");
+    }
+
+    [Fact]
+    public void Assert_failure_messages_do_not_contain_cjk_characters()
+    {
+        var root = FindRepositoryRoot();
+        var offenders = new List<string>();
+        var callRegex = new Regex(@"\bAssert\.(?<method>True|False|Fail)\s*\(", RegexOptions.Compiled);
+
+        foreach (var file in EnumerateCSharpFiles(Path.Combine(root, "tests")))
+        {
+            if (Path.GetFileName(file).Equals(nameof(ContributionConventionTests) + ".cs", StringComparison.Ordinal))
+                continue;
+
+            var content = File.ReadAllText(file);
+            foreach (Match match in callRegex.Matches(content))
+            {
+                var method = match.Groups["method"].Value;
+                var args = ExtractTopLevelArguments(content, match.Index + match.Length);
+                var messageArgIndex = method == "Fail" ? 0 : 1;
+                if (args.Count <= messageArgIndex) continue;
+
+                var messageArg = args[messageArgIndex];
+                foreach (Match literal in StringLiteralRegex.Matches(messageArg))
+                {
+                    var messageWithoutQuotedSamples = QuotedSampleRegex.Replace(literal.Groups[1].Value, string.Empty);
+                    if (CjkRegex.IsMatch(messageWithoutQuotedSamples))
+                    {
+                        var line = content.AsSpan(0, match.Index).Count('\n') + 1;
+                        offenders.Add($"{Path.GetRelativePath(root, file)}:{line}");
+                        break;
+                    }
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            $"Assertion failure messages must be written in English: {string.Join(", ", offenders)}");
+    }
+
+    [Fact]
+    public void Source_and_test_comments_do_not_contain_simplified_chinese_prose()
+    {
+        var root = FindRepositoryRoot();
+        var offenders = new List<string>();
+
+        foreach (var scope in new[] { "src", "tests" })
+        {
+            foreach (var file in EnumerateCSharpFiles(Path.Combine(root, scope)))
+            {
+                if (Path.GetFileName(file).Equals(nameof(ContributionConventionTests) + ".cs", StringComparison.Ordinal))
+                    continue;
+
+                var lines = File.ReadAllLines(file);
+                for (var index = 0; index < lines.Length; index++)
+                {
+                    var trimmed = lines[index].TrimStart();
+                    if (!trimmed.StartsWith("//", StringComparison.Ordinal)) continue;
+                    if (SimplifiedChineseOnlyRegex.IsMatch(trimmed))
+                        offenders.Add($"{Path.GetRelativePath(root, file)}:{index + 1}");
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            $"Comments must be written in English (keep Japanese samples as-is): {string.Join(", ", offenders)}");
+    }
+
+    [Fact]
+    public void Central_package_management_and_build_settings_are_enforced()
+    {
+        var root = FindRepositoryRoot();
+
+        var packagesProps = XDocument.Load(Path.Combine(root, "Directory.Packages.props"));
+        Assert.Contains(packagesProps.Descendants("ManagePackageVersionsCentrally"),
+            el => string.Equals(el.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+
+        var inlineVersionOffenders = new List<string>();
+        foreach (var scope in new[] { "src", "tests", "tools" })
+        {
+            var scopeDir = Path.Combine(root, scope);
+            if (!Directory.Exists(scopeDir)) continue;
+            foreach (var csproj in Directory.EnumerateFiles(scopeDir, "*.csproj", SearchOption.AllDirectories))
+            {
+                var doc = XDocument.Load(csproj);
+                foreach (var pkgRef in doc.Descendants("PackageReference"))
+                {
+                    if (pkgRef.Attribute("Version") is not null || pkgRef.Element("Version") is not null)
+                        inlineVersionOffenders.Add($"{Path.GetRelativePath(root, csproj)} -> {pkgRef.Attribute("Include")?.Value}");
+                }
+            }
+        }
+        Assert.True(inlineVersionOffenders.Count == 0,
+            $"PackageReference entries must not specify inline versions: {string.Join(", ", inlineVersionOffenders)}");
+
+        var rootProps = XDocument.Load(Path.Combine(root, "Directory.Build.props"));
+        Assert.Contains(rootProps.Descendants("ImplicitUsings"),
+            el => string.Equals(el.Value.Trim(), "enable", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(rootProps.Descendants("Nullable"),
+            el => string.Equals(el.Value.Trim(), "enable", StringComparison.OrdinalIgnoreCase));
+
+        var srcProps = XDocument.Load(Path.Combine(root, "src", "Directory.Build.props"));
+        Assert.Contains(srcProps.Descendants("TreatWarningsAsErrors"),
+            el => string.Equals(el.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+
+        var editorConfig = File.ReadAllText(Path.Combine(root, ".editorconfig"));
+        Assert.Matches(new Regex(@"^\s*dotnet_diagnostic\.IDE0130\.severity\s*=\s*error\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase), editorConfig);
+    }
+
+    [Fact]
+    public void Production_nuget_packages_are_documented_in_third_party_notices()
+    {
+        var root = FindRepositoryRoot();
+        var notices = File.ReadAllText(Path.Combine(root, "THIRD-PARTY-NOTICES"));
+        var packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var csproj in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories))
+        {
+            var doc = XDocument.Load(csproj);
+            foreach (var pkgRef in doc.Descendants("PackageReference"))
+            {
+                var name = pkgRef.Attribute("Include")?.Value;
+                if (!string.IsNullOrWhiteSpace(name))
+                    packages.Add(name);
+            }
+        }
+
+        var missing = packages
+            .Where(name => !notices.Contains(name, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(missing.Length == 0,
+            $"Every production NuGet package must be attributed in THIRD-PARTY-NOTICES: {string.Join(", ", missing)}");
+    }
+
+    [Fact]
+    public void Non_interactive_tests_do_not_read_global_desktop_state()
+    {
+        var root = FindRepositoryRoot();
+        var offenders = new List<string>();
+
+        foreach (var file in EnumerateCSharpFiles(Path.Combine(root, "tests")))
+        {
+            if (Path.GetFileName(file).Equals(nameof(ContributionConventionTests) + ".cs", StringComparison.Ordinal))
+                continue;
+
+            var content = File.ReadAllText(file);
+            if (content.Contains("InteractiveDesktop", StringComparison.Ordinal))
+                continue;
+
+            var lines = content.Split('\n');
+            for (var index = 0; index < lines.Length; index++)
+            {
+                var line = lines[index];
+                if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
+                if (GlobalDesktopStateRegex.IsMatch(line))
+                    offenders.Add($"{Path.GetRelativePath(root, file)}:{index + 1}");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            $"Non-InteractiveDesktop tests must not read global desktop state: {string.Join(", ", offenders)}");
+    }
+
+    [Fact]
+    public void Ocr_image_fixtures_have_copy_to_output_entries_and_rendered_images()
+    {
+        var root = FindRepositoryRoot();
+        var fixturesDir = Path.Combine(root, "tests", "KotobaSenpai.Platform.Windows.Tests", "Fixtures");
+        var csprojPath = Path.Combine(root, "tests", "KotobaSenpai.Platform.Windows.Tests", "KotobaSenpai.Platform.Windows.Tests.csproj");
+        var doc = XDocument.Load(csprojPath);
+
+        var copiedFixtures = doc.Descendants("None")
+            .Where(el => el.Attribute("CopyToOutputDirectory") is not null)
+            .Select(el => (el.Attribute("Update")?.Value ?? el.Attribute("Include")?.Value ?? string.Empty).Replace('\\', '/'))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var offenders = new List<string>();
+        foreach (var png in Directory.EnumerateFiles(fixturesDir, "*.png", SearchOption.TopDirectoryOnly))
+        {
+            var entry = "Fixtures/" + Path.GetFileName(png);
+            if (!copiedFixtures.Contains(entry))
+                offenders.Add($"{entry}: missing CopyToOutputDirectory entry in KotobaSenpai.Platform.Windows.Tests.csproj");
+        }
+
+        foreach (var json in Directory.EnumerateFiles(fixturesDir, "*.json", SearchOption.TopDirectoryOnly))
+        {
+            var png = Path.ChangeExtension(json, ".png");
+            if (!File.Exists(png))
+                offenders.Add($"Fixtures/{Path.GetFileName(json)}: missing rendered fixture PNG {Path.GetFileName(png)}");
+        }
+
+        Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+    }
+
+    private static List<string> ExtractTopLevelArguments(string source, int openParenEndIndex)
+    {
+        var args = new List<string>();
+        var depth = 0;
+        var inString = false;
+        var verbatim = false;
+        var argStart = openParenEndIndex;
+
+        for (var i = openParenEndIndex; i < source.Length; i++)
+        {
+            var ch = source[i];
+            if (inString)
+            {
+                if (verbatim)
+                {
+                    if (ch == '"')
+                    {
+                        if (i + 1 < source.Length && source[i + 1] == '"') { i++; continue; }
+                        inString = false;
+                        verbatim = false;
+                    }
+                }
+                else
+                {
+                    if (ch == '\\') { i++; continue; }
+                    if (ch == '"') inString = false;
+                }
+                continue;
+            }
+
+            if (ch == '"')
+            {
+                inString = true;
+                verbatim = i > 0 && (source[i - 1] == '@' || (i > 1 && source[i - 1] == '$' && source[i - 2] == '@') || (i > 1 && source[i - 1] == '@' && source[i - 2] == '$'));
+                continue;
+            }
+
+            if (ch is '(' or '[' or '{') depth++;
+            else if (ch is ')' or ']' or '}')
+            {
+                if (depth == 0 && ch == ')')
+                {
+                    var last = source[argStart..i].Trim();
+                    if (last.Length > 0) args.Add(last);
+                    return args;
+                }
+                if (depth > 0) depth--;
+            }
+            else if (ch == ',' && depth == 0)
+            {
+                args.Add(source[argStart..i].Trim());
+                argStart = i + 1;
+            }
+        }
+
+        return args;
     }
 
     private static bool IsCompilerGenerated(MemberInfo member) =>

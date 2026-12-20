@@ -4,7 +4,7 @@ using KotobaSenpai.Core.Tokenization;
 namespace KotobaSenpai.Core.WordGrouping;
 
 /// <summary>
-/// Projects connected Accentual Phrase (文节 / アクセント句) pitch slices onto contiguous
+/// Projects connected Accentual Phrase (文節 / アクセント句) pitch slices onto contiguous
 /// <c>host content word + function word(s)</c> spans without altering span boundaries or hover lexical pitch.
 /// </summary>
 internal static class AccentualPhrasePitchResolver

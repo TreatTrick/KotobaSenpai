@@ -361,6 +361,59 @@ public sealed class FluentLightCoverageTests
     }
 
     [Fact]
+    public void Standalone_surface_borders_declare_fluent_light_and_matching_corner_radius()
+    {
+        var appRoot = AppSourceRoot();
+        var surfaceBrushes = new[]
+        {
+            "CardBackgroundFillColorDefaultBrush",
+            "LayerFillColorDefaultBrush",
+            "ControlFillColorSecondaryBrush",
+        };
+        var offenders = new List<string>();
+
+        foreach (var file in EnumerateAppXamlFiles(appRoot))
+        {
+            var relative = Path.GetRelativePath(appRoot, file).Replace(Path.DirectorySeparatorChar, '/');
+            var document = XDocument.Load(file);
+            if (document.Root?.Name.LocalName == "ResourceDictionary") continue;
+
+            foreach (var border in document.Descendants(Presentation + "Border"))
+            {
+                if (border.Ancestors(Presentation + "ControlTemplate").Any()) continue;
+                if (border.Parent?.Name == Controls + nameof(FluentLightHost)) continue;
+                if (TryParseUniformNumber((string?)border.Attribute("Width"), out var width) && width <= 32) continue;
+                if (border.Attribute("Style") is not null) continue;
+
+                var background = (string?)border.Attribute("Background") ?? string.Empty;
+                if (!surfaceBrushes.Any(brush => background.Contains(brush, StringComparison.Ordinal))) continue;
+
+                var cornerAttr = (string?)border.Attribute("CornerRadius");
+                if (!TryParseUniformNumber(cornerAttr, out var cornerRadius)) continue;
+
+                var kind = (string?)border.Attribute(Controls + "FluentLight.Kind");
+                var name = (string?)border.Attribute(Xaml + "Name") ?? "<unnamed>";
+                if (kind is not ("Surface" or "None"))
+                {
+                    offenders.Add($"{relative}: Standalone surface <Border x:Name=\"{name}\"> must set controls:FluentLight.Kind=\"Surface\" (or \"None\").");
+                    continue;
+                }
+
+                if (kind == "Surface")
+                {
+                    var lightCornerAttr = (string?)border.Attribute(Controls + "FluentLight.CornerRadius");
+                    if (!TryParseUniformNumber(lightCornerAttr, out var lightRadius) || Math.Abs(cornerRadius - lightRadius) > 0.001)
+                    {
+                        offenders.Add($"{relative}: Standalone surface <Border x:Name=\"{name}\"> CornerRadius ({cornerRadius}) must match controls:FluentLight.CornerRadius ({lightCornerAttr ?? "<missing>"}).");
+                    }
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
     public void Diagnostic_bundle_dialog_uses_fluent_light_surfaces_and_matching_button_corners()
     {
         var dialog = Source("Views/DiagnosticBundleDialog.xaml");
