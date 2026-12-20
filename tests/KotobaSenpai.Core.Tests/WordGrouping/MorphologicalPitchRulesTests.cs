@@ -178,6 +178,38 @@ public sealed class MorphologicalPitchRulesTests
         Assert.Null(MorphologicalPitchRules.ResolveAttachedFunctionPosition([], 0, "名詞", [ga]));
     }
 
+    [Fact]
+    public void NaAdjectiveFallsBackToNounFunctionRuleWhilePreferringExplicitShapeAdjectiveRule()
+    {
+        var shizuka = new Token("静か", "静か", "静か", "シズカ", "シズカ", "シズカ",
+            new("形状詞", "一般", "", ""), "*", "*", "1", 0, "C1", "*");
+        var kirei = new Token("綺麗", "綺麗", "綺麗", "キレイ", "キレイ", "キレイ",
+            new("形状詞", "一般", "", ""), "*", "*", "1", 0, "C1", "*");
+        var ni = new Token("に", "だ", "だ", "ニ", "ダ", "ニ",
+            new("助動詞", "*", "", ""), "助動詞-ダ", "連用形-ニ", "*", 2, "名詞%F1", "*");
+        var da = new Token("だ", "だ", "だ", "ダ", "ダ", "ダ",
+            new("助動詞", "*", "", ""), "助動詞-ダ", "終止形-一般", "*", 2, "名詞%F1", "*");
+        var na = new Token("な", "だ", "だ", "ナ", "ダ", "ナ",
+            new("助動詞", "*", "", ""), "助動詞-ダ", "連体形-一般", "*", 2, "名詞%F1", "*");
+        var de = new Token("で", "だ", "だ", "デ", "ダ", "デ",
+            new("助動詞", "*", "", ""), "助動詞-ダ", "連用形-一般", "*", 2, "名詞%F1", "*");
+        var desu = Aux("です", "デス", "助動詞-デス", "形容詞%F2@-1,動詞%F2@0,名詞%F2@1");
+        var explicitRule = new Token("に", "だ", "だ", "ニ", "ダ", "ニ",
+            new("助動詞", "*", "", ""), "助動詞-ダ", "連用形-ニ", "*", 2, "名詞%F1,形状詞%F5", "*");
+        var unsupported = new Token("ね", "ね", "ね", "ネ", "ネ", "ネ",
+            new("助詞", "終助詞", "", ""), "*", "*", "*", 2, "動詞%F1", "*");
+
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([shizuka, ni]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([kirei, ni]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([shizuka, da]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([shizuka, na]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([shizuka, de]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([shizuka, desu]));
+        Assert.Equal(0, MorphologicalPitchRules.ResolvePosition([shizuka, explicitRule]));
+        Assert.Null(MorphologicalPitchRules.ResolvePosition([shizuka, unsupported]));
+        Assert.Equal("名詞", MorphologicalPitchRules.MapHostCategory([shizuka, ni]));
+    }
+
     private static Token Verb(string surface, string reading, string aType, string aConType = "C1", string aModType = "*")
         => new(surface, surface, surface, reading, reading, reading,
             new("動詞", "一般", "", ""), "下一段", "連用形", aType, 0, aConType, aModType);

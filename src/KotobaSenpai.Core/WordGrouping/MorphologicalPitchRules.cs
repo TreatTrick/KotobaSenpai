@@ -193,6 +193,8 @@ internal static class MorphologicalPitchRules
 
         if (last.PartsOfSpeech.Pos1 == "助動詞")
         {
+            if (last.ConjugationType == "助動詞-ダ" && last.ConjugationForm == "連用形-ニ")
+                return "名詞";
             if (last.ConjugationType is "助動詞-ナイ" or "助動詞-タイ")
                 return "形容詞";
             if (last.ConjugationType is "助動詞-レル" or "助動詞-マス")
@@ -389,6 +391,17 @@ internal static class MorphologicalPitchRules
 
         // Entries may contain comma-separated POS%Rule specs where F6 itself contains a comma (e.g. 動詞%F6@1,-1,形容詞%F2@-2).
         var segments = SplitConTypeEntries(rawAConType);
+        if (TryFindFunctionRuleExact(segments, category, out rule))
+            return true;
+
+        // UniDic 3.1.0 tags na-adjective copula/adverbial attachments (助動詞-ダ, です) with 名詞%F* instead of 形状詞%F*.
+        return string.Equals(category, "形状詞", StringComparison.Ordinal)
+            && TryFindFunctionRuleExact(segments, "名詞", out rule);
+    }
+
+    private static bool TryFindFunctionRuleExact(List<string> segments, string category, out FunctionRule rule)
+    {
+        rule = default;
         foreach (var segment in segments)
         {
             var percent = segment.IndexOf('%');
