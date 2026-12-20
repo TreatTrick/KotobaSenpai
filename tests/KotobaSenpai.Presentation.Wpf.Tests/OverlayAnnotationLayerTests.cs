@@ -428,6 +428,91 @@ public sealed class OverlayAnnotationLayerTests
             RenderedRoles(layer));
     });
 
+    [Fact]
+    public Task Cross_span_prefix_and_suffix_phrases_render_connected_contours_and_keep_popups_lexical() => RunOnSta(() =>
+    {
+        var target = Target();
+        var layer = new OverlayAnnotationLayer();
+
+        var goKazokuTo = new[]
+        {
+            new GroupedWord(
+                new Token("ご", "ご", "ご", "ゴ", "ゴ", "ゴ", new("接頭辞", "*", "", ""), "*", "*", "*", 0, "P1", "*"),
+                new ScreenRect(200, 160, 30, 36))
+            {
+                PhrasePitch = new("ご", [false], 2, 0, 5),
+            }.WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("家族", "家族", "家族", "カゾク", "カゾク", "カゾク", new("名詞", "普通名詞", "", ""), "*", "*", "1", 1, "C1", "*"),
+                new ScreenRect(230, 160, 60, 36))
+            {
+                SpanPitch = new("かぞく", [1], SpanPitchSource.Dictionary),
+                PhrasePitch = new("かぞく", [true, false, false], 2, 1, 5),
+            }.WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("と", "と", "と", "ト", "ト", "ト", new("助詞", "格助詞", "", ""), "*", "*", "*", 3, "名詞%F1", "*"),
+                new ScreenRect(290, 160, 30, 36))
+            {
+                PhrasePitch = new("と", [false], 2, 4, 5),
+            }.WithSegmentId("s0-0"),
+        };
+
+        layer.Render(WordOverlaySession.Start(target, goKazokuTo, underlineSegmentIds: []), 1, 1d / 3);
+        Assert.Equal(
+            [OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.Low, OverlayColorRole.Low, OverlayColorRole.Low],
+            RenderedRoles(layer));
+
+        var eigaTekiNi = new[]
+        {
+            new GroupedWord(
+                new Token("映画", "映画", "映画", "エイガ", "エイガ", "エイガ", new("名詞", "普通名詞", "", ""), "*", "*", "1", 0, "C2", "*"),
+                new ScreenRect(200, 220, 60, 36))
+            {
+                SpanPitch = new("えいが", [1], SpanPitchSource.Dictionary),
+                PhrasePitch = new("えいが", [false, true, true], 0, 0, 6),
+            }.WithSegmentId("s1-0"),
+            new GroupedWord(
+                new Token("的", "的", "的", "テキ", "テキ", "テキ", new("接尾辞", "形状詞的", "", ""), "*", "*", "*", 2, "C4", "*"),
+                new ScreenRect(260, 220, 30, 36))
+            {
+                PhrasePitch = new("てき", [true, true], 0, 3, 6),
+            }.WithSegmentId("s1-0"),
+            new GroupedWord(
+                new Token("に", "だ", "だ", "ニ", "ダ", "ニ", new("助動詞", "*", "", ""), "助動詞-ダ", "連用形-ニ", "*", 3, "名詞%F1", "*"),
+                new ScreenRect(290, 220, 30, 36))
+            {
+                PhrasePitch = new("に", [true], 0, 5, 6),
+            }.WithSegmentId("s1-0"),
+        };
+
+        layer.Render(WordOverlaySession.Start(target, eigaTekiNi, underlineSegmentIds: []), 1, 1d / 3);
+        Assert.Equal(
+            [
+                OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.High,
+                OverlayColorRole.High, OverlayColorRole.High,
+                OverlayColorRole.High, OverlayColorRole.Heiban,
+            ],
+            RenderedRoles(layer));
+
+        var eigaPopup = PhrasePopupViewModel.ForWord(
+            new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("映画", "えいが", "Noun", "movie", "", [])
+            {
+                SpanPitch = eigaTekiNi[0].SpanPitch,
+            });
+        Assert.Equal("①", eigaPopup.PitchMarker);
+        Assert.Contains("H↓LL", eigaPopup.Pitch);
+
+        var tekiPopup = PhrasePopupViewModel.ForWord(
+            new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("的", "てき", "Suffix", "-like", "", []));
+        Assert.Equal(string.Empty, tekiPopup.PitchMarker);
+        Assert.Equal("pitch unknown", tekiPopup.Pitch);
+
+        var goPopup = PhrasePopupViewModel.ForWord(
+            new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("ご", "ご", "Prefix", "honorific", "", []));
+        Assert.Equal(string.Empty, goPopup.PitchMarker);
+        Assert.Equal("pitch unknown", goPopup.Pitch);
+    });
+
     private static OverlayColorRole[] RenderedRoles(OverlayAnnotationLayer layer)
         => layer.Canvas.Children.OfType<OverlayAnnotation>().Select(annotation => annotation.Role).ToArray();
 

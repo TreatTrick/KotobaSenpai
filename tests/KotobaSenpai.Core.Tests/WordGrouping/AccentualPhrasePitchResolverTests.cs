@@ -349,6 +349,174 @@ public sealed class AccentualPhrasePitchResolverTests
         Assert.Empty(words[2].PhraseSegments);
     }
 
+    [Fact]
+    public void Connects_cross_span_prefixes_suffixes_and_merged_suffix_particle_spans()
+    {
+        var goKazokuTo = new[]
+        {
+            Prefix("ご", "ゴ", "P1", "*", 0, "s0-0"),
+            Noun("家族", "カゾク", "1", 1, "s0-0"),
+            Particle("と", "ト", "名詞%F1,動詞%F1,形容詞%F2@-1", 3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(goKazokuTo);
+        Assert.Equal([false], goKazokuTo[0].PhrasePitch!.HighMorae);
+        Assert.Equal([true, false, false], goKazokuTo[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false], goKazokuTo[2].PhrasePitch!.HighMorae);
+        Assert.All(goKazokuTo, w => Assert.Equal(2, w.PhrasePitch!.PhraseAccentPosition));
+
+        var oSushi = new[]
+        {
+            Prefix("お", "オ", "P2", "*", 0, "s0-0"),
+            Noun("寿司", "スシ", "2", 1, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(oSushi);
+        Assert.Equal([false], oSushi[0].PhrasePitch!.HighMorae);
+        Assert.Equal([true, true], oSushi[1].PhrasePitch!.HighMorae);
+        Assert.All(oSushi, w => Assert.Equal(3, w.PhrasePitch!.PhraseAccentPosition));
+
+        var misakiChanMo = new[]
+        {
+            Noun("美咲", "ミサキ", "0", 0, "s0-0"),
+            Suffix("ちゃん", "チャン", "名詞的", "C3", 2, "s0-0"),
+            Particle("も", "モ", "動詞%F2@-1,形容詞%F4@-2,名詞%F1", 5, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(misakiChanMo);
+        Assert.Equal([false, true, true], misakiChanMo[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], misakiChanMo[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false], misakiChanMo[2].PhrasePitch!.HighMorae);
+        Assert.All(misakiChanMo, w => Assert.Equal(3, w.PhrasePitch!.PhraseAccentPosition));
+
+        var tarouKunDa = new[]
+        {
+            Noun("太郎", "タロウ", "1", 0, "s0-0"),
+            Suffix("君", "クン", "名詞的", "C4", 2, "s0-0"),
+            Aux("だ", "ダ", "助動詞-ダ", "名詞%F1", 3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(tarouKunDa);
+        Assert.Equal([false, true, true], tarouKunDa[0].PhrasePitch!.HighMorae);
+        Assert.False(tarouKunDa[0].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true, true], tarouKunDa[1].PhrasePitch!.HighMorae);
+        Assert.False(tarouKunDa[1].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true], tarouKunDa[2].PhrasePitch!.HighMorae);
+        Assert.True(tarouKunDa[2].PhrasePitch!.EndsHeibanPhrase);
+
+        var eigaTekiNi = new[]
+        {
+            Noun("映画", "エイガ", "1", 0, "s0-0"),
+            Suffix("的", "テキ", "形状詞的", "C4", 2, "s0-0"),
+            Aux("に", "ニ", "助動詞-ダ", "名詞%F1", 3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(eigaTekiNi);
+        Assert.Equal([false, true, true], eigaTekiNi[0].PhrasePitch!.HighMorae);
+        Assert.False(eigaTekiNi[0].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true, true], eigaTekiNi[1].PhrasePitch!.HighMorae);
+        Assert.False(eigaTekiNi[1].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true], eigaTekiNi[2].PhrasePitch!.HighMorae);
+        Assert.True(eigaTekiNi[2].PhrasePitch!.EndsHeibanPhrase);
+
+        var tanakaSanGa = new[]
+        {
+            Noun("田中", "タナカ", "0", 0, "s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("さん", "さん", "さん", "サン", "サン", "サン",
+                            new("接尾辞", "名詞的", "", ""), "*", "*", "*", 2, "C4", "*"),
+                        new Token("が", "が", "が", "ガ", "ガ", "ガ",
+                            new("助詞", "格助詞", "", ""), "*", "*", "*", 4, "動詞%F2@0,名詞%F1", "*"),
+                    ],
+                    "さんが",
+                    []),
+                new ScreenRect(40, 0, 60, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(tanakaSanGa);
+        Assert.Equal([false, true, true], tanakaSanGa[0].PhrasePitch!.HighMorae);
+        Assert.False(tanakaSanGa[0].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true, true, true], tanakaSanGa[1].PhrasePitch!.HighMorae);
+        Assert.True(tanakaSanGa[1].PhrasePitch!.EndsHeibanPhrase);
+    }
+
+    [Fact]
+    public void Enforces_monotonic_order_and_fail_closed_boundaries_for_cross_span_affixes()
+    {
+        // Suffix after a particle must not attach.
+        var suffixAfterParticle = new[]
+        {
+            Noun("太郎", "タロウ", "1", 0, "s0-0"),
+            Particle("は", "ハ", "名詞%F1", 2, "s0-0"),
+            Suffix("君", "クン", "名詞的", "C4", 3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(suffixAfterParticle);
+        Assert.NotNull(suffixAfterParticle[0].PhrasePitch);
+        Assert.NotNull(suffixAfterParticle[1].PhrasePitch);
+        Assert.Null(suffixAfterParticle[2].PhrasePitch);
+
+        // Overridden suffix span (e.g. お姉 + 様だ(ようだ)) must not attach.
+        var overriddenSuffixSpan = new[]
+        {
+            Noun("お姉", "オネエ", "2", 0, "s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("様", "様", "様", "サマ", "サマ", "サマ",
+                            new("接尾辞", "名詞的", "", ""), "*", "*", "*", 2, "C3", "*"),
+                        new Token("だ", "だ", "だ", "ダ", "ダ", "ダ",
+                            new("助動詞", "*", "", ""), "助動詞-ダ", "終止形-一般", "*", 3, "名詞%F1", "*"),
+                    ],
+                    "様だ",
+                    [],
+                    overriddenReading: "ようだ"),
+                new ScreenRect(40, 0, 40, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(overriddenSuffixSpan);
+        Assert.All(overriddenSuffixSpan, w => Assert.Null(w.PhrasePitch));
+
+        // Standalone suffix/prefix without a valid host must not start a phrase.
+        var standaloneSuffix = new[]
+        {
+            Suffix("的", "テキ", "形状詞的", "C4", 0, "s0-0"),
+            Aux("に", "ニ", "助動詞-ダ", "名詞%F1", 1, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(standaloneSuffix);
+        Assert.All(standaloneSuffix, w => Assert.Null(w.PhrasePitch));
+
+        // Offset gap / segment boundary breaks prefix & suffix attachment.
+        var gapped = new[]
+        {
+            Prefix("お", "オ", "P2", "*", 0, "s0-0"),
+            Noun("寿司", "スシ", "2", 2, "s0-0"),
+            Suffix("風", "フウ", "形状詞的", "C4", 5, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(gapped);
+        Assert.All(gapped, w => Assert.Null(w.PhrasePitch));
+
+        // Unsupported prefix (P13 with missing aType) fails closed while host + particle still resolves.
+        var unsupportedPrefix = new[]
+        {
+            Prefix("反", "ハン", "P13", "*", 0, "s0-0"),
+            Noun("社会", "シャカイ", "1", 1, "s0-0"),
+            Particle("は", "ハ", "名詞%F1", 3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(unsupportedPrefix);
+        Assert.Null(unsupportedPrefix[0].PhrasePitch);
+        Assert.NotNull(unsupportedPrefix[1].PhrasePitch);
+        Assert.NotNull(unsupportedPrefix[2].PhrasePitch);
+    }
+
+    private static GroupedWord Prefix(string surface, string reading, string aConType, string aType, int offset, string segmentId)
+        => new GroupedWord(
+            new Token(surface, surface, surface, reading, reading, reading,
+                new("接頭辞", "*", "", ""), "*", "*", aType, offset, aConType, "*"),
+            new ScreenRect(offset * 20, 0, surface.Length * 20, 20))
+            .WithSegmentId(segmentId);
+
+    private static GroupedWord Suffix(string surface, string reading, string pos2, string aConType, int offset, string segmentId)
+        => new GroupedWord(
+            new Token(surface, surface, surface, reading, reading, reading,
+                new("接尾辞", pos2, "", ""), "*", "*", "*", offset, aConType, "*"),
+            new ScreenRect(offset * 20, 0, surface.Length * 20, 20))
+            .WithSegmentId(segmentId);
+
     private sealed class StubCandidateLookup(IReadOnlyList<WordPitchCandidate> candidates) : IWordPitchLookup
     {
         public IReadOnlyList<int> FindWordPitch(Token source, string reading)

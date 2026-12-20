@@ -210,6 +210,63 @@ public sealed class MorphologicalPitchRulesTests
         Assert.Equal("名詞", MorphologicalPitchRules.MapHostCategory([shizuka, ni]));
     }
 
+    [Fact]
+    public void ResolveAttachedPrefixPositionReusesPrefixRulesAndFailsClosed()
+    {
+        var goP1 = Prefix("ご", "ゴ", "P1");
+        var oP2 = Prefix("お", "オ", "P2");
+        var maP6 = Prefix("ま", "マ", "P6");
+        var hanP13 = new Token("反", "反", "反", "ハン", "ハン", "ハン",
+            new("接頭辞", "*", "", ""), "*", "*", "1", 0, "P13", "*");
+        var hanP13Missing = Prefix("反", "ハン", "P13");
+        var oP14 = Prefix("お", "オ", "P14");
+        var ryouP4 = Prefix("両", "リョウ", "P4");
+
+        // P1: odaka(2 on 2 morae) -> 0; nakadaka(1 on 3 morae) -> 1 + 1 = 2.
+        Assert.Equal(0, MorphologicalPitchRules.ResolveAttachedPrefixPosition(goP1, ["ご"], ["か", "ぞ", "く"], 0));
+        Assert.Equal(2, MorphologicalPitchRules.ResolveAttachedPrefixPosition(goP1, ["ご"], ["か", "ぞ", "く"], 1));
+        Assert.Equal(0, MorphologicalPitchRules.ResolveAttachedPrefixPosition(goP1, ["ご"], ["す", "し"], 2));
+
+        // P2 / P14: heiban -> 0; accented (including odaka) -> n1 + m2.
+        Assert.Equal(3, MorphologicalPitchRules.ResolveAttachedPrefixPosition(oP2, ["お"], ["す", "し"], 2));
+        Assert.Equal(0, MorphologicalPitchRules.ResolveAttachedPrefixPosition(oP2, ["お"], ["な", "ま", "え"], 0));
+        Assert.Equal(3, MorphologicalPitchRules.ResolveAttachedPrefixPosition(oP14, ["お"], ["す", "し"], 2));
+
+        // P6: always heiban.
+        Assert.Equal(0, MorphologicalPitchRules.ResolveAttachedPrefixPosition(maP6, ["ま"], ["あ", "か"], 1));
+
+        // P13: uses prefix lexical accent; fails closed when missing.
+        Assert.Equal(1, MorphologicalPitchRules.ResolveAttachedPrefixPosition(hanP13, ["は", "ん"], ["しゃ", "か", "い"], 1));
+        Assert.Null(MorphologicalPitchRules.ResolveAttachedPrefixPosition(hanP13Missing, ["は", "ん"], ["しゃ", "か", "い"], 1));
+
+        // Unsupported prefix rule fails closed.
+        Assert.Null(MorphologicalPitchRules.ResolveAttachedPrefixPosition(ryouP4, ["りょ", "う"], ["が", "わ"], 0));
+    }
+
+    [Fact]
+    public void ResolveAttachedAffixAndFunctionPositionChainsSuffixesAndParticlesWithCategoryTransition()
+    {
+        var chanC3 = Suffix("ちゃん", "チャン", "名詞的", "*", "C3");
+        var kunC4 = Suffix("君", "クン", "名詞的", "*", "C4");
+        var tekiC4 = Suffix("的", "テキ", "形状詞的", "*", "C4");
+        var unsupportedSuffix = Suffix("様", "サマ", "名詞的", "*", "*");
+        var mo = Particle("も", "モ", "動詞%F2@-1,形容詞%F4@-2,名詞%F1");
+        var da = Aux("だ", "ダ", "助動詞-ダ", "名詞%F1");
+        var ni = Aux("に", "ニ", "助動詞-ダ", "名詞%F1");
+
+        // 美咲(3 morae)[0] + ちゃん(C3 -> 3) + も(F1 -> 3)
+        Assert.Equal(3, MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(["み", "さ", "き"], 0, "名詞", [chanC3, mo]));
+        // 太郎(3 morae)[1] + 君(C4 -> 0) + だ(F1 -> 0)
+        Assert.Equal(0, MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(["た", "ろ", "う"], 1, "名詞", [kunC4, da]));
+        // 映画(3 morae)[1] + 的(C4, 形状詞的 -> 0, category=形状詞) + に(名詞%F1 fallback -> 0)
+        Assert.Equal(0, MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(["え", "い", "が"], 1, "名詞", [tekiC4, ni]));
+
+        // Suffix after a function word must fail closed.
+        Assert.Null(MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(["た", "ろ", "う"], 1, "名詞", [mo, kunC4]));
+        // Suffix missing C-rule must fail closed.
+        Assert.Null(MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(["ひ", "め"], 1, "名詞", [unsupportedSuffix]));
+    }
+
     private static Token Verb(string surface, string reading, string aType, string aConType = "C1", string aModType = "*")
         => new(surface, surface, surface, reading, reading, reading,
             new("動詞", "一般", "", ""), "下一段", "連用形", aType, 0, aConType, aModType);
