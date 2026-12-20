@@ -41,21 +41,13 @@ pwsh -File scripts/Build-Installer.ps1 -Version 1.0.3
 
 首次提供此功能的版本仍需要用户通过现有安装包安装。后续版本必须继续使用 `scripts/KotobaSenpai.iss`，保留现有 AppId 和更新参数：`/APPUPDATE=1 /UPDATEPID=旧进程ID`。更新模式等待旧进程最多 60 秒；普通安装继续提供原有向导。
 
-## 代码分工
-
-- `Core/Updates`：更新数据、更新来源和安装接口。没有 HTTP、文件或 WPF 依赖。
-- `Platform.Windows/Updates`：GitHub 查询、下载、文件校验、安装目录登记检查、启动 Inno Setup。
-- `AboutPageViewModel`：按钮状态、进度、取消、错误提示和语言变化。
-- `AboutPage`：页面展示和打开固定网站。复用共享样式和主窗口 FluentLightHost。
-- `DesktopComposition`：装配依赖。`DesktopSession`：收到安装交接后走原来的正常关闭流程。
-
 ## 本地验证
 
 常规测试包含网络替身、取消、下载校验、安装交接、架构方向、本地化和 FluentLight 检查。
 
 ```powershell
-dotnet test KotobaSenpai.slnx -c Release --filter 'FullyQualifiedName!~PhrasePopupThemeTests'
-dotnet test tests/KotobaSenpai.App.Tests -c Release --filter FullyQualifiedName~PhrasePopupThemeTests
+dotnet test KotobaSenpai.slnx -c Release --filter "Category!=InteractiveDesktop"
+dotnet test tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj -c Release --filter "Category=InteractiveDesktop"
 pwsh -File tests/Check-AppUpdateInstaller.ps1 -InnoSetupCompiler 'C:\Tools\Inno Setup 7\ISCC.exe'
 ```
 

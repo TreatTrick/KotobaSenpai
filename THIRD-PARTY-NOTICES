@@ -70,7 +70,7 @@ SOFTWARE.
 - 来源：https://github.com/komutan/NMeCab；NuGet 包 `LibNMeCab` 0.10.2
 - 包 SHA-256：`46ef1e1dab007f8fb350fe730c1dfac8ede090ed7e812245cd271ccdb112a500`
 - 许可：`GPL-2.0-or-later OR LGPL-2.1-or-later`（双许可，MeCab 由 Taku Kudo / NTT 开发）
-- 说明：日语形态素分析库（MeCab 移植）。本项目作为 NuGet 二进制引用使用，选择 **LGPL-2.1-or-later** 合规路径：以独立程序集分发、不静态链接、保留用户替换/重新链接该程序集的能力。single-file 裁剪/AOT/程序集嵌入场景下的可替换性验证尚未完成，**在验证完成前不得宣称“可安全商用”**（见 `docs/research/decision-japanese-tokenizer.md`）。许可证文本随包分发（NuGet 包内 LICENSE）。
+- 说明：日语形态素分析库（MeCab 移植）。本项目作为 NuGet 二进制引用使用，选择 **LGPL-2.1-or-later** 合规路径：以独立程序集分发、不静态链接、保留用户替换/重新链接该程序集的能力。single-file 裁剪/AOT/程序集嵌入场景下的可替换性验证尚未完成，**在验证完成前不得宣称“可安全商用”**。许可证文本随包分发（NuGet 包内 LICENSE）。
 
 ## UniDic 词典数据
 
@@ -90,3 +90,13 @@ Kanjium pitch accents (CC BY-SA 4.0)
 - Pitch accent annotations by Uros O., from https://github.com/mifunetoshiro/kanjium.
 - The bundled SQLite index is derived from `data/source_files/raw/accents.txt` at revision `9ebca4589565c696e7c39e089e2e928ad65f678c`.
 - Attribution and license are included in `Kanjium-NOTICE.txt` and `Kanjium-LICENSE.txt` in the published application.
+
+## Additional NuGet Packages & UI Assets
+
+- `WPF-UI` (`4.3.0`, https://github.com/lepoco/wpfui): MIT License.
+- `CommunityToolkit.Mvvm` (`8.4.0`, https://github.com/CommunityToolkit/dotnet): MIT License.
+- `Microsoft.Data.Sqlite` (`10.0.10`, https://github.com/dotnet/efcore): MIT License.
+- `SQLitePCLRaw.bundle_e_sqlite3` (`2.1.12`, https://github.com/ericsink/SQLitePCL.raw): Apache-2.0 License.
+- `Microsoft.Extensions.DependencyInjection` (`10.0.0`, https://github.com/dotnet/runtime): MIT License.
+- `System.Drawing.Common` (`10.0.0`, https://github.com/dotnet/winforms): MIT License.
+- `FluentIcons` (Microsoft Fluent UI System Icons, pinned commit `463d58b8186f874ab2f51cf0a08b4ff5097c912f`): MIT License; license text is included in `Assets/FluentIcons/LICENSE.txt`.
