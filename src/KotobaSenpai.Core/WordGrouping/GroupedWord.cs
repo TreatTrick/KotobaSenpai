@@ -91,6 +91,9 @@ public sealed record GroupedWord
     /// <summary>This word's slice of its enclosing Accentual Phrase pitch contour for overlay rendering.</summary>
     public AccentualPhrasePitch? PhrasePitch { get; init; }
 
+    /// <summary>Per-slice intra-span Accentual Phrase pitch contours for multi-token spans without a whole-span pitch.</summary>
+    public IReadOnlyList<AccentualPhraseSegment> PhraseSegments { get; init; } = [];
+
     public WordPitchReference? WordPitch { get; private init; }
 
     /// <summary>Per-clause pitch segments for an overridden word whose reading change aligns uniquely to one token.</summary>
@@ -105,18 +108,21 @@ public sealed record GroupedWord
 
         var resolved = CorrectedWordPitch.Resolve(this, lookup);
         if (resolved is null)
-            return this with { WordPitch = null, CorrectedPitchAccents = [] };
+            return this with { WordPitch = null, CorrectedPitchAccents = [], PhraseSegments = [] };
         if (resolved.SpanPitch is { } spanPitch)
             return WithSpanPitch(spanPitch);
 
-        return this with { WordPitch = resolved.WordPitch, CorrectedPitchAccents = resolved.Segments };
+        return this with { WordPitch = resolved.WordPitch, CorrectedPitchAccents = resolved.Segments, PhraseSegments = [] };
     }
 
     internal GroupedWord WithSpanPitch(SpanPitch pitch)
-        => this with { SpanPitch = pitch, WordPitch = null, CorrectedPitchAccents = [] };
+        => this with { SpanPitch = pitch, WordPitch = null, CorrectedPitchAccents = [], PhraseSegments = [] };
 
     internal GroupedWord WithPhrasePitch(AccentualPhrasePitch? phrasePitch)
         => this with { PhrasePitch = phrasePitch };
+
+    internal GroupedWord WithPhraseSegments(IReadOnlyList<AccentualPhraseSegment> phraseSegments)
+        => this with { PhraseSegments = phraseSegments };
 
     public string LookupKey { get; }
 
@@ -197,6 +203,7 @@ public sealed record GroupedWord
             WordPitch = null,
             SpanPitch = null,
             PhrasePitch = null,
+            PhraseSegments = [],
             CorrectedPitchAccents = [],
         };
     }

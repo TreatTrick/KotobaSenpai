@@ -258,6 +258,129 @@ public sealed class PitchAccentEndToEndIntegrationTests
         }
     }
 
+    [Fact]
+    public void Intra_span_particle_pitch_and_na_adjective_attachments_resolve_end_to_end()
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var bowedSentence = pipeline.Analyze("彼は静かに頭を垂れた。");
+        var shizukani = FindWord(bowedSentence, "静かに");
+        Assert.NotNull(shizukani.SpanPitch);
+        Assert.Equal(SpanPitchSource.MorphologicalRule, shizukani.SpanPitch.Source);
+        Assert.Equal("しずかに", shizukani.SpanPitch.Reading);
+        Assert.Equal([1], shizukani.SpanPitch.Positions);
+
+        var bowed = FindWord(bowedSentence, "頭を垂れた");
+        Assert.Equal([("頭", (int?)0), ("を", null), ("垂れた", 1)],
+            bowed.CorrectedPitchAccents.Select(segment => (segment.Surface, segment.AccentPosition)));
+        Assert.Collection(bowed.PhraseSegments,
+            head =>
+            {
+                Assert.Equal("頭", head.Surface);
+                Assert.Equal([false, true, true], head.Pitch!.HighMorae);
+                Assert.False(head.Pitch.EndsHeibanPhrase);
+            },
+            wo =>
+            {
+                Assert.Equal("を", wo.Surface);
+                Assert.Equal([true], wo.Pitch!.HighMorae);
+                Assert.True(wo.Pitch.EndsHeibanPhrase);
+            },
+            verb =>
+            {
+                Assert.Equal("垂れた", verb.Surface);
+                Assert.Equal([true, false, false], verb.Pitch!.HighMorae);
+                Assert.False(verb.Pitch.EndsHeibanPhrase);
+            });
+
+        var heelSentence = pipeline.Analyze("彼女は踵を返して去った。");
+        var heel = FindWord(heelSentence, "踵を返して");
+        Assert.Collection(heel.PhraseSegments,
+            noun =>
+            {
+                Assert.Equal("踵", noun.Surface);
+                Assert.Equal([false, true, true], noun.Pitch!.HighMorae);
+                Assert.False(noun.Pitch.EndsHeibanPhrase);
+            },
+            wo =>
+            {
+                Assert.Equal("を", wo.Surface);
+                Assert.Equal([true], wo.Pitch!.HighMorae);
+                Assert.True(wo.Pitch.EndsHeibanPhrase);
+            },
+            verb =>
+            {
+                Assert.Equal("返して", verb.Surface);
+                Assert.Equal([true, false, false, false], verb.Pitch!.HighMorae);
+                Assert.False(verb.Pitch.EndsHeibanPhrase);
+            });
+
+        var shookSentence = pipeline.Analyze("彼は否定して頭を振った。");
+        var shookOverridden = FindWord(shookSentence, "頭を振った");
+        Assert.Collection(shookOverridden.PhraseSegments,
+            head =>
+            {
+                Assert.Equal("頭", head.Surface);
+                Assert.Equal([false, true, true], head.Pitch!.HighMorae);
+                Assert.False(head.Pitch.EndsHeibanPhrase);
+            },
+            wo =>
+            {
+                Assert.Equal("を", wo.Surface);
+                Assert.Equal([false], wo.Pitch!.HighMorae);
+                Assert.False(wo.Pitch.EndsHeibanPhrase);
+            },
+            verb =>
+            {
+                Assert.Equal("振った", verb.Surface);
+                Assert.Equal([false, true, true], verb.Pitch!.HighMorae);
+                Assert.True(verb.Pitch.EndsHeibanPhrase);
+            });
+
+        var shookReverted = new GroupedWord(
+            new LookupSpan(shookOverridden.SourceTokens, shookOverridden.LookupKey, shookOverridden.Entries),
+            shookOverridden.Rects,
+            shookOverridden.SourceTokenLines);
+        Assert.False(shookReverted.HasOverriddenReading);
+        pipeline.ResolvePitch(ref shookReverted);
+        Assert.Collection(shookReverted.PhraseSegments,
+            head => Assert.Equal([false, true, false], head.Pitch!.HighMorae),
+            wo => Assert.Equal([false], wo.Pitch!.HighMorae),
+            stem =>
+            {
+                Assert.Equal("振っ", stem.Surface);
+                Assert.Equal([false, true], stem.Pitch!.HighMorae);
+                Assert.False(stem.Pitch.EndsHeibanPhrase);
+            },
+            ta =>
+            {
+                Assert.Equal("た", ta.Surface);
+                Assert.Equal([true], ta.Pitch!.HighMorae);
+                Assert.True(ta.Pitch.EndsHeibanPhrase);
+            });
+
+        var naSentence = pipeline.Analyze("綺麗に咲いた。静かだ。静かです。");
+        Assert.NotNull(FindWord(naSentence, "綺麗").PhrasePitch);
+        Assert.NotNull(FindWord(naSentence, "に").PhrasePitch);
+        Assert.NotNull(FindWord(naSentence, "だ").PhrasePitch);
+        Assert.NotNull(FindWord(naSentence, "です").PhrasePitch);
+
+        var manoatari = FindWord(pipeline.Analyze("目の当たりにする。"), "目の当たりにする");
+        Assert.Collection(manoatari.PhraseSegments,
+            noun => Assert.NotNull(noun.Pitch),
+            ni => Assert.NotNull(ni.Pitch),
+            suru => Assert.Equal("する", suru.Surface));
+
+        var attoiuma = FindWord(pipeline.Analyze("あっという間に終わった。"), "あっという間に");
+        Assert.Collection(attoiuma.PhraseSegments,
+            aa => Assert.Equal("あっ", aa.Surface),
+            to => Assert.Null(to.Pitch),
+            iu => Assert.Equal("いう", iu.Surface),
+            ma => Assert.NotNull(ma.Pitch),
+            ni => Assert.NotNull(ni.Pitch));
+    }
+
     [Theory]
     [InlineData("そろそろ食べよう。", "食べよう", 3)]
     [InlineData("一緒に行こう。", "行こう", 2)]

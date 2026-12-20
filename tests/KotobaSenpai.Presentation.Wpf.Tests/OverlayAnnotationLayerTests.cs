@@ -300,6 +300,134 @@ public sealed class OverlayAnnotationLayerTests
         Assert.Equal([OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.Low], RenderedRoles(layer));
     });
 
+    [Fact]
+    public Task Intra_span_phrase_segments_render_connected_dots_and_keep_popup_lexical_cards() => RunOnSta(() =>
+    {
+        var target = Target();
+        var layer = new OverlayAnnotationLayer();
+
+        var bowed = new GroupedWord(
+            new LookupSpan(
+                [
+                    Token("頭", "アタマ", 0, "2,3"),
+                    Token("を", "ヲ", 1, "*"),
+                    Token("垂れ", "タレ", 2, "2"),
+                    Token("た", "タ", 4, "*"),
+                ],
+                "頭を垂れた",
+                [],
+                overriddenReading: "こうべをたれた"),
+            [new ScreenRect(200, 160, 160, 36)],
+            [
+                [new(0, 0, 1, new ScreenRect(200, 160, 40, 36))],
+                [new(0, 0, 1, new ScreenRect(240, 160, 30, 36))],
+                [new(0, 0, 2, new ScreenRect(270, 160, 60, 36))],
+                [new(0, 0, 1, new ScreenRect(330, 160, 30, 36))],
+            ])
+        {
+            PhraseSegments =
+            [
+                new("頭", 0, "こうべ", new("こうべ", [false, true, true], 0, 0, 4)),
+                new("を", 1, "を", new("を", [true], 0, 3, 4)),
+                new("垂れた", 2, "たれた", new("たれた", [true, false, false], 1, 0, 3)),
+            ],
+        };
+
+        layer.Render(WordOverlaySession.Start(target, [bowed], underlineSegmentIds: []), 1, 1d / 3);
+        Assert.Equal(
+            [
+                OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.High,
+                OverlayColorRole.High, OverlayColorRole.Heiban,
+                OverlayColorRole.High, OverlayColorRole.Low, OverlayColorRole.Low,
+            ],
+            RenderedRoles(layer));
+
+        // Changing a single segment's HighMorae must trigger an incremental repaint.
+        var flippedBowed = bowed with
+        {
+            PhraseSegments =
+            [
+                bowed.PhraseSegments[0],
+                bowed.PhraseSegments[1] with
+                {
+                    Pitch = bowed.PhraseSegments[1].Pitch! with { HighMorae = [false], PhraseAccentPosition = 3 },
+                },
+                bowed.PhraseSegments[2],
+            ],
+        };
+        layer.Render(WordOverlaySession.Start(target, [flippedBowed], underlineSegmentIds: []), 1, 1d / 3);
+        Assert.Equal(
+            [
+                OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.High,
+                OverlayColorRole.Low,
+                OverlayColorRole.High, OverlayColorRole.Low, OverlayColorRole.Low,
+            ],
+            RenderedRoles(layer));
+
+        var popup = PhrasePopupViewModel.ForWord(
+            new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("頭を垂れた", "こうべをたれた", "Expression", "Bowed head", "")
+            {
+                HasOverriddenReading = true,
+                WordPitch = new("頭", "こうべ", [0, 3]),
+                CorrectedPitchAccents =
+                [
+                    new("頭", "こうべ", 0, 0, "[0] LHH"),
+                    new("を", "を", 1, null, null),
+                    new("垂れた", "たれた", 2, 1, "[1] H↓LL"),
+                ],
+            });
+        Assert.Collection(popup.Words,
+            head =>
+            {
+                Assert.Equal("頭", head.Headword);
+                Assert.Equal("⓪", head.PitchMarker);
+                Assert.Equal("Pitch LHH / LHH↓", head.Pitch);
+            },
+            verb =>
+            {
+                Assert.Equal("垂れた", verb.Headword);
+                Assert.Equal("①", verb.PitchMarker);
+                Assert.Equal("Pitch H↓LL", verb.Pitch);
+            });
+
+        var unoverriddenShook = new GroupedWord(
+            new LookupSpan(
+                [
+                    Token("頭", "アタマ", 0, "2,3"),
+                    Token("を", "ヲ", 1, "*"),
+                    Token("振っ", "フッ", 2, "0"),
+                    Token("た", "タ", 4, "*"),
+                ],
+                "頭を振った",
+                []),
+            [new ScreenRect(200, 220, 160, 36)],
+            [
+                [new(0, 0, 1, new ScreenRect(200, 220, 40, 36))],
+                [new(0, 0, 1, new ScreenRect(240, 220, 30, 36))],
+                [new(0, 0, 2, new ScreenRect(270, 220, 60, 36))],
+                [new(0, 0, 1, new ScreenRect(330, 220, 30, 36))],
+            ])
+        {
+            PhraseSegments =
+            [
+                new("頭", 0, "あたま", new("あたま", [false, true, false], 2, 0, 4)),
+                new("を", 1, "を", new("を", [false], 2, 3, 4)),
+                new("振っ", 2, "ふっ", new("ふっ", [false, true], 0, 0, 3)),
+                new("た", 4, "た", new("た", [true], 0, 2, 3)),
+            ],
+        };
+
+        layer.Render(WordOverlaySession.Start(target, [unoverriddenShook], underlineSegmentIds: []), 1, 1d / 3);
+        Assert.Equal(
+            [
+                OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.Low,
+                OverlayColorRole.Low,
+                OverlayColorRole.Low, OverlayColorRole.High,
+                OverlayColorRole.High, OverlayColorRole.Heiban,
+            ],
+            RenderedRoles(layer));
+    });
+
     private static OverlayColorRole[] RenderedRoles(OverlayAnnotationLayer layer)
         => layer.Canvas.Children.OfType<OverlayAnnotation>().Select(annotation => annotation.Role).ToArray();
 

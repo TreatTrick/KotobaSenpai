@@ -126,6 +126,7 @@ internal sealed class OverlayAnnotationLayer
             && previous.Word.SpanPitch?.Source == word.SpanPitch?.Source
             && (previous.Word.SpanPitch?.Positions ?? []).SequenceEqual(word.SpanPitch?.Positions ?? [])
             && PhrasePitchEquals(previous.Word.PhrasePitch, word.PhrasePitch)
+            && PhraseSegmentsEquals(previous.Word.PhraseSegments, word.PhraseSegments)
             && previous.Word.CorrectedPitchAccents.SequenceEqual(word.CorrectedPitchAccents)
             && previous.Word.Rects.SequenceEqual(word.Rects)
             && previous.Word.SourceTokens.Select(token => (token.Surface, token.Reading, token.AType))
@@ -145,6 +146,29 @@ internal sealed class OverlayAnnotationLayer
             && left.PhraseMoraOffset == right.PhraseMoraOffset
             && left.PhraseMoraCount == right.PhraseMoraCount
             && left.HighMorae.SequenceEqual(right.HighMorae);
+    }
+
+    private static bool PhraseSegmentsEquals(
+        IReadOnlyList<AccentualPhraseSegment> left,
+        IReadOnlyList<AccentualPhraseSegment> right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left.Count != right.Count)
+            return false;
+
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (left[i].Surface != right[i].Surface
+                || left[i].SurfaceOffset != right[i].SurfaceOffset
+                || left[i].Reading != right[i].Reading
+                || !PhrasePitchEquals(left[i].Pitch, right[i].Pitch))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void AddPitchAnnotations(GroupedWord word, double scale, double fontScale)
@@ -168,6 +192,30 @@ internal sealed class OverlayAnnotationLayer
             && PitchAccent.CreatePattern(spanPitch.Reading, spanPitch.Positions[0]) is { } spanPattern)
         {
             AddPatternAnnotations(word.Surface, spanPitch.Reading, spanPattern, null, 0, word, scale, fontScale);
+            return;
+        }
+        if (word.PhraseSegments.Count > 0)
+        {
+            foreach (var segment in word.PhraseSegments)
+            {
+                if (segment.Pitch is { HighMorae.Count: > 0 } segmentPitch)
+                {
+                    var segmentMorae = PitchAccent.SplitMorae(segmentPitch.Reading);
+                    if (segmentMorae.Count == segmentPitch.HighMorae.Count)
+                    {
+                        var slicePattern = new PitchAccentPattern(
+                            segmentPitch.PhraseAccentPosition,
+                            segmentMorae,
+                            segmentPitch.HighMorae,
+                            string.Empty);
+                        AddPatternAnnotations(segment.Surface, segmentPitch.Reading, slicePattern, null, segment.SurfaceOffset,
+                            word, scale, fontScale, showHeibanMarker: segmentPitch.EndsHeibanPhrase);
+                        continue;
+                    }
+                }
+
+                AddMonochromeFurigana(segment.Surface, segment.Reading, null, segment.SurfaceOffset, word, scale, fontScale);
+            }
             return;
         }
         if (word.HasOverriddenReading)

@@ -164,6 +164,200 @@ public sealed class AccentualPhrasePitchResolverTests
         Assert.All(resolvedPair, w => Assert.Null(w.PhrasePitch));
     }
 
+    [Fact]
+    public void Resolves_intra_span_phrase_segments_for_overridden_idioms_without_mutating_corrected_accents()
+    {
+        var bowed = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "*", "*", "2,3", 0, "C1", "*"),
+                    new Token("を", "を", "を", "ヲ", "ヲ", "オ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*"),
+                    new Token("垂れ", "垂れる", "垂れる", "タレ", "タレル", "タレ", new("動詞", "一般", "", ""), "下一段-ラ行", "連用形-一般", "2", 2, "C1", "M4@1"),
+                    new Token("た", "た", "た", "タ", "タ", "タ", new("助動詞", "*", "", ""), "助動詞-タ", "終止形-一般", "*", 4, "動詞%F2@1,形容詞%F4@-2", "*"),
+                ],
+                "頭を垂れた",
+                [],
+                overriddenReading: "こうべをたれた"),
+            new ScreenRect(0, 0, 100, 20))
+            .WithDictionaryWordPitch(new StubCandidateLookup([
+                new WordPitchCandidate([0, 3], "0,3", "C2", "*", "*", "*"),
+            ]));
+
+        var shook = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "*", "*", "2,3", 0, "C1", "*"),
+                    new Token("を", "を", "を", "ヲ", "ヲ", "オ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*"),
+                    new Token("振っ", "振る", "振る", "フッ", "フル", "フッ", new("動詞", "一般", "", ""), "五段-ラ行", "連用形-促音便", "0", 2, "C4", "*"),
+                    new Token("た", "た", "た", "タ", "タ", "タ", new("助動詞", "*", "", ""), "助動詞-タ", "終止形-一般", "*", 4, "動詞%F2@1,形容詞%F4@-2", "*"),
+                ],
+                "頭を振った",
+                [],
+                overriddenReading: "かぶりをふった"),
+            new ScreenRect(120, 0, 100, 20))
+            .WithDictionaryWordPitch(new StubCandidateLookup([
+                new WordPitchCandidate([3, 1, 0], "3,1,0", "C2", "*", "*", "*"),
+            ]));
+
+        var words = new[] { bowed, shook };
+        AccentualPhrasePitchResolver.ApplyTo(words);
+
+        // Lexical CorrectedPitchAccents stay untouched for hover popups.
+        Assert.Equal([("頭", (int?)0), ("を", null), ("垂れた", 1)],
+            words[0].CorrectedPitchAccents.Select(segment => (segment.Surface, segment.AccentPosition)));
+        Assert.Collection(words[0].PhraseSegments,
+            head =>
+            {
+                Assert.Equal("頭", head.Surface);
+                Assert.Equal(0, head.SurfaceOffset);
+                Assert.Equal([false, true, true], head.Pitch!.HighMorae);
+                Assert.False(head.Pitch.EndsHeibanPhrase);
+            },
+            wo =>
+            {
+                Assert.Equal("を", wo.Surface);
+                Assert.Equal(1, wo.SurfaceOffset);
+                Assert.Equal([true], wo.Pitch!.HighMorae);
+                Assert.True(wo.Pitch.EndsHeibanPhrase);
+            },
+            verb =>
+            {
+                Assert.Equal("垂れた", verb.Surface);
+                Assert.Equal(2, verb.SurfaceOffset);
+                Assert.Equal([true, false, false], verb.Pitch!.HighMorae);
+                Assert.False(verb.Pitch.EndsHeibanPhrase);
+            });
+
+        Assert.Collection(words[1].PhraseSegments,
+            head =>
+            {
+                Assert.Equal("頭", head.Surface);
+                Assert.Equal([false, true, true], head.Pitch!.HighMorae);
+                Assert.False(head.Pitch.EndsHeibanPhrase);
+            },
+            wo =>
+            {
+                Assert.Equal("を", wo.Surface);
+                Assert.Equal([false], wo.Pitch!.HighMorae);
+                Assert.False(wo.Pitch.EndsHeibanPhrase);
+            },
+            verb =>
+            {
+                Assert.Equal("振った", verb.Surface);
+                Assert.Equal([false, true, true], verb.Pitch!.HighMorae);
+                Assert.True(verb.Pitch.EndsHeibanPhrase);
+            });
+    }
+
+    [Fact]
+    public void Resolves_unoverridden_intra_span_phrase_segments_and_preserves_verb_amod_type()
+    {
+        var unoverriddenShook = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "*", "*", "2,3", 0, "C1", "*"),
+                    new Token("を", "を", "を", "ヲ", "ヲ", "オ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*"),
+                    new Token("振っ", "振る", "振る", "フッ", "フル", "フッ", new("動詞", "一般", "", ""), "五段-ラ行", "連用形-促音便", "0", 2, "C4", "*"),
+                    new Token("た", "た", "た", "タ", "タ", "タ", new("助動詞", "*", "", ""), "助動詞-タ", "終止形-一般", "*", 4, "動詞%F2@1,形容詞%F4@-2", "*"),
+                ],
+                "頭を振った",
+                []),
+            new ScreenRect(0, 0, 100, 20));
+
+        var unoverriddenBowed = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "*", "*", "2,3", 0, "C1", "*"),
+                    new Token("を", "を", "を", "ヲ", "ヲ", "オ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*"),
+                    new Token("垂れ", "垂れる", "垂れる", "タレ", "タレル", "タレ", new("動詞", "一般", "", ""), "下一段-ラ行", "連用形-一般", "2", 2, "C1", "M4@1"),
+                    new Token("た", "た", "た", "タ", "タ", "タ", new("助動詞", "*", "", ""), "助動詞-タ", "終止形-一般", "*", 4, "動詞%F2@1,形容詞%F4@-2", "*"),
+                ],
+                "頭を垂れた",
+                []),
+            new ScreenRect(120, 0, 100, 20));
+
+        var words = new[] { unoverriddenShook, unoverriddenBowed };
+        AccentualPhrasePitchResolver.ApplyTo(words);
+
+        Assert.Collection(words[0].PhraseSegments,
+            head => Assert.Equal([false, true, false], head.Pitch!.HighMorae),
+            wo => Assert.Equal([false], wo.Pitch!.HighMorae),
+            stem =>
+            {
+                Assert.Equal([false, true], stem.Pitch!.HighMorae);
+                Assert.False(stem.Pitch.EndsHeibanPhrase);
+            },
+            ta =>
+            {
+                Assert.Equal([true], ta.Pitch!.HighMorae);
+                Assert.True(ta.Pitch.EndsHeibanPhrase);
+            });
+
+        // 垂れ(2, M4@1) + た must resolve to [1] (H↓LL) via ResolvePosition.
+        Assert.Equal([true, false], words[1].PhraseSegments[2].Pitch!.HighMorae);
+        Assert.Equal([false], words[1].PhraseSegments[3].Pitch!.HighMorae);
+    }
+
+    [Fact]
+    public void Keeps_phrase_segments_empty_when_unverified_or_unattached_and_clears_stale_segments()
+    {
+        var unverifiedOverride = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "*", "*", "2", 0, "C1", "*"),
+                    new Token("を", "を", "を", "ヲ", "ヲ", "オ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1, "名詞%F1", "*"),
+                ],
+                "頭を",
+                [],
+                overriddenReading: "こうべを"),
+            new ScreenRect(0, 0, 40, 20));
+
+        var noAttachment = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("いい", "良い", "いい", "イイ", "イイ", "イー", new("形容詞", "非自立可能", "", ""), "形容詞", "連体形-一般", "1", 0, "C3", "*"),
+                    new Token("天気", "天気", "天気", "テンキ", "テンキ", "テンキ", new("名詞", "普通名詞", "", ""), "*", "*", "1", 2, "C1", "*"),
+                ],
+                "いい天気",
+                []),
+            new ScreenRect(60, 0, 60, 20));
+
+        var unsupportedLaterParticle = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "*", "*", "2", 0, "C1", "*"),
+                    new Token("を", "を", "を", "ヲ", "ヲ", "オ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1, "名詞%F1", "*"),
+                    new Token("ね", "ね", "ね", "ネ", "ネ", "ネ", new("助詞", "終助詞", "", ""), "*", "*", "*", 2, "*", "*"),
+                ],
+                "頭をね",
+                []),
+            new ScreenRect(140, 0, 60, 20));
+
+        var words = new[] { unverifiedOverride, noAttachment, unsupportedLaterParticle };
+        AccentualPhrasePitchResolver.ApplyTo(words);
+
+        Assert.Empty(words[0].PhraseSegments);
+        Assert.Empty(words[1].PhraseSegments);
+        Assert.Collection(words[2].PhraseSegments,
+            head => Assert.Equal([false, true, false], head.Pitch!.HighMorae),
+            wo => Assert.Equal([false], wo.Pitch!.HighMorae),
+            ne => Assert.Null(ne.Pitch));
+
+        words[2] = words[2].WithOverriddenReading("こうべをね");
+        Assert.Empty(words[2].PhraseSegments);
+        AccentualPhrasePitchResolver.ApplyTo(words);
+        Assert.Empty(words[2].PhraseSegments);
+    }
+
+    private sealed class StubCandidateLookup(IReadOnlyList<WordPitchCandidate> candidates) : IWordPitchLookup
+    {
+        public IReadOnlyList<int> FindWordPitch(Token source, string reading)
+            => candidates.SelectMany(candidate => candidate.Positions).Distinct().ToArray();
+
+        public IReadOnlyList<WordPitchCandidate> FindWordPitchCandidates(Token source, string reading)
+            => candidates;
+    }
+
     private static GroupedWord Noun(string surface, string reading, string aType, int offset, string segmentId)
         => new GroupedWord(
             new Token(surface, surface, surface, reading, reading, reading,
