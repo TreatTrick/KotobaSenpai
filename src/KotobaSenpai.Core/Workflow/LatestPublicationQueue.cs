@@ -158,30 +158,16 @@ internal sealed class LatestPublicationQueue<TItem> : IDisposable
                 CancellationTokenSource? runCts;
                 lock (_gate)
                 {
-                    if (_disposed)
+                    if (_disposed || _pending is null)
                     {
-                        var remaining = _pending;
-                        _pending = null;
                         _publishing = false;
                         if (ReferenceEquals(_workerDrain, workerDrain))
                             _workerDrain = null;
-                        if (remaining is not null)
-                        {
-                            _onDropped?.Invoke(remaining.Item);
-                            remaining.Completion.TrySetCanceled(_disposeCts.Token);
-                        }
                         return;
                     }
 
                     entry = _pending;
                     _pending = null;
-                    if (entry is null)
-                    {
-                        _publishing = false;
-                        if (ReferenceEquals(_workerDrain, workerDrain))
-                            _workerDrain = null;
-                        return;
-                    }
 
                     if (entry.Generation != _resetGeneration)
                         runCts = null;

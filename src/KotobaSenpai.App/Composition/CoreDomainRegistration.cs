@@ -54,9 +54,7 @@ internal static class CoreDomainRegistration
                 LineAuthenticityFilter: sp.GetRequiredService<IOcrLineAuthenticityFilter>())));
         services.AddScoped<RecognitionSessionController>();
 
-        services.AddSingleton<JmdictLookupService>();
-        services.AddSingleton<IDictionaryLookup>(sp => sp.GetRequiredService<JmdictLookupService>());
-        services.AddSingleton<IBatchDictionaryLookup>(sp => sp.GetRequiredService<JmdictLookupService>());
+        services.AddSingleton<IBatchDictionaryLookup, JmdictLookupService>();
         services.AddSingleton<ITokenSpanResolver, TokenBoundarySpanResolver>();
         services.AddSingleton<ISpanPitchResolver, SpanPitchResolver>();
         services.AddSingleton<WordPitchResolver>();

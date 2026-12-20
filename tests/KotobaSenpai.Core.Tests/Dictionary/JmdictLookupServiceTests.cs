@@ -1,59 +1,43 @@
-using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Dictionary;
-using KotobaSenpai.Core.Tokenization;
 
 namespace KotobaSenpai.Core.Tests.Dictionary;
 
 public sealed class JmdictLookupServiceTests
 {
     [Fact]
-    public void Lookup_by_lemma_returns_entry()
+    public void Lookup_forms_returns_kanji_match_keyed_by_original_form()
     {
         var repo = new FakeRepo();
         repo.AddKanji("受ける", Entry("受ける", "うける", "to receive"));
         var service = new JmdictLookupService(repo);
 
-        var result = service.Lookup(Token("受ける", lemma: "受ける", reading: ""));
+        var result = service.LookupForms(["受ける"]);
 
-        Assert.Single(result);
-        Assert.Equal("受ける", result[0].Headword);
+        var entry = Assert.Single(result["受ける"]);
+        Assert.Equal("受ける", entry.Headword);
     }
 
     [Fact]
-    public void Lookup_falls_back_to_reading_with_katakana_normalization()
-    {
-        var repo = new FakeRepo();
-        repo.AddKana("うける", Entry("受ける", "うける", "to receive"));
-        var service = new JmdictLookupService(repo);
-
-        // lemma not found; reading is katakana → normalized to hiragana 'うける' which hits the reading table.
-        var result = service.Lookup(Token("受ける", lemma: "受ケル", reading: "ウケル"));
-
-        Assert.Single(result);
-        Assert.Equal("受ける", result[0].Headword);
-    }
-
-    [Fact]
-    public void Lookup_no_match_returns_empty()
+    public void Lookup_forms_returns_empty_for_missing_or_blank_inputs()
     {
         var service = new JmdictLookupService(new FakeRepo());
 
-        var result = service.Lookup(Token("存在しない", lemma: "存在しない", reading: "ソンザイシナイ"));
-
-        Assert.Empty(result);
+        Assert.Empty(service.LookupForms(["存在しない"]));
+        Assert.Empty(service.LookupForms([]));
+        Assert.Empty(service.LookupForms([""]));
     }
 
     [Fact]
-    public void Lookup_returns_entry_with_multiple_senses()
+    public void Lookup_forms_preserves_multiple_senses()
     {
         var repo = new FakeRepo();
         repo.AddKanji("受ける", new DictionaryEntry("受ける", "うける",
             [new DictionarySense(["動詞"], ["to receive"]), new DictionarySense(["動詞"], ["to undergo"])]));
         var service = new JmdictLookupService(repo);
 
-        var result = service.Lookup(Token("受ける", lemma: "受ける", reading: ""));
+        var result = service.LookupForms(["受ける"]);
 
-        var entry = Assert.Single(result);
+        var entry = Assert.Single(result["受ける"]);
         Assert.Equal(2, entry.Senses.Count);
         Assert.Equal("to receive", entry.Senses[0].Glosses[0]);
     }
@@ -70,10 +54,6 @@ public sealed class JmdictLookupServiceTests
         var entry = Assert.Single(result["デモ"]);
         Assert.Equal("でも", entry.Headword);
     }
-
-    private static Token Token(string surface, string lemma, string reading)
-        => new(surface, lemma, lemma, reading, reading, reading,
-            new PartsOfSpeech("", "", "", ""), "", "", "", 0);
 
     private static DictionaryEntry Entry(string headword, string reading, string gloss)
         => new(headword, reading, [new DictionarySense(["動詞"], [gloss])]);
