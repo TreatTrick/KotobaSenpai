@@ -105,8 +105,8 @@ public sealed class ContextualHomographReadingTests
         Assert.Equal(contextualMeaning, meaning.Meaning);
         Assert.Equal(expectedContextualReading, Kana.ToHiragana(meaning.Reading));
         Assert.Equal(expectOverridden, meaning.HasOverriddenReading);
-        Assert.NotNull(meaning.SpanPitch);
-        Assert.Equal(expectedContextualPitch, meaning.SpanPitch.Positions[0]);
+        Assert.NotNull(meaning.LexicalPitch);
+        Assert.Equal(expectedContextualPitch, meaning.LexicalPitch.Entries[0].Positions[0]);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public sealed class ContextualHomographReadingTests
         var lookup = new InflectedCandidateLookup([
             new WordPitchCandidate([2], "2", "C1", "M4@1", "下一段-カ行", "連用形-一般"),
         ]);
-        var pitchResolver = new WordPitchResolver(new SpanPitchResolver(new HomographPitchDictionary()), lookup);
+        var pitchResolver = new WordPitchResolver(new HomographPitchDictionary(), lookup);
         var overlay = new RecordingOverlay();
         var analyzer = new StubHomographAnalyzer(_ =>
         [
@@ -194,10 +194,9 @@ public sealed class ContextualHomographReadingTests
 
         var meaning = finalSession.TryGetMeaning(finalWord);
         Assert.NotNull(meaning);
-        Assert.NotNull(meaning.SpanPitch);
-        Assert.Equal(SpanPitchSource.MorphologicalRule, meaning.SpanPitch.Source);
-        Assert.Equal([1], meaning.SpanPitch.Positions);
-        Assert.Null(meaning.WordPitch);
+        Assert.NotNull(meaning.LexicalPitch);
+        Assert.Equal([1], meaning.LexicalPitch.Entries[0].Positions);
+        Assert.False(meaning.LexicalPitch.ShowComponentsWhenDistinct);
     }
 
     [Fact]
@@ -206,7 +205,7 @@ public sealed class ContextualHomographReadingTests
         var tokenizer = new HomographTestTokenizer();
         var spanResolver = new TokenBoundarySpanResolver(new HomographDictionaryLookup());
         var segmenter = new SentenceSegmenter();
-        var pitchResolver = new WordPitchResolver(new SpanPitchResolver(new HomographPitchDictionary()), new EmptyWordPitchLookup());
+        var pitchResolver = new WordPitchResolver(new HomographPitchDictionary(), new EmptyWordPitchLookup());
         var overlay = new RecordingOverlay();
         var analyzer = new StubHomographAnalyzer(_ =>
         [
@@ -255,7 +254,7 @@ public sealed class ContextualHomographReadingTests
         var tokenizer = new HomographTestTokenizer();
         var spanResolver = new TokenBoundarySpanResolver(new HomographDictionaryLookup());
         var segmenter = new SentenceSegmenter();
-        var pitchResolver = new WordPitchResolver(new SpanPitchResolver(new HomographPitchDictionary()), new EmptyWordPitchLookup());
+        var pitchResolver = new WordPitchResolver(new HomographPitchDictionary(), new EmptyWordPitchLookup());
         var orchestrator = new PhraseAnalysisOrchestrator(
             analyzer,
             segmenter,

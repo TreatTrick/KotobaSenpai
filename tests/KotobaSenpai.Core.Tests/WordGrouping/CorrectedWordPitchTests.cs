@@ -46,7 +46,7 @@ public sealed class CorrectedWordPitchTests
         var word = CreateWord([CreateToken("頭", "アタマ", 0)], "こうべ");
         var lookup = new RecordingLookup([]);
 
-        var resolved = word.WithDictionaryWordPitch(lookup);
+        var resolved = ResolveCorrected(word, lookup);
         Assert.Null(resolved.WordPitch);
         Assert.Empty(resolved.CorrectedPitchAccents);
         Assert.Equal(("頭", "こうべ"), Assert.Single(lookup.Calls));
@@ -63,7 +63,7 @@ public sealed class CorrectedWordPitchTests
             new Token("た", "た", "た", "タ", "タ", "タ", new("助動詞", "", "", ""), "助動詞-タ", "終止形-一般", "*", 4, "動詞%F1", "*"),
         ], "こうべをたれた");
 
-        var resolved = word.WithDictionaryWordPitch(new RecordingLookup([0, 3]));
+        var resolved = ResolveCorrected(word, new RecordingLookup([0, 3]));
 
         Assert.NotNull(resolved.WordPitch);
         Assert.Empty(resolved.PitchAccents);
@@ -162,7 +162,7 @@ public sealed class CorrectedWordPitchTests
             new WordPitchCandidate([0], "0", "C2", "*", "五段-ワア行", "連用形-促音便"),
         ]);
 
-        var resolved = word.WithDictionaryWordPitch(lookup);
+        var resolved = ResolveCorrected(word, lookup);
 
         Assert.NotNull(resolved.SpanPitch);
         Assert.Equal(SpanPitchSource.MorphologicalRule, resolved.SpanPitch.Source);
@@ -184,7 +184,7 @@ public sealed class CorrectedWordPitchTests
             new WordPitchCandidate([2, 0, 2], "2,0", "C1", "M4@1", "下一段-カ行", "連用形-一般"),
         ]);
 
-        var resolved = word.WithDictionaryWordPitch(lookup);
+        var resolved = ResolveCorrected(word, lookup);
 
         Assert.NotNull(resolved.SpanPitch);
         Assert.Equal(SpanPitchSource.MorphologicalRule, resolved.SpanPitch.Source);
@@ -204,7 +204,7 @@ public sealed class CorrectedWordPitchTests
             new WordPitchCandidate([2], "2", "C1", "M1@1", "下一段-カ行", "意志推量形"),
         ]);
 
-        var resolvedVerb = volitional.WithDictionaryWordPitch(volitionalLookup);
+        var resolvedVerb = ResolveCorrected(volitional, volitionalLookup);
         Assert.NotNull(resolvedVerb.SpanPitch);
         Assert.Equal(SpanPitchSource.MorphologicalRule, resolvedVerb.SpanPitch.Source);
         Assert.Equal([3], resolvedVerb.SpanPitch.Positions);
@@ -219,7 +219,7 @@ public sealed class CorrectedWordPitchTests
             new WordPitchCandidate([0, 3], "0,3", "C1", "*", "*", "*"),
         ]);
 
-        var resolvedNoun = noun.WithDictionaryWordPitch(nounLookup);
+        var resolvedNoun = ResolveCorrected(noun, nounLookup);
         Assert.Null(resolvedNoun.SpanPitch);
         Assert.NotNull(resolvedNoun.WordPitch);
         Assert.Equal([0, 3], resolvedNoun.WordPitch.Positions);
@@ -240,7 +240,7 @@ public sealed class CorrectedWordPitchTests
             new WordPitchCandidate([0], "0", "C2", "*", "五段-カ行", "連用形-イ音便"),
         ]);
 
-        var resolved = word.WithDictionaryWordPitch(lookup);
+        var resolved = ResolveCorrected(word, lookup);
 
         Assert.Null(resolved.SpanPitch);
         Assert.NotNull(resolved.WordPitch);
@@ -274,7 +274,7 @@ public sealed class CorrectedWordPitchTests
         };
         var word = CreateWord(tokens, "よけて");
 
-        var legacyResolved = word.WithDictionaryWordPitch(new RecordingLookup([2]));
+        var legacyResolved = ResolveCorrected(word, new RecordingLookup([2]));
         Assert.Null(legacyResolved.SpanPitch);
         Assert.NotNull(legacyResolved.WordPitch);
         Assert.Equal(2, legacyResolved.CorrectedPitchAccents.Count);
@@ -284,19 +284,29 @@ public sealed class CorrectedWordPitchTests
             tokens[0],
             new Token("て", "て", "て", "テ", "テ", "テ", new("助詞", "接続助詞", "", ""), "*", "*", "*", 2, "*", "*"),
         ], "よけて");
-        var missingRuleResolved = missingAuxRuleWord.WithDictionaryWordPitch(new CandidateLookup([
+        var missingRuleResolved = ResolveCorrected(missingAuxRuleWord, new CandidateLookup([
             new WordPitchCandidate([2], "2", "C1", "M4@1", "下一段-カ行", "連用形-一般"),
         ]));
         Assert.Null(missingRuleResolved.SpanPitch);
         Assert.NotNull(missingRuleResolved.WordPitch);
         Assert.Equal(2, missingRuleResolved.CorrectedPitchAccents.Count);
 
-        var emptyPositionsResolved = missingAuxRuleWord.WithDictionaryWordPitch(new CandidateLookup([
+        var emptyPositionsResolved = ResolveCorrected(missingAuxRuleWord, new CandidateLookup([
             new WordPitchCandidate([], "*", "C1", "M4@1", "下一段-カ行", "連用形-一般"),
         ]));
         Assert.Null(emptyPositionsResolved.SpanPitch);
         Assert.Null(emptyPositionsResolved.WordPitch);
         Assert.Empty(emptyPositionsResolved.CorrectedPitchAccents);
+    }
+
+    private static GroupedWord ResolveCorrected(GroupedWord word, IWordPitchLookup lookup)
+    {
+        var resolved = CorrectedWordPitch.Resolve(word, lookup);
+        if (resolved is null)
+            return word.WithCorrectedWordPitch(null, []);
+        if (resolved.SpanPitch is { } spanPitch)
+            return word.WithSpanPitch(spanPitch);
+        return word.WithCorrectedWordPitch(resolved.WordPitch, resolved.Segments);
     }
 
     private static GroupedWord CreateWord(Token[] tokens, string correctedReading)

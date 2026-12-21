@@ -49,9 +49,9 @@ internal sealed class WordOverlayPublisher(
             })
             .ToArray();
 
-        pitchResolver?.ApplyTo(screenWords);
-        diagnostics?.RecordTokens(recognitionId, activeTarget, screenWords);
-        return new PreparedPublication(recognitionId, epoch, activeTarget, result, screenWords, analysis);
+        var resolvedWords = pitchResolver?.Resolve(screenWords) ?? screenWords;
+        diagnostics?.RecordTokens(recognitionId, activeTarget, resolvedWords);
+        return new PreparedPublication(recognitionId, epoch, activeTarget, result, resolvedWords, analysis);
     }
 
     public void ShowPreview(PreparedPublication prepared, CancellationToken cancellationToken)
@@ -120,36 +120,31 @@ internal sealed class WordOverlayPublisher(
 
     private IReadOnlyList<GroupedWord> ApplyReadingOverrides(IReadOnlyList<GroupedWord> words, PhraseAnalysisRun run)
     {
-        var overrides = new Dictionary<(string SegmentId, int SpanIndex), WordMeaningView>();
+        var overrides = new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>();
         foreach (var meaning in run.Words)
         {
             if (meaning.HasOverriddenReading && meaning.SegmentId is { } segmentId
                 && meaning.SpanIndex is { } spanIndex && run.SuccessfulSegmentIds.Contains(segmentId))
-                overrides.TryAdd((segmentId, spanIndex), meaning);
+                overrides.TryAdd((segmentId, spanIndex), (meaning.Headword, meaning.Reading));
         }
         if (overrides.Count == 0)
             return words;
 
-        var changes = new List<(int Index, GroupedWord Word)>();
+        if (pitchResolver is not null)
+            return pitchResolver.ResolveWithReadingOverrides(words, overrides);
+
+        GroupedWord[]? updatedWords = null;
         for (var i = 0; i < words.Count; i++)
         {
             var word = words[i];
             if (word.SegmentId is not { } segmentId || word.SegmentSpanIndex is not { } spanIndex
-                || !overrides.TryGetValue((segmentId, spanIndex), out var meaning)
-                || meaning.Headword != word.Surface || meaning.Reading == word.Reading)
+                || !overrides.TryGetValue((segmentId, spanIndex), out var entry)
+                || entry.Headword != word.Surface || entry.Reading == word.Reading)
                 continue;
-            changes.Add((i, word.WithContextualReading(meaning.Reading)));
+            updatedWords ??= words.ToArray();
+            updatedWords[i] = word.WithContextualReading(entry.Reading);
         }
-        if (changes.Count == 0)
-            return words;
-
-        var correctedWords = changes.Select(change => change.Word).ToArray();
-        pitchResolver?.ApplyTo(correctedWords);
-        var updatedWords = words.ToArray();
-        for (var i = 0; i < changes.Count; i++)
-            updatedWords[changes[i].Index] = correctedWords[i];
-        pitchResolver?.ApplyAccentualPhrases(updatedWords);
-        return updatedWords;
+        return updatedWords ?? words;
     }
 
     private static PhraseGroupView ToScreen(PhraseGroupView group, int frameWidth, int frameHeight, ScreenRect windowBounds)

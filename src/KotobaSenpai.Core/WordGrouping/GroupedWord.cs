@@ -99,21 +99,115 @@ public sealed record GroupedWord
     /// <summary>Per-clause pitch segments for an overridden word whose reading change aligns uniquely to one token.</summary>
     public IReadOnlyList<PitchAccentSummary> CorrectedPitchAccents { get; private init; } = [];
 
-    /// <summary>Associates verified word-level pitch with the corrected reading, when the alignment is unique.</summary>
-    public GroupedWord WithDictionaryWordPitch(IWordPitchLookup lookup)
+    /// <summary>Applies resolved corrected word pitch metadata for an overridden reading.</summary>
+    internal GroupedWord WithCorrectedWordPitch(WordPitchReference? wordPitch, IReadOnlyList<PitchAccentSummary> segments)
+        => this with { WordPitch = wordPitch, CorrectedPitchAccents = segments, PhraseSegments = [] };
+
+    /// <summary>Projects the winning prosody stage into a canonical list of overlay rendering segments.</summary>
+    public IReadOnlyList<OverlayPitchSegment> GetOverlayPitchSegments()
     {
-        ArgumentNullException.ThrowIfNull(lookup);
-        if (!HasOverriddenReading || SpanPitch is not null)
-            return this;
+        if (PhrasePitch is { HighMorae.Count: > 0 } phrasePitch)
+        {
+            var phraseMorae = PitchAccent.SplitMorae(phrasePitch.Reading);
+            if (phraseMorae.Count == phrasePitch.HighMorae.Count)
+            {
+                var slicePattern = new PitchAccentPattern(
+                    phrasePitch.PhraseAccentPosition,
+                    phraseMorae,
+                    phrasePitch.HighMorae,
+                    string.Empty);
+                return [new OverlayPitchSegment(Surface, phrasePitch.Reading, 0, null, slicePattern, phrasePitch.EndsHeibanPhrase)];
+            }
+        }
 
-        var resolved = CorrectedWordPitch.Resolve(this, lookup);
-        if (resolved is null)
-            return this with { WordPitch = null, CorrectedPitchAccents = [], PhraseSegments = [] };
-        if (resolved.SpanPitch is { } spanPitch)
-            return WithSpanPitch(spanPitch);
+        if (SpanPitch is { Positions.Count: > 0 } spanPitch
+            && PitchAccent.CreatePattern(spanPitch.Reading, spanPitch.Positions[0]) is { } spanPattern)
+        {
+            return [new OverlayPitchSegment(
+                Surface,
+                spanPitch.Reading,
+                0,
+                null,
+                spanPattern,
+                spanPattern.AccentPosition == 0 && spanPattern.Morae.Count > 1)];
+        }
 
-        return this with { WordPitch = resolved.WordPitch, CorrectedPitchAccents = resolved.Segments, PhraseSegments = [] };
+        if (PhraseSegments.Count > 0)
+        {
+            var segments = new OverlayPitchSegment[PhraseSegments.Count];
+            for (var i = 0; i < PhraseSegments.Count; i++)
+            {
+                var segment = PhraseSegments[i];
+                if (segment.Pitch is { HighMorae.Count: > 0 } segmentPitch)
+                {
+                    var segmentMorae = PitchAccent.SplitMorae(segmentPitch.Reading);
+                    if (segmentMorae.Count == segmentPitch.HighMorae.Count)
+                    {
+                        var slicePattern = new PitchAccentPattern(
+                            segmentPitch.PhraseAccentPosition,
+                            segmentMorae,
+                            segmentPitch.HighMorae,
+                            string.Empty);
+                        segments[i] = new OverlayPitchSegment(
+                            segment.Surface,
+                            segmentPitch.Reading,
+                            segment.SurfaceOffset,
+                            null,
+                            slicePattern,
+                            segmentPitch.EndsHeibanPhrase);
+                        continue;
+                    }
+                }
+
+                segments[i] = new OverlayPitchSegment(segment.Surface, segment.Reading, segment.SurfaceOffset, null, null, false);
+            }
+            return segments;
+        }
+
+        if (HasOverriddenReading)
+        {
+            if (CorrectedPitchAccents.Count > 0)
+            {
+                var corrected = new OverlayPitchSegment[CorrectedPitchAccents.Count];
+                for (var i = 0; i < CorrectedPitchAccents.Count; i++)
+                {
+                    var segment = CorrectedPitchAccents[i];
+                    var reading = Kana.ToHiragana(segment.Reading);
+                    var pattern = PitchAccent.CreatePattern(reading, segment.AccentPosition);
+                    corrected[i] = new OverlayPitchSegment(
+                        segment.Surface,
+                        reading,
+                        segment.SurfaceOffset,
+                        null,
+                        pattern,
+                        pattern is not null && pattern.AccentPosition == 0 && pattern.Morae.Count > 1);
+                }
+                return corrected;
+            }
+
+            return [new OverlayPitchSegment(Surface, Reading, 0, null, null, false)];
+        }
+
+        var tokenAccents = PitchAccents;
+        var result = new OverlayPitchSegment[tokenAccents.Count];
+        for (var i = 0; i < tokenAccents.Count; i++)
+        {
+            var segment = tokenAccents[i];
+            var pattern = PitchAccent.CreatePattern(Kana.ToHiragana(segment.Reading), segment.AccentPosition);
+            result[i] = new OverlayPitchSegment(
+                segment.Surface,
+                segment.Reading,
+                0,
+                i,
+                pattern,
+                pattern is not null && pattern.AccentPosition == 0 && pattern.Morae.Count > 1);
+        }
+        return result;
     }
+
+    /// <summary>Projects the winning lexical pitch into a canonical popup/notation representation.</summary>
+    public LexicalPitch GetLexicalPitch()
+        => LexicalPitchProjection.Build(Surface, SpanPitch, HasOverriddenReading, WordPitch, CorrectedPitchAccents, PitchAccents);
 
     internal GroupedWord WithSpanPitch(SpanPitch pitch)
         => this with { SpanPitch = pitch, WordPitch = null, CorrectedPitchAccents = [], PhraseSegments = [] };

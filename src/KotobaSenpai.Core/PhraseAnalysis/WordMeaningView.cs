@@ -19,17 +19,13 @@ public sealed record WordMeaningView(
     public SpanPitch? SpanPitch { get; init; }
     public WordPitchReference? WordPitch { get; init; }
     public IReadOnlyList<PitchAccentSummary> CorrectedPitchAccents { get; init; } = Array.Empty<PitchAccentSummary>();
+    public LexicalPitch? LexicalPitch { get; init; }
 
-    public string PitchAccentText
-        => SpanPitch is { } pitch ? string.Join(" / ", pitch.Positions
-            .Select(position => PitchAccent.CreatePattern(pitch.Reading, position)?.Notation)
-            .OfType<string>())
-            : HasOverriddenReading
-                ? string.Join(" | ", CorrectedPitchAccents
-                    .Where(pitch => !string.IsNullOrEmpty(pitch.Notation))
-                    .Select(pitch => pitch.Notation))
-                : string.Join(" | ", (PitchAccents ?? Array.Empty<PitchAccentSummary>())
-                    .Where(pitch => !string.IsNullOrEmpty(pitch.Notation))
-                    .Select(pitch => pitch.Notation));
+    public LexicalPitch EffectiveLexicalPitch => LexicalPitch ?? BuildLegacyLexicalPitch();
+
+    public string PitchAccentText => EffectiveLexicalPitch.FormatNotation();
+
+    private LexicalPitch BuildLegacyLexicalPitch()
+        => LexicalPitchProjection.Build(Headword, SpanPitch, HasOverriddenReading, WordPitch, CorrectedPitchAccents, PitchAccents);
 
 }

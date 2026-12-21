@@ -93,106 +93,60 @@ internal sealed class PhrasePopupViewModel
     {
         var reading = Kana.ToHiragana(word.Reading);
         var pitchLabel = localizer?.Get("Llm.WordPitchLabel") ?? "Pitch";
-        if (word.SpanPitch is null && word.HasOverriddenReading)
+        var lexicalPitch = word.EffectiveLexicalPitch;
+        if (lexicalPitch.IsEmpty)
         {
-            var correctedMembers = BuildCorrectedMemberWords(word, localizer);
-            if (correctedMembers.Length > 0)
-            {
-                var correctedMarker = string.Concat(correctedMembers.Select(member => member.PitchMarker));
-                var correctedContours = correctedMembers
-                    .Select(member => member.Pitch.StartsWith(pitchLabel + " ", StringComparison.Ordinal)
-                        ? member.Pitch[(pitchLabel.Length + 1)..]
-                        : member.Pitch)
-                    .Where(text => !string.IsNullOrEmpty(text))
-                    .ToArray();
-                var correctedPitch = correctedContours.Length == 0
-                    ? localizer?.Get("Llm.WordPitchUnknown") ?? "pitch unknown"
-                    : $"{pitchLabel} {string.Join(" | ", correctedContours)}";
-                return new(word.Headword, reading, Kana.ToRomaji(reading), correctedMarker, correctedPitch, word.Pos, word.Meaning);
-            }
+            return new(
+                word.Headword,
+                reading,
+                Kana.ToRomaji(reading),
+                string.Empty,
+                localizer?.Get("Llm.WordPitchUnknown") ?? "pitch unknown",
+                word.Pos,
+                word.Meaning);
         }
 
-        var patterns = word.SpanPitch is { Positions.Count: > 0 } spanPitch
-            ? spanPitch.Positions.Select(position => PitchAccent.CreatePattern(spanPitch.Reading, position))
-                .OfType<PitchAccentPattern>().ToArray()
-            : (word.HasOverriddenReading ? [] : word.PitchAccents ?? [])
-                .Select(pitch => PitchAccent.CreatePattern(pitch.Reading, pitch.AccentPosition))
-                .OfType<PitchAccentPattern>().ToArray();
-        var marker = string.Concat((word.SpanPitch is null ? patterns : patterns.Take(1))
-            .Select(pattern => CircledNumber(pattern.AccentPosition)));
-        var pitchText = patterns.Length == 0
+        var markers = new List<string>(lexicalPitch.Entries.Count);
+        var contours = new List<string>(lexicalPitch.Entries.Count);
+        foreach (var entry in lexicalPitch.Entries)
+        {
+            var patterns = entry.CreatePatterns();
+            if (patterns.Count == 0)
+                continue;
+            markers.Add(CircledNumber(patterns[0].AccentPosition));
+            contours.Add(string.Join(" / ", patterns.Select(ContourText)));
+        }
+
+        var pitchText = contours.Count == 0
             ? localizer?.Get("Llm.WordPitchUnknown") ?? "pitch unknown"
-            : $"{pitchLabel} "
-                + string.Join(word.SpanPitch is null ? " | " : " / ", patterns.Select(ContourText));
-        return new(word.Headword, reading, Kana.ToRomaji(reading), marker, pitchText, word.Pos, word.Meaning);
+            : $"{pitchLabel} {string.Join(" | ", contours)}";
+        return new(word.Headword, reading, Kana.ToRomaji(reading), string.Concat(markers), pitchText, word.Pos, word.Meaning);
     }
 
     private static PhrasePopupWordViewModel[] BuildCorrectedMemberWords(WordMeaningView word, IStringLocalizer? localizer)
     {
-        if (word.SpanPitch is not null || !word.HasOverriddenReading)
+        var lexicalPitch = word.EffectiveLexicalPitch;
+        if (!lexicalPitch.ShowComponentsWhenDistinct || lexicalPitch.IsEmpty)
             return [];
 
         var pitchLabel = localizer?.Get("Llm.WordPitchLabel") ?? "Pitch";
-        var reference = word.WordPitch;
-        if (word.CorrectedPitchAccents is { Count: > 0 } segments)
+        var members = new List<PhrasePopupWordViewModel>(lexicalPitch.Entries.Count);
+        foreach (var entry in lexicalPitch.Entries)
         {
-            var members = new List<PhrasePopupWordViewModel>(segments.Count);
-            foreach (var segment in segments)
-            {
-                if (segment.AccentPosition is not int primary)
-                    continue;
-
-                var segmentReading = Kana.ToHiragana(segment.Reading);
-                var positions = reference is not null
-                    && string.Equals(reference.Surface, segment.Surface, StringComparison.Ordinal)
-                    && string.Equals(Kana.ToHiragana(reference.Reading), segmentReading, StringComparison.Ordinal)
-                    ? reference.Positions
-                    : [primary];
-                var patterns = positions
-                    .Select(position => PitchAccent.CreatePattern(segmentReading, position))
-                    .OfType<PitchAccentPattern>()
-                    .ToArray();
-                if (patterns.Length == 0)
-                    continue;
-
-                members.Add(new PhrasePopupWordViewModel(
-                    segment.Surface,
-                    segmentReading,
-                    Kana.ToRomaji(segmentReading),
-                    CircledNumber(patterns[0].AccentPosition),
-                    $"{pitchLabel} {string.Join(" / ", patterns.Select(ContourText))}",
-                    "",
-                    ""));
-            }
-
-            if (members.Count > 0)
-                return members.ToArray();
+            var patterns = entry.CreatePatterns();
+            if (patterns.Count == 0)
+                continue;
+            var entryReading = Kana.ToHiragana(entry.Reading);
+            members.Add(new PhrasePopupWordViewModel(
+                entry.Surface,
+                entryReading,
+                Kana.ToRomaji(entryReading),
+                CircledNumber(patterns[0].AccentPosition),
+                $"{pitchLabel} {string.Join(" / ", patterns.Select(ContourText))}",
+                "",
+                ""));
         }
-
-        if (reference is not null)
-        {
-            var refReading = Kana.ToHiragana(reference.Reading);
-            var patterns = reference.Positions
-                .Select(position => PitchAccent.CreatePattern(refReading, position))
-                .OfType<PitchAccentPattern>()
-                .ToArray();
-            if (patterns.Length > 0)
-            {
-                return
-                [
-                    new PhrasePopupWordViewModel(
-                        reference.Surface,
-                        refReading,
-                        Kana.ToRomaji(refReading),
-                        CircledNumber(patterns[0].AccentPosition),
-                        $"{pitchLabel} {string.Join(" / ", patterns.Select(ContourText))}",
-                        "",
-                        ""),
-                ];
-            }
-        }
-
-        return [];
+        return members.ToArray();
     }
 
     private static string ContourText(PitchAccentPattern pattern)

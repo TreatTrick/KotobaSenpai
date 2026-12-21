@@ -105,7 +105,8 @@ public sealed class OverlayAnnotationLayerTests
              [new(0, 0, 3, verbBounds)]]);
 
         // Unverified override (no dictionary pitch found) renders plain monochrome furigana with zero stale dots.
-        var unverified = word.WithOverriddenReading("こうべをたれる").WithDictionaryWordPitch(new StubWordPitchLookup([]));
+        var unverified = new WordPitchResolver(new EmptyPitchDictionary(), new StubWordPitchLookup([]))
+            .Resolve([word.WithOverriddenReading("こうべをたれる")])[0];
         Assert.Null(unverified.WordPitch);
         Assert.Empty(unverified.CorrectedPitchAccents);
         layer.Render(WordOverlaySession.Start(target, [unverified], underlineSegmentIds: []), 1, 1d / 3);
@@ -115,7 +116,8 @@ public sealed class OverlayAnnotationLayerTests
         AssertFurigana(monoAnnotations[1], "た", new ScreenRect(320, 160, 20, 36), target);
 
         // Verified override colors 頭(こうべ)[0] (LHH + Heiban) and unchanged 垂れる(たれる)[2] (L, H dot, L dot) separately.
-        var corrected = word.WithOverriddenReading("こうべをたれる").WithDictionaryWordPitch(new StubWordPitchLookup([0, 3]));
+        var corrected = new WordPitchResolver(new EmptyPitchDictionary(), new StubWordPitchLookup([0, 3]))
+            .Resolve([word.WithOverriddenReading("こうべをたれる")])[0];
         Assert.NotNull(corrected.WordPitch);
         Assert.Equal(3, corrected.CorrectedPitchAccents.Count);
         layer.Render(WordOverlaySession.Start(target, [corrected], underlineSegmentIds: []), 1, 1d / 3);
@@ -227,8 +229,8 @@ public sealed class OverlayAnnotationLayerTests
         var layer = new OverlayAnnotationLayer();
         var target = Target();
         var bounds = new ScreenRect(220, 160, 72, 36);
-        var word = new GroupedWord(new LookupSpan([Token("阿", "ア"), Token("亜", "ア", 1)], "阿亜", [], "あああ"), bounds)
-            .WithDictionaryWordPitch(new StubWordPitchLookup([0]));
+        var word = new WordPitchResolver(new EmptyPitchDictionary(), new StubWordPitchLookup([0]))
+            .Resolve([new GroupedWord(new LookupSpan([Token("阿", "ア"), Token("亜", "ア", 1)], "阿亜", [], "あああ"), bounds)])[0];
 
         layer.Render(WordOverlaySession.Start(target, [word], underlineSegmentIds: []), 1, 1d / 3);
 
@@ -588,6 +590,13 @@ public sealed class OverlayAnnotationLayerTests
 
     private static OverlayColorRole[] RenderedRoles(OverlayAnnotationLayer layer)
         => layer.Canvas.Children.OfType<OverlayAnnotation>().Select(annotation => annotation.Role).ToArray();
+
+    private sealed class EmptyPitchDictionary : IPitchAccentDictionary
+    {
+        public IReadOnlyDictionary<(string Surface, string Reading), IReadOnlyList<int>> FindByKeys(
+            IReadOnlyCollection<(string Surface, string Reading)> keys)
+            => new Dictionary<(string Surface, string Reading), IReadOnlyList<int>>();
+    }
 
     private sealed class StubWordPitchLookup(int[] positions) : IWordPitchLookup
     {

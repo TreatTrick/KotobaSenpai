@@ -1,13 +1,15 @@
+using System.Collections.Frozen;
 using KotobaSenpai.Core.Japanese;
 
 namespace KotobaSenpai.Core.WordGrouping;
 
-public sealed class SpanPitchResolver : ISpanPitchResolver
+public sealed class SpanPitchResolver
 {
     private readonly IPitchAccentDictionary _dictionary;
     private readonly IReadOnlyDictionary<(string Surface, string Reading), IReadOnlyList<int>> _overrides;
 
-    public SpanPitchResolver(IPitchAccentDictionary dictionary) : this(dictionary, ManualPitchOverrides.Entries) { }
+    public SpanPitchResolver(IPitchAccentDictionary dictionary)
+        : this(dictionary, FrozenDictionary<(string Surface, string Reading), IReadOnlyList<int>>.Empty) { }
 
     internal SpanPitchResolver(IPitchAccentDictionary dictionary,
         IReadOnlyDictionary<(string Surface, string Reading), IReadOnlyList<int>> overrides)
