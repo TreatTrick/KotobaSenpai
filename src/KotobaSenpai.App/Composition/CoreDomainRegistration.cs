@@ -9,6 +9,7 @@ using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Session;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Core.TextAnalysis;
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.WordGrouping;
 using KotobaSenpai.Core.Workflow;
@@ -26,7 +27,8 @@ internal static class CoreDomainRegistration
 
         services.AddSingleton<LlmConfigurationService>();
         services.AddSingleton<SentenceSegmenter>();
-        services.AddSingleton<SentenceTokenBuilder>();
+        services.AddSingleton<LocalSegmentAnalyzer>();
+        services.AddSingleton(sp => new SentenceTokenBuilder(sp.GetRequiredService<LocalSegmentAnalyzer>()));
         services.AddSingleton(sp =>
         {
             var settings = sp.GetRequiredService<ISettingsService>();
@@ -59,9 +61,8 @@ internal static class CoreDomainRegistration
         services.AddSingleton<WordPitchResolver>();
 
         services.AddSingleton<IOcrWordGroupingService>(sp => new WordGroupingService(
-            sp.GetRequiredService<ITokenizer>(),
-            sp.GetRequiredService<SentenceSegmenter>(),
-            sp.GetRequiredService<ITokenSpanResolver>()));
+            sp.GetRequiredService<LocalSegmentAnalyzer>(),
+            sp.GetRequiredService<SentenceSegmenter>()));
 
         services.AddSingleton<CaptureBorderPreferences>();
         services.AddSingleton<SentenceTranslationPreferences>();

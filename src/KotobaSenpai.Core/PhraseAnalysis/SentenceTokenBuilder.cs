@@ -15,8 +15,13 @@ public sealed class SentenceTokenBuilder
     private readonly LocalSegmentAnalyzer _analyzer;
 
     public SentenceTokenBuilder(ITokenizer tokenizer, ITokenSpanResolver? spanResolver = null)
+        : this(new LocalSegmentAnalyzer(tokenizer, spanResolver))
     {
-        _analyzer = new LocalSegmentAnalyzer(tokenizer, spanResolver);
+    }
+
+    public SentenceTokenBuilder(LocalSegmentAnalyzer analyzer)
+    {
+        _analyzer = analyzer ?? throw new ArgumentNullException(nameof(analyzer));
     }
 
     public sealed record SegmentTokens(

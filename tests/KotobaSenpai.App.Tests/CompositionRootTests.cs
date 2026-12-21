@@ -149,9 +149,11 @@ public sealed class CompositionRootTests
 
         var batch = scoped.GetRequiredService<IBatchDictionaryLookup>();
         var resolver = scoped.GetRequiredService<ITokenSpanResolver>();
+        var analyzer = scoped.GetRequiredService<KotobaSenpai.Core.TextAnalysis.LocalSegmentAnalyzer>();
 
         Assert.IsType<KotobaSenpai.Core.Dictionary.JmdictLookupService>(batch);
         Assert.IsType<KotobaSenpai.Core.Dictionary.TokenBoundarySpanResolver>(resolver);
+        Assert.NotNull(analyzer);
     }
 
     private sealed class MemorySettings : KotobaSenpai.TestSupport.SettingsStub
