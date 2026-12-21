@@ -704,6 +704,43 @@ public sealed class OverlayAnnotationLayerTests
         Assert.Null(annotations[2].Glyph);
     });
 
+    [Fact]
+    public Task Neural_fallback_compound_renders_colored_annotations_and_unknown_empty_reading_renders_dots() => RunOnSta(() =>
+    {
+        var layer = new OverlayAnnotationLayer();
+        var compoundToken = new Token(
+            "ビニール", "ビニール", "ビニール", "ビニール", "ビニール", "ビニール",
+            new("名詞", "普通名詞", "", ""), "*", "*", "*", 0);
+        var compoundWord = new GroupedWord(compoundToken, new ScreenRect(120, 160, 160, 36))
+        {
+            SpanPitch = new("びにーる", [2], SpanPitchSource.NeuralFallback),
+        };
+        var unknownEmptyReadingToken = new Token(
+            "セツミ", "セツミ", "セツミ", "", "", "",
+            new("名詞", "固有名詞", "", ""), "*", "*", "*", 0, isUnknown: true);
+        var unknownWord = new GroupedWord(unknownEmptyReadingToken, new ScreenRect(300, 160, 120, 36));
+
+        // Initial render: unknown word has empty Reading and no pitch yet -> no pitch dots.
+        layer.Render(WordOverlaySession.Start(Target(), [compoundWord, unknownWord], underlineSegmentIds: []), 1, 1d / 3);
+        var initialAnnotations = layer.Canvas.Children.OfType<OverlayAnnotation>().ToArray();
+        Assert.Equal([OverlayColorRole.Low, OverlayColorRole.High, OverlayColorRole.Low, OverlayColorRole.Low],
+            initialAnnotations.Select(a => a.Role));
+
+        // Incremental render: unknown word gains neural PhrasePitch while Reading stays empty -> renders dots.
+        var unknownWithNeuralPhrase = unknownWord with
+        {
+            PhrasePitch = new AccentualPhrasePitch("せつみ", [true, false, false], 1, 0, 3),
+        };
+        layer.Render(WordOverlaySession.Start(Target(), [compoundWord, unknownWithNeuralPhrase], underlineSegmentIds: []), 1, 1d / 3);
+        var updatedAnnotations = layer.Canvas.Children.OfType<OverlayAnnotation>().ToArray();
+        Assert.Equal(7, updatedAnnotations.Length);
+        // Existing compound annotations retained identically.
+        Assert.All(initialAnnotations, annotation => Assert.Contains(annotation, updatedAnnotations));
+        Assert.Equal(
+            [OverlayColorRole.High, OverlayColorRole.Low, OverlayColorRole.Low],
+            updatedAnnotations.Except(initialAnnotations).Select(a => a.Role));
+    });
+
     private static void AssertFurigana(OverlayAnnotation annotation, string reading, ScreenRect bounds, WindowTarget target)
     {
         var fontSize = bounds.Height / 3d;

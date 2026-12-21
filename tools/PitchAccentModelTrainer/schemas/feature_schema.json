@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "feature_count": 19,
+  "features": [
+    "mora",
+    "pos1",
+    "pos2",
+    "pos3",
+    "c_type",
+    "c_form",
+    "a_type_primary",
+    "a_type_raw",
+    "a_con_type",
+    "a_mod_type",
+    "mora_pos_in_token",
+    "mora_index_from_start",
+    "mora_index_from_end",
+    "token_mora_len",
+    "is_a_type_nucleus",
+    "is_special_mora",
+    "is_devoiced",
+    "script_type",
+    "prev_gap"
+  ],
+  "skipped_pos1": [
+    "空白",
+    "補助記号",
+    "記号"
+  ],
+  "special_tokens": {
+    "pad": "<PAD>",
+    "unk": "<UNK>",
+    "missing_unidic_field": "*"
+  },
+  "normalization": {
+    "missing_field_value": "*",
+    "unknown_kana_surface_fallback": true,
+    "mora_index_clamp": "7+",
+    "token_mora_len_clamp": "8+",
+    "mora_pos_values": [
+      "SINGLE",
+      "FIRST",
+      "MIDDLE",
+      "LAST"
+    ],
+    "is_a_type_nucleus_values": [
+      "*",
+      "H",
+      "0",
+      "1"
+    ],
+    "script_type_values": [
+      "KANJI",
+      "HIRAGANA",
+      "KATAKANA",
+      "DIGIT",
+      "MIXED",
+      "OTHER"
+    ],
+    "binary_values": [
+      "0",
+      "1"
+    ]
+  },
+  "labels": {
+    "boundary": "1 at the first mora of an accentual phrase, else 0",
+    "nucleus": "1 at the mora immediately before the pitch drop (↓), else 0",
+    "nucleus_mask": "1 when nucleus target is observable; 0 on final content-word mora of no-drop JSUT phrases"
+  },
+  "descriptions": {
+    "mora": "Hiragana mora string from PitchAccent.SplitMorae(Kana.ToHiragana(reading)).",
+    "pos1": "UniDic pos1 (f[0]), normalized to '*' if empty.",
+    "pos2": "UniDic pos2 (f[1]), normalized to '*' if empty.",
+    "pos3": "UniDic pos3 (f[2]), normalized to '*' if empty.",
+    "c_type": "UniDic conjugation type cType (f[4]), normalized to '*' if empty.",
+    "c_form": "UniDic conjugation form cForm (f[5]), normalized to '*' if empty.",
+    "a_type_primary": "First valid integer accent position from ParsePosition(aType, hiragana_reading), or '*'.",
+    "a_type_raw": "Raw UniDic aType string (f[24]), normalized to '*' if empty.",
+    "a_con_type": "UniDic aConType rule string (f[25]), normalized to '*' if empty.",
+    "a_mod_type": "UniDic aModType rule string (f[26]), normalized to '*' if empty.",
+    "mora_pos_in_token": "SINGLE if len==1, FIRST if idx==0, LAST if idx==len-1, else MIDDLE.",
+    "mora_index_from_start": "0-based mora index within token: '0'..'6' or '7+' for >= 7.",
+    "mora_index_from_end": "Distance from token end mora: '0'..'6' or '7+' for >= 7.",
+    "token_mora_len": "Token mora count: '1'..'7' or '8+' for >= 8.",
+    "is_a_type_nucleus": "'*' if a_type_primary=='*', 'H' if primary==0 (heiban), '1' if primary==idx+1, else '0'.",
+    "is_special_mora": "'1' if IsSpecialMora(mora) (っ/ん/ー/ッ/ン) else '0'.",
+    "is_devoiced": "'1' if IsDevoicedVowel(sentence_morae, global_mora_index) else '0'.",
+    "script_type": "Token surface script class: KANJI, HIRAGANA, KATAKANA, DIGIT, MIXED, or OTHER.",
+    "prev_gap": "'1' on first sentence mora or when a skipped token or UTF-16 offset gap preceded this token; else '0'."
+  }
+}

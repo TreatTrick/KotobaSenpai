@@ -101,6 +101,7 @@ internal sealed class DesktopComposition : IDisposable
         {
             services.GetRequiredService<IWindowWordRecognizer>();
             services.GetRequiredService<ITokenizer>();
+            services.GetRequiredService<KotobaSenpai.Core.WordGrouping.INeuralPitchPredictor>();
         }, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return new RecognitionRuntime(services.GetRequiredService<RecognitionPageViewModel>(), services.GetRequiredService<WpfOverlayRenderer>());

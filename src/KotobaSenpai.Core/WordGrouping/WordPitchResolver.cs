@@ -3,26 +3,37 @@ using KotobaSenpai.Core.Tokenization;
 namespace KotobaSenpai.Core.WordGrouping;
 
 /// <summary>
-/// Resolves whole-span pitch, corrected-token references, and sentence-wide Accentual Phrase contours without mutating
-/// caller-owned word lists.
+/// Resolves whole-span pitch, corrected-token references, sentence-wide Accentual Phrase contours, and optional
+/// high-confidence Layer 5 neural fallbacks without mutating caller-owned word lists.
 /// </summary>
 public sealed class WordPitchResolver
 {
     private readonly SpanPitchResolver _spanPitchResolver;
     private readonly IWordPitchLookup _wordPitchLookup;
+    private readonly INeuralPitchPredictor? _neuralPredictor;
 
-    public WordPitchResolver(IPitchAccentDictionary pitchDictionary, IWordPitchLookup wordPitchLookup)
-        : this(new SpanPitchResolver(pitchDictionary ?? throw new ArgumentNullException(nameof(pitchDictionary))), wordPitchLookup)
+    public WordPitchResolver(
+        IPitchAccentDictionary pitchDictionary,
+        IWordPitchLookup wordPitchLookup,
+        INeuralPitchPredictor? neuralPredictor = null)
+        : this(
+            new SpanPitchResolver(pitchDictionary ?? throw new ArgumentNullException(nameof(pitchDictionary))),
+            wordPitchLookup,
+            neuralPredictor)
     {
     }
 
-    internal WordPitchResolver(SpanPitchResolver spanPitchResolver, IWordPitchLookup wordPitchLookup)
+    internal WordPitchResolver(
+        SpanPitchResolver spanPitchResolver,
+        IWordPitchLookup wordPitchLookup,
+        INeuralPitchPredictor? neuralPredictor = null)
     {
         _spanPitchResolver = spanPitchResolver ?? throw new ArgumentNullException(nameof(spanPitchResolver));
         _wordPitchLookup = wordPitchLookup ?? throw new ArgumentNullException(nameof(wordPitchLookup));
+        _neuralPredictor = neuralPredictor;
     }
 
-    /// <summary>Returns a new word list with span pitch, corrected word pitch, and accentual-phrase contours resolved.</summary>
+    /// <summary>Returns a new word list with deterministic pitch layers, accentual phrases, and optional Layer 5 fallback.</summary>
     public IReadOnlyList<GroupedWord> Resolve(IReadOnlyList<GroupedWord> words)
     {
         ArgumentNullException.ThrowIfNull(words);
@@ -31,13 +42,15 @@ public sealed class WordPitchResolver
 
         var working = words.ToArray();
         ApplySpanAndCorrectedPitch(working);
+        NeuralPitchFallbackResolver.ApplyCompoundFallback(working, _neuralPredictor);
         AccentualPhrasePitchResolver.ApplyTo(working);
+        NeuralPitchFallbackResolver.ApplySentenceFallback(working, _neuralPredictor);
         return working;
     }
 
     /// <summary>
     /// Applies contextual reading overrides to matching words, re-resolves span/corrected pitch only for those words,
-    /// and recomputes Accentual Phrase contours once across the full sentence.
+    /// recomputes Accentual Phrase contours once across the full sentence, and refreshes Layer 5 sentence fallback.
     /// </summary>
     public IReadOnlyList<GroupedWord> ResolveWithReadingOverrides(
         IReadOnlyList<GroupedWord> words,
@@ -66,11 +79,13 @@ public sealed class WordPitchResolver
 
         var correctedWords = changes.Select(change => change.Word).ToArray();
         ApplySpanAndCorrectedPitch(correctedWords);
+        NeuralPitchFallbackResolver.ApplyCompoundFallback(correctedWords, _neuralPredictor);
 
         var updatedWords = words.ToArray();
         for (var i = 0; i < changes.Count; i++)
             updatedWords[changes[i].Index] = correctedWords[i];
         AccentualPhrasePitchResolver.ApplyTo(updatedWords);
+        NeuralPitchFallbackResolver.ApplySentenceFallback(updatedWords, _neuralPredictor);
         return updatedWords;
     }
 

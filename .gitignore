@@ -24,6 +24,11 @@ src/KotobaSenpai.Platform.Windows/Models/*.onnx
 src/KotobaSenpai.Platform.Windows/Models/*.txt
 src/KotobaSenpai.Platform.Windows/Models/*.partial
 
+# Pitch-accent neural fallback model (optional runtime asset, staged locally / bundled with releases)
+src/KotobaSenpai.Platform.Windows/Models/pitch-accent/*.onnx
+src/KotobaSenpai.Platform.Windows/Models/pitch-accent/*.json
+src/KotobaSenpai.Platform.Windows/Models/pitch-accent/*.partial
+
 # UniDic release asset (prepared locally and bundled with installers)
 src/KotobaSenpai.App/Assets/UniDic/*.zip
 src/KotobaSenpai.App/Assets/UniDic/*.partial
@@ -34,3 +39,11 @@ src/KotobaSenpai.App/Assets/Dictionary/jmdict.db.*.partial
 
 src/KotobaSenpai.App/Assets/Dictionary/pitch-accent.db
 src/KotobaSenpai.App/Assets/Dictionary/pitch-accent.db.*.partial
+
+# Pitch-accent neural model trainer (local venv, raw corpora, and generated datasets)
+tools/PitchAccentModelTrainer/.venv/
+tools/PitchAccentModelTrainer/data/
+tools/PitchAccentModelTrainer/artifacts/
+tools/PitchAccentModelTrainer/**/__pycache__/
+tools/PitchAccentModelTrainer/*.egg-info/
+.pytest_cache/
