@@ -103,7 +103,7 @@ public sealed class CompositionRootTests
         Assert.Same(scoped.GetRequiredService<ILanguagePreferences>(), page.Language);
         Assert.Same(scoped.GetRequiredService<IExplanationLanguagePreferences>(), page.Language);
         Assert.Same(scoped.GetRequiredService<LlmSettingsViewModel>(), page.Llm);
-        Assert.Equal(AppThemeMode.Dark, scoped.GetRequiredService<IThemePreferenceStore>().Load());
+        Assert.Equal(AppThemeMode.Dark, ThemePreferences.Load(settings));
         Assert.Equal("Dark", settings.GetValue("Theme"));
         page.ExplanationLanguage = "French";
         page.SaveExplanationLanguageCommand.Execute(null);

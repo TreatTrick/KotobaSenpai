@@ -11,7 +11,7 @@ public sealed class LanguageServiceTests
     {
         var svc = new LanguageService(
             LocalizerFactory.Create(new CultureInfo("en")),
-            new FakeStore(null),
+            new FakeSettings(null),
             () => new CultureInfo("zh-TW"),
             _ => { });
 
@@ -26,7 +26,7 @@ public sealed class LanguageServiceTests
         var applied = new List<CultureInfo>();
         var svc = new LanguageService(
             LocalizerFactory.Create(new CultureInfo("zh-CN")),
-            new FakeStore(null),
+            new FakeSettings(null),
             () => new CultureInfo("en-US"),
             applied.Add);
 
@@ -42,7 +42,7 @@ public sealed class LanguageServiceTests
         // When the OS culture is neither Chinese nor English (e.g. French), default to English (not Simplified Chinese).
         var svc = new LanguageService(
             LocalizerFactory.Create(new CultureInfo("zh-CN")),
-            new FakeStore(null),
+            new FakeSettings(null),
             () => new CultureInfo("fr-FR"),
             _ => { });
 
@@ -56,8 +56,22 @@ public sealed class LanguageServiceTests
     {
         var svc = new LanguageService(
             LocalizerFactory.Create(new CultureInfo("zh-CN")),
-            new FakeStore("en"),
+            new FakeSettings("en"),
             () => new CultureInfo("zh-CN"),
+            _ => { });
+
+        svc.Initialize();
+
+        Assert.Equal("en", svc.CurrentCulture.Name);
+    }
+
+    [Fact]
+    public void Whitespace_persisted_preference_falls_through_to_os_default()
+    {
+        var svc = new LanguageService(
+            LocalizerFactory.Create(new CultureInfo("zh-CN")),
+            new FakeSettings("   "),
+            () => new CultureInfo("en-US"),
             _ => { });
 
         svc.Initialize();
@@ -71,7 +85,7 @@ public sealed class LanguageServiceTests
         // "xx-XX" is an invalid culture name -> treated as no preference -> falls through to the OS default.
         var svc = new LanguageService(
             LocalizerFactory.Create(new CultureInfo("zh-CN")),
-            new FakeStore("xx-XX"),
+            new FakeSettings("xx-XX"),
             () => new CultureInfo("en-US"),
             _ => { });
 
@@ -83,10 +97,10 @@ public sealed class LanguageServiceTests
     [Fact]
     public void ChangeCulture_applies_and_persists_user_choice()
     {
-        var store = new FakeStore(null);
+        var settings = new FakeSettings(null);
         var svc = new LanguageService(
             LocalizerFactory.Create(new CultureInfo("zh-CN")),
-            store,
+            settings,
             () => new CultureInfo("zh-CN"),
             _ => { });
         svc.Initialize();
@@ -94,14 +108,14 @@ public sealed class LanguageServiceTests
         svc.ChangeCulture(new CultureInfo("en"));
 
         Assert.Equal("en", svc.CurrentCulture.Name);
-        Assert.Equal("en", store.Saved);
+        Assert.Equal("en", settings.GetValue("Language"));
     }
 
     [Fact]
     public void Initialize_syncs_localizer_culture_so_resources_resolve_in_active_language()
     {
         var localizer = LocalizerFactory.Create(new CultureInfo("zh-CN"));
-        var svc = new LanguageService(localizer, new FakeStore(null), () => new CultureInfo("en-US"), _ => { });
+        var svc = new LanguageService(localizer, new FakeSettings(null), () => new CultureInfo("en-US"), _ => { });
 
         svc.Initialize();
 
@@ -114,7 +128,7 @@ public sealed class LanguageServiceTests
     {
         var svc = new LanguageService(
             LocalizerFactory.Create(new CultureInfo("zh-CN")),
-            new FakeStore(null),
+            new FakeSettings(null),
             () => new CultureInfo("zh-CN"),
             _ => { });
 
@@ -123,12 +137,18 @@ public sealed class LanguageServiceTests
         Assert.Equal("en", svc.AvailableCultures[1].Name);
     }
 
-    private sealed class FakeStore : ILanguagePreferenceStore
+    private sealed class FakeSettings : KotobaSenpai.TestSupport.SettingsStub
     {
-        private readonly string? _loaded;
-        public string? Saved { get; private set; }
-        public FakeStore(string? loaded) => _loaded = loaded;
-        public string? Load() => _loaded;
-        public void Save(string cultureName) => Saved = cultureName;
+        private readonly Dictionary<string, string?> _values = [];
+
+        public FakeSettings(string? language)
+        {
+            if (language is not null)
+                _values["Language"] = language;
+        }
+
+        public override string? GetValue(string key) => _values.GetValueOrDefault(key);
+
+        public override void SetValue(string key, string? value) => _values[key] = value;
     }
 }

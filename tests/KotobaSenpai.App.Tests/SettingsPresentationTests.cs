@@ -48,14 +48,14 @@ public sealed class SettingsPresentationTests
         settings.SetValue(LlmSettingsKeys.Endpoint, "https://api.example.com/v1");
         settings.SetValue(LlmSettingsKeys.ApiKey, "preview-test-key");
         settings.SetValue(LlmSettingsKeys.Model, "preview-model");
-        var language = new LanguageService(localizer, new LocalAppDataLanguagePreferenceStore(settings), applyGlobalCulture: _ => { }, settings: settings);
+        var language = new LanguageService(localizer, settings, applyGlobalCulture: _ => { });
         var detector = new DesktopPresentationFixture.PreviewDetector();
         var catalog = new DesktopPresentationFixture.EmptyCatalog();
         using var llm = new LlmSettingsViewModel(settings, catalog, localizer, new LlmConfigurationService(settings, detector, catalog));
         using var shortcuts = new ReadingShortcutCoordinator(settings, new PreviewShortcutRegistrar());
         shortcuts.Start();
         using var shortcutSettings = new ShortcutSettingsViewModel(shortcuts, localizer);
-        using var viewModel = new SettingsPageViewModel(settings, new LocalAppDataThemePreferenceStore(settings), language, llm, localizer, language,
+        using var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), shortcuts: shortcutSettings,
             diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(), logger: ViewModelDependencies.Logger);
         try

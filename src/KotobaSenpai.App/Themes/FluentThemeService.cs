@@ -14,20 +14,21 @@ namespace KotobaSenpai.App.Themes;
 /// </summary>
 public sealed class FluentThemeService
 {
-    private readonly IThemePreferenceStore _store;
+    private readonly ISettingsService _settings;
     private Window? _window;
     private AppThemeMode _mode = AppThemeMode.Auto;
 
     /// <summary>The current theme mode.</summary>
     public AppThemeMode CurrentMode => _mode;
 
-    public FluentThemeService(IThemePreferenceStore store) => _store = store;
+    public FluentThemeService(ISettingsService settings)
+        => _settings = settings ?? throw new ArgumentNullException(nameof(settings));
 
     /// <summary>At startup, binds the main window and applies the persisted (or default Auto) mode. Must be called after the window handle is created (e.g. OnSourceInitialized).</summary>
     public void Initialize(Window window)
     {
         _window = window;
-        SetMode(_store.Load(), persist: false);
+        SetMode(ThemePreferences.Load(_settings), persist: false);
     }
 
     /// <summary>Sets the theme mode and applies it; persisted when persist=true. null is treated as Auto.</summary>
@@ -35,7 +36,7 @@ public sealed class FluentThemeService
     {
         _mode = mode ?? AppThemeMode.Auto;
         if (persist)
-            _store.Save(_mode);
+            ThemePreferences.Save(_settings, _mode);
         ApplyResolvedTheme();
     }
 

@@ -26,7 +26,6 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     public const double MaximumFuriganaFontScale = 0.5;
 
     private readonly ISettingsService _settings;
-    private readonly IThemePreferenceStore _themePreferences;
     private readonly IStringLocalizer _localizer;
     private readonly IExplanationLanguagePreferences _explanationPreferences;
     private readonly CaptureBorderPreferences _captureBorder;
@@ -43,15 +42,14 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     private LogLevel _selectedLogLevel;
     private bool _disposed;
 
-    public SettingsPageViewModel(ISettingsService settings, IThemePreferenceStore themePreferences,
+    public SettingsPageViewModel(ISettingsService settings,
         ILanguagePreferences language, LlmSettingsViewModel llm, IStringLocalizer localizer,
         IExplanationLanguagePreferences explanationLanguage, OverlayAppearanceViewModel overlayAppearance,
         CaptureBorderPreferences captureBorder, SentenceTranslationPreferences sentenceTranslation,
         ShortcutSettingsViewModel shortcuts, IDiagnosticBundleExporter diagnosticBundleExporter, ILogger logger)
     {
-        _settings = settings;
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         Shortcuts = shortcuts ?? throw new ArgumentNullException(nameof(shortcuts));
-        _themePreferences = themePreferences;
         _localizer = localizer;
         _explanationPreferences = explanationLanguage;
         _captureBorder = captureBorder ?? throw new ArgumentNullException(nameof(captureBorder));
@@ -62,7 +60,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         Language = language;
         Llm = llm;
         OverlayAppearance = overlayAppearance;
-        _selectedTheme = themePreferences.Load() ?? AppThemeMode.Auto;
+        _selectedTheme = ThemePreferences.Load(_settings) ?? AppThemeMode.Auto;
         _selectedLogLevel = LogConfiguration.LoadMinimumLevel(settings);
         _furiganaFontScale = NormalizeFontScale(FuriganaFontSettings.ResolveFontScale(settings.GetValue(FuriganaFontSettings.FontScaleKey)));
         ThemeModes = [new(AppThemeMode.Auto, string.Empty), new(AppThemeMode.Light, string.Empty), new(AppThemeMode.Dark, string.Empty)];
@@ -282,7 +280,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     public void LogDiagnosticExportFailure(Exception exception)
         => _logger.LogError(exception, "Failed to export the diagnostic bundle.");
 
-    partial void OnSelectedThemeChanged(AppThemeMode value) => _themePreferences.Save(value);
+    partial void OnSelectedThemeChanged(AppThemeMode value) => ThemePreferences.Save(_settings, value);
 
     private static double NormalizeFontScale(double value)
         => Math.Clamp(double.IsFinite(value) && value > 0 ? value : FuriganaFontSettings.DefaultFontScale,

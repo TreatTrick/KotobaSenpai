@@ -44,14 +44,14 @@ public sealed class ShortcutFocusRecordingTests
         using var localization = new LocalizationHost(localizer);
         application.Resources[LocalizationHost.ResourceKey] = localization;
         var settings = new DesktopPresentationFixture.MemorySettings();
-        var language = new LanguageService(localizer, new LocalAppDataLanguagePreferenceStore(settings), applyGlobalCulture: _ => { }, settings: settings);
+        var language = new LanguageService(localizer, settings, applyGlobalCulture: _ => { });
         var catalog = new DesktopPresentationFixture.EmptyCatalog();
         using var llm = new LlmSettingsViewModel(settings, catalog, localizer,
             new LlmConfigurationService(settings, new DesktopPresentationFixture.PreviewDetector(), catalog));
         using var shortcuts = new ReadingShortcutCoordinator(settings, new DummyRegistrar());
         shortcuts.Start();
         using var shortcutSettings = new ShortcutSettingsViewModel(shortcuts, localizer);
-        using var viewModel = new SettingsPageViewModel(settings, new LocalAppDataThemePreferenceStore(settings), language, llm, localizer, language,
+        using var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), shortcuts: shortcutSettings,
             diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(), logger: ViewModelDependencies.Logger);
         var page = new SettingsPage { DataContext = viewModel };

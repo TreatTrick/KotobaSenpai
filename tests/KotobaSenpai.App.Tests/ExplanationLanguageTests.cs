@@ -80,7 +80,7 @@ public sealed class ExplanationLanguageTests
     private static LanguageService Create(MemorySettings settings, string culture = "en")
     {
         var language = new LanguageService(LocalizerFactory.Create(new CultureInfo(culture)),
-            new LocalAppDataLanguagePreferenceStore(settings), () => new CultureInfo(culture), _ => { }, settings);
+            settings, () => new CultureInfo(culture), _ => { });
         language.Initialize();
         return language;
     }
