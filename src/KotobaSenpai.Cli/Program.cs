@@ -62,9 +62,8 @@ public static class Program
         var settings = new SettingsService(SettingsService.DefaultFilePath, readOnly: command != "configure");
         using var http = LlmHttpClient.Create();
         var registry = new LlmProtocolRegistry();
-        var analyzer = new LlmPhraseAnalyzer(settings, http, protocolRegistry: registry);
         var service = new LlmConfigurationService(settings,
-            new LlmConnectionDetector(analyzer, registry, new SentenceTranslationPreferences(settings)), new HttpLlmModelCatalog(http, registry));
+            new LlmConnectionDetector(http, registry, new SentenceTranslationPreferences(settings)), new HttpLlmModelCatalog(http, registry));
         return await service.ExecuteAsync(command, request, cancellationToken);
     }
 

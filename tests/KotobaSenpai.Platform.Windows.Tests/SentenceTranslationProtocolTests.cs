@@ -45,13 +45,16 @@ public sealed class SentenceTranslationProtocolTests
         var handler = new ResponseHandler(envelope);
         var analyzer = new LlmPhraseAnalyzer(new EmptySettings(), new HttpClient(handler), protocol: protocol);
         var request = new PhraseAnalysisRequest(Guid.NewGuid(), "s0", "日本語。", [], [], includeSentenceTranslation: enabled);
-        var result = await analyzer.AnalyzeAsync(request, new LlmConfiguration("", "https://example.com/analysis", "test-key", "test-model"), singleEndpoint: true);
+        var result = await analyzer.ProbeSingleEndpointAsync(request, new LlmConfiguration("", "https://example.com/analysis", "test-key", "test-model"));
 
         Assert.True(result.Succeeded);
         Assert.Equal(enabled ? "Reference translation" : null, result.Translation);
         Assert.Equal(enabled, handler.Body!.Contains("translation", StringComparison.Ordinal));
         Assert.Equal(1, handler.Calls);
-        Assert.Equal(enabled, protocol.BuildBody("system", "user", "model", enabled).Contains("translation", StringComparison.Ordinal));
+        Assert.Equal(enabled, protocol.BuildBody(new LlmRequestOptions("system", "user", "model")
+        {
+            IncludeSentenceTranslation = enabled,
+        }).Contains("translation", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -85,7 +88,7 @@ public sealed class SentenceTranslationProtocolTests
         var handler = new ResponseHandler(JsonSerializer.Serialize(new { output = new[] {
             new { type = "message", content = new[] { new { type = "output_text", text = content } } } } }));
         var settings = new EmptySettings("false");
-        var detector = new LlmConnectionDetector(new LlmPhraseAnalyzer(settings, new HttpClient(handler)),
+        var detector = new LlmConnectionDetector(new HttpClient(handler),
             new LlmProtocolRegistry(), new SentenceTranslationPreferences(settings));
         var result = await detector.CheckAsync(new LlmConfiguration("openai-responses", "https://example.com/analysis", "test-key", "test-model"));
         Assert.True(result.Succeeded);

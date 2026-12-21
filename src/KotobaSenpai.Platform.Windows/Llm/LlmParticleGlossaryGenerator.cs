@@ -11,11 +11,9 @@ namespace KotobaSenpai.Platform.Windows.Llm;
 
 /// <summary>
 /// Implementation of <see cref="IParticleGlossaryGenerator"/> over the configured provider: one compact structured request
-/// that asks for the 23 canonical basic particles/auxiliaries in the target explanation language. It reuses the shared
-/// <see cref="LlmProtocolRegistry"/>, <see cref="ILlmProtocol"/> envelope (all five wire protocols), authentication,
-/// endpoint candidate resolution, non-thinking defaults, the HTTP 400 compatibility downgrade, and the shared
-/// <see cref="LlmRequestDispatcher"/>, so no transport policy is duplicated. Every failure returns <c>null</c> instead of
-/// throwing into the recognition flow.
+/// that asks for the 23 canonical basic particles/auxiliaries in the target explanation language. Shares the stateful
+/// <see cref="LlmRequestDispatcher"/> with phrase analysis so learned working endpoints and HTTP-400 downgrades are reused.
+/// Every failure returns <c>null</c> instead of throwing into the recognition flow.
 /// </summary>
 public sealed class LlmParticleGlossaryGenerator : IParticleGlossaryGenerator
 {
@@ -39,8 +37,7 @@ public sealed class LlmParticleGlossaryGenerator : IParticleGlossaryGenerator
         """;
 
     private readonly ISettingsService _settings;
-    private readonly HttpClient _http;
-    private readonly LlmProtocolRegistry _protocolRegistry;
+    private readonly LlmRequestDispatcher _dispatcher;
     private readonly PhraseResponseParser _parser;
     private readonly ILogger? _logger;
 
@@ -50,10 +47,23 @@ public sealed class LlmParticleGlossaryGenerator : IParticleGlossaryGenerator
         LlmProtocolRegistry? protocolRegistry = null,
         PhraseResponseParser? parser = null,
         ILogger? logger = null)
+        : this(
+            settings,
+            new LlmRequestDispatcher(httpClient ?? throw new ArgumentNullException(nameof(httpClient)),
+                protocolRegistry ?? new LlmProtocolRegistry(), logger),
+            parser,
+            logger)
+    {
+    }
+
+    public LlmParticleGlossaryGenerator(
+        ISettingsService settings,
+        LlmRequestDispatcher dispatcher,
+        PhraseResponseParser? parser = null,
+        ILogger? logger = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _http = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-        _protocolRegistry = protocolRegistry ?? new LlmProtocolRegistry();
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _parser = parser ?? new PhraseResponseParser();
         _logger = logger;
     }
@@ -66,36 +76,29 @@ public sealed class LlmParticleGlossaryGenerator : IParticleGlossaryGenerator
             return null;
 
         var configuration = LlmConfiguration.Read(_settings);
-        if (string.IsNullOrWhiteSpace(configuration.ApiKey)
-            || string.IsNullOrWhiteSpace(configuration.Endpoint)
-            || string.IsNullOrWhiteSpace(configuration.Model))
-            return null;
-        if (!Uri.TryCreate(configuration.Endpoint, UriKind.Absolute, out var endpointUri)
-            || (endpointUri.Scheme != Uri.UriSchemeHttp && endpointUri.Scheme != Uri.UriSchemeHttps))
-            return null;
-
-        var protocol = _protocolRegistry.Resolve(configuration.Protocol);
         var (systemPrompt, userContent) = BuildPrompts(explanationLanguage.Trim());
-        var dispatch = await new LlmRequestDispatcher(_logger).SendAsync(
-            protocol,
-            _http,
+        var dispatch = await _dispatcher.SendAsync(
             configuration,
-            new LlmRequestOptions(systemPrompt, userContent, configuration.Model)
+            fixedProtocol: null,
+            _ => new LlmRequestOptions(systemPrompt, userContent, configuration.Model)
             {
                 IncludeSentenceTranslation = false,
             },
-            protocol.GetAnalysisCandidates(endpointUri, configuration.Model),
-            LlmProtocolTuning.Default,
-            singleEndpoint: false,
+            bypassRouteCache: false,
             onRejected: null,
             cancellationToken).ConfigureAwait(false);
-        if (dispatch.Status != LlmRequestDispatcher.Status.Accepted || dispatch.Envelope is not { } envelope)
+        if (dispatch.Status != LlmRequestDispatcher.Status.Accepted
+            || dispatch.Envelope is not { } envelope
+            || dispatch.Protocol is not { } protocol)
             return null;
 
         try
         {
             var payload = protocol.ExtractPayload(envelope, includeSentenceTranslation: false);
-            return MapToCatalog(_parser.ParseWords(payload.Words));
+            var mapped = MapToCatalog(_parser.ParseWords(payload.Words));
+            if (mapped is not null)
+                _dispatcher.RememberAcceptedRoute(configuration, dispatch.Endpoint, dispatch.Tuning);
+            return mapped;
         }
         catch (Exception ex) when (ex is PhraseResponseException or JsonException or KeyNotFoundException
             or InvalidOperationException or ArgumentNullException)

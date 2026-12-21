@@ -146,14 +146,6 @@ internal static class LlmEndpointHelper
             new UriBuilder(endpoint) { Path = Join(basePath, path) }.Uri,
         };
 
-        if (path == "/v1/messages")
-        {
-            var prefix = basePath.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? basePath[..^3] : basePath;
-            if (!prefix.EndsWith("/anthropic", StringComparison.OrdinalIgnoreCase))
-                prefix += "/anthropic";
-            candidates.Add(new UriBuilder(endpoint) { Path = Join(prefix, path) }.Uri);
-        }
-
         return candidates.Distinct().ToArray();
     }
 
@@ -167,65 +159,64 @@ internal static class LlmEndpointHelper
         return $"{baseUrl}/{relative}";
     }
 
-    public static IReadOnlyList<Uri> ModelCandidates(string endpoint, string? protocolId = null)
+    public static IReadOnlyList<Uri> StandardModelCandidates(Uri baseUri)
     {
-        if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var baseUri)
-            || (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
-            return [];
-
-        var path = baseUri.AbsolutePath.TrimEnd('/');
-        var geminiAction = GeminiActionSuffixPattern.Match(path);
-        if (geminiAction.Success)
-        {
-            path = path[..geminiAction.Index];
-        }
-        else
-        {
-            foreach (var analysisSuffix in new[] { "/chat/completions", "/responses", "/messages", "/interactions", "/models" })
-                if (path.EndsWith(analysisSuffix, StringComparison.OrdinalIgnoreCase))
-                {
-                    path = path[..^analysisSuffix.Length];
-                    break;
-                }
-        }
-
+        var path = StripKnownModelBaseSuffix(baseUri);
         var candidates = new List<string>();
-        if (protocolId is LlmProtocolIds.Gemini or LlmProtocolIds.GeminiInteractions)
+        if (VersionedModelBasePattern.IsMatch(path))
+            candidates.Add(path + "/models");
+        else
+            candidates.Add(path + "/v1/models");
+
+        var suffixes = new[] { "/api/anthropic", "/anthropic", "/claudecode", "/api/coding" };
+        foreach (var suffix in suffixes)
         {
-            if (VersionedModelBasePattern.IsMatch(path))
-                candidates.Add(path + "/models");
-            else
-            {
-                candidates.Add(path + "/v1beta/models");
-                candidates.Add(path + "/v1/models");
-                candidates.Add(path + "/models");
-            }
+            if (!path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var parentPath = path[..^suffix.Length].TrimEnd('/');
+            candidates.Add(VersionedModelBasePattern.IsMatch(parentPath)
+                ? parentPath + "/models"
+                : parentPath + "/v1/models");
+            candidates.Add(parentPath + "/models");
+            break;
         }
+
+        candidates.Add(path + "/models");
+        return candidates.Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(value => new UriBuilder(baseUri) { Path = value }.Uri)
+            .ToArray();
+    }
+
+    public static IReadOnlyList<Uri> GeminiModelCandidates(Uri baseUri)
+    {
+        var path = StripKnownModelBaseSuffix(baseUri);
+        var candidates = new List<string>();
+        if (VersionedModelBasePattern.IsMatch(path))
+            candidates.Add(path + "/models");
         else
         {
-            if (VersionedModelBasePattern.IsMatch(path))
-                candidates.Add(path + "/models");
-            else
-                candidates.Add(path + "/v1/models");
-
-            var suffixes = new[] { "/api/anthropic", "/anthropic", "/claudecode", "/api/coding" };
-            foreach (var suffix in suffixes)
-            {
-                if (!path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                var parentPath = path[..^suffix.Length].TrimEnd('/');
-                candidates.Add(VersionedModelBasePattern.IsMatch(parentPath)
-                    ? parentPath + "/models"
-                    : parentPath + "/v1/models");
-                candidates.Add(parentPath + "/models");
-                break;
-            }
-
+            candidates.Add(path + "/v1beta/models");
+            candidates.Add(path + "/v1/models");
             candidates.Add(path + "/models");
         }
 
         return candidates.Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(value => new UriBuilder(baseUri) { Path = value }.Uri)
             .ToArray();
+    }
+
+    private static string StripKnownModelBaseSuffix(Uri baseUri)
+    {
+        var path = baseUri.AbsolutePath.TrimEnd('/');
+        var geminiAction = GeminiActionSuffixPattern.Match(path);
+        if (geminiAction.Success)
+            return path[..geminiAction.Index];
+
+        foreach (var analysisSuffix in new[] { "/chat/completions", "/responses", "/messages", "/interactions", "/models" })
+        {
+            if (path.EndsWith(analysisSuffix, StringComparison.OrdinalIgnoreCase))
+                return path[..^analysisSuffix.Length];
+        }
+        return path;
     }
 }

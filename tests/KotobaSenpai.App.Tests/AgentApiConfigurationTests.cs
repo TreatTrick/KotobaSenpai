@@ -223,7 +223,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
         }));
         var settings = new SettingsService(FilePath);
         var registry = new LlmProtocolRegistry();
-        var service = new LlmConfigurationService(settings, new LlmConnectionDetector(new(settings, http), registry), new HttpLlmModelCatalog(http, registry));
+        var service = new LlmConfigurationService(settings, new LlmConnectionDetector(http, registry), new HttpLlmModelCatalog(http, registry));
         var result = await service.ExecuteAsync("models", Request with { Model = null });
         Assert.Equal(AgentResultCode.Ok, result.Code);
         Assert.Equal(2, result.Models.Count);
@@ -245,7 +245,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
         }));
         var settings = new SettingsService(FilePath);
         var registry = new LlmProtocolRegistry();
-        var service = new LlmConfigurationService(settings, new LlmConnectionDetector(new(settings, http), registry), new HttpLlmModelCatalog(http, registry));
+        var service = new LlmConfigurationService(settings, new LlmConnectionDetector(http, registry), new HttpLlmModelCatalog(http, registry));
         var result = await service.ExecuteAsync("models", new() { SchemaVersion = 1, Endpoint = "https://generativelanguage.googleapis.com", ApiKey = "gemini-secret" });
         Assert.Equal(AgentResultCode.Ok, result.Code);
         Assert.Equal("gemini-2.5-flash", Assert.Single(result.Models).Id);
@@ -308,7 +308,7 @@ public sealed class AgentApiConfigurationTests : IDisposable
     {
         var http = new HttpClient(handler);
         var registry = new LlmProtocolRegistry();
-        return new(settings, new LlmConnectionDetector(new(settings, http), registry), new HttpLlmModelCatalog(http, registry));
+        return new(settings, new LlmConnectionDetector(http, registry), new HttpLlmModelCatalog(http, registry));
     }
 
     public void Dispose()
