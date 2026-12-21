@@ -47,10 +47,6 @@ public sealed class PhraseAnalysisOrchestrator
 
     public SessionEpoch SessionEpoch => _sessionEpoch;
 
-    internal string CurrentExplanationLanguage => _explanationLanguage?.EffectiveLanguage ?? "English";
-
-    internal bool CurrentSentenceTranslationEnabled => _sentenceTranslation?.Enabled ?? true;
-
     /// <summary>Rebuilds successful cached annotations against the current OCR geometry without calling the provider.</summary>
     public PhraseAnalysisRun GetCachedAnalysis(Guid recognitionId, IReadOnlyList<OcrLine> lines)
         => GetCachedAnalysis(PrepareAnalysis(recognitionId, lines));
