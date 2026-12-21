@@ -661,7 +661,7 @@ public sealed class PhraseOrchestratorConcurrencyTests
         ISettingsService settings,
         FakeDiagnosticReporter? diagnostics = null)
     {
-        var phraseOrchestrator = new PhraseAnalysisOrchestrator(analyzer, new SentenceSegmenter(), new SentenceTokenBuilder(new CharTokenizer()));
+        var phraseOrchestrator = new PhraseAnalysisOrchestrator(analyzer, new SentenceSegmenter(), new SentenceTokenBuilder(new CharTokenizer(), new IdentitySpanResolver()));
         var overlay = new FakeOverlay();
         var recognizer = new FakeRecognizer();
         var service = new WordOverlayApplicationService(

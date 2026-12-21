@@ -1,4 +1,5 @@
 using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.TextAnalysis;
 using KotobaSenpai.Core.Tokenization;
 
 namespace KotobaSenpai.Core.PhraseAnalysis;
@@ -14,6 +15,7 @@ public sealed class PhraseAnalysisPlan
         long epoch,
         IReadOnlyList<OcrLine> lines,
         IReadOnlyList<SentenceSegment> segments,
+        IReadOnlyList<AnalyzedSegment> analyzedSegments,
         IReadOnlyList<PhraseAnalysisRequest> requests,
         string explanationLanguage = "English",
         bool includeSentenceTranslation = true)
@@ -22,6 +24,7 @@ public sealed class PhraseAnalysisPlan
         Epoch = epoch;
         Lines = lines.ToArray();
         Segments = segments.ToArray();
+        AnalyzedSegments = analyzedSegments.ToArray();
         Requests = requests.ToArray();
         ExplanationLanguage = explanationLanguage;
         IncludeSentenceTranslation = includeSentenceTranslation;
@@ -29,6 +32,7 @@ public sealed class PhraseAnalysisPlan
 
     public IReadOnlyList<OcrLine> Lines { get; }
     public IReadOnlyList<SentenceSegment> Segments { get; }
+    public IReadOnlyList<AnalyzedSegment> AnalyzedSegments { get; }
     internal Guid RecognitionId { get; }
     internal long Epoch { get; }
     internal IReadOnlyList<PhraseAnalysisRequest> Requests { get; }

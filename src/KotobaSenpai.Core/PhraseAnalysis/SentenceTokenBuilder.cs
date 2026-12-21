@@ -1,24 +1,22 @@
 using KotobaSenpai.Core.Dictionary;
 using KotobaSenpai.Core.Japanese;
-using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.TextAnalysis;
+using KotobaSenpai.Core.Tokenization;
 
 namespace KotobaSenpai.Core.PhraseAnalysis;
 
 /// <summary>
-/// Tokenizes a sentence segment's merged lines as one block so a word split across lines becomes a single token, producing
-/// sentence-level <see cref="SentenceTokenReference"/>s (each carrying all its line boxes) and local span summaries. Tokens
-/// that cannot be mapped to a character box are skipped (no word/underline is produced, and they don't enter the request).
+/// Builds sentence-level <see cref="SentenceTokenReference"/>s (each carrying all its line boxes) and local span summaries
+/// from a single-pass <see cref="LocalSegmentAnalyzer"/> result. Tokens that cannot be mapped to a character box are skipped.
 /// </summary>
 public sealed class SentenceTokenBuilder
 {
-    private readonly ITokenizer _tokenizer;
-    private readonly ITokenSpanResolver? _spanResolver;
+    private readonly LocalSegmentAnalyzer _analyzer;
 
     public SentenceTokenBuilder(ITokenizer tokenizer, ITokenSpanResolver? spanResolver = null)
     {
-        _tokenizer = tokenizer ?? throw new ArgumentNullException(nameof(tokenizer));
-        _spanResolver = spanResolver;
+        _analyzer = new LocalSegmentAnalyzer(tokenizer, spanResolver);
     }
 
     public sealed record SegmentTokens(
@@ -26,60 +24,59 @@ public sealed class SentenceTokenBuilder
         IReadOnlyList<LocalSpanSummary> LocalSpans);
 
     public SegmentTokens Build(IReadOnlyList<OcrLine> lines, SentenceSegment segment)
+        => Build(AnalyzeSegment(lines, segment));
+
+    internal AnalyzedSegment AnalyzeSegment(IReadOnlyList<OcrLine> lines, SentenceSegment segment)
+        => _analyzer.Analyze(lines, segment);
+
+    internal IReadOnlyList<SentenceTokenReference> BuildReferencesOnly(IReadOnlyList<OcrLine> lines, SentenceSegment segment)
+        => BuildReferences(_analyzer.TokenizeOnly(lines, segment));
+
+    internal static SegmentTokens Build(AnalyzedSegment analyzed)
     {
-        ArgumentNullException.ThrowIfNull(lines);
-        ArgumentNullException.ThrowIfNull(segment);
+        ArgumentNullException.ThrowIfNull(analyzed);
 
-        var block = segment.LineIndices.Select(lineIndex => lines[lineIndex]).ToArray();
-        var splitTokens = LineBlockTokenizer.Tokenize(_tokenizer, block);
+        var references = BuildReferences(analyzed.Tokens);
+        var referenceIdByIndex = new Dictionary<int, SentenceTokenId>(references.Count);
+        for (var i = 0; i < references.Count; i++)
+            referenceIdByIndex[analyzed.Tokens[i].TokenIndex] = references[i].Id;
 
-        var references = new List<SentenceTokenReference>();
-        // Keyed by value so a resolver returning equivalent (not identical) token instances still maps; identical duplicate
-        // values in one segment are vanishingly rare and spans are contiguous, so the last-id fallback is acceptable.
-        var idByToken = new Dictionary<Token, SentenceTokenId>();
-        var sentenceIndex = 0;
-        for (int i = 0; i < splitTokens.Count; i++)
+        var localSpans = new List<LocalSpanSummary>(analyzed.Spans.Count);
+        foreach (var analyzedSpan in analyzed.Spans)
         {
-            var st = splitTokens[i];
-            var boxes = st.Segments.SelectMany(s => s.Boxes).ToArray();
-            if (boxes.Length == 0)
-                continue; // no character box, skip
-            var reference = new SentenceTokenReference(
-                sentenceIndex,
-                st.Segments[0].LineIndex,
-                i,
-                st.Token.StartOffset,
-                st.Token,
-                boxes,
-                st.Segments);
-            references.Add(reference);
-            idByToken[st.Token] = reference.Id;
-            sentenceIndex++;
-        }
-
-        var localSpans = new List<LocalSpanSummary>();
-        if (_spanResolver is not null)
-        {
-            foreach (var span in _spanResolver.Resolve(splitTokens.Select(st => st.Token).ToArray()))
+            var span = analyzedSpan.Span;
+            var spanIds = analyzedSpan.TokenIndices
+                .Select(tokenIndex => referenceIdByIndex[tokenIndex])
+                .ToArray();
+            localSpans.Add(new LocalSpanSummary(span.Surface, span.Reading, span.LookupKey, spanIds, span.PitchAccents)
             {
-                var spanIds = span.Tokens
-                    .Where(token => idByToken.TryGetValue(token, out _))
-                    .Select(token => idByToken[token])
-                    .ToArray();
-                if (spanIds.Length == 0)
-                    continue;
-                localSpans.Add(new LocalSpanSummary(span.Surface, span.Reading, span.LookupKey, spanIds, span.PitchAccents)
-                {
-                    SpanIndex = localSpans.Count,
-                    HasOverriddenReading = span.HasOverriddenReading,
-                    LocalPos = ExtractLocalPos(span),
-                    CandidateReadings = ExtractCandidateReadings(span),
-                    SkipLlmWordMeaning = IsBasicFunctionalWord(span),
-                });
-            }
+                SpanIndex = analyzedSpan.SpanIndex,
+                HasOverriddenReading = span.HasOverriddenReading,
+                LocalPos = ExtractLocalPos(span),
+                CandidateReadings = ExtractCandidateReadings(span),
+                SkipLlmWordMeaning = IsBasicFunctionalWord(span),
+            });
         }
 
         return new SegmentTokens(references, localSpans);
+    }
+
+    private static List<SentenceTokenReference> BuildReferences(IReadOnlyList<AnalyzedToken> analyzedTokens)
+    {
+        var references = new List<SentenceTokenReference>(analyzedTokens.Count);
+        foreach (var token in analyzedTokens)
+        {
+            references.Add(new SentenceTokenReference(
+                token.TokenIndex,
+                token.LineIndex,
+                token.BlockTokenIndex,
+                token.Token.StartOffset,
+                token.Token,
+                token.Boxes,
+                token.Segments));
+        }
+
+        return references;
     }
 
     /// <summary>

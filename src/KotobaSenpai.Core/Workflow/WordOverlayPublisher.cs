@@ -34,7 +34,7 @@ internal sealed class WordOverlayPublisher(
     {
         // First regroup characters into words in the frame coordinate system, then map each word's union box to screen.
         var analysis = phraseOrchestrator.PrepareAnalysis(recognitionId, result.Lines);
-        var screenWords = grouping.Group(analysis.Lines, analysis.Segments)
+        var screenWords = grouping.Group(analysis.AnalyzedSegments)
             .Select(word =>
             {
                 var map = (ScreenRect rect) =>

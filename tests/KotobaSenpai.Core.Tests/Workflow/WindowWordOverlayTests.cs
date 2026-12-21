@@ -78,13 +78,14 @@ public sealed class WindowWordOverlayTests
     {
         var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 200, 100));
         var overlay = new FakeOverlay();
+        var tokenizer = new StubTokenizer(new TokenSpec("日", 0));
+        var segmenter = new SentenceSegmenter();
+        var spanResolver = new StubSpanResolver(new LookupSpan([Token("日")], "日", []));
         var service = new WordOverlayApplicationService(
             new FakeRecognizer(),
-            new WordGroupingService(
-                new StubTokenizer(new TokenSpec("日", 0)),
-                new SentenceSegmenter(),
-                new StubSpanResolver(new LookupSpan([Token("日")], "日", []))),
-            overlay, KotobaSenpai.TestSupport.PhraseAnalysisStub.Create());
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
+            overlay,
+            new PhraseAnalysisOrchestrator(new RecordingPhraseAnalyzer(), segmenter, new SentenceTokenBuilder(tokenizer, spanResolver)));
 
         var result = await service.RecognizeAndShowAsync(target);
 
@@ -102,13 +103,14 @@ public sealed class WindowWordOverlayTests
         var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 200, 100));
         var overlay = new FakeOverlay();
         var entry = new DictionaryEntry("日", "にち", []);
+        var tokenizer = new StubTokenizer(new TokenSpec("日", 0));
+        var segmenter = new SentenceSegmenter();
+        var spanResolver = new StubSpanResolver(new LookupSpan([Token("日")], "日", [entry]));
         var service = new WordOverlayApplicationService(
             new FakeRecognizer(),
-            new WordGroupingService(
-                new StubTokenizer(new TokenSpec("日", 0)),
-                new SentenceSegmenter(),
-                new StubSpanResolver(new LookupSpan([Token("日")], "日", [entry]))),
-            overlay, KotobaSenpai.TestSupport.PhraseAnalysisStub.Create());
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
+            overlay,
+            new PhraseAnalysisOrchestrator(new RecordingPhraseAnalyzer(), segmenter, new SentenceTokenBuilder(tokenizer, spanResolver)));
 
         await service.RecognizeAndShowAsync(target);
 
@@ -143,13 +145,14 @@ public sealed class WindowWordOverlayTests
         var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 400, 200));
         var overlay = new FakeOverlay();
         var analyzer = new RecordingPhraseAnalyzer();
+        var spanResolver = new PassThroughSpanResolver();
         var orchestrator = new PhraseAnalysisOrchestrator(
             analyzer,
             tokenBuilder: new SentenceTokenBuilder(new MapTokensTokenizer(new Dictionary<string, IReadOnlyList<Token>>
             {
                 ["日本語"] = [KnownToken("日本語", "日本語", "名詞", 0)],
                 ["䶮爩"] = [UnknownToken("䶮爩", 0)],
-            })));
+            }), spanResolver));
 
         var recognizer = new MultiLineRecognizer(
         [
@@ -197,14 +200,14 @@ public sealed class WindowWordOverlayTests
         [
             Line("日", confidence: 0.56f, y: 10, height: 10),
         ]);
+        var tokenizer = new StubTokenizer(new TokenSpec("日", 0));
+        var segmenter = new SentenceSegmenter();
+        var spanResolver = new StubSpanResolver(new LookupSpan([Token("日")], "日", []));
         var service = new WordOverlayApplicationService(
             recognizer,
-            new WordGroupingService(
-                new StubTokenizer(new TokenSpec("日", 0)),
-                new SentenceSegmenter(),
-                new StubSpanResolver(new LookupSpan([Token("日")], "日", []))),
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
             overlay,
-            KotobaSenpai.TestSupport.PhraseAnalysisStub.Create(),
+            new PhraseAnalysisOrchestrator(new RecordingPhraseAnalyzer(), segmenter, new SentenceTokenBuilder(tokenizer, spanResolver)),
             new WordOverlayWorkflowOptions(LineAuthenticityFilter: null));
 
         var result = await service.RecognizeAndShowAsync(target);

@@ -1,5 +1,6 @@
 using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.TextAnalysis;
 using KotobaSenpai.Core.Tokenization;
 
 namespace KotobaSenpai.Core.PhraseAnalysis;
@@ -17,14 +18,24 @@ internal sealed class SentenceBlockLayout(
         IReadOnlyList<PhraseAnalysisRequest> boundaries, string language, bool translation)
     {
         var (layout, segments) = PreserveCompletedBlocks(OcrTextNormalizer.RemoveStrayLineSeparators(lines), boundaries);
-        return new PhraseAnalysisPlan(recognitionId, epoch, layout, segments,
-            BuildRequests(recognitionId, layout, segments, boundaries, language, translation),
+        var analyzedSegments = new AnalyzedSegment[segments.Count];
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var segment = segments[i];
+            var segmentText = string.Concat(segment.LineIndices.Select(lineIndex => layout[lineIndex].Text));
+            analyzedSegments[i] = JapaneseText.ContainsJapanese(segmentText)
+                ? _tokenBuilder.AnalyzeSegment(layout, segment)
+                : new AnalyzedSegment(segment, segmentText, [], []);
+        }
+
+        return new PhraseAnalysisPlan(recognitionId, epoch, layout, segments, analyzedSegments,
+            BuildRequests(recognitionId, analyzedSegments, boundaries, language, translation),
             language,
             translation);
     }
 
-    private IReadOnlyList<PhraseAnalysisRequest> BuildRequests(Guid recognitionId, IReadOnlyList<OcrLine> lines,
-        IReadOnlyList<SentenceSegment> segments, IReadOnlyList<PhraseAnalysisRequest> previous,
+    private IReadOnlyList<PhraseAnalysisRequest> BuildRequests(Guid recognitionId,
+        IReadOnlyList<AnalyzedSegment> analyzedSegments, IReadOnlyList<PhraseAnalysisRequest> previous,
         string language, bool translation)
     {
         // One snapshot per prepared frame: it both decides what to omit from the prompt and what to synthesize locally.
@@ -34,13 +45,13 @@ internal sealed class SentenceBlockLayout(
         var glossaryResolved = false;
 
         var requests = new List<PhraseAnalysisRequest>();
-        foreach (var segment in segments)
+        foreach (var analyzed in analyzedSegments)
         {
-            var segmentText = string.Concat(segment.LineIndices.Select(i => lines[i].Text));
+            var segmentText = analyzed.SegmentText;
             if (!JapaneseText.ContainsJapanese(segmentText))
                 continue;
 
-            var segmentTokens = _tokenBuilder.Build(lines, segment);
+            var segmentTokens = SentenceTokenBuilder.Build(analyzed);
             if (segmentTokens.References.Count == 0)
                 continue;
 
@@ -51,6 +62,7 @@ internal sealed class SentenceBlockLayout(
                     basicGlossary = entries;
             }
 
+            var segment = analyzed.Segment;
             // Compare against the original analysis so successive one-character edits cannot drift indefinitely.
             var prior = previous.FirstOrDefault(item => item.SegmentId == segment.SegmentId
                 && item.ExplanationLanguage == language && item.IncludeSentenceTranslation == translation

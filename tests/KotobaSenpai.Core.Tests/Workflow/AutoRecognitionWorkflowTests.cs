@@ -595,6 +595,36 @@ public sealed class AutoRecognitionWorkflowTests
         Assert.Equal(amountWords[0].SpanPitch, session.WordMeanings[0].SpanPitch);
     }
 
+    [Fact]
+    public async Task PreparesFrameWithSingleTokenizationAndSpanResolutionPerSegment()
+    {
+        const string firstSentence = "あいう。";
+        const string secondSentence = "かきく。";
+        var tokenizer = new CountingTokenizer();
+        var spanResolver = new CountingSpanResolver();
+        var segmenter = new SentenceSegmenter();
+        var overlay = new RecordingOverlay();
+        var analyzer = new StaticAnalyzer();
+        using var service = new WordOverlayApplicationService(
+            new SequencedRecognizer([Line(firstSentence)], [Line(firstSentence), Line(secondSentence, 30)]),
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
+            overlay,
+            new PhraseAnalysisOrchestrator(analyzer, segmenter, new SentenceTokenBuilder(tokenizer, spanResolver)));
+
+        await service.RecognizeAndShowAsync(Target());
+        Assert.Equal(1, tokenizer.CallCount);
+        Assert.Equal(1, spanResolver.CallCount);
+
+        tokenizer.Reset();
+        spanResolver.Reset();
+        await service.RecognizeChangedAndShowAsync(Target());
+
+        // Boundary matching tokenizes the whole frame once without resolving spans;
+        // each of the two resulting segments is tokenized and span-resolved once (never twice).
+        Assert.Equal(3, tokenizer.CallCount);
+        Assert.Equal(2, spanResolver.CallCount);
+    }
+
     private sealed class RecordingAccentDictionary(bool includeEntries = true) : IPitchAccentDictionary
     {
         public List<IReadOnlyCollection<(string, string)>> Batches { get; } = [];
@@ -768,5 +798,37 @@ public sealed class AutoRecognitionWorkflowTests
     {
         public IReadOnlyList<LookupSpan> Resolve(IReadOnlyList<Token> tokens)
             => tokens.Select(token => new LookupSpan([token], token.Surface, [])).ToArray();
+    }
+
+    private sealed class CountingTokenizer : ITokenizer
+    {
+        private readonly CharTokenizer _inner = new();
+        public int CallCount { get; private set; }
+        public void Reset() => CallCount = 0;
+
+        public IReadOnlyList<Token> Tokenize(string? text)
+        {
+            CallCount++;
+            return _inner.Tokenize(text);
+        }
+    }
+
+    private sealed class CountingSpanResolver : ITokenSpanResolver
+    {
+        private readonly IdentitySpanResolver _inner = new();
+        public int CallCount { get; private set; }
+        public void Reset() => CallCount = 0;
+
+        public IReadOnlyList<LookupSpan> Resolve(IReadOnlyList<Token> tokens)
+        {
+            CallCount++;
+            return _inner.Resolve(tokens);
+        }
+    }
+
+    private sealed class StaticAnalyzer : ILlmPhraseAnalyzer
+    {
+        public Task<PhraseAnalysisResult> AnalyzeAsync(PhraseAnalysisRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, []));
     }
 }

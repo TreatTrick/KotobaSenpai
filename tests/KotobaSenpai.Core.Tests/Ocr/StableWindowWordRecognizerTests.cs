@@ -150,6 +150,7 @@ public sealed class StableWindowWordRecognizerTests
     private sealed class Grouping : IOcrWordGroupingService
     {
         public IReadOnlyList<GroupedWord> Group(IReadOnlyList<OcrLine> lines, IReadOnlyList<SentenceSegment>? segments = null) => [];
+        public IReadOnlyList<GroupedWord> Group(IReadOnlyList<KotobaSenpai.Core.TextAnalysis.AnalyzedSegment> segments) => [];
     }
     private sealed class Overlay : IOverlayRenderer
     {
