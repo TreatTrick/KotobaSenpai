@@ -1,5 +1,6 @@
-using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Japanese;
+using KotobaSenpai.Core.Tokenization;
+
 namespace KotobaSenpai.Core.PhraseAnalysis;
 
 /// <summary>
@@ -16,16 +17,10 @@ public sealed record WordMeaningView(
     public string? SegmentId { get; init; }
     public int? SpanIndex { get; init; }
     public bool HasOverriddenReading { get; init; }
-    public SpanPitch? SpanPitch { get; init; }
-    public WordPitchReference? WordPitch { get; init; }
-    public IReadOnlyList<PitchAccentSummary> CorrectedPitchAccents { get; init; } = Array.Empty<PitchAccentSummary>();
     public LexicalPitch? LexicalPitch { get; init; }
 
-    public LexicalPitch EffectiveLexicalPitch => LexicalPitch ?? BuildLegacyLexicalPitch();
+    public LexicalPitch EffectiveLexicalPitch
+        => LexicalPitch ?? (HasOverriddenReading ? LexicalPitch.Empty : LexicalPitchProjection.FromTokenAccents(PitchAccents));
 
     public string PitchAccentText => EffectiveLexicalPitch.FormatNotation();
-
-    private LexicalPitch BuildLegacyLexicalPitch()
-        => LexicalPitchProjection.Build(Headword, SpanPitch, HasOverriddenReading, WordPitch, CorrectedPitchAccents, PitchAccents);
-
 }

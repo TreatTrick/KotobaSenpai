@@ -264,7 +264,7 @@ public sealed class OverlayAnnotationLayerTests
         var hanaPopup = PhrasePopupViewModel.ForWord(
             new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("花", "はな", "名詞", "flower", "noun", [])
             {
-                SpanPitch = odakaWords[0].SpanPitch,
+                LexicalPitch = odakaWords[0].GetLexicalPitch(),
             });
         Assert.Equal("②", hanaPopup.PitchMarker);
         Assert.Contains("LH↓", hanaPopup.Pitch);
@@ -370,13 +370,11 @@ public sealed class OverlayAnnotationLayerTests
             new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("頭を垂れた", "こうべをたれた", "Expression", "Bowed head", "")
             {
                 HasOverriddenReading = true,
-                WordPitch = new("頭", "こうべ", [0, 3]),
-                CorrectedPitchAccents =
+                LexicalPitch = new LexicalPitch(
                 [
-                    new("頭", "こうべ", 0, 0, "[0] LHH"),
-                    new("を", "を", 1, null, null),
-                    new("垂れた", "たれた", 2, 1, "[1] H↓LL"),
-                ],
+                    new("頭", "こうべ", [0, 3]),
+                    new("垂れた", "たれた", [1]),
+                ], ShowComponentsWhenDistinct: true),
             });
         Assert.Collection(popup.Words,
             head =>
@@ -499,7 +497,7 @@ public sealed class OverlayAnnotationLayerTests
         var eigaPopup = PhrasePopupViewModel.ForWord(
             new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("映画", "えいが", "Noun", "movie", "", [])
             {
-                SpanPitch = eigaTekiNi[0].SpanPitch,
+                LexicalPitch = eigaTekiNi[0].GetLexicalPitch(),
             });
         Assert.Equal("①", eigaPopup.PitchMarker);
         Assert.Contains("H↓LL", eigaPopup.Pitch);
@@ -544,7 +542,7 @@ public sealed class OverlayAnnotationLayerTests
         var hanaPopup = PhrasePopupViewModel.ForWord(
             new KotobaSenpai.Core.PhraseAnalysis.WordMeaningView("花", "はな", "Noun", "flower", "", [])
             {
-                SpanPitch = hanaNo[0].SpanPitch,
+                LexicalPitch = hanaNo[0].GetLexicalPitch(),
             });
         Assert.Equal("②", hanaPopup.PitchMarker);
         Assert.Contains("LH↓", hanaPopup.Pitch);
