@@ -17,12 +17,6 @@ public sealed class OpenAiResponsesProtocol : ILlmProtocol
     public void ApplyAuthentication(HttpRequestMessage request, string apiKey)
         => request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
 
-    public string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation = true)
-        => BuildBody(new LlmRequestOptions(systemPrompt, userContent, model)
-        {
-            IncludeSentenceTranslation = includeSentenceTranslation,
-        });
-
     public string BuildBody(LlmRequestOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -57,27 +51,7 @@ public sealed class OpenAiResponsesProtocol : ILlmProtocol
         return OpenAiReasoningEffort.Downgrade(options.Tuning);
     }
 
-    public JsonElement ExtractGroupsJson(string envelopeJson)
-        => ExtractContentRoot(envelopeJson, out _).GetProperty("groups");
-
-    public JsonElement ExtractWordsJson(string envelopeJson)
-        => GetWords(ExtractContentRoot(envelopeJson, out _));
-
-    public string? ExtractTranslation(string envelopeJson)
-        => PhraseResponseParser.ParseTranslation(ExtractContentRoot(envelopeJson, out _));
-
-    public (JsonElement Groups, JsonElement Words, string? Translation, string? RecoveryNote) ExtractPayload(
-        string envelopeJson, bool includeSentenceTranslation)
-    {
-        var root = ExtractContentRoot(envelopeJson, out var recoveryNote);
-        return (root.GetProperty("groups"), GetWords(root),
-            includeSentenceTranslation ? PhraseResponseParser.ParseTranslation(root) : null, recoveryNote);
-    }
-
-    private static JsonElement GetWords(JsonElement root)
-        => root.TryGetProperty("words", out var words) ? words : JsonSerializer.SerializeToElement(Array.Empty<object>());
-
-    private static JsonElement ExtractContentRoot(string envelopeJson, out string? recoveryNote)
+    public JsonElement ExtractContentRoot(string envelopeJson, out string? recoveryNote)
     {
         using var doc = JsonDocument.Parse(envelopeJson);
         foreach (var item in doc.RootElement.GetProperty("output").EnumerateArray())

@@ -1,32 +1,28 @@
 using KotobaSenpai.Core.Diagnostics;
+using KotobaSenpai.Core.Llm;
+using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.PhraseAnalysis;
-using System.Collections.Concurrent;
+using KotobaSenpai.Core.Settings;
 using System.Net.Http;
 using System.Text.Json;
-using KotobaSenpai.Core.Logging;
-using KotobaSenpai.Core.Settings;
-using KotobaSenpai.Core.Llm;
 
 namespace KotobaSenpai.Platform.Windows.Llm;
 
 /// <summary>
 /// Protocol-agnostic adapter for <see cref="ILlmPhraseAnalyzer"/>. BYOK settings are read via <see cref="ISettingsService"/>;
-/// transport, protocol resolution, authentication, error mapping, cancellation/timeout live here; the request/response envelope is handed to the
-/// selected <see cref="ILlmProtocol"/>. Skips the call when no key is configured. Cancellation/timeout/transport/refusal/
-/// malformed JSON are all mapped to retryable diagnostics rather than thrown through the recognition flow.
+/// transport, route memory, authentication, and compatibility downgrades are owned by <see cref="LlmRequestDispatcher"/>;
+/// semantic content is built by <see cref="PhrasePromptBuilder"/>. Cancellation/timeout/transport/refusal/malformed JSON
+/// are mapped to retryable diagnostics rather than thrown through the recognition flow.
 /// </summary>
 public sealed class LlmPhraseAnalyzer : ILlmPhraseAnalyzer
 {
     private readonly ISettingsService _settings;
-    private readonly HttpClient _http;
     private readonly ILlmProtocol? _fixedProtocol;
-    private readonly LlmProtocolRegistry _protocolRegistry;
     private readonly PhrasePromptBuilder _promptBuilder;
     private readonly PhraseResponseParser _parser;
     private readonly IDiagnosticReporter? _diagnostics;
     private readonly ILogger? _logger;
-    private readonly ConcurrentDictionary<(string ProtocolId, string ConfiguredEndpoint, string Model), Uri> _preferredEndpoints = new();
-    private readonly ConcurrentDictionary<(string ProtocolId, string ConfiguredEndpoint, string Model), LlmProtocolTuning> _acceptedTuning = new();
+    private readonly LlmRequestDispatcher _dispatcher;
 
     public LlmPhraseAnalyzer(
         ISettingsService settings,
@@ -37,11 +33,30 @@ public sealed class LlmPhraseAnalyzer : ILlmPhraseAnalyzer
         IDiagnosticReporter? diagnostics = null,
         ILogger? logger = null,
         LlmProtocolRegistry? protocolRegistry = null)
+        : this(
+            settings,
+            new LlmRequestDispatcher(httpClient ?? throw new ArgumentNullException(nameof(httpClient)),
+                protocolRegistry ?? new LlmProtocolRegistry(), logger),
+            protocol,
+            promptBuilder,
+            parser,
+            diagnostics,
+            logger)
+    {
+    }
+
+    public LlmPhraseAnalyzer(
+        ISettingsService settings,
+        LlmRequestDispatcher dispatcher,
+        ILlmProtocol? protocol = null,
+        PhrasePromptBuilder? promptBuilder = null,
+        PhraseResponseParser? parser = null,
+        IDiagnosticReporter? diagnostics = null,
+        ILogger? logger = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _http = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _fixedProtocol = protocol;
-        _protocolRegistry = protocolRegistry ?? new LlmProtocolRegistry();
         _promptBuilder = promptBuilder ?? new PhrasePromptBuilder();
         _parser = parser ?? new PhraseResponseParser();
         _diagnostics = diagnostics;
@@ -53,68 +68,60 @@ public sealed class LlmPhraseAnalyzer : ILlmPhraseAnalyzer
         CancellationToken cancellationToken = default)
         => AnalyzeAsync(request, LlmConfiguration.Read(_settings), cancellationToken);
 
-    public async Task<PhraseAnalysisResult> AnalyzeAsync(
+    public Task<PhraseAnalysisResult> AnalyzeAsync(
         PhraseAnalysisRequest request,
         LlmConfiguration configuration,
-        CancellationToken cancellationToken = default,
-        bool singleEndpoint = false)
+        CancellationToken cancellationToken = default)
+        => AnalyzeCoreAsync(request, configuration, bypassRouteCache: false, cancellationToken);
+
+    internal Task<PhraseAnalysisResult> ProbeSingleEndpointAsync(
+        PhraseAnalysisRequest request,
+        LlmConfiguration configuration,
+        CancellationToken cancellationToken = default)
+        => AnalyzeCoreAsync(request, configuration, bypassRouteCache: true, cancellationToken);
+
+    private async Task<PhraseAnalysisResult> AnalyzeCoreAsync(
+        PhraseAnalysisRequest request,
+        LlmConfiguration configuration,
+        bool bypassRouteCache,
+        CancellationToken cancellationToken)
     {
-        var (protocolId, endpoint, apiKey, model) = configuration;
-        if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(endpoint) || string.IsNullOrWhiteSpace(model))
-            return new PhraseAnalysisResult(PhraseAnalysisOutcome.NoKey, [], null);
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri)
-            || (endpointUri.Scheme != Uri.UriSchemeHttp && endpointUri.Scheme != Uri.UriSchemeHttps))
-            return new PhraseAnalysisResult(PhraseAnalysisOutcome.NoKey, [], null);
-
-        var protocol = _fixedProtocol ?? _protocolRegistry.Resolve(protocolId);
-
-        string systemPrompt, userContent;
-        try
-        {
-            (systemPrompt, userContent) = _promptBuilder.Build(request, protocol.PromptProfile);
-        }
-        catch (RequestTooLargeException ex)
-        {
-            return new PhraseAnalysisResult(PhraseAnalysisOutcome.InvalidResponse, [], ex.Message);
-        }
-
-        var route = (LlmProtocolIds.Normalize(protocolId), endpoint, model);
-        var candidates = singleEndpoint ? [endpointUri] : protocol.GetAnalysisCandidates(endpointUri, model);
-        if (!singleEndpoint && _preferredEndpoints.TryGetValue(route, out var preferred)
-            && candidates.Contains(preferred) && candidates[0] != preferred)
-            candidates = [preferred, .. candidates.Where(candidate => candidate != preferred)];
-
-        // Start from the request shape this route already accepted, so a previously rejected optional field is never
-        // sent again on the happy path. Single-endpoint probes always start from the protocol default so a learned
-        // downgrade cannot make a probe pass while the real analysis path would have failed.
-        var initialTuning = !singleEndpoint && _acceptedTuning.TryGetValue(route, out var cachedTuning)
-            ? cachedTuning
-            : LlmProtocolTuning.Default;
-        var dispatch = await new LlmRequestDispatcher(_logger).SendAsync(
-            protocol,
-            _http,
+        string? promptError = null;
+        var dispatch = await _dispatcher.SendAsync(
             configuration,
-            new LlmRequestOptions(systemPrompt, userContent, model)
+            _fixedProtocol,
+            profile =>
             {
-                IncludeSentenceTranslation = request.IncludeSentenceTranslation,
+                try
+                {
+                    var (systemPrompt, userContent) = _promptBuilder.Build(request, profile);
+                    return new LlmRequestOptions(systemPrompt, userContent, configuration.Model)
+                    {
+                        IncludeSentenceTranslation = request.IncludeSentenceTranslation,
+                    };
+                }
+                catch (RequestTooLargeException ex)
+                {
+                    promptError = ex.Message;
+                    return null;
+                }
             },
-            candidates,
-            initialTuning,
-            singleEndpoint,
-            (candidate, requestBody, responseBody, statusCode, _) =>
+            bypassRouteCache,
+            (_, requestBody, responseBody, _, _) =>
             {
                 _diagnostics?.RecordLlmExchange(request.RecognitionId, request.SegmentId, requestBody, responseBody,
                     "[]", "[]");
-                if (!singleEndpoint
-                    && statusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.MethodNotAllowed)
-                    _preferredEndpoints.TryRemove(new(route, candidate));
             },
             cancellationToken).ConfigureAwait(false);
+
+        if (promptError is not null)
+            return new PhraseAnalysisResult(PhraseAnalysisOutcome.InvalidResponse, [], promptError);
 
         if (dispatch.Status != LlmRequestDispatcher.Status.Accepted)
         {
             return dispatch.Status switch
             {
+                LlmRequestDispatcher.Status.InvalidConfiguration => new PhraseAnalysisResult(PhraseAnalysisOutcome.NoKey, [], null),
                 LlmRequestDispatcher.Status.Timeout => new PhraseAnalysisResult(PhraseAnalysisOutcome.Timeout, [], null),
                 LlmRequestDispatcher.Status.Cancelled => new PhraseAnalysisResult(PhraseAnalysisOutcome.Cancelled, [], null),
                 LlmRequestDispatcher.Status.TransportError =>
@@ -128,10 +135,10 @@ public sealed class LlmPhraseAnalyzer : ILlmPhraseAnalyzer
             };
         }
 
+        var protocol = dispatch.Protocol!;
         var envelope = dispatch.Envelope!;
         var body = dispatch.RequestBody ?? string.Empty;
         var acceptedEndpoint = dispatch.Endpoint;
-        var acceptedTuning = dispatch.Tuning;
         _logger?.LogInformation("LLM {0} ({1}) returned {2} from {3} in {4} ms",
             request.SegmentId, protocol.PromptProfile, dispatch.StatusCode ?? 0,
             acceptedEndpoint?.GetLeftPart(UriPartial.Path) ?? "<none>", dispatch.ElapsedMilliseconds);
@@ -155,19 +162,21 @@ public sealed class LlmPhraseAnalyzer : ILlmPhraseAnalyzer
         }
         catch (Exception ex) when (ex is PhraseResponseException or JsonException or KeyNotFoundException or InvalidOperationException or ArgumentNullException)
         {
-            // Protocol envelope or group structure mismatch (missing field / null text / non-JSON) → retryable warning, not thrown through the recognition flow.
+            // Protocol envelope or group structure mismatch (missing field / null text / non-JSON) -> retryable warning, not thrown through the recognition flow.
             _diagnostics?.RecordLlmExchange(request.RecognitionId, request.SegmentId, body, envelope, groupsJson, wordsJson);
             return new PhraseAnalysisResult(PhraseAnalysisOutcome.MalformedJson, [], ex.Message);
         }
 
-        if (!singleEndpoint && acceptedEndpoint is not null)
-            _preferredEndpoints[route] = acceptedEndpoint;
-        // Remember the request shape this route accepted so later requests succeed in a single round trip.
-        if (!singleEndpoint)
-            _acceptedTuning[route] = acceptedTuning;
+        if (!bypassRouteCache)
+            _dispatcher.RememberAcceptedRoute(configuration, acceptedEndpoint, dispatch.Tuning);
 
         // Capture the raw request/response and extracted arrays with one shared exchange stamp for offline inspection.
         _diagnostics?.RecordLlmExchange(request.RecognitionId, request.SegmentId, body, envelope, groupsJson, wordsJson);
-        return new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, groups, null) { Words = words, Translation = translation, Endpoint = acceptedEndpoint?.AbsoluteUri };
+        return new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, groups, null)
+        {
+            Words = words,
+            Translation = translation,
+            Endpoint = acceptedEndpoint?.AbsoluteUri,
+        };
     }
 }

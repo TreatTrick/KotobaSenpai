@@ -11,7 +11,7 @@ namespace KotobaSenpai.Platform.Windows.Llm;
 /// (e.g. a surface echoed next to the id) is skipped with a warning instead of failing the parse — Core drops groups
 /// that end up with empty parts. Semantic validation such as token ownership/order is the Core orchestrator's job.
 /// Envelope extraction (where each protocol reads the structured output) is handled by
-/// <see cref="ILlmProtocol.ExtractGroupsJson"/>; this only does field validation. Optional fields (confidence/reason)
+/// <see cref="ILlmProtocol.ExtractContentRoot"/>; this only does field validation. Optional fields (confidence/reason)
 /// are ignored.
 /// </summary>
 public sealed class PhraseResponseParser

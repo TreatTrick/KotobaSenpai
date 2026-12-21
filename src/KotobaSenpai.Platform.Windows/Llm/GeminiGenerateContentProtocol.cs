@@ -21,59 +21,44 @@ public sealed class GeminiGenerateContentProtocol : ILlmProtocol
     public IReadOnlyList<Uri> GetAnalysisCandidates(Uri endpoint, string model)
         => LlmEndpointHelper.GeminiAnalysisCandidates(endpoint, model);
 
+    public IReadOnlyList<Uri> GetModelCandidates(Uri endpoint)
+        => LlmEndpointHelper.GeminiModelCandidates(endpoint);
+
     public void ApplyAuthentication(HttpRequestMessage request, string apiKey)
         => request.Headers.Add("x-goog-api-key", apiKey);
 
-    public string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation = true)
+    public string BuildBody(LlmRequestOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+
         var generationConfig = new JsonObject
         {
             ["temperature"] = 0.0,
             ["maxOutputTokens"] = 4096,
             ["responseMimeType"] = "application/json",
-            ["responseJsonSchema"] = PhraseGroupSchema.ForRequest(includeSentenceTranslation),
+            ["responseJsonSchema"] = PhraseGroupSchema.ForRequest(options.IncludeSentenceTranslation),
         };
-        if (GeminiThinkingConfig.BuildGenerateContentThinkingConfig(model) is { } thinkingConfig)
+        if (GeminiThinkingConfig.BuildGenerateContentThinkingConfig(options.Model) is { } thinkingConfig)
             generationConfig["thinkingConfig"] = thinkingConfig;
 
         var payload = new JsonObject
         {
             ["systemInstruction"] = new JsonObject
             {
-                ["parts"] = new JsonArray(new JsonObject { ["text"] = systemPrompt }),
+                ["parts"] = new JsonArray(new JsonObject { ["text"] = options.SystemPrompt }),
             },
             ["contents"] = new JsonArray(
                 new JsonObject
                 {
                     ["role"] = "user",
-                    ["parts"] = new JsonArray(new JsonObject { ["text"] = userContent }),
+                    ["parts"] = new JsonArray(new JsonObject { ["text"] = options.UserContent }),
                 }),
             ["generationConfig"] = generationConfig,
         };
         return payload.ToJsonString(new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }
 
-    public JsonElement ExtractGroupsJson(string envelopeJson)
-        => ExtractContentRoot(envelopeJson, out _).GetProperty("groups");
-
-    public JsonElement ExtractWordsJson(string envelopeJson)
-        => GetWords(ExtractContentRoot(envelopeJson, out _));
-
-    public string? ExtractTranslation(string envelopeJson)
-        => PhraseResponseParser.ParseTranslation(ExtractContentRoot(envelopeJson, out _));
-
-    public (JsonElement Groups, JsonElement Words, string? Translation, string? RecoveryNote) ExtractPayload(
-        string envelopeJson, bool includeSentenceTranslation)
-    {
-        var root = ExtractContentRoot(envelopeJson, out var recoveryNote);
-        return (root.GetProperty("groups"), GetWords(root),
-            includeSentenceTranslation ? PhraseResponseParser.ParseTranslation(root) : null, recoveryNote);
-    }
-
-    private static JsonElement GetWords(JsonElement root)
-        => root.TryGetProperty("words", out var words) ? words : JsonSerializer.SerializeToElement(Array.Empty<object>());
-
-    private static JsonElement ExtractContentRoot(string envelopeJson, out string? recoveryNote)
+    public JsonElement ExtractContentRoot(string envelopeJson, out string? recoveryNote)
     {
         using var doc = JsonDocument.Parse(envelopeJson);
         if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.ValueKind != JsonValueKind.Array)

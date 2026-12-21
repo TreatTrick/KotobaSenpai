@@ -426,7 +426,7 @@ public sealed class LlmProtocolTests
         var protocol = new OpenAiChatCompletionsProtocol();
         Assert.Equal("/chat/completions", protocol.Path);
 
-        var body = protocol.BuildBody("sys", "user", "m");
+        var body = protocol.BuildBody(new LlmRequestOptions("sys", "user", "m"));
         Assert.Contains("response_format", body);
         Assert.DoesNotContain("json_schema", body);
         Assert.DoesNotContain("\"strict\"", body);
@@ -455,7 +455,11 @@ public sealed class LlmProtocolTests
     {
         var protocol = new OpenAiChatCompletionsProtocol();
 
-        var body = protocol.BuildBody("sys", "user", "m", includeSentenceTranslation: true, new Uri(endpoint));
+        var body = protocol.BuildBody(new LlmRequestOptions("sys", "user", "m")
+        {
+            IncludeSentenceTranslation = true,
+            Endpoint = new Uri(endpoint),
+        });
         using var document = JsonDocument.Parse(body);
         Assert.Equal("none", document.RootElement.GetProperty("reasoning_effort").GetString());
         if (field == "thinking")
@@ -472,8 +476,11 @@ public sealed class LlmProtocolTests
     {
         var protocol = new OpenAiChatCompletionsProtocol();
 
-        var body = protocol.BuildBody("sys", "user", "gemini-2.5-flash", includeSentenceTranslation: true,
-            new Uri("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"));
+        var body = protocol.BuildBody(new LlmRequestOptions("sys", "user", "gemini-2.5-flash")
+        {
+            IncludeSentenceTranslation = true,
+            Endpoint = new Uri("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"),
+        });
         using var document = JsonDocument.Parse(body);
         Assert.Equal("none", document.RootElement.GetProperty("reasoning_effort").GetString());
         Assert.False(document.RootElement.TryGetProperty("thinking", out _));
@@ -483,9 +490,9 @@ public sealed class LlmProtocolTests
     [Fact]
     public void OpenAiChatCompletions_extracts_from_choices_content()
     {
-        var protocol = new OpenAiChatCompletionsProtocol();
+        ILlmProtocol protocol = new OpenAiChatCompletionsProtocol();
         var envelope = "{\"choices\":[{\"message\":{\"content\":" + JsonSerializer.Serialize(Group) + "}}]}";
-        var groups = protocol.ExtractGroupsJson(envelope);
+        var groups = protocol.ExtractPayload(envelope, includeSentenceTranslation: true).Groups;
         Assert.Equal(JsonValueKind.Array, groups.ValueKind);
         Assert.Equal(1, GetArrayLength(groups));
     }
@@ -493,20 +500,20 @@ public sealed class LlmProtocolTests
     [Fact]
     public void OpenAiChatCompletions_extracts_words_and_defaults_to_empty_when_absent()
     {
-        var protocol = new OpenAiChatCompletionsProtocol();
+        ILlmProtocol protocol = new OpenAiChatCompletionsProtocol();
         var withWords = """{"groups":[],"words":[{"headword":"学校","pos":"名詞","meaning":"学校","grammar":"名詞"}]}""";
         var envelope = "{\"choices\":[{\"message\":{\"content\":" + JsonSerializer.Serialize(withWords) + "}}]}";
-        Assert.Equal(1, GetArrayLength(protocol.ExtractWordsJson(envelope)));
+        Assert.Equal(1, GetArrayLength(protocol.ExtractPayload(envelope, includeSentenceTranslation: true).Words));
 
         var withoutWords = "{\"choices\":[{\"message\":{\"content\":" + JsonSerializer.Serialize(Group) + "}}]}";
-        Assert.Equal(0, GetArrayLength(protocol.ExtractWordsJson(withoutWords)));
+        Assert.Equal(0, GetArrayLength(protocol.ExtractPayload(withoutWords, includeSentenceTranslation: true).Words));
     }
 
     [Fact]
     public void AnthropicMessages_builds_forced_tool_use_envelope()
     {
         var protocol = new AnthropicMessagesProtocol();
-        var body = protocol.BuildBody("sys", "user", "m");
+        var body = protocol.BuildBody(new LlmRequestOptions("sys", "user", "m"));
         using var document = JsonDocument.Parse(body);
         var root = document.RootElement;
 
@@ -526,7 +533,7 @@ public sealed class LlmProtocolTests
     public void AnthropicMessages_marks_the_shared_system_prompt_and_tool_as_ephemeral_cacheable()
     {
         var protocol = new AnthropicMessagesProtocol();
-        var body = protocol.BuildBody("sys", "user", "m");
+        var body = protocol.BuildBody(new LlmRequestOptions("sys", "user", "m"));
         using var document = JsonDocument.Parse(body);
         var root = document.RootElement;
 
@@ -570,18 +577,20 @@ public sealed class LlmProtocolTests
     [Fact]
     public void AnthropicMessages_extracts_groups_from_tool_use_content()
     {
-        var protocol = new AnthropicMessagesProtocol();
-        var envelope = """{"content":[{"type":"tool_use","name":"return_groups","input":{"groups":[{"modelGroupId":"g1","type":"grammar","parts":[["l0:t0"]],"label":"x","meaning":"y","grammar":"z"}],"words":[{"headword":"学校","pos":"名詞","meaning":"学校","grammar":"名詞"}]}}]}""";
-        var groups = protocol.ExtractGroupsJson(envelope);
-        Assert.Equal(1, GetArrayLength(groups));
-        Assert.Equal(1, GetArrayLength(protocol.ExtractWordsJson(envelope)));
+        ILlmProtocol protocol = new AnthropicMessagesProtocol();
+        var envelope = """{"content":[{"type":"tool_use","name":"return_groups","input":{"groups":[{"modelGroupId":"g1","type":"grammar","parts":[["l0:t0"]],"label":"x","meaning":"y","grammar":"z"}],"words":[{"headword":"学校","pos":"名詞","meaning":"学校","grammar":"名詞"}],"translation":"school"}}]}""";
+        var payload = protocol.ExtractPayload(envelope, includeSentenceTranslation: true);
+        Assert.Equal(1, GetArrayLength(payload.Groups));
+        Assert.Equal(1, GetArrayLength(payload.Words));
+        Assert.Equal("school", payload.Translation);
+        Assert.Null(payload.RecoveryNote);
     }
 
     [Fact]
     public void OpenAiResponses_builds_text_format_envelope_and_extracts_from_output_text()
     {
-        var protocol = new OpenAiResponsesProtocol();
-        var body = protocol.BuildBody("sys", "user", "m");
+        ILlmProtocol protocol = new OpenAiResponsesProtocol();
+        var body = protocol.BuildBody(new LlmRequestOptions("sys", "user", "m"));
         Assert.Contains("\"text\"", body);
         Assert.Contains("\"format\"", body);
 
@@ -592,7 +601,7 @@ public sealed class LlmProtocolTests
 
         var envelope = "{\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":"
             + JsonSerializer.Serialize(Group) + "}]}]}";
-        var groups = protocol.ExtractGroupsJson(envelope);
+        var groups = protocol.ExtractPayload(envelope, includeSentenceTranslation: true).Groups;
         Assert.Equal(1, GetArrayLength(groups));
     }
 
@@ -600,7 +609,7 @@ public sealed class LlmProtocolTests
     public void AnthropicMessages_throws_when_no_tool_use_block()
     {
         var protocol = new AnthropicMessagesProtocol();
-        Assert.Throws<PhraseResponseException>(() => protocol.ExtractGroupsJson("""{"content":[{"type":"text","text":"{}"}]}"""));
+        Assert.Throws<PhraseResponseException>(() => protocol.ExtractContentRoot("""{"content":[{"type":"text","text":"{}"}]}""", out _));
     }
 
     private static void AssertCompactWordSchema(JsonElement schema)
@@ -955,7 +964,7 @@ public sealed class LlmPhraseAnalyzerTests
     [InlineData("gemini-3-flash-preview", "minimal")]
     public void Gemini_interactions_selects_lowest_supported_thinking_level_for_model(string model, string expectedLevel)
     {
-        var body = new GeminiInteractionsProtocol().BuildBody("sys", "user", model);
+        var body = new GeminiInteractionsProtocol().BuildBody(new LlmRequestOptions("sys", "user", model));
         using var doc = JsonDocument.Parse(body);
         Assert.Equal(expectedLevel, doc.RootElement.GetProperty("generation_config").GetProperty("thinking_level").GetString());
     }
@@ -976,7 +985,7 @@ public sealed class LlmPhraseAnalyzerTests
     public void Gemini_generateContent_selects_minimum_supported_thinking_config_for_model(
         string model, int? expectedBudget, string? expectedLevel)
     {
-        var body = new GeminiGenerateContentProtocol().BuildBody("sys", "user", model);
+        var body = new GeminiGenerateContentProtocol().BuildBody(new LlmRequestOptions("sys", "user", model));
         using var doc = JsonDocument.Parse(body);
         var genConfig = doc.RootElement.GetProperty("generationConfig");
 
@@ -1132,9 +1141,8 @@ public sealed class LlmProtocolTuningTests
         var handler = new RecordingHandler(_ => (HttpStatusCode.BadRequest, Rejected));
         var analyzer = new LlmPhraseAnalyzer(Settings(), new HttpClient(handler));
 
-        var result = await analyzer.AnalyzeAsync(Request(),
-            new LlmConfiguration(LlmProtocolIds.OpenAiChat, "https://example.com", "secret", "test-model"),
-            singleEndpoint: true);
+        var result = await analyzer.ProbeSingleEndpointAsync(Request(),
+            new LlmConfiguration(LlmProtocolIds.OpenAiChat, "https://example.com", "secret", "test-model"));
 
         Assert.Equal(PhraseAnalysisOutcome.Refused, result.Outcome);
         Assert.Single(handler.Requests);
@@ -1149,9 +1157,8 @@ public sealed class LlmProtocolTuningTests
         var analyzer = new LlmPhraseAnalyzer(Settings(), new HttpClient(handler));
 
         Assert.True((await analyzer.AnalyzeAsync(Request())).Succeeded);
-        var probe = await analyzer.AnalyzeAsync(Request(),
-            new LlmConfiguration(LlmProtocolIds.OpenAiChat, "https://example.com", "secret", "test-model"),
-            singleEndpoint: true);
+        var probe = await analyzer.ProbeSingleEndpointAsync(Request(),
+            new LlmConfiguration(LlmProtocolIds.OpenAiChat, "https://example.com", "secret", "test-model"));
 
         Assert.Equal(PhraseAnalysisOutcome.Refused, probe.Outcome);
         Assert.Equal(["none", "low", "none"],

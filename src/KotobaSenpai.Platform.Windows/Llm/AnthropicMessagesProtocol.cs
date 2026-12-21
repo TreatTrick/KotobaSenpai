@@ -1,4 +1,3 @@
-using KotobaSenpai.Core.Tokenization;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -22,14 +21,22 @@ public sealed class AnthropicMessagesProtocol : ILlmProtocol
         request.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
     }
 
+    public IReadOnlyList<Uri> GetAnalysisCandidates(Uri endpoint, string model)
+    {
+        var basePath = endpoint.AbsolutePath.TrimEnd('/');
+        if (basePath.EndsWith(Path, StringComparison.OrdinalIgnoreCase))
+            basePath = basePath[..^Path.Length];
+
+        var candidates = new List<Uri>(LlmEndpointHelper.AnalysisCandidates(endpoint, Path));
+        var prefix = basePath.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? basePath[..^3] : basePath;
+        if (!prefix.EndsWith("/anthropic", StringComparison.OrdinalIgnoreCase))
+            prefix += "/anthropic";
+        candidates.Add(new UriBuilder(endpoint) { Path = LlmEndpointHelper.Join(prefix, Path) }.Uri);
+        return candidates.Distinct().ToArray();
+    }
+
     // ponytail: fixed cap — group JSON output is tiny, no need to estimate per request; very long segments are backstopped by the PromptBuilder's size limit.
     private const int MaxTokens = 4096;
-
-    public string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation = true)
-        => BuildBody(new LlmRequestOptions(systemPrompt, userContent, model)
-        {
-            IncludeSentenceTranslation = includeSentenceTranslation,
-        });
 
     public string BuildBody(LlmRequestOptions options)
     {
@@ -71,17 +78,9 @@ public sealed class AnthropicMessagesProtocol : ILlmProtocol
         return options.Tuning.DisablePromptCache ? null : options.Tuning with { DisablePromptCache = true };
     }
 
-    public JsonElement ExtractGroupsJson(string envelopeJson)
-        => ExtractToolInput(envelopeJson).GetProperty("groups").Clone();
-
-    public JsonElement ExtractWordsJson(string envelopeJson)
-        => ExtractToolInput(envelopeJson).TryGetProperty("words", out var words) ? words.Clone() : EmptyArray();
-
-    public string? ExtractTranslation(string envelopeJson)
-        => PhraseResponseParser.ParseTranslation(ExtractToolInput(envelopeJson));
-
-    private static JsonElement ExtractToolInput(string envelopeJson)
+    public JsonElement ExtractContentRoot(string envelopeJson, out string? recoveryNote)
     {
+        recoveryNote = null;
         using var doc = JsonDocument.Parse(envelopeJson);
         if (!doc.RootElement.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
             throw new PhraseResponseException("Response lacks a content array.");
@@ -98,6 +97,4 @@ public sealed class AnthropicMessagesProtocol : ILlmProtocol
         }
         throw new PhraseResponseException("Response lacks a return_groups tool block with structured group data.");
     }
-
-    private static JsonElement EmptyArray() => JsonDocument.Parse("[]").RootElement.Clone();
 }

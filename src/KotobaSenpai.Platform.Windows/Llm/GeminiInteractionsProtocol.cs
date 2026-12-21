@@ -21,53 +21,38 @@ public sealed class GeminiInteractionsProtocol : ILlmProtocol
     public IReadOnlyList<Uri> GetAnalysisCandidates(Uri endpoint, string model)
         => LlmEndpointHelper.GeminiInteractionsCandidates(endpoint);
 
+    public IReadOnlyList<Uri> GetModelCandidates(Uri endpoint)
+        => LlmEndpointHelper.GeminiModelCandidates(endpoint);
+
     public void ApplyAuthentication(HttpRequestMessage request, string apiKey)
         => request.Headers.Add("x-goog-api-key", apiKey);
 
-    public string BuildBody(string systemPrompt, string userContent, string model, bool includeSentenceTranslation = true)
+    public string BuildBody(LlmRequestOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+
         var payload = new JsonObject
         {
-            ["model"] = LlmEndpointHelper.NormalizeGeminiModelId(model),
-            ["system_instruction"] = systemPrompt,
-            ["input"] = userContent,
+            ["model"] = LlmEndpointHelper.NormalizeGeminiModelId(options.Model),
+            ["system_instruction"] = options.SystemPrompt,
+            ["input"] = options.UserContent,
             ["store"] = false,
             ["generation_config"] = new JsonObject
             {
                 ["max_output_tokens"] = 4096,
-                ["thinking_level"] = GeminiThinkingConfig.SelectInteractionsThinkingLevel(model),
+                ["thinking_level"] = GeminiThinkingConfig.SelectInteractionsThinkingLevel(options.Model),
             },
             ["response_format"] = new JsonObject
             {
                 ["type"] = "text",
                 ["mime_type"] = "application/json",
-                ["schema"] = PhraseGroupSchema.ForRequest(includeSentenceTranslation),
+                ["schema"] = PhraseGroupSchema.ForRequest(options.IncludeSentenceTranslation),
             },
         };
         return payload.ToJsonString(new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }
 
-    public JsonElement ExtractGroupsJson(string envelopeJson)
-        => ExtractContentRoot(envelopeJson, out _).GetProperty("groups");
-
-    public JsonElement ExtractWordsJson(string envelopeJson)
-        => GetWords(ExtractContentRoot(envelopeJson, out _));
-
-    public string? ExtractTranslation(string envelopeJson)
-        => PhraseResponseParser.ParseTranslation(ExtractContentRoot(envelopeJson, out _));
-
-    public (JsonElement Groups, JsonElement Words, string? Translation, string? RecoveryNote) ExtractPayload(
-        string envelopeJson, bool includeSentenceTranslation)
-    {
-        var root = ExtractContentRoot(envelopeJson, out var recoveryNote);
-        return (root.GetProperty("groups"), GetWords(root),
-            includeSentenceTranslation ? PhraseResponseParser.ParseTranslation(root) : null, recoveryNote);
-    }
-
-    private static JsonElement GetWords(JsonElement root)
-        => root.TryGetProperty("words", out var words) ? words : JsonSerializer.SerializeToElement(Array.Empty<object>());
-
-    private static JsonElement ExtractContentRoot(string envelopeJson, out string? recoveryNote)
+    public JsonElement ExtractContentRoot(string envelopeJson, out string? recoveryNote)
     {
         using var doc = JsonDocument.Parse(envelopeJson);
         if (!doc.RootElement.TryGetProperty("steps", out var steps) || steps.ValueKind != JsonValueKind.Array)

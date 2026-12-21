@@ -53,7 +53,7 @@ public sealed class LlmConnectionDetectorTests
         var settings = new ReadOnlySettingsStub();
         using var httpClient = new HttpClient(handler);
         var detector = new LlmConnectionDetector(
-            new LlmPhraseAnalyzer(settings, httpClient),
+            httpClient,
             new LlmProtocolRegistry());
 
         var result = await detector.CheckAsync(new LlmConfiguration(
@@ -64,6 +64,77 @@ public sealed class LlmConnectionDetectorTests
 
         Assert.True(result.Succeeded, result.ErrorDetail);
         Assert.Equal(AgentResultCode.Ok, result.Code);
+    }
+
+    [Fact]
+    public async Task DetectAsync_bypasses_cached_route_and_tuning_and_validates_payload()
+    {
+        var payload = JsonSerializer.Serialize(new
+        {
+            groups = Array.Empty<object>(),
+            words = new[] { new { headword = "日本語", pos = "名詞", meaning = "Japanese", grammar = "Noun" } },
+        });
+        var responsesEnvelope = JsonSerializer.Serialize(new
+        {
+            output = new[] { new { type = "message", content = new[] { new { type = "output_text", text = payload } } } },
+        });
+        var requests = new List<(Uri Uri, string Body)>();
+        using var httpClient = new HttpClient(new CallbackHandler(async request =>
+        {
+            var body = await request.Content!.ReadAsStringAsync();
+            requests.Add((request.RequestUri!, body));
+            if (requests.Count == 1)
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (requests.Count == 2)
+                return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"unsupported reasoning.effort"}}""", Encoding.UTF8, "application/json"),
+                };
+            if (requests.Count == 3)
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(responsesEnvelope, Encoding.UTF8, "application/json"),
+                };
+            return new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent("""{"error":{"message":"unsupported reasoning.effort"}}""", Encoding.UTF8, "application/json"),
+            };
+        }));
+        var registry = new LlmProtocolRegistry();
+        var dispatcher = new LlmRequestDispatcher(httpClient, registry);
+        var settings = new StaticLlmSettings(LlmProtocolIds.OpenAiResponses, "https://provider.example");
+        var analyzer = new LlmPhraseAnalyzer(settings, dispatcher);
+        var detector = new LlmConnectionDetector(dispatcher, registry);
+
+        var analysisResult = await analyzer.AnalyzeAsync(LlmConnectionDetector.CreateSample());
+        Assert.True(analysisResult.Succeeded);
+
+        var detectResult = await detector.DetectAsync(new LlmConfiguration(
+            LlmProtocolIds.OpenAiResponses, "https://provider.example", "test-key", "test-model"));
+        Assert.False(detectResult.Succeeded);
+        // DetectAsync starts from the default tuning (reasoning.effort=none) rather than reusing the cached downgrade.
+        using var doc = JsonDocument.Parse(requests[3].Body);
+        Assert.Equal("none", doc.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+    }
+
+    private sealed class StaticLlmSettings(string protocol, string endpoint) : KotobaSenpai.TestSupport.SettingsStub
+    {
+        public override string? GetValue(string key) => key switch
+        {
+            KotobaSenpai.Core.Llm.LlmSettingsKeys.Protocol => protocol,
+            KotobaSenpai.Core.Llm.LlmSettingsKeys.Endpoint => endpoint,
+            KotobaSenpai.Core.Llm.LlmSettingsKeys.ApiKey => "test-key",
+            KotobaSenpai.Core.Llm.LlmSettingsKeys.Model => "test-model",
+            _ => null,
+        };
+        public override void SetValue(string key, string? value)
+            => throw new InvalidOperationException("Settings must remain read-only.");
+    }
+
+    private sealed class CallbackHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => handler(request);
     }
 
     private sealed class ReadOnlySettingsStub : KotobaSenpai.TestSupport.SettingsStub

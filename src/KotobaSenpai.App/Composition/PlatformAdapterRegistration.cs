@@ -70,10 +70,21 @@ internal static class PlatformAdapterRegistration
         services.AddSingleton<PhraseResponseParser>();
         services.AddSingleton(_ => LlmHttpClient.Create());
         services.AddSingleton<LlmProtocolRegistry>();
+        services.AddSingleton<LlmRequestDispatcher>();
         services.AddSingleton<ILlmModelCatalog, HttpLlmModelCatalog>();
-        services.AddSingleton<LlmPhraseAnalyzer>();
-        services.AddSingleton<ILlmPhraseAnalyzer>(sp => sp.GetRequiredService<LlmPhraseAnalyzer>());
-        services.AddSingleton<ILlmConnectionDetector, LlmConnectionDetector>();
+        services.AddSingleton<ILlmPhraseAnalyzer>(sp => new LlmPhraseAnalyzer(
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<LlmRequestDispatcher>(),
+            promptBuilder: sp.GetRequiredService<PhrasePromptBuilder>(),
+            parser: sp.GetRequiredService<PhraseResponseParser>(),
+            diagnostics: sp.GetRequiredService<IDiagnosticReporter>(),
+            logger: sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<ILlmConnectionDetector>(sp => new LlmConnectionDetector(
+            sp.GetRequiredService<LlmRequestDispatcher>(),
+            sp.GetRequiredService<LlmProtocolRegistry>(),
+            sp.GetRequiredService<SentenceTranslationPreferences>(),
+            sp.GetRequiredService<PhrasePromptBuilder>(),
+            sp.GetRequiredService<PhraseResponseParser>()));
 
         var appDataRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -87,8 +98,7 @@ internal static class PlatformAdapterRegistration
             JsonFileParticleGlossaryStore.DefaultDirectory, sp.GetRequiredService<ILogger>()));
         services.AddSingleton<IParticleGlossaryGenerator>(sp => new LlmParticleGlossaryGenerator(
             sp.GetRequiredService<ISettingsService>(),
-            sp.GetRequiredService<HttpClient>(),
-            sp.GetRequiredService<LlmProtocolRegistry>(),
+            sp.GetRequiredService<LlmRequestDispatcher>(),
             sp.GetRequiredService<PhraseResponseParser>(),
             sp.GetRequiredService<ILogger>()));
 

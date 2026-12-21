@@ -186,7 +186,10 @@ public sealed class LlmEndpointFallbackTests
 
         Assert.True((await analyzer.AnalyzeAsync(Request())).Succeeded);
         var configuration = new LlmConfiguration(protocol, endpoint, "secret-api-key", "test-model");
-        Assert.True((await analyzer.AnalyzeAsync(Request(), configuration, singleEndpoint: singleEndpoint)).Succeeded);
+        var result = singleEndpoint
+            ? await analyzer.ProbeSingleEndpointAsync(Request(), configuration)
+            : await analyzer.AnalyzeAsync(Request(), configuration);
+        Assert.True(result.Succeeded);
 
         var sent = Assert.Single(handler.Requests.Skip(2));
         Assert.Equal(new Uri(endpoint).AbsoluteUri, sent.Uri.AbsoluteUri);
@@ -407,10 +410,48 @@ public sealed class LlmEndpointFallbackTests
         var analyzer = CreateAnalyzer(endpoint, protocol, handler);
 
         Assert.True((await analyzer.AnalyzeAsync(Request())).Succeeded);
-        Assert.True((await analyzer.AnalyzeAsync(Request(), new(protocol, endpoint, "test-key", "test-model"), singleEndpoint: true)).Succeeded);
+        Assert.True((await analyzer.ProbeSingleEndpointAsync(Request(), new(protocol, endpoint, "test-key", "test-model"))).Succeeded);
         Assert.True((await analyzer.AnalyzeAsync(Request())).Succeeded);
 
         Assert.Equal(["/", "/v1/responses", "/", "/v1/responses"], handler.Requests.Select(request => request.Uri.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task Particle_glossary_reuses_learned_endpoint_and_downgrade_from_shared_dispatcher()
+    {
+        const string endpoint = "https://provider.example";
+        const string protocol = LlmProtocolIds.OpenAiChat;
+        var glossaryPayload = JsonSerializer.Serialize(new
+        {
+            groups = Array.Empty<object>(),
+            words = new[] { new { headword = "は", pos = "助詞・係助詞", meaning = "topic marker", grammar = "marks topic", reading = "" } },
+        });
+        var glossaryEnvelope = JsonSerializer.Serialize(new
+        {
+            choices = new[] { new { message = new { content = glossaryPayload } } },
+        });
+        using var handler = new RecordingHandler((attempt, request) =>
+        {
+            if (attempt == 1)
+                return Response(HttpStatusCode.NotFound, "");
+            if (attempt == 2)
+                return Response(HttpStatusCode.BadRequest, """{"error":{"message":"unsupported reasoning_effort"}}""");
+            return Response(HttpStatusCode.OK, attempt == 3 ? Envelope(protocol) : glossaryEnvelope);
+        });
+        var settings = new Settings(endpoint, protocol);
+        var dispatcher = new LlmRequestDispatcher(new HttpClient(handler), new LlmProtocolRegistry());
+        var analyzer = new LlmPhraseAnalyzer(settings, dispatcher);
+        var generator = new LlmParticleGlossaryGenerator(settings, dispatcher);
+
+        Assert.True((await analyzer.AnalyzeAsync(Request())).Succeeded);
+        var glossary = await generator.GenerateAsync("English");
+
+        Assert.NotNull(glossary);
+        Assert.Equal(4, handler.Requests.Count);
+        // Glossary call hits the learned fallback endpoint on the first try with the learned downgrade.
+        Assert.Equal("/v1/chat/completions", handler.Requests[3].Uri.AbsolutePath);
+        using var doc = JsonDocument.Parse(handler.Requests[3].Body);
+        Assert.Equal("low", doc.RootElement.GetProperty("reasoning_effort").GetString());
     }
 
     [Fact]
