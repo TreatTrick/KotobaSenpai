@@ -50,6 +50,11 @@ public static class LexicalPitchProjection
             return LexicalPitch.Empty;
         }
 
+        return FromTokenAccents(pitchAccents);
+    }
+
+    public static LexicalPitch FromTokenAccents(IReadOnlyList<PitchAccentSummary>? pitchAccents)
+    {
         var tokenEntries = new List<LexicalPitchEntry>();
         foreach (var segment in pitchAccents ?? Array.Empty<PitchAccentSummary>())
         {

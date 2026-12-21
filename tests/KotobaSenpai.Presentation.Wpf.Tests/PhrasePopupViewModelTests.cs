@@ -14,13 +14,11 @@ public sealed class PhrasePopupViewModelTests
         var word = new WordMeaningView("頭を垂れる", "こうべをたれる", "Idiom", "To bow", "")
         {
             HasOverriddenReading = true,
-            WordPitch = new("頭", "こうべ", [0, 3]),
-            CorrectedPitchAccents =
+            LexicalPitch = new LexicalPitch(
             [
-                new("頭", "こうべ", 0, 0, "[0] LHH"),
-                new("を", "ヲ", 1, null, null),
-                new("垂れる", "タレル", 2, 2, "[2] LH↓L"),
-            ],
+                new("頭", "こうべ", [0, 3]),
+                new("垂れる", "たれる", [2]),
+            ], ShowComponentsWhenDistinct: true),
         };
         var localizer = new TestLocalizer();
         var popup = PhrasePopupViewModel.ForWord(word, localizer);
@@ -57,8 +55,7 @@ public sealed class PhrasePopupViewModelTests
         var word = new WordMeaningView("額", "ひたい", "Noun", "Forehead", "")
         {
             HasOverriddenReading = true,
-            WordPitch = new("額", "ひたい", [0]),
-            CorrectedPitchAccents = [new("額", "ひたい", 0, 0, "[0] LHH")],
+            LexicalPitch = new LexicalPitch([new("額", "ひたい", [0])], ShowComponentsWhenDistinct: true),
         };
         var popup = PhrasePopupViewModel.ForWord(word, new TestLocalizer());
 
@@ -228,7 +225,7 @@ public sealed class PhrasePopupViewModelTests
         var word = new WordMeaningView("頭", "こうべ", "Noun", "Head", "")
         {
             HasOverriddenReading = true,
-            SpanPitch = new("こうべ", [0, 3], SpanPitchSource.Dictionary),
+            LexicalPitch = new LexicalPitch([new("頭", "こうべ", [0, 3])]),
         };
         var localizer = new TestLocalizer();
         var model = PhrasePopupViewModel.ForWord(word, localizer);
@@ -244,7 +241,7 @@ public sealed class PhrasePopupViewModelTests
     {
         var word = new WordMeaningView("食べて", "たべて", "Verb", "Eat", "")
         {
-            SpanPitch = new("たべて", [1], SpanPitchSource.MorphologicalRule),
+            LexicalPitch = new LexicalPitch([new("食べて", "たべて", [1])]),
         };
         var model = PhrasePopupViewModel.ForWord(word, new TestLocalizer());
         Assert.Equal("①", model.PitchMarker);
