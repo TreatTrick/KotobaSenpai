@@ -149,6 +149,7 @@ public sealed class TargetWindowGeometryTests
     private sealed class EmptyGroupingService : IOcrWordGroupingService
     {
         public IReadOnlyList<GroupedWord> Group(IReadOnlyList<OcrLine> lines, IReadOnlyList<SentenceSegment>? segments = null) => [];
+        public IReadOnlyList<GroupedWord> Group(IReadOnlyList<KotobaSenpai.Core.TextAnalysis.AnalyzedSegment> segments) => [];
     }
 
     private sealed class NullOverlay : IOverlayRenderer

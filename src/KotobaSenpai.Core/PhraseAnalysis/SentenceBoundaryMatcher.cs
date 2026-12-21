@@ -14,8 +14,8 @@ internal static class SentenceBoundaryMatcher
     {
         var lineTexts = source.Select(line => line.Text).ToArray();
         var text = string.Concat(lineTexts);
-        var allTokens = tokenBuilder.Build(source,
-            new SentenceSegment(Enumerable.Range(0, source.Count).ToArray())).References;
+        var allTokens = tokenBuilder.BuildReferencesOnly(source,
+            new SentenceSegment(Enumerable.Range(0, source.Count).ToArray()));
         var retained = new List<(int Start, int End)>();
 
         foreach (var boundary in boundaries)

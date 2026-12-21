@@ -28,11 +28,12 @@ public sealed class CoreSliceArchitectureTests
         ["Ocr", 2],
         ["Tokenization", 3],
         ["Dictionary", 4],
-        ["WordGrouping", 5],
-        ["PhraseAnalysis", 5],
-        ["Diagnostics", 6],
-        ["Overlay", 6],
-        ["Workflow", 7],
+        ["TextAnalysis", 5],
+        ["WordGrouping", 6],
+        ["PhraseAnalysis", 6],
+        ["Diagnostics", 7],
+        ["Overlay", 7],
+        ["Workflow", 8],
     ];
 
     [Theory]

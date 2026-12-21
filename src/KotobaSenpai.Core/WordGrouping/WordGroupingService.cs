@@ -1,72 +1,62 @@
 using KotobaSenpai.Core.Dictionary;
-using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Ocr;
-using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.TextAnalysis;
+using KotobaSenpai.Core.Tokenization;
 
 namespace KotobaSenpai.Core.WordGrouping;
 
 /// <summary>
-/// Groups OCR characters into words by tokenizing each prepared analysis block (a set of merged lines) as one text block, so a
-/// word split across lines becomes a single word with one rect per line. Produces one underline geometry per word rect.
-/// Word boundaries and geometry are resolved entirely by the injected <see cref="ITokenSpanResolver"/>, which is
-/// responsible for punctuation/whitespace filtering; tokens with no character box are skipped.
+/// Groups OCR characters into words by projecting analyzed segment spans (or tokenizing each segment once through
+/// <see cref="LocalSegmentAnalyzer"/> when called directly) so a word split across lines becomes a single word with one
+/// rect per line. Word boundaries and geometry are resolved by the injected <see cref="ITokenSpanResolver"/>.
 /// </summary>
 public sealed class WordGroupingService : IOcrWordGroupingService
 {
-    private readonly ITokenizer _tokenizer;
     private readonly SentenceSegmenter _segmenter;
-    private readonly ITokenSpanResolver _spanResolver;
+    private readonly LocalSegmentAnalyzer _analyzer;
 
     public WordGroupingService(ITokenizer tokenizer, SentenceSegmenter segmenter, ITokenSpanResolver spanResolver)
     {
-        _tokenizer = tokenizer ?? throw new ArgumentNullException(nameof(tokenizer));
+        ArgumentNullException.ThrowIfNull(tokenizer);
+        ArgumentNullException.ThrowIfNull(spanResolver);
         _segmenter = segmenter ?? throw new ArgumentNullException(nameof(segmenter));
-        _spanResolver = spanResolver ?? throw new ArgumentNullException(nameof(spanResolver));
+        _analyzer = new LocalSegmentAnalyzer(tokenizer, spanResolver);
     }
 
     public IReadOnlyList<GroupedWord> Group(IReadOnlyList<OcrLine> lines, IReadOnlyList<SentenceSegment>? segments = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
-        var result = new List<GroupedWord>();
-        foreach (var segment in segments ?? _segmenter.Segment(lines))
-        {
-            var block = segment.LineIndices.Select(i => lines[i]).ToArray(); // Include every OCR line in the segment.
-            var splitTokens = LineBlockTokenizer.Tokenize(_tokenizer, block);
+        var targetSegments = segments ?? _segmenter.Segment(lines);
+        var analyzed = new AnalyzedSegment[targetSegments.Count];
+        for (var i = 0; i < targetSegments.Count; i++)
+            analyzed[i] = _analyzer.Analyze(lines, targetSegments[i]);
 
-            var tokens = splitTokens.Select(st => st.Token).ToArray();
-            var byToken = splitTokens.ToDictionary(st => st.Token);
-            var spanIndex = 0;
-            foreach (var span in _spanResolver.Resolve(tokens))
+        return Group(analyzed);
+    }
+
+    public IReadOnlyList<GroupedWord> Group(IReadOnlyList<AnalyzedSegment> segments)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+
+        var result = new List<GroupedWord>();
+        foreach (var segment in segments)
+        {
+            foreach (var span in segment.Spans)
             {
-                var rects = LineBlockTokenizer.RectsForTokens(splitTokens, span.Tokens);
-                if (rects.Count == 0)
-                    continue;
-                var sourceTokenLines = span.Tokens
-                    .Select(token => byToken[token].Segments
+                var sourceTokenLines = span.SourceTokenLines
+                    .Select(lines => (IReadOnlyList<SourceTokenLineGeometry>)lines
                         .Select(line => new SourceTokenLineGeometry(
                             line.LineIndex,
                             line.SurfaceOffset,
                             line.SurfaceLength,
-                            Union(line.Boxes)))
+                            line.Bounds))
                         .ToArray())
                     .ToArray();
-                result.Add(new GroupedWord(span, rects, sourceTokenLines).WithSegment(segment.SegmentId, spanIndex++));
+                result.Add(new GroupedWord(span.Span, span.Rects, sourceTokenLines)
+                    .WithSegment(segment.Segment.SegmentId, span.SpanIndex));
             }
         }
         return result;
-    }
-
-    private static ScreenRect Union(IEnumerable<ScreenRect> boxes)
-    {
-        int x1 = int.MaxValue, y1 = int.MaxValue, x2 = 0, y2 = 0;
-        foreach (var box in boxes)
-        {
-            x1 = Math.Min(x1, box.X);
-            y1 = Math.Min(y1, box.Y);
-            x2 = Math.Max(x2, box.Right);
-            y2 = Math.Max(y2, box.Bottom);
-        }
-        return new ScreenRect(x1, y1, x2 - x1, y2 - y1);
     }
 }

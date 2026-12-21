@@ -519,6 +519,12 @@ public sealed class WordOverlayConcurrencyTests
             beforeGroup();
             return inner.Group(lines, segments);
         }
+
+        public IReadOnlyList<GroupedWord> Group(IReadOnlyList<KotobaSenpai.Core.TextAnalysis.AnalyzedSegment> segments)
+        {
+            beforeGroup();
+            return inner.Group(segments);
+        }
     }
 
     private sealed class RecordingRequestAnalyzer : ILlmPhraseAnalyzer
