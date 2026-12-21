@@ -4,21 +4,18 @@ using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Tokenization;
 using System.Net.Http;
-using System.Text.Json;
 
 namespace KotobaSenpai.Platform.Windows.Llm;
 
 /// <summary>
-/// Tries existing protocol/address candidates through the shared <see cref="LlmRequestDispatcher"/> and validates responses
-/// with the production prompt builder, response parser, and semantic validators.
+/// Tries existing protocol/address candidates through the shared <see cref="LlmPhraseAnalysisExecutor"/> and validates
+/// responses with the production semantic validators.
 /// </summary>
 public sealed class LlmConnectionDetector : ILlmConnectionDetector
 {
-    private readonly LlmRequestDispatcher _dispatcher;
+    private readonly LlmPhraseAnalysisExecutor _executor;
     private readonly LlmProtocolRegistry _registry;
     private readonly SentenceTranslationPreferences? _sentenceTranslation;
-    private readonly PhrasePromptBuilder _promptBuilder;
-    private readonly PhraseResponseParser _parser;
 
     public LlmConnectionDetector(
         HttpClient httpClient,
@@ -44,17 +41,16 @@ public sealed class LlmConnectionDetector : ILlmConnectionDetector
         PhrasePromptBuilder? promptBuilder = null,
         PhraseResponseParser? parser = null)
     {
-        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _executor = new LlmPhraseAnalysisExecutor(dispatcher, promptBuilder, parser);
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _sentenceTranslation = sentenceTranslation;
-        _promptBuilder = promptBuilder ?? new PhrasePromptBuilder();
-        _parser = parser ?? new PhraseResponseParser();
     }
 
     public async Task<LlmDetectionResult> CheckAsync(LlmConfiguration configuration, CancellationToken cancellationToken = default)
     {
         var request = CreateSample(_sentenceTranslation?.Enabled ?? true);
-        var result = await ExecuteProbeAsync(request, configuration, bypassRouteCache: false, cancellationToken).ConfigureAwait(false);
+        var result = await _executor.ExecuteAsync(request, configuration, fixedProtocol: null, bypassRouteCache: false, cancellationToken)
+            .ConfigureAwait(false);
         return Validate(request, configuration, result);
     }
 
@@ -71,84 +67,14 @@ public sealed class LlmConnectionDetector : ILlmConnectionDetector
                 if (cancellationToken.IsCancellationRequested)
                     return new(null, AgentResultCode.Cancelled);
                 var configuration = candidate with { Protocol = protocolId, Endpoint = address.AbsoluteUri };
-                var result = await ExecuteProbeAsync(request, configuration, bypassRouteCache: true, cancellationToken).ConfigureAwait(false);
+                var result = await _executor.ExecuteAsync(request, configuration, fixedProtocol: null, bypassRouteCache: true, cancellationToken)
+                    .ConfigureAwait(false);
                 last = Validate(request, configuration, result);
                 if (last.Succeeded || last.Code is AgentResultCode.Cancelled or AgentResultCode.Timeout or AgentResultCode.TransportError or AgentResultCode.RateLimited or AgentResultCode.ProviderUnavailable or AgentResultCode.RedirectRejected)
                     return last;
             }
         }
         return last;
-    }
-
-    private async Task<PhraseAnalysisResult> ExecuteProbeAsync(
-        PhraseAnalysisRequest request,
-        LlmConfiguration configuration,
-        bool bypassRouteCache,
-        CancellationToken cancellationToken)
-    {
-        string? promptError = null;
-        var dispatch = await _dispatcher.SendAsync(
-            configuration,
-            fixedProtocol: null,
-            profile =>
-            {
-                try
-                {
-                    var (systemPrompt, userContent) = _promptBuilder.Build(request, profile);
-                    return new LlmRequestOptions(systemPrompt, userContent, configuration.Model)
-                    {
-                        IncludeSentenceTranslation = request.IncludeSentenceTranslation,
-                    };
-                }
-                catch (RequestTooLargeException ex)
-                {
-                    promptError = ex.Message;
-                    return null;
-                }
-            },
-            bypassRouteCache,
-            onRejected: null,
-            cancellationToken).ConfigureAwait(false);
-
-        if (promptError is not null)
-            return new PhraseAnalysisResult(PhraseAnalysisOutcome.InvalidResponse, [], promptError);
-
-        if (dispatch.Status != LlmRequestDispatcher.Status.Accepted)
-        {
-            return dispatch.Status switch
-            {
-                LlmRequestDispatcher.Status.InvalidConfiguration => new PhraseAnalysisResult(PhraseAnalysisOutcome.NoKey, [], null),
-                LlmRequestDispatcher.Status.Timeout => new PhraseAnalysisResult(PhraseAnalysisOutcome.Timeout, [], null),
-                LlmRequestDispatcher.Status.Cancelled => new PhraseAnalysisResult(PhraseAnalysisOutcome.Cancelled, [], null),
-                LlmRequestDispatcher.Status.TransportError =>
-                    new PhraseAnalysisResult(PhraseAnalysisOutcome.TransportError, [], dispatch.TransportMessage),
-                _ => dispatch.StatusCode is { } status
-                    ? new PhraseAnalysisResult(PhraseAnalysisOutcome.Refused, [],
-                        $"Provider refused with HTTP {status} after trying {dispatch.EndpointsTried} endpoint(s).")
-                    { ProviderStatusCode = status }
-                    : new PhraseAnalysisResult(PhraseAnalysisOutcome.Refused, [],
-                        "No analysis endpoint accepted the request."),
-            };
-        }
-
-        try
-        {
-            var payload = dispatch.Protocol!.ExtractPayload(dispatch.Envelope!, request.IncludeSentenceTranslation);
-            var groups = _parser.ParseGroups(payload.Groups);
-            var words = _parser.ParseWords(payload.Words);
-            if (!bypassRouteCache)
-                _dispatcher.RememberAcceptedRoute(configuration, dispatch.Endpoint, dispatch.Tuning);
-            return new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, groups, null)
-            {
-                Words = words,
-                Translation = payload.Translation,
-                Endpoint = dispatch.Endpoint?.AbsoluteUri,
-            };
-        }
-        catch (Exception ex) when (ex is PhraseResponseException or JsonException or KeyNotFoundException or InvalidOperationException or ArgumentNullException)
-        {
-            return new PhraseAnalysisResult(PhraseAnalysisOutcome.MalformedJson, [], ex.Message);
-        }
     }
 
     private static LlmDetectionResult Validate(PhraseAnalysisRequest request, LlmConfiguration configuration, PhraseAnalysisResult result)
