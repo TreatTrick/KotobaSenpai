@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pitch-trainer"
+version = "0.1.0"
+description = "UniDic 3.1.0-native pitch accent dataset builder, trainer, and ONNX exporter for KotobaSenpai."
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fugashi>=1.4.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+train = [
+    "torch>=2.4",
+    "onnx>=1.16",
+    "onnxruntime>=1.19",
+    "numpy>=1.26",
+    "scikit-learn>=1.5",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["pitch_trainer*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

@@ -44,7 +44,9 @@ internal sealed class OverlayAnnotationLayer
         {
             var word = session.Words[wordIndex];
             var underlined = session.ShouldUnderline(word);
-            var pitchSegments = string.IsNullOrEmpty(word.Reading) ? [] : word.GetOverlayPitchSegments();
+            var pitchSegments = string.IsNullOrEmpty(word.Reading) && word.PhrasePitch is null && word.SpanPitch is null
+                ? []
+                : word.GetOverlayPitchSegments();
             var previousIndex = previousWords.FindIndex(previous => Matches(previous, word, pitchSegments, underlined, scale, fontScale));
             if (previousIndex >= 0)
             {

@@ -115,6 +115,9 @@ internal static class PlatformAdapterRegistration
         services.AddSingleton<UniDicTokenizer>();
         services.AddSingleton<ITokenizer>(sp => sp.GetRequiredService<UniDicTokenizer>());
         services.AddSingleton<IWordPitchLookup>(sp => sp.GetRequiredService<UniDicTokenizer>());
+        services.AddSingleton<OnnxPitchAccentPredictor>(sp =>
+            OnnxPitchAccentPredictor.CreateOrDisabled(sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<INeuralPitchPredictor>(sp => sp.GetRequiredService<OnnxPitchAccentPredictor>());
         services.AddSingleton<IUniDicDictionaryInstaller>(_ => new UniDicDictionaryInstaller());
 
         services.AddSingleton<ISettingsService>(_ => new SettingsService());

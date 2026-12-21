@@ -91,6 +91,17 @@ Kanjium pitch accents (CC BY-SA 4.0)
 - The bundled SQLite index is derived from `data/source_files/raw/accents.txt` at revision `9ebca4589565c696e7c39e089e2e928ad65f678c`.
 - Attribution and license are included in `Kanjium-NOTICE.txt` and `Kanjium-LICENSE.txt` in the published application.
 
+## Optional neural pitch-accent fallback model (CC BY-SA 4.0)
+
+- Optional runtime assets placed under `Models/pitch-accent/` (not committed to git; staged via `scripts/Prepare-PitchAccentModel.ps1`).
+- Trained strictly from:
+  - `sarulab-speech/jsut-label` (commit `1978271ca6212e1ea742da8f149160f5679e8971`, CC BY-SA 4.0): `text_kana/basic5000.yaml` and `text_kana/hiragana.yaml`.
+  - `mifunetoshiro/kanjium` (revision `9ebca4589565c696e7c39e089e2e928ad65f678c`, CC BY-SA 4.0) multi-token compound subset derived from `pitch-accent.db`.
+- Pinned artifacts (`schema_version = 1`):
+  - `pitch-accent.onnx` SHA-256: `8F2B826B87E162EBBECE36DBC1A8C95F75328BE8A695B11EAD72AEC5842ABD0C`
+  - `vocab.json` SHA-256: `9546D73B013ACF7C68A8A18B204AFE7CB73EE52E51EEEB142027F856213B4DC7`
+- Note: `shukumeiteki/Narcissu_Steam` is used strictly as an offline evaluation-only dialogue test corpus and is never trained on or redistributed with the application or model.
+
 ## Additional NuGet Packages & UI Assets
 
 - `WPF-UI` (`4.3.0`, https://github.com/lepoco/wpfui): MIT License.

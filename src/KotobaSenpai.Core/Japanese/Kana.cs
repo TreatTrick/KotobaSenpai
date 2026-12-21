@@ -22,4 +22,9 @@ public static partial class Kana
         }
         return new string(chars);
     }
+
+    /// <summary>Returns true when <paramref name="reading"/> is a non-empty hiragana/prolonged-mark reading.</summary>
+    public static bool IsHiraganaReading(string? reading)
+        => !string.IsNullOrEmpty(reading)
+            && reading.All(character => character is >= 'ぁ' and <= 'ゖ' or 'ゝ' or 'ゞ' or 'ー');
 }

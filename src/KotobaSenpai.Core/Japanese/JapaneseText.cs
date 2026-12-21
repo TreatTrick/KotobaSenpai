@@ -11,7 +11,7 @@ internal static class JapaneseText
         => text.EnumerateRunes().Any(IsJapaneseCharacter);
 
     internal static bool IsHiraganaReading(string reading)
-        => reading.Length > 0 && reading.All(character => character is >= 'ぁ' and <= 'ゖ' or 'ゝ' or 'ゞ' or 'ー');
+        => Kana.IsHiraganaReading(reading);
 
     private static bool IsKanji(Rune rune)
         => rune.Value is >= 0x3400 and <= 0x4DBF
