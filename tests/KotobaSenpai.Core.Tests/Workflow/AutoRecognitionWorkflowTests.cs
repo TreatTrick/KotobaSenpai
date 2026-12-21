@@ -625,6 +625,30 @@ public sealed class AutoRecognitionWorkflowTests
         Assert.Equal(2, spanResolver.CallCount);
     }
 
+    [Fact]
+    public async Task SkipsTokenizingGroupingAndAnalyzingNonJapaneseSegments()
+    {
+        const string nonJapaneseLine = "FPS60";
+        const string japaneseLine = "あいう。";
+        var tokenizer = new CountingTokenizer();
+        var spanResolver = new CountingSpanResolver();
+        var segmenter = new SentenceSegmenter();
+        var overlay = new RecordingOverlay();
+        var analyzer = new StaticAnalyzer();
+        var sharedAnalyzer = new KotobaSenpai.Core.TextAnalysis.LocalSegmentAnalyzer(tokenizer, spanResolver);
+        using var service = new WordOverlayApplicationService(
+            new SequencedRecognizer([Line(japaneseLine, 0), Line(nonJapaneseLine, 120)]),
+            new WordGroupingService(sharedAnalyzer, segmenter),
+            overlay,
+            new PhraseAnalysisOrchestrator(analyzer, segmenter, new SentenceTokenBuilder(sharedAnalyzer)));
+
+        await service.RecognizeAndShowAsync(Target());
+
+        Assert.Equal(1, tokenizer.CallCount);
+        Assert.Equal(1, spanResolver.CallCount);
+        Assert.Equal(["あ", "い", "う", "。"], overlay.LastSession!.Words.Select(word => word.Surface));
+    }
+
     private sealed class RecordingAccentDictionary(bool includeEntries = true) : IPitchAccentDictionary
     {
         public List<IReadOnlyCollection<(string, string)>> Batches { get; } = [];

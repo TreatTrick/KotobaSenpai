@@ -16,11 +16,16 @@ public sealed class WordGroupingService : IOcrWordGroupingService
     private readonly LocalSegmentAnalyzer _analyzer;
 
     public WordGroupingService(ITokenizer tokenizer, SentenceSegmenter segmenter, ITokenSpanResolver spanResolver)
+        : this(new LocalSegmentAnalyzer(
+            tokenizer ?? throw new ArgumentNullException(nameof(tokenizer)),
+            spanResolver ?? throw new ArgumentNullException(nameof(spanResolver))), segmenter)
     {
-        ArgumentNullException.ThrowIfNull(tokenizer);
-        ArgumentNullException.ThrowIfNull(spanResolver);
+    }
+
+    public WordGroupingService(LocalSegmentAnalyzer analyzer, SentenceSegmenter segmenter)
+    {
+        _analyzer = analyzer ?? throw new ArgumentNullException(nameof(analyzer));
         _segmenter = segmenter ?? throw new ArgumentNullException(nameof(segmenter));
-        _analyzer = new LocalSegmentAnalyzer(tokenizer, spanResolver);
     }
 
     public IReadOnlyList<GroupedWord> Group(IReadOnlyList<OcrLine> lines, IReadOnlyList<SentenceSegment>? segments = null)
