@@ -423,7 +423,7 @@ public sealed class AutoRecognitionWorkflowTests
         var recognizer = new SequencedRecognizer([Line(original)], [Line(added), Line(original, 60)]);
         var analyzer = new ContextualReadingAnalyzer(original, release);
         using var service = CreateService(recognizer, overlay, analyzer,
-            pitchResolver: new WordPitchResolver(new SpanPitchResolver(new RecordingAccentDictionary(includeEntries: false)), new ForeheadPitchLookup()));
+            pitchResolver: new WordPitchResolver(new RecordingAccentDictionary(includeEntries: false), new ForeheadPitchLookup()));
 
         await service.RecognizeAndShowAsync(Target());
         Assert.Equal(2, overlay.ShowCount);
@@ -453,11 +453,11 @@ public sealed class AutoRecognitionWorkflowTests
             Assert.Equal(["ひたい", "ガク"], amounts.Select(word => word.Reading));
             Assert.True(amounts[0].HasOverriddenReading);
             Assert.Empty(amounts[0].PitchAccents);
-            var pitch = Assert.IsType<WordPitchReference>(session.TryGetMeaning(amounts[0])?.WordPitch);
+            var pitch = Assert.Single(session.TryGetMeaning(amounts[0])!.LexicalPitch!.Entries);
             Assert.Equal("額", pitch.Surface);
             Assert.Equal("ひたい", pitch.Reading);
             Assert.Equal([0], pitch.Positions);
-            Assert.Null(session.TryGetMeaning(amounts[1])?.WordPitch);
+            Assert.Equal([0], Assert.Single(session.TryGetMeaning(amounts[1])!.LexicalPitch!.Entries).Positions);
             Assert.False(amounts[1].HasOverriddenReading);
             Assert.Equal(0, Assert.Single(amounts[1].PitchAccents).AccentPosition);
             Assert.Equal(["forehead", "amount"], amounts.Select(word => session.TryGetMeaning(word)?.Meaning));
@@ -578,7 +578,7 @@ public sealed class AutoRecognitionWorkflowTests
         var dictionary = new RecordingAccentDictionary();
         var analyzer = new ContextualReadingAnalyzer(text, new TaskCompletionSource<PhraseAnalysisResult>());
         using var service = CreateService(new SequencedRecognizer([Line(text)]), overlay, analyzer,
-            pitchResolver: new WordPitchResolver(new SpanPitchResolver(dictionary), new ForeheadPitchLookup()));
+            pitchResolver: new WordPitchResolver(dictionary, new ForeheadPitchLookup()));
 
         await service.RecognizeAndShowAsync(Target());
 
@@ -590,9 +590,9 @@ public sealed class AutoRecognitionWorkflowTests
         Assert.Equal([0], amountWords[0].SpanPitch!.Positions);
         Assert.Equal([0, 2], amountWords[1].SpanPitch!.Positions);
         Assert.Null(amountWords[0].WordPitch);
-        Assert.Equal(amountWords[0].SpanPitch, session.TryGetMeaning(amountWords[0])?.SpanPitch);
-        Assert.Equal(amountWords[1].SpanPitch, session.TryGetMeaning(amountWords[1])?.SpanPitch);
-        Assert.Equal(amountWords[0].SpanPitch, session.WordMeanings[0].SpanPitch);
+        Assert.Equal(amountWords[0].GetLexicalPitch(), session.TryGetMeaning(amountWords[0])?.LexicalPitch);
+        Assert.Equal(amountWords[1].GetLexicalPitch(), session.TryGetMeaning(amountWords[1])?.LexicalPitch);
+        Assert.Equal(amountWords[0].GetLexicalPitch(), session.WordMeanings[0].LexicalPitch);
     }
 
     [Fact]

@@ -874,7 +874,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
             _grouping = new WordGroupingService(_tokenizer, new SentenceSegmenter(), spanResolver);
             var pitchDictionary = new PitchAccentSqliteRepository(pitchDbPath, logger);
             _spanPitchResolver = new SpanPitchResolver(pitchDictionary);
-            _wordPitchResolver = new WordPitchResolver(_spanPitchResolver, _tokenizer);
+            _wordPitchResolver = new WordPitchResolver(pitchDictionary, _tokenizer);
         }
 
         public IReadOnlyList<GroupedWord> Analyze(string text)
@@ -903,7 +903,12 @@ public sealed class PitchAccentEndToEndIntegrationTests
             return _spanPitchResolver.Resolve([word])[0];
         }
 
-        private void ApplyPitch(GroupedWord[] words) => _wordPitchResolver.ApplyTo(words);
+        private void ApplyPitch(GroupedWord[] words)
+        {
+            var resolved = _wordPitchResolver.Resolve(words);
+            for (var i = 0; i < words.Length; i++)
+                words[i] = resolved[i];
+        }
 
         public void Dispose() => _tokenizer.Dispose();
     }

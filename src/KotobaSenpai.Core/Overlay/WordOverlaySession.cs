@@ -155,14 +155,11 @@ public sealed class WordOverlaySession
             return meaning;
 
         var restoredFromOverride = meaning.HasOverriddenReading && !word.HasOverriddenReading;
+        var lexicalPitch = word.GetLexicalPitch();
         return meaning with
         {
             PitchAccents = restoredFromOverride ? word.PitchAccents : meaning.PitchAccents,
-            SpanPitch = word.SpanPitch ?? meaning.SpanPitch,
-            WordPitch = word.SpanPitch is null ? word.WordPitch ?? meaning.WordPitch : null,
-            CorrectedPitchAccents = word.SpanPitch is null
-                ? (word.CorrectedPitchAccents.Count > 0 ? word.CorrectedPitchAccents : meaning.CorrectedPitchAccents)
-                : [],
+            LexicalPitch = lexicalPitch.IsEmpty ? null : lexicalPitch,
             HasOverriddenReading = restoredFromOverride
                 ? false
                 : (word.HasOverriddenReading || meaning.HasOverriddenReading),

@@ -121,131 +121,41 @@ internal sealed class OverlayAnnotationLayer
     private static bool Matches(RenderedWord previous, GroupedWord word, bool underlined, double scale, double fontScale)
         => previous.Underlined == underlined && previous.Scale == scale && previous.FontScale == fontScale
             && previous.Word.Surface == word.Surface && previous.Word.Reading == word.Reading
-            && previous.Word.HasOverriddenReading == word.HasOverriddenReading
-            && Equals(previous.Word.SpanPitch?.Reading, word.SpanPitch?.Reading)
-            && previous.Word.SpanPitch?.Source == word.SpanPitch?.Source
-            && (previous.Word.SpanPitch?.Positions ?? []).SequenceEqual(word.SpanPitch?.Positions ?? [])
-            && PhrasePitchEquals(previous.Word.PhrasePitch, word.PhrasePitch)
-            && PhraseSegmentsEquals(previous.Word.PhraseSegments, word.PhraseSegments)
-            && previous.Word.CorrectedPitchAccents.SequenceEqual(word.CorrectedPitchAccents)
+            && previous.Word.GetOverlayPitchSegments().SequenceEqual(word.GetOverlayPitchSegments())
             && previous.Word.Rects.SequenceEqual(word.Rects)
             && previous.Word.SourceTokens.Select(token => (token.Surface, token.Reading, token.AType))
                 .SequenceEqual(word.SourceTokens.Select(token => (token.Surface, token.Reading, token.AType)))
             && previous.Word.SourceTokenLines.Count == word.SourceTokenLines.Count
             && previous.Word.SourceTokenLines.Zip(word.SourceTokenLines).All(pair => pair.First.SequenceEqual(pair.Second));
 
-    private static bool PhrasePitchEquals(AccentualPhrasePitch? left, AccentualPhrasePitch? right)
-    {
-        if (ReferenceEquals(left, right))
-            return true;
-        if (left is null || right is null)
-            return false;
-
-        return left.Reading == right.Reading
-            && left.PhraseAccentPosition == right.PhraseAccentPosition
-            && left.PhraseMoraOffset == right.PhraseMoraOffset
-            && left.PhraseMoraCount == right.PhraseMoraCount
-            && left.HighMorae.SequenceEqual(right.HighMorae);
-    }
-
-    private static bool PhraseSegmentsEquals(
-        IReadOnlyList<AccentualPhraseSegment> left,
-        IReadOnlyList<AccentualPhraseSegment> right)
-    {
-        if (ReferenceEquals(left, right))
-            return true;
-        if (left.Count != right.Count)
-            return false;
-
-        for (var i = 0; i < left.Count; i++)
-        {
-            if (left[i].Surface != right[i].Surface
-                || left[i].SurfaceOffset != right[i].SurfaceOffset
-                || left[i].Reading != right[i].Reading
-                || !PhrasePitchEquals(left[i].Pitch, right[i].Pitch))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private void AddPitchAnnotations(GroupedWord word, double scale, double fontScale)
     {
-        if (word.PhrasePitch is { HighMorae.Count: > 0 } phrasePitch)
+        foreach (var segment in word.GetOverlayPitchSegments())
         {
-            var phraseMorae = PitchAccent.SplitMorae(phrasePitch.Reading);
-            if (phraseMorae.Count == phrasePitch.HighMorae.Count)
+            if (segment.Pattern is { } pattern)
             {
-                var slicePattern = new PitchAccentPattern(
-                    phrasePitch.PhraseAccentPosition,
-                    phraseMorae,
-                    phrasePitch.HighMorae,
-                    string.Empty);
-                AddPatternAnnotations(word.Surface, phrasePitch.Reading, slicePattern, null, 0, word, scale, fontScale,
-                    showHeibanMarker: phrasePitch.EndsHeibanPhrase);
-                return;
+                AddPatternAnnotations(
+                    segment.Surface,
+                    segment.Reading,
+                    pattern,
+                    segment.SourceTokenIndex,
+                    segment.SpanSurfaceOffset,
+                    word,
+                    scale,
+                    fontScale,
+                    showHeibanMarker: segment.ShowHeibanMarker);
             }
-        }
-        if (word.SpanPitch is { Positions.Count: > 0 } spanPitch
-            && PitchAccent.CreatePattern(spanPitch.Reading, spanPitch.Positions[0]) is { } spanPattern)
-        {
-            AddPatternAnnotations(word.Surface, spanPitch.Reading, spanPattern, null, 0, word, scale, fontScale);
-            return;
-        }
-        if (word.PhraseSegments.Count > 0)
-        {
-            foreach (var segment in word.PhraseSegments)
-            {
-                if (segment.Pitch is { HighMorae.Count: > 0 } segmentPitch)
-                {
-                    var segmentMorae = PitchAccent.SplitMorae(segmentPitch.Reading);
-                    if (segmentMorae.Count == segmentPitch.HighMorae.Count)
-                    {
-                        var slicePattern = new PitchAccentPattern(
-                            segmentPitch.PhraseAccentPosition,
-                            segmentMorae,
-                            segmentPitch.HighMorae,
-                            string.Empty);
-                        AddPatternAnnotations(segment.Surface, segmentPitch.Reading, slicePattern, null, segment.SurfaceOffset,
-                            word, scale, fontScale, showHeibanMarker: segmentPitch.EndsHeibanPhrase);
-                        continue;
-                    }
-                }
-
-                AddMonochromeFurigana(segment.Surface, segment.Reading, null, segment.SurfaceOffset, word, scale, fontScale);
-            }
-            return;
-        }
-        if (word.HasOverriddenReading)
-        {
-            if (word.CorrectedPitchAccents.Count > 0)
-            {
-                foreach (var segment in word.CorrectedPitchAccents)
-                {
-                    var reading = Kana.ToHiragana(segment.Reading);
-                    var pattern = PitchAccent.CreatePattern(reading, segment.AccentPosition);
-                    if (pattern is null)
-                        AddMonochromeFurigana(segment.Surface, reading, null, segment.SurfaceOffset, word, scale, fontScale);
-                    else
-                        AddPatternAnnotations(segment.Surface, reading, pattern, null, segment.SurfaceOffset, word, scale, fontScale);
-                }
-                return;
-            }
-            AddMonochromeFurigana(word.Surface, word.Reading, null, 0, word, scale, fontScale);
-            return;
-        }
-
-        var segments = word.PitchAccents;
-        for (var index = 0; index < segments.Count; index++)
-        {
-            var segment = segments[index];
-            var pattern = PitchAccent.CreatePattern(Kana.ToHiragana(segment.Reading), segment.AccentPosition);
-            if (pattern is null)
-                AddMonochromeFurigana(segment.Surface, segment.Reading, index, 0, word, scale, fontScale);
             else
-                AddPatternAnnotations(segment.Surface, segment.Reading, pattern, index, 0, word, scale, fontScale);
+            {
+                AddMonochromeFurigana(
+                    segment.Surface,
+                    segment.Reading,
+                    segment.SourceTokenIndex,
+                    segment.SpanSurfaceOffset,
+                    word,
+                    scale,
+                    fontScale);
+            }
         }
     }
 

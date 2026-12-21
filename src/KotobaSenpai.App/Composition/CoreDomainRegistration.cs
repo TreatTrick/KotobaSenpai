@@ -56,7 +56,6 @@ internal static class CoreDomainRegistration
 
         services.AddSingleton<IBatchDictionaryLookup, JmdictLookupService>();
         services.AddSingleton<ITokenSpanResolver, TokenBoundarySpanResolver>();
-        services.AddSingleton<ISpanPitchResolver, SpanPitchResolver>();
         services.AddSingleton<WordPitchResolver>();
 
         services.AddSingleton<IOcrWordGroupingService>(sp => new WordGroupingService(

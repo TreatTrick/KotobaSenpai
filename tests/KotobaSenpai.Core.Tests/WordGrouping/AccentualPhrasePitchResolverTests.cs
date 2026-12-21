@@ -167,7 +167,9 @@ public sealed class AccentualPhrasePitchResolverTests
     [Fact]
     public void Resolves_intra_span_phrase_segments_for_overridden_idioms_without_mutating_corrected_accents()
     {
-        var bowed = new GroupedWord(
+        var bowed = new WordPitchResolver(new EmptyAccentDictionary(), new StubCandidateLookup([
+                new WordPitchCandidate([0, 3], "0,3", "C2", "*", "*", "*"),
+            ])).Resolve([new GroupedWord(
             new LookupSpan(
                 [
                     new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "*", "*", "2,3", 0, "C1", "*"),
@@ -178,12 +180,11 @@ public sealed class AccentualPhrasePitchResolverTests
                 "頭を垂れた",
                 [],
                 overriddenReading: "こうべをたれた"),
-            new ScreenRect(0, 0, 100, 20))
-            .WithDictionaryWordPitch(new StubCandidateLookup([
-                new WordPitchCandidate([0, 3], "0,3", "C2", "*", "*", "*"),
-            ]));
+            new ScreenRect(0, 0, 100, 20))])[0];
 
-        var shook = new GroupedWord(
+        var shook = new WordPitchResolver(new EmptyAccentDictionary(), new StubCandidateLookup([
+                new WordPitchCandidate([3, 1, 0], "3,1,0", "C2", "*", "*", "*"),
+            ])).Resolve([new GroupedWord(
             new LookupSpan(
                 [
                     new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "", ""), "*", "*", "2,3", 0, "C1", "*"),
@@ -194,10 +195,7 @@ public sealed class AccentualPhrasePitchResolverTests
                 "頭を振った",
                 [],
                 overriddenReading: "かぶりをふった"),
-            new ScreenRect(120, 0, 100, 20))
-            .WithDictionaryWordPitch(new StubCandidateLookup([
-                new WordPitchCandidate([3, 1, 0], "3,1,0", "C2", "*", "*", "*"),
-            ]));
+            new ScreenRect(120, 0, 100, 20))])[0];
 
         var words = new[] { bowed, shook };
         AccentualPhrasePitchResolver.ApplyTo(words);
@@ -635,6 +633,13 @@ public sealed class AccentualPhrasePitchResolverTests
                 new("接尾辞", pos2, "", ""), "*", "*", "*", offset, aConType, "*"),
             new ScreenRect(offset * 20, 0, surface.Length * 20, 20))
             .WithSegmentId(segmentId);
+
+    private sealed class EmptyAccentDictionary : IPitchAccentDictionary
+    {
+        public IReadOnlyDictionary<(string Surface, string Reading), IReadOnlyList<int>> FindByKeys(
+            IReadOnlyCollection<(string Surface, string Reading)> keys)
+            => new Dictionary<(string Surface, string Reading), IReadOnlyList<int>>();
+    }
 
     private sealed class StubCandidateLookup(IReadOnlyList<WordPitchCandidate> candidates) : IWordPitchLookup
     {
