@@ -169,14 +169,10 @@ public sealed class WordOverlayApplicationService : IDisposable
         if (!_sessionEpoch.TryAdvancePublication(observedEpoch, out var epoch))
             return new RecognitionUpdate(result, Task.FromResult(false)) { Epoch = epoch };
 
-        var stampBeforePrepare = CapturePreferenceStamp();
-        var prepared = _publisher.Prepare(recognitionId, epoch, activeTarget, result);
-        var frameKey = BuildPreparedFrameKey(newText, prepared.Analysis, stampBeforePrepare);
-        if (!TryBeginInFlight(frameKey, epoch, stampBeforePrepare))
+        if (!TryPrepareAndPreview(recognitionId, epoch, activeTarget, result, newText, cancellationToken,
+                out var prepared, out var frameKey))
             return new RecognitionUpdate(result, Task.FromResult(false)) { Epoch = epoch };
 
-        // Always show the immediate preview before queuing background or synchronous final publication.
-        _publisher.ShowPreview(prepared, cancellationToken);
         var completion = _publicationQueue.Enqueue(
             new QueuedPublicationItem(prepared, newText, frameKey),
             item => IsCurrent(item.Prepared.Epoch),
@@ -202,12 +198,9 @@ public sealed class WordOverlayApplicationService : IDisposable
         RecognizedFrameKey frameKey;
         if (isDeferred)
         {
-            var stampBeforePrepare = CapturePreferenceStamp();
-            prepared = _publisher.Prepare(queued.Prepared.RecognitionId, queued.Prepared.Epoch, queued.Prepared.Target, queued.Prepared.Result);
-            frameKey = BuildPreparedFrameKey(queued.Text, prepared.Analysis, stampBeforePrepare);
-            if (!TryBeginInFlight(frameKey, prepared.Epoch, stampBeforePrepare))
+            if (!TryPrepareAndPreview(queued.Prepared.RecognitionId, queued.Prepared.Epoch, queued.Prepared.Target,
+                    queued.Prepared.Result, queued.Text, cancellationToken, out prepared, out frameKey))
                 return false;
-            _publisher.ShowPreview(prepared, cancellationToken);
         }
         else
         {
@@ -215,18 +208,7 @@ public sealed class WordOverlayApplicationService : IDisposable
             frameKey = queued.FrameKey;
         }
 
-        PhraseAnalysisOutcome? outcome = null;
-        var completedNormally = false;
-        try
-        {
-            outcome = await _publisher.AnalyzeAndPublishAsync(prepared, cancellationToken).ConfigureAwait(false);
-            completedNormally = true;
-            return IsCurrent(prepared.Epoch);
-        }
-        finally
-        {
-            FinalizeFrame(frameKey, prepared.Epoch, completedNormally ? outcome : null);
-        }
+        return await ExecutePreparedPublicationAsync(prepared, frameKey, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<WordRecognitionResult> RecognizeCoreAsync(
@@ -290,25 +272,56 @@ public sealed class WordOverlayApplicationService : IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         var recognizedText = GetRecognizedText(result.Lines);
-        var stampBeforePrepare = CapturePreferenceStamp();
-        var prepared = _publisher.Prepare(recognitionId, epoch, activeTarget, result);
-        var frameKey = BuildPreparedFrameKey(recognizedText, prepared.Analysis, stampBeforePrepare);
-        if (!TryBeginInFlight(frameKey, epoch, stampBeforePrepare))
+        if (!TryPrepareAndPreview(recognitionId, epoch, activeTarget, result, recognizedText, cancellationToken,
+                out var prepared, out var frameKey))
             return;
 
+        await ExecutePreparedPublicationAsync(prepared, frameKey, cancellationToken).ConfigureAwait(false);
+    }
+
+    private bool TryPrepareAndPreview(
+        Guid recognitionId,
+        SessionEpochSnapshot epoch,
+        WindowTarget activeTarget,
+        WordRecognitionResult result,
+        string recognizedText,
+        CancellationToken cancellationToken,
+        out PreparedPublication prepared,
+        out RecognizedFrameKey frameKey)
+    {
+        var stampBeforePrepare = CapturePreferenceStamp();
+        prepared = _publisher.Prepare(recognitionId, epoch, activeTarget, result);
+        frameKey = BuildPreparedFrameKey(recognizedText, prepared.Analysis, stampBeforePrepare);
+        if (!TryBeginInFlight(frameKey, epoch, stampBeforePrepare))
+            return false;
+
+        // Always show the immediate preview before queuing background or synchronous final publication.
         _publisher.ShowPreview(prepared, cancellationToken);
+        return true;
+    }
+
+    private async Task<bool> ExecutePreparedPublicationAsync(
+        PreparedPublication prepared,
+        RecognizedFrameKey frameKey,
+        CancellationToken cancellationToken)
+    {
         PhraseAnalysisOutcome? outcome = null;
         var completedNormally = false;
         try
         {
             outcome = await _publisher.AnalyzeAndPublishAsync(prepared, cancellationToken).ConfigureAwait(false);
             completedNormally = true;
+            return IsCurrent(prepared.Epoch);
         }
         finally
         {
-            FinalizeFrame(frameKey, epoch, completedNormally ? outcome : null);
+            FinalizeFrame(frameKey, prepared.Epoch, completedNormally ? outcome : null);
         }
     }
+
+    private string CurrentExplanationLanguage => _explanationLanguage?.EffectiveLanguage ?? "English";
+
+    private bool CurrentSentenceTranslationEnabled => _sentenceTranslation?.Enabled ?? true;
 
     private object CapturePreferenceStamp()
     {
@@ -322,8 +335,8 @@ public sealed class WordOverlayApplicationService : IDisposable
         {
             return new RecognizedFrameKey(
                 text,
-                _phraseOrchestrator.CurrentExplanationLanguage,
-                _phraseOrchestrator.CurrentSentenceTranslationEnabled,
+                CurrentExplanationLanguage,
+                CurrentSentenceTranslationEnabled,
                 _preferenceStamp);
         }
     }
@@ -375,8 +388,8 @@ public sealed class WordOverlayApplicationService : IDisposable
                 || outcome == PhraseAnalysisOutcome.Cancelled
                 || !IsCurrent(epoch)
                 || !ReferenceEquals(frameKey.PreferenceStamp, _preferenceStamp)
-                || frameKey.ExplanationLanguage != _phraseOrchestrator.CurrentExplanationLanguage
-                || frameKey.SentenceTranslationEnabled != _phraseOrchestrator.CurrentSentenceTranslationEnabled)
+                || frameKey.ExplanationLanguage != CurrentExplanationLanguage
+                || frameKey.SentenceTranslationEnabled != CurrentSentenceTranslationEnabled)
                 return;
 
             _completedFrame = frameKey;
