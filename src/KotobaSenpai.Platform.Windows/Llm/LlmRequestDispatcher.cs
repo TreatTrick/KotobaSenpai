@@ -23,7 +23,7 @@ public sealed class LlmRequestDispatcher(
     private readonly ConcurrentDictionary<(string ProtocolId, string ConfiguredEndpoint, string Model), Uri> _preferredEndpoints = new();
     private readonly ConcurrentDictionary<(string ProtocolId, string ConfiguredEndpoint, string Model), LlmProtocolTuning> _acceptedTuning = new();
 
-    public enum Status
+    internal enum Status
     {
         Accepted,
         InvalidConfiguration,
@@ -34,7 +34,7 @@ public sealed class LlmRequestDispatcher(
     }
 
     /// <summary>One dispatch outcome; <see cref="Envelope"/> and <see cref="Protocol"/> are set for <see cref="Status.Accepted"/>.</summary>
-    public sealed record Outcome(
+    internal sealed record Outcome(
         Status Status,
         ILlmProtocol? Protocol,
         string? Envelope,
@@ -47,14 +47,14 @@ public sealed class LlmRequestDispatcher(
         long ElapsedMilliseconds = 0);
 
     /// <summary>Reports an attempt the provider rejected, for diagnostics.</summary>
-    public delegate void RejectedAttemptHandler(
+    internal delegate void RejectedAttemptHandler(
         Uri candidate,
         string requestBody,
         string responseBody,
         HttpStatusCode statusCode,
         long elapsedMilliseconds);
 
-    public async Task<Outcome> SendAsync(
+    internal async Task<Outcome> SendAsync(
         LlmConfiguration configuration,
         ILlmProtocol? fixedProtocol,
         Func<LlmPromptProfile, LlmRequestOptions?> buildRequest,
@@ -187,7 +187,7 @@ public sealed class LlmRequestDispatcher(
             acceptedEndpointsTried, RequestBody: acceptedBody, ElapsedMilliseconds: elapsed);
     }
 
-    public void RememberAcceptedRoute(LlmConfiguration configuration, Uri? acceptedEndpoint, LlmProtocolTuning acceptedTuning)
+    internal void RememberAcceptedRoute(LlmConfiguration configuration, Uri? acceptedEndpoint, LlmProtocolTuning acceptedTuning)
     {
         var route = CreateRouteKey(configuration);
         if (acceptedEndpoint is not null)
