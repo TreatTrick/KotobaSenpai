@@ -118,8 +118,6 @@ internal static class PlatformAdapterRegistration
         services.AddSingleton<IUniDicDictionaryInstaller>(_ => new UniDicDictionaryInstaller());
 
         services.AddSingleton<ISettingsService>(_ => new SettingsService());
-        services.AddSingleton<ILanguagePreferenceStore, LocalAppDataLanguagePreferenceStore>();
-        services.AddSingleton<IThemePreferenceStore, LocalAppDataThemePreferenceStore>();
 
         services.AddSingleton(_ => new LogRetentionPolicy(logsDirectory));
         services.AddSingleton(sp =>

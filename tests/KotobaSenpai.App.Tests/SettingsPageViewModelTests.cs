@@ -25,7 +25,7 @@ public sealed class SettingsPageViewModelTests
     {
         var settings = new RecordingSettings();
         settings.Values[SentenceTranslationPreferences.EnabledKey] = stored;
-        using var model = Create(settings, new RecordingThemeStore());
+        using var model = Create(settings);
         Assert.Equal(enabled, model.SentenceTranslationEnabled);
         Assert.Equal(0, settings.WriteCount);
     }
@@ -35,8 +35,8 @@ public sealed class SettingsPageViewModelTests
     {
         var settings = new RecordingSettings();
         settings.Values["LlmModel"] = "existing-model";
-        using (var model = Create(settings, new RecordingThemeStore())) model.SentenceTranslationEnabled = false;
-        using var restored = Create(settings, new RecordingThemeStore());
+        using (var model = Create(settings)) model.SentenceTranslationEnabled = false;
+        using var restored = Create(settings);
         Assert.False(restored.SentenceTranslationEnabled);
         Assert.Equal("existing-model", settings.Values["LlmModel"]);
         Assert.Equal(1, settings.WriteCount);
@@ -46,7 +46,7 @@ public sealed class SettingsPageViewModelTests
     public void Sentence_translation_failed_save_preserves_the_effective_setting()
     {
         var settings = new RecordingSettings { FailWrites = true };
-        using var model = Create(settings, new RecordingThemeStore());
+        using var model = Create(settings);
         model.SentenceTranslationEnabled = false;
         Assert.True(model.SentenceTranslationEnabled);
         Assert.Contains("previous setting remains active", model.SentenceTranslationStatus);
@@ -67,7 +67,7 @@ public sealed class SettingsPageViewModelTests
     {
         var settings = new RecordingSettings();
         settings.Values["MinimumLogLevel"] = raw;
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
 
         Assert.Equal(expected, viewModel.SelectedLogLevel);
         Assert.Equal(Enum.GetValues<LogLevel>(), viewModel.LogLevels);
@@ -85,7 +85,7 @@ public sealed class SettingsPageViewModelTests
         var settings = new RecordingSettings();
         settings.Values["Theme"] = "Dark";
         settings.Values["MinimumLogLevel"] = LogLevel.Error.ToString();
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
         var changes = new List<string?>();
         viewModel.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
 
@@ -96,7 +96,7 @@ public sealed class SettingsPageViewModelTests
         Assert.Equal("Dark", settings.GetValue("Theme"));
         Assert.Equal(1, settings.WriteCount);
         Assert.Equal(1, changes.Count(name => name == nameof(SettingsPageViewModel.SelectedLogLevel)));
-        using var restored = Create(settings, new RecordingThemeStore());
+        using var restored = Create(settings);
         Assert.Equal(level, restored.SelectedLogLevel);
     }
 
@@ -104,7 +104,7 @@ public sealed class SettingsPageViewModelTests
     public void Failed_log_level_save_preserves_the_committed_level_and_can_be_retried()
     {
         var settings = new RecordingSettings { FailWrites = true };
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
 
         viewModel.SelectedLogLevel = LogLevel.Trace;
 
@@ -125,7 +125,7 @@ public sealed class SettingsPageViewModelTests
         var directory = Path.Combine(Path.GetTempPath(), "kslog_settings_" + Guid.NewGuid().ToString("N"));
         var settings = new RecordingSettings();
         settings.Values["MinimumLogLevel"] = LogLevel.Error.ToString();
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
         try
         {
             using (var logger = new FileLogger(directory, () => LogConfiguration.LoadMinimumLevel(settings)))
@@ -157,7 +157,7 @@ public sealed class SettingsPageViewModelTests
     public void Diagnostic_recording_button_controls_the_active_reporter_and_restores_the_saved_choice()
     {
         var settings = new RecordingSettings();
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
         var directory = Directory.CreateTempSubdirectory("kotoba-diag-").FullName;
         var reporter = new FileDiagnosticReporter(settings, directory);
         try
@@ -171,7 +171,7 @@ public sealed class SettingsPageViewModelTests
 
             Assert.Equal("true", settings.GetValue("DiagEnabled"));
             Assert.Equal("Disable diagnostics", viewModel.DiagnosticRecordingAction);
-            using var restored = Create(settings, new RecordingThemeStore());
+            using var restored = Create(settings);
             Assert.Equal("Disable diagnostics", restored.DiagnosticRecordingAction);
             reporter.RecordPhraseAnalysis(Guid.NewGuid(), PhraseAnalysisOutcome.Success, [], null);
             var recorded = Assert.Single(Directory.GetFiles(directory));
@@ -195,7 +195,7 @@ public sealed class SettingsPageViewModelTests
     {
         var settings = new RecordingSettings { FailWrites = true };
         settings.Values["DiagEnabled"] = "TRUE";
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
 
         viewModel.ToggleDiagnosticRecordingCommand.Execute(null);
 
@@ -215,7 +215,7 @@ public sealed class SettingsPageViewModelTests
     public void Diagnostic_bundle_contents_are_localized_in_the_view_model()
     {
         var settings = new RecordingSettings();
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
         DiagnosticBundleFile[] files =
         [
             new("log.txt", "logs/kotobasenpai-2026-11-16.log"),
@@ -235,7 +235,7 @@ public sealed class SettingsPageViewModelTests
     public void Diagnostic_bundle_contents_report_missing_categories()
     {
         var settings = new RecordingSettings();
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
 
         var contents = viewModel.BuildDiagnosticBundleContents([]);
 
@@ -252,7 +252,7 @@ public sealed class SettingsPageViewModelTests
     {
         var settings = new RecordingSettings();
         settings.Values["ShowCaptureBorder"] = raw;
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
 
         Assert.Equal(expected, viewModel.ShowCaptureBorder);
         Assert.Equal(0, settings.WriteCount);
@@ -262,7 +262,7 @@ public sealed class SettingsPageViewModelTests
     public void Capture_border_changes_persist_and_notify_only_once_per_change()
     {
         var settings = new RecordingSettings();
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
         var changes = new List<string?>();
         viewModel.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
 
@@ -274,7 +274,7 @@ public sealed class SettingsPageViewModelTests
 
             Assert.Equal(enabled ? "true" : "false", settings.GetValue("ShowCaptureBorder"));
             Assert.Equal(1, changes.Count(name => name == nameof(SettingsPageViewModel.ShowCaptureBorder)));
-            using var restored = Create(settings, new RecordingThemeStore());
+            using var restored = Create(settings);
             Assert.Equal(enabled, restored.ShowCaptureBorder);
         }
         Assert.Equal(2, settings.WriteCount);
@@ -284,7 +284,7 @@ public sealed class SettingsPageViewModelTests
     public void Failed_capture_border_save_keeps_the_committed_value()
     {
         var settings = new RecordingSettings { FailWrites = true };
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
 
         viewModel.ShowCaptureBorder = true;
 
@@ -302,7 +302,7 @@ public sealed class SettingsPageViewModelTests
     public void Popup_transparency_saves_invariant_values_and_notifies_the_renderer(double requested, string expected)
     {
         var settings = new RecordingSettings();
-        using var page = Create(settings, new RecordingThemeStore());
+        using var page = Create(settings);
         Assert.Equal(0.3, page.OverlayAppearance.PopupBackgroundTransparency);
         var notifications = 0;
         page.OverlayAppearance.Changed += (_, _) => notifications++;
@@ -314,7 +314,7 @@ public sealed class SettingsPageViewModelTests
             Assert.Equal(expected, settings.GetValue("PhrasePopupBackgroundTransparency"));
             Assert.Equal(1, notifications);
             page.OverlayAppearance.ResetColorsCommand.Execute(null);
-            using var restored = Create(settings, new RecordingThemeStore());
+            using var restored = Create(settings);
             Assert.Equal(double.Parse(expected, CultureInfo.InvariantCulture), restored.OverlayAppearance.PopupBackgroundTransparency);
         }
         finally { CultureInfo.CurrentCulture = previousCulture; }
@@ -324,7 +324,7 @@ public sealed class SettingsPageViewModelTests
     public void Failed_popup_transparency_save_preserves_the_committed_preference()
     {
         var settings = new RecordingSettings { FailWrites = true };
-        using var page = Create(settings, new RecordingThemeStore());
+        using var page = Create(settings);
         var notifications = 0;
         page.OverlayAppearance.Changed += (_, _) => notifications++;
 
@@ -343,7 +343,7 @@ public sealed class SettingsPageViewModelTests
     public void Outline_width_uses_a_bounded_range_and_invariant_storage(double requested, string expected)
     {
         var settings = new RecordingSettings();
-        using var page = Create(settings, new RecordingThemeStore());
+        using var page = Create(settings);
         var previousCulture = CultureInfo.CurrentCulture;
         try
         {
@@ -360,7 +360,7 @@ public sealed class SettingsPageViewModelTests
     {
         var settings = new RecordingSettings();
         settings.SetValue("ApiKey", "test-key");
-        using var page = Create(settings, new RecordingThemeStore());
+        using var page = Create(settings);
         var viewModel = page.OverlayAppearance;
         var high = viewModel.Colors.Single(color => color.Key == "OverlayPitchHighColor");
         var notifications = 0;
@@ -382,7 +382,7 @@ public sealed class SettingsPageViewModelTests
         Assert.Equal("false", settings.GetValue("OverlayOutlineEnabled"));
         Assert.Equal("test-key", settings.GetValue("ApiKey"));
         Assert.Equal(5, notifications);
-        using var reloaded = Create(settings, new RecordingThemeStore());
+        using var reloaded = Create(settings);
         Assert.Equal(viewModel.Appearance, reloaded.OverlayAppearance.Appearance);
     }
 
@@ -390,7 +390,7 @@ public sealed class SettingsPageViewModelTests
     public void Appearance_save_failure_preserves_current_colors_and_does_not_notify_renderer()
     {
         var settings = new RecordingSettings();
-        using var page = Create(settings, new RecordingThemeStore());
+        using var page = Create(settings);
         var viewModel = page.OverlayAppearance;
         var high = viewModel.Colors[1];
         var original = viewModel.Appearance;
@@ -422,7 +422,7 @@ public sealed class SettingsPageViewModelTests
         string uiCulture, string? customLanguage, string expected)
     {
         var settings = new RecordingSettings();
-        using var viewModel = Create(settings, new RecordingThemeStore(), uiCulture);
+        using var viewModel = Create(settings, uiCulture);
         var preferences = Assert.IsAssignableFrom<IExplanationLanguagePreferences>(viewModel.Language);
         viewModel.ExplanationLanguage = customLanguage ?? string.Empty;
         viewModel.SaveExplanationLanguageCommand.Execute(null);
@@ -442,7 +442,7 @@ public sealed class SettingsPageViewModelTests
     public void Explanation_language_draft_only_applies_after_a_valid_save()
     {
         var settings = new RecordingSettings();
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
         viewModel.ExplanationLanguage = " French ";
         Assert.Null(settings.GetValue("ExplanationLanguage"));
 
@@ -472,19 +472,19 @@ public sealed class SettingsPageViewModelTests
     {
         var settings = new RecordingSettings();
         settings.Values[FuriganaFontSettings.FontScaleKey] = rawScale;
-        var theme = new RecordingThemeStore { Mode = AppThemeMode.Dark };
-        using var viewModel = Create(settings, theme);
+        ThemePreferences.Save(settings, AppThemeMode.Dark);
+        settings.ResetWriteCount();
+        using var viewModel = Create(settings);
 
         Assert.Equal(expectedScale, viewModel.FuriganaFontScale);
         Assert.Equal(AppThemeMode.Dark, viewModel.SelectedTheme);
         Assert.Equal(0, settings.WriteCount);
-        Assert.Equal(0, theme.SaveCount);
     }
 
     [Fact]
     public void Missing_theme_defaults_to_auto()
     {
-        using var viewModel = Create(new RecordingSettings(), new RecordingThemeStore());
+        using var viewModel = Create(new RecordingSettings());
 
         Assert.Equal(AppThemeMode.Auto, viewModel.SelectedTheme);
     }
@@ -492,16 +492,16 @@ public sealed class SettingsPageViewModelTests
     [Fact]
     public void Theme_changes_persist_once_and_notify_the_view()
     {
-        var theme = new RecordingThemeStore();
-        using var viewModel = Create(new RecordingSettings(), theme);
+        var settings = new RecordingSettings();
+        using var viewModel = Create(settings);
         var changes = new List<string?>();
         viewModel.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
 
         viewModel.SelectedTheme = AppThemeMode.Light;
         viewModel.SelectedTheme = AppThemeMode.Light;
 
-        Assert.Equal(AppThemeMode.Light, theme.Mode);
-        Assert.Equal(1, theme.SaveCount);
+        Assert.Equal(AppThemeMode.Light, ThemePreferences.Load(settings));
+        Assert.Equal(1, settings.WriteCount);
         Assert.Equal(nameof(SettingsPageViewModel.SelectedTheme), Assert.Single(changes));
     }
 
@@ -512,7 +512,7 @@ public sealed class SettingsPageViewModelTests
     public void Font_scale_changes_use_invariant_storage_and_the_slider_range(double requested, string expected)
     {
         var settings = new RecordingSettings();
-        using var viewModel = Create(settings, new RecordingThemeStore());
+        using var viewModel = Create(settings);
         var previousCulture = CultureInfo.CurrentCulture;
         try
         {
@@ -533,13 +533,13 @@ public sealed class SettingsPageViewModelTests
     public void Language_changes_keep_theme_choice_identity_and_saved_preferences()
     {
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        var languageStore = new RecordingLanguageStore();
-        var language = new LanguageService(localizer, languageStore, () => new CultureInfo("en"), _ => { });
-        language.Initialize();
         var settings = new RecordingSettings();
-        var theme = new RecordingThemeStore { Mode = AppThemeMode.Dark };
+        ThemePreferences.Save(settings, AppThemeMode.Dark);
+        settings.ResetWriteCount();
+        var language = new LanguageService(localizer, settings, () => new CultureInfo("en"), _ => { });
+        language.Initialize();
         using var llm = ViewModelDependencies.Llm(settings, new EmptyCatalog(), localizer);
-        using var viewModel = new SettingsPageViewModel(settings, theme, language, llm, localizer, language,
+        using var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
             ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
         var choice = viewModel.ThemeModes.Single(option => option.Mode == AppThemeMode.Dark);
@@ -547,12 +547,12 @@ public sealed class SettingsPageViewModelTests
 
         viewModel.Language.CurrentCulture = viewModel.Language.AvailableCultures.Single(culture => culture.Name == "zh-CN");
 
-        Assert.Equal("zh-CN", languageStore.Saved);
+        Assert.Equal("zh-CN", settings.GetValue("Language"));
         Assert.Same(choice, viewModel.ThemeModes.Single(option => option.Mode == AppThemeMode.Dark));
         Assert.NotEqual(originalName, choice.Name);
         Assert.Equal(AppThemeMode.Dark, viewModel.SelectedTheme);
-        Assert.Equal(0, theme.SaveCount);
-        Assert.Equal(0, settings.WriteCount);
+        Assert.Equal("Dark", settings.GetValue(ThemePreferences.SettingsKey));
+        Assert.Equal(1, settings.WriteCount);
     }
 
     [Fact]
@@ -562,8 +562,8 @@ public sealed class SettingsPageViewModelTests
         var settings = new RecordingSettings();
         var llm = ViewModelDependencies.Llm(settings, new EmptyCatalog(), localizer);
         var language = new LanguageService(LocalizerFactory.Create(new CultureInfo("en")),
-            new RecordingLanguageStore(), () => new CultureInfo("en"), _ => { });
-        var viewModel = new SettingsPageViewModel(settings, new RecordingThemeStore(), language, llm, localizer, language,
+            settings, () => new CultureInfo("en"), _ => { });
+        var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
             ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
         Assert.Equal(2, localizer.SubscriberCount);
@@ -574,12 +574,12 @@ public sealed class SettingsPageViewModelTests
         Assert.Equal(0, localizer.SubscriberCount);
     }
 
-    private static SettingsPageViewModel Create(RecordingSettings settings, RecordingThemeStore theme, string culture = "en")
+    private static SettingsPageViewModel Create(RecordingSettings settings, string culture = "en")
     {
         var localizer = LocalizerFactory.Create(new CultureInfo(culture));
-        var language = new LanguageService(localizer, new RecordingLanguageStore(), () => new CultureInfo(culture), _ => { }, settings);
+        var language = new LanguageService(localizer, settings, () => new CultureInfo(culture), _ => { });
         language.Initialize();
-        return new SettingsPageViewModel(settings, theme, language,
+        return new SettingsPageViewModel(settings, language,
             ViewModelDependencies.Llm(settings, new EmptyCatalog(), localizer), localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
             ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
@@ -590,6 +590,7 @@ public sealed class SettingsPageViewModelTests
         public Dictionary<string, string?> Values { get; } = [];
         public int WriteCount { get; private set; }
         public bool FailWrites { get; set; }
+        public void ResetWriteCount() => WriteCount = 0;
         public override bool TryUpdate(IReadOnlyDictionary<string, string?> expected, IReadOnlyDictionary<string, string?> changes)
         {
             if (FailWrites)
@@ -604,21 +605,6 @@ public sealed class SettingsPageViewModelTests
             Values[key] = value;
             WriteCount++;
         }
-    }
-
-    private sealed class RecordingThemeStore : IThemePreferenceStore
-    {
-        public AppThemeMode? Mode { get; set; }
-        public int SaveCount { get; private set; }
-        public AppThemeMode? Load() => Mode;
-        public void Save(AppThemeMode mode) { Mode = mode; SaveCount++; }
-    }
-
-    private sealed class RecordingLanguageStore : ILanguagePreferenceStore
-    {
-        public string? Saved { get; private set; }
-        public string? Load() => null;
-        public void Save(string cultureName) => Saved = cultureName;
     }
 
     private sealed class EmptyCatalog : ILlmModelCatalog

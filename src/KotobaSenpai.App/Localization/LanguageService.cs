@@ -18,12 +18,12 @@ public sealed partial class LanguageService : ObservableObject, ILanguagePrefere
     /// <summary>Supported cultures: Simplified Chinese first by default, English as the fallback.</summary>
     public IReadOnlyList<CultureInfo> AvailableCultures { get; } = [new CultureInfo("zh-CN"), new CultureInfo("en")];
 
+    private const string LanguageKey = "Language";
+    private const string ExplanationLanguageKey = "ExplanationLanguage";
     private readonly ResourceManagerStringLocalizer _localizer;
-    private readonly ILanguagePreferenceStore _store;
+    private readonly ISettingsService _settings;
     private readonly Func<CultureInfo> _osCultureProvider;
     private readonly Action<CultureInfo> _applyGlobalCulture;
-    private readonly ISettingsService? _settings;
-    private const string ExplanationLanguageKey = "ExplanationLanguage";
     private string _effectiveLanguage = "Simplified Chinese";
     private bool _applying;
 
@@ -32,18 +32,16 @@ public sealed partial class LanguageService : ObservableObject, ILanguagePrefere
 
     public LanguageService(
         ResourceManagerStringLocalizer localizer,
-        ILanguagePreferenceStore store,
+        ISettingsService settings,
         Func<CultureInfo>? osCultureProvider = null,
-        Action<CultureInfo>? applyGlobalCulture = null,
-        ISettingsService? settings = null)
+        Action<CultureInfo>? applyGlobalCulture = null)
     {
-        _localizer = localizer;
-        _store = store;
+        _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _osCultureProvider = osCultureProvider ?? (() => CultureInfo.CurrentUICulture);
         _applyGlobalCulture = applyGlobalCulture ?? ApplyGlobalCultureDefault;
         _currentCulture = AvailableCultures[0];
-        _settings = settings;
-        var saved = settings?.GetValue(ExplanationLanguageKey)?.Trim();
+        var saved = _settings.GetValue(ExplanationLanguageKey)?.Trim();
         CustomLanguage = IsValidExplanationLanguage(saved) && !string.IsNullOrEmpty(saved) ? saved : null;
         RefreshExplanationLanguage();
     }
@@ -58,7 +56,7 @@ public sealed partial class LanguageService : ObservableObject, ILanguagePrefere
         if (!IsValidExplanationLanguage(value))
             return false;
         value = string.IsNullOrEmpty(value) ? null : value;
-        _settings?.SetValue(ExplanationLanguageKey, value);
+        _settings.SetValue(ExplanationLanguageKey, value);
         if (string.Equals(CustomLanguage, value, StringComparison.Ordinal))
             return true;
 
@@ -120,7 +118,7 @@ public sealed partial class LanguageService : ObservableObject, ILanguagePrefere
                 CurrentCulture = culture;
 
             if (persist)
-                _store.Save(culture.Name);
+                _settings.SetValue(LanguageKey, culture.Name);
             RefreshExplanationLanguage();
         }
         finally
@@ -132,8 +130,8 @@ public sealed partial class LanguageService : ObservableObject, ILanguagePrefere
     /// <summary>Resolves the startup culture: persisted preference -> Simplified Chinese when the system is Chinese, otherwise English.</summary>
     private CultureInfo ResolveStartupCulture()
     {
-        var persisted = _store.Load();
-        if (persisted is not null && TryMatchSupported(persisted, out var persistedCulture))
+        var persisted = _settings.GetValue(LanguageKey);
+        if (!string.IsNullOrWhiteSpace(persisted) && TryMatchSupported(persisted, out var persistedCulture))
             return persistedCulture;
 
         // With no persisted preference (first launch): default to Simplified Chinese when the system UI culture is Chinese, otherwise default to English.

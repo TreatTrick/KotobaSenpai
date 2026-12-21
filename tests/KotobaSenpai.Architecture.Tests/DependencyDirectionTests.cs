@@ -260,16 +260,26 @@ public sealed class DependencyDirectionTests
         Assert.Same(coreAssembly, typeof(KotobaSenpai.Core.Llm.ILlmModelCatalog).Assembly);
     }
 
-    /// <summary>Preference stores and log-level configuration must access settings through the ISettingsService port, not read/write files directly.</summary>
+    /// <summary>Preference consumers and log-level configuration must access settings through the ISettingsService port, not read/write files directly.</summary>
     [Fact]
     public void Settings_Consumers_DependOnCoreSettingsPort()
     {
-        // Preference stores receive ISettingsService via constructor injection, no longer reading/writing files via static helpers.
-        var languageStoreCtor = typeof(LocalAppDataLanguagePreferenceStore).GetConstructors().Single();
-        Assert.Contains(languageStoreCtor.GetParameters(), p => p.ParameterType == typeof(ISettingsService));
+        var languageServiceCtor = typeof(LanguageService).GetConstructors().Single();
+        Assert.Contains(languageServiceCtor.GetParameters(), p => p.ParameterType == typeof(ISettingsService));
 
-        var themeStoreCtor = typeof(LocalAppDataThemePreferenceStore).GetConstructors().Single();
-        Assert.Contains(themeStoreCtor.GetParameters(), p => p.ParameterType == typeof(ISettingsService));
+        var themeServiceCtor = typeof(KotobaSenpai.App.Themes.FluentThemeService).GetConstructors().Single();
+        Assert.Contains(themeServiceCtor.GetParameters(), p => p.ParameterType == typeof(ISettingsService));
+
+        var settingsPageCtor = typeof(KotobaSenpai.App.ViewModels.SettingsPageViewModel).GetConstructors().Single();
+        Assert.Contains(settingsPageCtor.GetParameters(), p => p.ParameterType == typeof(ISettingsService));
+
+        var loadTheme = typeof(ThemePreferences).GetMethod(nameof(ThemePreferences.Load));
+        Assert.NotNull(loadTheme);
+        Assert.Contains(loadTheme!.GetParameters(), p => p.ParameterType == typeof(ISettingsService));
+
+        var saveTheme = typeof(ThemePreferences).GetMethod(nameof(ThemePreferences.Save));
+        Assert.NotNull(saveTheme);
+        Assert.Contains(saveTheme!.GetParameters(), p => p.ParameterType == typeof(ISettingsService));
 
         // LogConfiguration receives ISettingsService via method parameter (no longer carries its own file path/reading logic).
         var loadMinLevel = typeof(LogConfiguration).GetMethod(nameof(LogConfiguration.LoadMinimumLevel));

@@ -1,72 +1,36 @@
-using KotobaSenpai.App.Localization;
 using KotobaSenpai.Core.Settings;
 
 namespace KotobaSenpai.App.Tests;
 
 /// <summary>
-/// Preference-store facade tests: verify typed access and fallback for the language/theme stores via an in-memory fake <see cref="ISettingsService"/>,
-/// without touching the disk. File I/O and unknown-field preservation are covered by the <see cref="SettingsService"/> tests.
+/// Typed preference helper tests verifying theme reading/writing and fallback through an in-memory <see cref="ISettingsService"/>.
 /// </summary>
 public sealed class PreferenceStoreTests
 {
     [Fact]
-    public void Language_store_round_trips_value()
+    public void Theme_preferences_round_trips_value()
     {
         var settings = new FakeSettings();
-        var store = new LocalAppDataLanguagePreferenceStore(settings);
 
-        store.Save("en");
+        ThemePreferences.Save(settings, AppThemeMode.Dark);
 
-        Assert.Equal("en", settings.Values["Language"]);
-        Assert.Equal("en", store.Load());
+        Assert.Equal("Dark", settings.Values[ThemePreferences.SettingsKey]);
+        Assert.Equal(AppThemeMode.Dark, ThemePreferences.Load(settings));
     }
 
     [Fact]
-    public void Language_store_treats_absent_as_null()
+    public void Theme_preferences_treats_absent_as_null()
     {
-        var store = new LocalAppDataLanguagePreferenceStore(new FakeSettings());
-
-        Assert.Null(store.Load());
+        Assert.Null(ThemePreferences.Load(new FakeSettings()));
     }
 
     [Fact]
-    public void Language_store_treats_whitespace_as_null()
+    public void Theme_preferences_returns_null_for_unparseable_enum()
     {
         var settings = new FakeSettings();
-        settings.Values["Language"] = "   ";
-        var store = new LocalAppDataLanguagePreferenceStore(settings);
+        settings.Values[ThemePreferences.SettingsKey] = "HotPink";
 
-        Assert.Null(store.Load());
-    }
-
-    [Fact]
-    public void Theme_store_round_trips_value()
-    {
-        var settings = new FakeSettings();
-        var store = new LocalAppDataThemePreferenceStore(settings);
-
-        store.Save(AppThemeMode.Dark);
-
-        Assert.Equal("Dark", settings.Values["Theme"]);
-        Assert.Equal(AppThemeMode.Dark, store.Load());
-    }
-
-    [Fact]
-    public void Theme_store_treats_absent_as_null()
-    {
-        var store = new LocalAppDataThemePreferenceStore(new FakeSettings());
-
-        Assert.Null(store.Load());
-    }
-
-    [Fact]
-    public void Theme_store_returns_null_for_unparseable_enum()
-    {
-        var settings = new FakeSettings();
-        settings.Values["Theme"] = "HotPink";
-        var store = new LocalAppDataThemePreferenceStore(settings);
-
-        Assert.Null(store.Load());
+        Assert.Null(ThemePreferences.Load(settings));
     }
 
     private sealed class FakeSettings : KotobaSenpai.TestSupport.SettingsStub
