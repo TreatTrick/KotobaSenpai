@@ -71,6 +71,32 @@ public sealed class SpanPitchResolver
         return results;
     }
 
+    internal int? ResolveGroupDictionaryPosition(string surface, string reading)
+    {
+        var normalizedReading = Kana.ToHiragana(reading);
+        if (!JapaneseText.IsHiraganaReading(normalizedReading))
+            return null;
+
+        var moraCount = PitchAccent.SplitMorae(normalizedReading).Count;
+        if (moraCount == 0)
+            return null;
+
+        var normalizedSurface = JapaneseNumerals.Normalize(surface);
+        var manual = Find(_overrides, surface, normalizedReading, SpanPitchSource.ManualOverride)
+            ?? (surface != normalizedSurface ? Find(_overrides, normalizedSurface, normalizedReading, SpanPitchSource.ManualOverride) : null);
+        if (manual is not null)
+            return manual.Positions[0];
+
+        var keys = new HashSet<(string Surface, string Reading)> { (surface, normalizedReading) };
+        if (surface != normalizedSurface)
+            keys.Add((normalizedSurface, normalizedReading));
+
+        var entries = _dictionary.FindByKeys(keys);
+        var hit = Find(entries, surface, normalizedReading, SpanPitchSource.Dictionary)
+            ?? (surface != normalizedSurface ? Find(entries, normalizedSurface, normalizedReading, SpanPitchSource.Dictionary) : null);
+        return hit?.Positions[0];
+    }
+
     private static bool IsPureBoundWord(GroupedWord word)
         => word.SourceTokens.Count > 0
             && word.SourceTokens.All(token => token.PartsOfSpeech.Pos1 is "助詞" or "助動詞" or "接頭辞" or "接尾辞" or "補助記号" or "記号");

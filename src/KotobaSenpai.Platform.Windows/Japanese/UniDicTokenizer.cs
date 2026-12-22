@@ -131,6 +131,13 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
                 // Allow cross-paradigm inflecting homographs (e.g. 行っ: 五段-カ行 vs 五段-ワア行) with the same Pos1 and CForm.
                 candidates = CollectWordPitchCandidates(lattice, source, normalizedReading, requireExactConjugationType: false);
             }
+            if (candidates.Count == 0
+                && source.PartsOfSpeech.Pos1 == "接尾辞"
+                && source.PartsOfSpeech.Pos2 == "名詞的")
+            {
+                // Allow overridden nominal suffixes (e.g. 子: シ -> こ, 人: ジン -> ひと, 日: ニチ -> ひ) to recover their 名詞 entry.
+                candidates = CollectWordPitchCandidates(lattice, source, normalizedReading, requireExactConjugationType: false, requiredPos1: "名詞");
+            }
             return candidates.AsReadOnly();
         }
     }
@@ -139,15 +146,17 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
         MeCabLattice<MeCabUniDic22Node> lattice,
         Token source,
         string normalizedReading,
-        bool requireExactConjugationType)
+        bool requireExactConjugationType,
+        string? requiredPos1 = null)
     {
         var candidates = new List<WordPitchCandidate>();
+        var targetPos1 = requiredPos1 ?? source.PartsOfSpeech.Pos1;
         var seen = new HashSet<(string Positions, string AType, string AConType, string AModType, string CType, string CForm)>();
         for (var node = lattice.BeginNodeList[0]; node is not null; node = node.BNext)
         {
             if (node.Stat != MeCabNodeStat.Nor || node.Surface != source.Surface
                 || Kana.ToHiragana(node.Kana) != normalizedReading
-                || node.Pos1 != source.PartsOfSpeech.Pos1
+                || node.Pos1 != targetPos1
                 || (requireExactConjugationType && node.CType != source.ConjugationType)
                 || node.CForm != source.ConjugationForm)
                 continue;
@@ -181,7 +190,8 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
                 aModType,
                 cType,
                 cForm,
-                HasMorphologicalMetadata: true));
+                HasMorphologicalMetadata: true,
+                PartsOfSpeech: new PartsOfSpeech(node.Pos1, node.Pos2, node.Pos3, node.Pos4)));
         }
         return candidates;
     }

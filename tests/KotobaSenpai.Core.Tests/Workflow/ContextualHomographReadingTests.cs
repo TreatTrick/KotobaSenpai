@@ -246,6 +246,90 @@ public sealed class ContextualHomographReadingTests
         Assert.Null(finalWords[1].SpanPitch);
     }
 
+    [Fact]
+    public async Task Contiguous_llm_phrase_group_populates_covered_span_indices_and_updates_pitch_without_reading_overrides()
+    {
+        var tokenizer = new StubSequenceTokenizer([
+            new Token("青", "青", "青", "アオ", "アオ", "アオ", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C1", "*"),
+            new Token("子", "子", "子", "コ", "コ", "コ", new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 1, "C4", "*"),
+            new Token("は", "は", "は", "ワ", "ハ", "ワ", new("助詞", "係助詞", "", ""), "*", "*", "*", 2, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*"),
+        ]);
+        var spanResolver = new TokenBoundarySpanResolver(new EmptyDictionaryLookup());
+        var segmenter = new SentenceSegmenter();
+        var pitchResolver = new WordPitchResolver(new EmptyPitchDictionary(), new EmptyWordPitchLookup(), new StubGroupNeuralPredictor(1, 0.52f));
+        var analyzer = new StubGroupAnalyzer(req =>
+        {
+            var aoId = req.LocalSpans.Single(s => s.Surface == "青").TokenIds[0];
+            var koId = req.LocalSpans.Single(s => s.Surface == "子").TokenIds[0];
+            return [new ParsedPhraseGroup("g0", "compound_noun", [[aoId], [koId]], "青子", "Aoko", "proper name")];
+        });
+        var orchestrator = new PhraseAnalysisOrchestrator(analyzer, segmenter, new SentenceTokenBuilder(tokenizer, spanResolver));
+        var overlay = new RecordingOverlay();
+        using var service = new WordOverlayApplicationService(
+            new SingleSentenceRecognizer("青子は"),
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
+            overlay,
+            orchestrator,
+            new WordOverlayWorkflowOptions(PitchResolver: pitchResolver));
+
+        await service.RecognizeAndShowAsync(Target());
+
+        Assert.Equal(2, overlay.Sessions.Count);
+        var previewWords = overlay.Sessions[0].Words;
+        Assert.Null(previewWords[0].PhrasePitch);
+        Assert.Equal(0, previewWords[1].PhrasePitch!.PhraseAccentPosition);
+
+        var finalSession = overlay.Sessions[1];
+        Assert.Equal([0, 1], finalSession.PhraseGroups.Single().CoveredSpanIndices);
+        Assert.All(finalSession.Words, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(4, w.PhrasePitch.PhraseMoraCount);
+            Assert.False(w.PhrasePitch.EndsHeibanPhrase);
+        });
+        Assert.Equal([true, false], finalSession.Words[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false], finalSession.Words[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false], finalSession.Words[2].PhrasePitch!.HighMorae);
+    }
+
+    private sealed class StubSequenceTokenizer(IReadOnlyList<Token> tokens) : ITokenizer
+    {
+        public IReadOnlyList<Token> Tokenize(string? text) => tokens;
+    }
+
+    private sealed class EmptyDictionaryLookup : IBatchDictionaryLookup
+    {
+        public IReadOnlyDictionary<string, IReadOnlyList<DictionaryEntry>> LookupForms(IReadOnlyCollection<string> forms)
+            => new Dictionary<string, IReadOnlyList<DictionaryEntry>>(StringComparer.Ordinal);
+    }
+
+    private sealed class EmptyPitchDictionary : IPitchAccentDictionary
+    {
+        public IReadOnlyDictionary<(string Surface, string Reading), IReadOnlyList<int>> FindByKeys(
+            IReadOnlyCollection<(string Surface, string Reading)> keys)
+            => new Dictionary<(string Surface, string Reading), IReadOnlyList<int>>();
+    }
+
+    private sealed class StubGroupNeuralPredictor(int accentPosition, float confidence) : INeuralPitchPredictor
+    {
+        public bool IsAvailable => true;
+        public float PhraseConfidenceThreshold => 0.96f;
+        public float CompoundConfidenceThreshold => 0.85f;
+        public NeuralSentencePrediction? PredictSentence(IReadOnlyList<Token> tokens) => null;
+        public NeuralCompoundPrediction? PredictCompound(IReadOnlyList<Token> tokens) => new(accentPosition, confidence);
+    }
+
+    private sealed class StubGroupAnalyzer(Func<PhraseAnalysisRequest, IReadOnlyList<ParsedPhraseGroup>> buildGroups) : ILlmPhraseAnalyzer
+    {
+        public Task<PhraseAnalysisResult> AnalyzeAsync(PhraseAnalysisRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, buildGroups(request))
+            {
+                Words = [],
+                Translation = "Test translation",
+            });
+    }
+
     private static WordOverlayApplicationService CreateService(
         string sentence,
         RecordingOverlay overlay,

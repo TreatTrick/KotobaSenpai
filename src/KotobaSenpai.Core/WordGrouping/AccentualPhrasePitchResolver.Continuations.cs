@@ -5,6 +5,156 @@ namespace KotobaSenpai.Core.WordGrouping;
 
 internal static partial class AccentualPhrasePitchResolver
 {
+    /// <summary>
+    /// Applies a resolved multi-word LLM phrase group across <paramref name="words"/>[<paramref name="startIndex"/>..<paramref name="endIndex"/>],
+    /// clearing any stale enclosing <see cref="AccentualPhrasePitch"/> slices and extending trailing attachments via the shared loop.
+    /// </summary>
+    internal static void ApplyResolvedPhraseGroup(
+        GroupedWord[] words,
+        int startIndex,
+        int endIndex,
+        IReadOnlyList<string> groupMorae,
+        int groupAccent,
+        string groupCategory,
+        IReadOnlyList<(string Reading, int MoraCount)> groupSlices)
+    {
+        ClearIntersectingPhraseContours(words, startIndex, endIndex);
+
+        var baseMorae = new List<string>(groupMorae);
+        var phraseBaseAccent = groupAccent;
+        var phraseCategory = groupCategory;
+        var memberSlices = new List<(int WordIndex, string Reading, int MoraCount)>(groupSlices.Count);
+        for (var i = 0; i < groupSlices.Count; i++)
+            memberSlices.Add((startIndex + i, groupSlices[i].Reading, groupSlices[i].MoraCount));
+
+        int? bestAccent = groupAccent;
+        var bestTotalMorae = groupMorae.Count;
+        var hasAttachedFunctionWord = groupCategory is "動詞" or "形容詞";
+
+        ExtendPhrase(
+            words,
+            endIndex + 1,
+            baseMorae,
+            ref phraseBaseAccent,
+            ref phraseCategory,
+            memberSlices,
+            ref bestAccent,
+            ref bestTotalMorae,
+            ref hasAttachedFunctionWord);
+
+        if (memberSlices.Count >= 2 && bestAccent is int phraseAccent)
+            WritePhraseSlices(words, memberSlices, phraseAccent, bestTotalMorae);
+    }
+
+    private static void ClearIntersectingPhraseContours(GroupedWord[] words, int startIndex, int endIndex)
+    {
+        var clearStart = startIndex;
+        while (clearStart > 0 && AreContiguousPhraseSlices(words[clearStart - 1], words[clearStart]))
+            clearStart--;
+
+        var clearEnd = endIndex;
+        while (clearEnd + 1 < words.Length && AreContiguousPhraseSlices(words[clearEnd], words[clearEnd + 1]))
+            clearEnd++;
+
+        for (var i = clearStart; i <= clearEnd; i++)
+        {
+            if (words[i].PhrasePitch is not null || words[i].PhraseSegments.Count > 0)
+                words[i] = words[i].WithPhrasePitch(null).WithPhraseSegments([]);
+        }
+    }
+
+    internal static bool AreContiguousPhraseSlices(GroupedWord previous, GroupedWord next)
+        => previous.PhrasePitch is { } prevPitch
+            && next.PhrasePitch is { } nextPitch
+            && prevPitch.PhraseAccentPosition == nextPitch.PhraseAccentPosition
+            && prevPitch.PhraseMoraCount == nextPitch.PhraseMoraCount
+            && prevPitch.PhraseMoraOffset + prevPitch.HighMorae.Count == nextPitch.PhraseMoraOffset;
+
+    private static void ExtendPhrase(
+        GroupedWord[] words,
+        int startNextIndex,
+        List<string> baseMorae,
+        ref int phraseBaseAccent,
+        ref string phraseCategory,
+        List<(int WordIndex, string Reading, int MoraCount)> memberSlices,
+        ref int? bestAccent,
+        ref int bestTotalMorae,
+        ref bool hasAttachedFunctionWord)
+    {
+        var attachedTokens = new List<Token>();
+        var j = startNextIndex;
+        while (j < words.Length)
+        {
+            if (words[j].PhrasePitch is not null)
+                break;
+
+            if (CanAttachSuffixOrFunction(
+                    words[j - 1], words[j], hasAttachedFunctionWord,
+                    out var memberReading, out var memberMoraCount, out var endsWithFunctionWord))
+            {
+                var candidateTokens = new List<Token>(attachedTokens.Count + words[j].SourceTokens.Count);
+                candidateTokens.AddRange(attachedTokens);
+                candidateTokens.AddRange(words[j].SourceTokens);
+
+                if (MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(
+                        baseMorae, phraseBaseAccent, phraseCategory, candidateTokens) is int resolvedAccent
+                    && resolvedAccent >= 0
+                    && resolvedAccent <= bestTotalMorae + memberMoraCount)
+                {
+                    attachedTokens = candidateTokens;
+                    bestAccent = resolvedAccent;
+                    bestTotalMorae += memberMoraCount;
+                    memberSlices.Add((j, memberReading, memberMoraCount));
+                    hasAttachedFunctionWord = endsWithFunctionWord;
+                    j++;
+                    continue;
+                }
+            }
+
+            if (TryResolveAttachedVerbalSpan(
+                    words[j - 1], words[j], hasAttachedFunctionWord, phraseCategory, attachedTokens,
+                    out var verbalReading, out var verbalMorae, out var verbalAccent, out var verbalCategory)
+                && TryFoldPendingAttachedTokens(baseMorae, ref phraseBaseAccent, attachedTokens, bestAccent))
+            {
+                var n1 = baseMorae.Count;
+                var m1 = phraseBaseAccent;
+                var combinedAccent = m1 > 0 ? m1 : (verbalAccent == 0 ? 0 : n1 + verbalAccent);
+                baseMorae.AddRange(verbalMorae);
+                phraseBaseAccent = combinedAccent;
+                phraseCategory = verbalCategory;
+                bestAccent = combinedAccent;
+                bestTotalMorae += verbalMorae.Count;
+                memberSlices.Add((j, verbalReading, verbalMorae.Count));
+                hasAttachedFunctionWord = true;
+                j++;
+                continue;
+            }
+
+            break;
+        }
+    }
+
+    private static void WritePhraseSlices(
+        GroupedWord[] words,
+        List<(int WordIndex, string Reading, int MoraCount)> memberSlices,
+        int phraseAccent,
+        int totalMorae)
+    {
+        var fullPattern = PitchAccent.BuildPattern(phraseAccent, totalMorae);
+        var moraOffset = 0;
+        foreach (var (wordIndex, reading, moraCount) in memberSlices)
+        {
+            var slice = fullPattern.Skip(moraOffset).Take(moraCount).ToArray();
+            words[wordIndex] = words[wordIndex].WithPhrasePitch(new AccentualPhrasePitch(
+                reading,
+                slice,
+                phraseAccent,
+                moraOffset,
+                totalMorae));
+            moraOffset += moraCount;
+        }
+    }
+
     private static bool TryResolveHost(
         GroupedWord word,
         out string hostReading,
@@ -42,58 +192,6 @@ internal static partial class AccentualPhrasePitchResolver
         hostMorae = morae;
         hostAccent = candidateAccent;
         hostCategory = category;
-        return true;
-    }
-
-    private static bool TryResolveAttachedKoNameSuffix(
-        GroupedWord previous,
-        GroupedWord next,
-        int memberSliceCount,
-        bool hasAttachedFunctionWord,
-        IReadOnlyList<string> baseMorae,
-        out int koAccent)
-    {
-        koAccent = 0;
-        if (memberSliceCount != 1
-            || hasAttachedFunctionWord
-            || !string.Equals(previous.SegmentId, next.SegmentId, StringComparison.Ordinal)
-            || previous.SourceTokens.Count != 1
-            || next.SourceTokens.Count != 1)
-        {
-            return false;
-        }
-
-        var prevToken = previous.SourceTokens[0];
-        var nextToken = next.SourceTokens[0];
-        if (prevToken.StartOffset + prevToken.Surface.Length != nextToken.StartOffset)
-            return false;
-
-        if (prevToken.PartsOfSpeech.Pos1 != "名詞"
-            || prevToken.PartsOfSpeech.Pos2 is not ("普通名詞" or "固有名詞")
-            || prevToken.PartsOfSpeech.Pos3 is "副詞可能" or "助数詞可能"
-            || prevToken.Surface.Length is < 1 or > 2
-            || !JapaneseText.IsAllKanji(prevToken.Surface))
-        {
-            return false;
-        }
-
-        if (nextToken.Surface != "子" || Kana.ToHiragana(next.Reading) != "こ")
-            return false;
-
-        // Explicitly allows next.HasOverriddenReading == true only for this exact 子 -> こ case.
-        if (nextToken.PartsOfSpeech.Pos1 != "接尾辞"
-            && !(nextToken.PartsOfSpeech.Pos1 == "名詞"
-                && nextToken.PartsOfSpeech.Pos2 == "普通名詞"
-                && nextToken.PartsOfSpeech.Pos3 == "一般"))
-        {
-            return false;
-        }
-
-        var n1 = baseMorae.Count;
-        if (n1 <= 0)
-            return false;
-
-        koAccent = n1 <= 2 ? 1 : (PitchAccent.IsSpecialMora(baseMorae[n1 - 1]) ? n1 - 1 : n1);
         return true;
     }
 

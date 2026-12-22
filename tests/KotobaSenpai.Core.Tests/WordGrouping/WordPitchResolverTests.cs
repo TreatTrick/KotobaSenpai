@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Dictionary;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Tokenization;
@@ -88,6 +89,170 @@ public sealed class WordPitchResolverTests
         Assert.True(updated[1].PhrasePitch!.EndsHeibanPhrase);
         // Overridden trailing particle does not carry an unrelated phrase contour from index 0.
         Assert.Null(updated[3].PhrasePitch);
+    }
+
+    [Fact]
+    public void Phrase_group_hint_prefers_dictionary_over_neural_fallback_even_without_overrides()
+    {
+        var first = new GroupedWord(
+            new Token("赤", "赤", "赤", "アカ", "アカ", "アカ", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C1", "*"),
+            new ScreenRect(0, 0, 20, 20)).WithSegment("s0-0", 0);
+        var second = new GroupedWord(
+            new Token("子", "子", "子", "コ", "コ", "コ", new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 1, "C4", "*"),
+            new ScreenRect(20, 0, 20, 20)).WithSegment("s0-0", 1);
+        var dictionary = new StubPitchDictionary(new()
+        {
+            [("赤子", "あかご")] = [0],
+            [("赤子", "あかこ")] = [2],
+        });
+        var neural = new StubNeuralPredictor(accentPosition: 1, confidence: 0.99f);
+        var resolver = new WordPitchResolver(dictionary, new EmptyWordPitchLookup(), neural);
+
+        var initial = resolver.Resolve([first, second]);
+        var updated = resolver.ResolveWithReadingOverrides(
+            initial,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s0-0", 0, 1)]);
+
+        Assert.Equal(0, neural.CompoundCalls);
+        Assert.Equal(2, updated[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(2, updated[1].PhrasePitch!.PhraseAccentPosition);
+    }
+
+    [Fact]
+    public void Phrase_group_hint_uses_morphological_rules_before_neural_fallback()
+    {
+        var first = new GroupedWord(
+            new Token("食べ", "食べる", "食べる", "タベ", "タベル", "タベ", new("動詞", "一般", "", ""), "下一段-バ行", "連用形-一般", "2", 0, "C1", "*"),
+            new ScreenRect(0, 0, 40, 20)).WithSegment("s0-0", 0);
+        var second = new GroupedWord(
+            new Token("過ぎる", "過ぎる", "過ぎる", "スギル", "スギル", "スギル", new("動詞", "非自立可能", "", ""), "上一段-ガ行", "終止形-一般", "2", 2, "C1", "*"),
+            new ScreenRect(40, 0, 60, 20)).WithSegment("s0-0", 1);
+        var neural = new StubNeuralPredictor(accentPosition: 1, confidence: 0.99f);
+        var resolver = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), neural);
+
+        var initial = resolver.Resolve([first, second]);
+        Assert.Null(initial[0].PhrasePitch);
+        Assert.Null(initial[1].PhrasePitch);
+
+        var updated = resolver.ResolveWithReadingOverrides(
+            initial,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s0-0", 0, 1)]);
+
+        Assert.Equal(0, neural.CompoundCalls);
+        Assert.Equal(4, updated[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, updated[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(4, updated[1].PhrasePitch!.PhraseAccentPosition);
+    }
+
+    [Fact]
+    public void All_nominal_oov_phrase_group_skips_c4_uses_neural_fallback_clears_stale_ap_and_attaches_particle()
+    {
+        var ao = new GroupedWord(
+            new Token("青", "青", "青", "アオ", "アオ", "アオ", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C1", "*"),
+            new ScreenRect(0, 0, 20, 20)).WithSegment("s0-0", 0);
+        var ko = new GroupedWord(
+            new Token("子", "子", "子", "コ", "コ", "コ", new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 1, "C4", "*"),
+            new ScreenRect(20, 0, 20, 20)).WithSegment("s0-0", 1);
+        var wa = new GroupedWord(
+            new Token("は", "は", "は", "ワ", "ハ", "ワ", new("助詞", "係助詞", "", ""), "*", "*", "*", 2, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*"),
+            new ScreenRect(40, 0, 20, 20)).WithSegment("s0-0", 2);
+        var neural = new StubNeuralPredictor(accentPosition: 1, confidence: 0.517f);
+        var resolver = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), neural);
+
+        // Local phase leaves 青 standalone and links 子 + は into a stale heiban AP.
+        var initial = resolver.Resolve([ao, ko, wa]);
+        Assert.Null(initial[0].PhrasePitch);
+        Assert.Equal(0, initial[1].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(0, initial[2].PhrasePitch!.PhraseAccentPosition);
+
+        var updated = resolver.ResolveWithReadingOverrides(
+            initial,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s0-0", 0, 1)]);
+
+        Assert.Equal(1, neural.CompoundCalls);
+        Assert.All(updated, word =>
+        {
+            Assert.NotNull(word.PhrasePitch);
+            Assert.Equal(1, word.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(4, word.PhrasePitch.PhraseMoraCount);
+            Assert.False(word.PhrasePitch.EndsHeibanPhrase);
+        });
+        Assert.Equal([true, false], updated[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false], updated[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false], updated[2].PhrasePitch!.HighMorae);
+    }
+
+    [Fact]
+    public void Already_unified_local_phrase_and_case_particle_idiom_are_not_overwritten_by_group_hint()
+    {
+        var konmake = new GroupedWord(
+            new Token("根負け", "根負け", "根負け", "コンマケ", "コンマケ", "コンマケ", new("名詞", "普通名詞", "サ変可能", ""), "*", "*", "0", 0, "C2", "*"),
+            new ScreenRect(0, 0, 60, 20)).WithSegment("s0-0", 0);
+        var shite = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("し", "為る", "為る", "シ", "スル", "シ", new("動詞", "非自立可能", "", ""), "サ行変格", "連用形-一般", "0", 3, "C5", "*"),
+                    new Token("て", "て", "て", "テ", "テ", "テ", new("助詞", "接続助詞", "", ""), "*", "*", "*", 4, "動詞%F1,形容詞%F2@-1", "*"),
+                ],
+                "為る",
+                []),
+            new ScreenRect(60, 0, 40, 20))
+        {
+            SpanPitch = new("して", [0], SpanPitchSource.MorphologicalRule),
+        }.WithSegment("s0-0", 1);
+        var iru = new GroupedWord(
+            new Token("いる", "居る", "居る", "イル", "イル", "イル", new("動詞", "非自立可能", "", ""), "上一段-ア行", "終止形-一般", "0", 5, "C4", "*"),
+            new ScreenRect(100, 0, 40, 20)).WithSegment("s0-0", 2);
+        var neural = new StubNeuralPredictor(accentPosition: 3, confidence: 0.99f);
+        var resolver = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), neural);
+
+        var local = resolver.Resolve([konmake, shite, iru]);
+        var afterHint = resolver.ResolveWithReadingOverrides(
+            local,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s0-0", 0, 2)]);
+
+        Assert.Equal(0, neural.CompoundCalls);
+        Assert.All(afterHint, w => Assert.Equal(0, w.PhrasePitch!.PhraseAccentPosition));
+
+        // Case-particle idiom 頭 + を + 垂れる must be rejected by the boundary guard.
+        var atama = new GroupedWord(
+            new Token("頭", "頭", "頭", "アタマ", "アタマ", "アタマ", new("名詞", "普通名詞", "一般", ""), "*", "*", "3", 0, "C1", "*"),
+            new ScreenRect(0, 0, 20, 20)).WithSegment("s1-0", 0);
+        var wo = new GroupedWord(
+            new Token("を", "を", "を", "ヲ", "ヲ", "オ", new("助詞", "格助詞", "", ""), "*", "*", "*", 1, "名詞%F1", "*"),
+            new ScreenRect(20, 0, 20, 20)).WithSegment("s1-0", 1);
+        var tareru = new GroupedWord(
+            new Token("垂れる", "垂れる", "垂れる", "タレル", "タレル", "タレル", new("動詞", "一般", "", ""), "下一段-ラ行", "終止形-一般", "2", 2, "C1", "*"),
+            new ScreenRect(40, 0, 60, 20)).WithSegment("s1-0", 2);
+
+        var idiomLocal = resolver.Resolve([atama, wo, tareru]);
+        var idiomAfter = resolver.ResolveWithReadingOverrides(
+            idiomLocal,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s1-0", 0, 2)]);
+
+        Assert.Equal(0, neural.CompoundCalls);
+        Assert.Equal(4, idiomAfter[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(4, idiomAfter[1].PhrasePitch!.PhraseMoraCount);
+        Assert.Null(idiomAfter[2].PhrasePitch);
+    }
+
+    private sealed class StubNeuralPredictor(int accentPosition, float confidence) : INeuralPitchPredictor
+    {
+        public int CompoundCalls { get; private set; }
+        public bool IsAvailable => true;
+        public float PhraseConfidenceThreshold => 0.96f;
+        public float CompoundConfidenceThreshold => 0.85f;
+        public NeuralSentencePrediction? PredictSentence(IReadOnlyList<Token> tokens) => null;
+        public NeuralCompoundPrediction? PredictCompound(IReadOnlyList<Token> tokens)
+        {
+            CompoundCalls++;
+            return new NeuralCompoundPrediction(accentPosition, confidence);
+        }
     }
 
     private sealed class StubPitchDictionary(Dictionary<(string Surface, string Reading), int[]> entries) : IPitchAccentDictionary
