@@ -29,11 +29,7 @@ internal static class MorphologicalPitchRules
         var tokenMorae = new IReadOnlyList<string>[tokens.Count];
         for (var i = 0; i < tokens.Count; i++)
         {
-            var reading = Kana.ToHiragana(tokens[i].Reading);
-            if (!JapaneseText.IsHiraganaReading(reading))
-                return null;
-            var morae = PitchAccent.SplitMorae(reading);
-            if (morae.Count == 0)
+            if (!TrySplitTokenMorae(tokens[i], out var morae))
                 return null;
             tokenMorae[i] = morae;
         }
@@ -79,43 +75,16 @@ internal static class MorphologicalPitchRules
         {
             var token = tokens[i];
             var nextMorae = tokenMorae[i];
-            var n1 = moraeBuffer.Count;
-            var n2 = nextMorae.Count;
 
             if (token.PartsOfSpeech.Pos1 is "助動詞" or "助詞")
             {
-                if (!TryFindFunctionRule(token.AConType, category, out var functionRule))
-                    return null;
-
-                var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category, moraeBuffer, !previousWasFunctionWord);
-                moraeBuffer.AddRange(nextMorae);
-                if (combined < 0 || combined > moraeBuffer.Count)
-                    return null;
-                accent = combined;
-                UpdateFunctionCategory(token, ref category);
-                previousWasFunctionWord = true;
-
-                if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
+                if (!TryApplyFunctionToken(token, nextMorae, moraeBuffer, ref accent, ref category, ref previousWasFunctionWord))
                     return null;
             }
             else if (!previousWasFunctionWord
                 && (token.PartsOfSpeech.Pos1 == "接尾辞" || TryParseCompoundRule(token.AConType, out _)))
             {
-                if (!TryParseCompoundRule(token.AConType, out var compoundKind))
-                    return null;
-
-                var combined = ApplyCompoundRule(compoundKind, moraeBuffer, n1, accent, token);
-                if (combined is null)
-                    return null;
-
-                moraeBuffer.AddRange(nextMorae);
-                if (combined.Value < 0 || combined.Value > moraeBuffer.Count)
-                    return null;
-                accent = combined.Value;
-                category = MapCategory(token) ?? category;
-                previousWasFunctionWord = false;
-
-                if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
+                if (!TryApplyCompoundToken(token, nextMorae, moraeBuffer, ref accent, ref category, ref previousWasFunctionWord))
                     return null;
             }
             else
@@ -140,49 +109,7 @@ internal static class MorphologicalPitchRules
     {
         ArgumentNullException.ThrowIfNull(hostMorae);
         ArgumentNullException.ThrowIfNull(functionTokens);
-        if (hostMorae.Count == 0
-            || hostAccentPosition < 0
-            || hostAccentPosition > hostMorae.Count
-            || string.IsNullOrWhiteSpace(hostCategory)
-            || functionTokens.Count == 0)
-        {
-            return null;
-        }
-
-        var moraeBuffer = new List<string>(hostMorae);
-        var accent = hostAccentPosition;
-        var category = hostCategory;
-        var previousWasFunctionWord = false;
-        foreach (var token in functionTokens)
-        {
-            if (token.PartsOfSpeech.Pos1 is not ("助動詞" or "助詞"))
-                return null;
-
-            var reading = Kana.ToHiragana(token.Reading);
-            if (!JapaneseText.IsHiraganaReading(reading))
-                return null;
-            var nextMorae = PitchAccent.SplitMorae(reading);
-            if (nextMorae.Count == 0)
-                return null;
-
-            if (!TryFindFunctionRule(token.AConType, category, out var functionRule))
-                return null;
-
-            var n1 = moraeBuffer.Count;
-            var n2 = nextMorae.Count;
-            var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category, moraeBuffer, !previousWasFunctionWord);
-            moraeBuffer.AddRange(nextMorae);
-            if (combined < 0 || combined > moraeBuffer.Count)
-                return null;
-            accent = combined;
-            UpdateFunctionCategory(token, ref category);
-            previousWasFunctionWord = true;
-
-            if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
-                return null;
-        }
-
-        return accent >= 0 && accent <= moraeBuffer.Count ? accent : null;
+        return ResolveAttachedTokens(hostMorae, hostAccentPosition, hostCategory, functionTokens, allowSuffixes: false);
     }
 
     /// <summary>
@@ -227,6 +154,16 @@ internal static class MorphologicalPitchRules
     {
         ArgumentNullException.ThrowIfNull(hostMorae);
         ArgumentNullException.ThrowIfNull(attachedTokens);
+        return ResolveAttachedTokens(hostMorae, hostAccentPosition, hostCategory, attachedTokens, allowSuffixes: true);
+    }
+
+    private static int? ResolveAttachedTokens(
+        IReadOnlyList<string> hostMorae,
+        int hostAccentPosition,
+        string hostCategory,
+        IReadOnlyList<Token> attachedTokens,
+        bool allowSuffixes)
+    {
         if (hostMorae.Count == 0
             || hostAccentPosition < 0
             || hostAccentPosition > hostMorae.Count
@@ -242,48 +179,17 @@ internal static class MorphologicalPitchRules
         var previousWasFunctionWord = false;
         foreach (var token in attachedTokens)
         {
-            var reading = Kana.ToHiragana(token.Reading);
-            if (!JapaneseText.IsHiraganaReading(reading))
-                return null;
-            var nextMorae = PitchAccent.SplitMorae(reading);
-            if (nextMorae.Count == 0)
+            if (!TrySplitTokenMorae(token, out var nextMorae))
                 return null;
 
-            var n1 = moraeBuffer.Count;
-            var n2 = nextMorae.Count;
             if (token.PartsOfSpeech.Pos1 is "助動詞" or "助詞")
             {
-                if (!TryFindFunctionRule(token.AConType, category, out var functionRule))
-                    return null;
-
-                var combined = ApplyFunctionRule(functionRule, n1, n2, accent, token, category, moraeBuffer, !previousWasFunctionWord);
-                moraeBuffer.AddRange(nextMorae);
-                if (combined < 0 || combined > moraeBuffer.Count)
-                    return null;
-                accent = combined;
-                UpdateFunctionCategory(token, ref category);
-                previousWasFunctionWord = true;
-
-                if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
+                if (!TryApplyFunctionToken(token, nextMorae, moraeBuffer, ref accent, ref category, ref previousWasFunctionWord))
                     return null;
             }
-            else if (!previousWasFunctionWord && token.PartsOfSpeech.Pos1 == "接尾辞")
+            else if (allowSuffixes && !previousWasFunctionWord && token.PartsOfSpeech.Pos1 == "接尾辞")
             {
-                if (!TryParseCompoundRule(token.AConType, out var compoundKind))
-                    return null;
-
-                var combined = ApplyCompoundRule(compoundKind, moraeBuffer, n1, accent, token);
-                if (combined is null)
-                    return null;
-
-                moraeBuffer.AddRange(nextMorae);
-                if (combined.Value < 0 || combined.Value > moraeBuffer.Count)
-                    return null;
-                accent = combined.Value;
-                category = MapCategory(token) ?? category;
-                previousWasFunctionWord = false;
-
-                if (!TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent))
+                if (!TryApplyCompoundToken(token, nextMorae, moraeBuffer, ref accent, ref category, ref previousWasFunctionWord))
                     return null;
             }
             else
@@ -293,6 +199,65 @@ internal static class MorphologicalPitchRules
         }
 
         return accent >= 0 && accent <= moraeBuffer.Count ? accent : null;
+    }
+
+    private static bool TrySplitTokenMorae(Token token, out IReadOnlyList<string> morae)
+    {
+        var reading = Kana.ToHiragana(token.Reading);
+        if (!JapaneseText.IsHiraganaReading(reading))
+        {
+            morae = [];
+            return false;
+        }
+        morae = PitchAccent.SplitMorae(reading);
+        return morae.Count > 0;
+    }
+
+    private static bool TryApplyFunctionToken(
+        Token token,
+        IReadOnlyList<string> nextMorae,
+        List<string> moraeBuffer,
+        ref int accent,
+        ref string category,
+        ref bool previousWasFunctionWord)
+    {
+        if (!TryFindFunctionRule(token.AConType, category, out var functionRule))
+            return false;
+
+        var combined = ApplyFunctionRule(functionRule, moraeBuffer.Count, nextMorae.Count, accent, token, category, moraeBuffer, !previousWasFunctionWord);
+        moraeBuffer.AddRange(nextMorae);
+        if (combined < 0 || combined > moraeBuffer.Count)
+            return false;
+
+        accent = combined;
+        UpdateFunctionCategory(token, ref category);
+        previousWasFunctionWord = true;
+        return TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent);
+    }
+
+    private static bool TryApplyCompoundToken(
+        Token token,
+        IReadOnlyList<string> nextMorae,
+        List<string> moraeBuffer,
+        ref int accent,
+        ref string category,
+        ref bool previousWasFunctionWord)
+    {
+        if (!TryParseCompoundRule(token.AConType, out var compoundKind))
+            return false;
+
+        var combined = ApplyCompoundRule(compoundKind, moraeBuffer, moraeBuffer.Count, accent, token);
+        if (combined is null)
+            return false;
+
+        moraeBuffer.AddRange(nextMorae);
+        if (combined.Value < 0 || combined.Value > moraeBuffer.Count)
+            return false;
+
+        accent = combined.Value;
+        category = MapCategory(token) ?? category;
+        previousWasFunctionWord = false;
+        return TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent);
     }
 
     internal static string? MapHostCategory(IReadOnlyList<Token> sourceTokens)

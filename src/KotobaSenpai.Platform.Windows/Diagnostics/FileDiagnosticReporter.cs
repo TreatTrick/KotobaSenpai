@@ -63,7 +63,13 @@ public sealed class FileDiagnosticReporter : IDiagnosticReporter
                 .Select(segment => $"{segment.Surface}[{segment.AccentPosition}]")
                 .ToArray();
             var correctedPitch = correctedSegments.Length > 0 ? $" | correctedPitch={string.Join('+', correctedSegments)}" : string.Empty;
-            lines.Add($"{i + 1}. source={source} | surface={token.Surface} | lookup={word.LookupKey} | reading={word.Reading} | sourceReading={sourceReading} | readingOverridden={word.HasOverriddenReading} | segment={word.SegmentId} | spanIndex={word.SegmentSpanIndex} | pos={token.PartsOfSpeech.Pos1} | start={token.StartOffset} | entries={word.Entries.Count} | bounds={word.Bounds}{spanPitch}{wordPitch}{correctedPitch}");
+            var phrasePitch = word.PhrasePitch is { } pp
+                ? $" | phrasePitch={pp.PhraseAccentPosition}@{pp.PhraseMoraOffset}/{pp.PhraseMoraCount}[{string.Concat(pp.HighMorae.Select(h => h ? 'H' : 'L'))}]{(pp.EndsHeibanPhrase ? "-" : string.Empty)}"
+                : string.Empty;
+            var phraseSegments = word.PhraseSegments.Count > 0
+                ? $" | phraseSegments={string.Join('+', word.PhraseSegments.Select(s => s.Pitch is { } sp ? $"{s.Surface}[{string.Concat(sp.HighMorae.Select(h => h ? 'H' : 'L'))}]" : s.Surface))}"
+                : string.Empty;
+            lines.Add($"{i + 1}. source={source} | surface={token.Surface} | lookup={word.LookupKey} | reading={word.Reading} | sourceReading={sourceReading} | readingOverridden={word.HasOverriddenReading} | segment={word.SegmentId} | spanIndex={word.SegmentSpanIndex} | pos={token.PartsOfSpeech.Pos1} | start={token.StartOffset} | entries={word.Entries.Count} | bounds={word.Bounds}{spanPitch}{wordPitch}{correctedPitch}{phrasePitch}{phraseSegments}");
         }
         File.WriteAllLines(Path.Combine(dir, $"tokens-{recognitionId:N}.txt"), lines, Utf8Bom);
         PruneToLatest(dir, "tokens-");
