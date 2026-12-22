@@ -80,6 +80,38 @@ public sealed class FileDiagnosticReporterTests
     }
 
     [Fact]
+    public void Records_phrase_pitch_and_phrase_segments_when_present()
+    {
+        var dir = NewTempDir();
+        var recognitionId = Guid.NewGuid();
+        var reporter = new FileDiagnosticReporter(new FakeSettings(true), dir);
+        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var token = new Token("いる", "居る", "居る", "イル", "イル", "イル", new("動詞", "非自立可能", "", ""), "", "", "0", 0);
+        var word = new GroupedWord(token, new ScreenRect(5, 5, 20, 20))
+        {
+            PhrasePitch = new KotobaSenpai.Core.Japanese.AccentualPhrasePitch("いる", [true, true], 0, 6, 8),
+        }.WithSegmentId("s0-0");
+        var segToken = new Token("あの頃", "あの頃", "あの頃", "アノコロ", "アノコロ", "アノコロ", new("名詞", "普通名詞", "", ""), "", "", "3", 2);
+        var segWord = new GroupedWord(segToken, new ScreenRect(25, 5, 40, 20))
+        {
+            PhraseSegments =
+            [
+                new KotobaSenpai.Core.Japanese.AccentualPhraseSegment(
+                    "あの", 0, "あの", new KotobaSenpai.Core.Japanese.AccentualPhrasePitch("あの", [false, true], 0, 0, 2)),
+                new KotobaSenpai.Core.Japanese.AccentualPhraseSegment(
+                    "頃", 2, "ころ", new KotobaSenpai.Core.Japanese.AccentualPhrasePitch("ころ", [true, false], 1, 0, 2)),
+            ],
+        }.WithSegmentId("s0-0");
+        var path = Path.Combine(dir, $"tokens-{recognitionId:N}.txt");
+
+        reporter.RecordPublishedTokens(recognitionId, target, [word, segWord]);
+
+        var content = File.ReadAllText(path);
+        Assert.Contains("phrasePitch=0@6/8[HH]-", content);
+        Assert.Contains("phraseSegments=あの[LH]+頃[HL]", content);
+    }
+
+    [Fact]
     public void Does_not_write_files_when_diagnostics_are_disabled()
     {
         var dir = NewTempDir();

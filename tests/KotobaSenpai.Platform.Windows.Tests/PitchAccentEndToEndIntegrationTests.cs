@@ -810,6 +810,112 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Empty(corrected.CorrectedPitchAccents);
     }
 
+    [Fact]
+    public void Suru_iru_continuations_and_oov_ko_names_connect_accentual_phrases_end_to_end()
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        // 根負け + して + いる -> single 8-mora [0] AP; 頃 + だ stays [1].
+        var konmakeWords = pipeline.Analyze("なら自分の良心も道徳も、いいかげん根負けしている頃だ。");
+        var konmake = FindWord(konmakeWords, "根負け");
+        var shite = FindWord(konmakeWords, "して");
+        var konmakeIru = FindWord(konmakeWords, "いる");
+        Assert.Equal(0, konmake.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(8, konmake.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([false, true, true, true], konmake.PhrasePitch.HighMorae);
+        Assert.False(konmake.PhrasePitch.EndsHeibanPhrase);
+        Assert.Equal(0, shite.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(8, shite.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([true, true], shite.PhrasePitch.HighMorae);
+        Assert.False(shite.PhrasePitch.EndsHeibanPhrase);
+        Assert.Equal(0, konmakeIru.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(8, konmakeIru.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([true, true], konmakeIru.PhrasePitch.HighMorae);
+        Assert.True(konmakeIru.PhrasePitch.EndsHeibanPhrase);
+        var koro = FindWord(konmakeWords, "頃");
+        var da = FindWord(konmakeWords, "だ");
+        Assert.Equal(1, koro.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal([true, false], koro.PhrasePitch.HighMorae);
+        Assert.Equal([false], da.PhrasePitch!.HighMorae);
+
+        // 分かって + いる -> single 6-mora [2] AP.
+        var wakatteWords = pipeline.Analyze("彼女の言いたい事は分かっている。");
+        var wakatte = FindWord(wakatteWords, "分かって");
+        var wakatteIru = FindWord(wakatteWords, "いる");
+        Assert.Equal(2, wakatte.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, wakatte.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([false, true, false, false], wakatte.PhrasePitch.HighMorae);
+        Assert.Equal(2, wakatteIru.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, wakatteIru.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([false, false], wakatteIru.PhrasePitch.HighMorae);
+
+        // 準備 + して + いる -> single 7-mora [1] AP.
+        var junbiWords = pipeline.Analyze("準備している。");
+        Assert.Equal(1, FindWord(junbiWords, "準備").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, FindWord(junbiWords, "準備").PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(1, FindWord(junbiWords, "して").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(1, FindWord(junbiWords, "いる").PhrasePitch!.PhraseAccentPosition);
+
+        // 見て + いる -> single 4-mora [1] AP.
+        var miteWords = pipeline.Analyze("今テレビを見ている。");
+        var mite = FindWord(miteWords, "見て");
+        var miteIru = FindWord(miteWords, "いる");
+        Assert.Equal(1, mite.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, mite.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([true, false], mite.PhrasePitch.HighMorae);
+        Assert.Equal(1, miteIru.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, miteIru.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([false, false], miteIru.PhrasePitch.HighMorae);
+
+        // 青 + 子 + は -> single 4-mora [1] AP.
+        var aokoWords = pipeline.Analyze("よし、と青子は勢いよく体を起こす。");
+        var ao = FindWord(aokoWords, "青");
+        var ko = FindWord(aokoWords, "子");
+        var wa = FindWord(aokoWords, "は");
+        Assert.Equal(1, ao.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, ao.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([true, false], ao.PhrasePitch.HighMorae);
+        Assert.False(ao.PhrasePitch.EndsHeibanPhrase);
+        Assert.Equal(1, ko.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, ko.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([false], ko.PhrasePitch.HighMorae);
+        Assert.False(ko.PhrasePitch.EndsHeibanPhrase);
+        Assert.Equal(1, wa.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, wa.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([false], wa.PhrasePitch.HighMorae);
+        Assert.False(wa.PhrasePitch.EndsHeibanPhrase);
+
+        // Overriding 子 -> こ on なにより青子自身がよく分かっている。 connects 青 + 子 ([1], 3 morae) and 分かって + いる ([2]).
+        var aokoJishin = pipeline.Analyze("なにより青子自身がよく分かっている。");
+        var koJishin = FindWord(aokoJishin, "子");
+        var overridden = pipeline.ResolveWithReadingOverrides(
+            aokoJishin,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>
+            {
+                [(koJishin.SegmentId!, koJishin.SegmentSpanIndex!.Value)] = ("子", "こ"),
+            });
+        var aoJishin = FindWord(overridden, "青");
+        var koOverridden = FindWord(overridden, "子");
+        Assert.Equal(1, aoJishin.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, aoJishin.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([true, false], aoJishin.PhrasePitch.HighMorae);
+        Assert.Equal(1, koOverridden.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, koOverridden.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([false], koOverridden.PhrasePitch.HighMorae);
+        Assert.Equal(2, FindWord(overridden, "分かって").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(2, FindWord(overridden, "いる").PhrasePitch!.PhraseAccentPosition);
+
+        // Negative guard: 昨日子を連れた。 keeps 昨日 separate from 子 + を ([0] AP).
+        var kinouWords = pipeline.Analyze("昨日子を連れた。");
+        Assert.Null(FindWord(kinouWords, "昨日").PhrasePitch);
+        var kinouKo = FindWord(kinouWords, "子");
+        var kinouWo = FindWord(kinouWords, "を");
+        Assert.Equal(0, kinouKo.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal([false], kinouKo.PhrasePitch.HighMorae);
+        Assert.Equal([true], kinouWo.PhrasePitch!.HighMorae);
+    }
+
     private static GroupedWord FindWord(IReadOnlyList<GroupedWord> words, string surface)
     {
         var match = words.FirstOrDefault(word => word.Surface == surface);
@@ -892,6 +998,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
             ApplyPitch(array);
             word = array[0];
         }
+
+        public IReadOnlyList<GroupedWord> ResolveWithReadingOverrides(
+            IReadOnlyList<GroupedWord> words,
+            IReadOnlyDictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)> overrides)
+            => _wordPitchResolver.ResolveWithReadingOverrides(words, overrides);
 
         public SpanPitch? ResolveAsSingleGroupedSpan(string phrase)
         {

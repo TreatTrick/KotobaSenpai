@@ -620,6 +620,313 @@ public sealed class AccentualPhrasePitchResolverTests
         Assert.True(manoatariTo[1].PhrasePitch!.EndsHeibanPhrase);
     }
 
+    [Fact]
+    public void Connects_suru_and_iru_auxiliary_verb_continuations_and_preserves_guards()
+    {
+        // 根負け[0] + して[0] + いる[0] -> single 8-mora [0] AP with EndsHeibanPhrase only on いる.
+        var konmake = new[]
+        {
+            SahenNoun("根負け", "コンマケ", "0", 0, "s0-0"),
+            SuruTe("して", 3, "s0-0"),
+            Iru("いる", "イル", "0", 5, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(konmake);
+        Assert.All(konmake, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(0, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(8, w.PhrasePitch.PhraseMoraCount);
+        });
+        Assert.Equal([false, true, true, true], konmake[0].PhrasePitch!.HighMorae);
+        Assert.False(konmake[0].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true, true], konmake[1].PhrasePitch!.HighMorae);
+        Assert.False(konmake[1].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Equal([true, true], konmake[2].PhrasePitch!.HighMorae);
+        Assert.True(konmake[2].PhrasePitch!.EndsHeibanPhrase);
+
+        // 準備[1] + して[0] + いる[0] -> single 7-mora [1] AP.
+        var junbi = new[]
+        {
+            SahenNoun("準備", "ジュンビ", "1", 0, "s0-0"),
+            SuruTe("して", 2, "s0-0"),
+            Iru("いる", "イル", "0", 4, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(junbi);
+        Assert.All(junbi, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(7, w.PhrasePitch.PhraseMoraCount);
+        });
+        Assert.Equal([true, false, false], junbi[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], junbi[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], junbi[2].PhrasePitch!.HighMorae);
+
+        // 分かって[2] + いる[0] -> single 6-mora [2] AP.
+        var wakatte = new[]
+        {
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("分かっ", "分かる", "分かる", "ワカッ", "ワカル", "ワカッ",
+                            new("動詞", "一般", "", ""), "五段-ラ行", "連用形-促音便", "2", 0, "C1", "*"),
+                        new Token("て", "て", "て", "テ", "テ", "テ",
+                            new("助詞", "接続助詞", "", ""), "*", "*", "*", 3, "動詞%F1,形容詞%F2@-1", "*"),
+                    ],
+                    "分かる",
+                    []),
+                new ScreenRect(0, 0, 80, 20))
+            {
+                SpanPitch = new("わかって", [2], SpanPitchSource.MorphologicalRule),
+            }.WithSegmentId("s0-0"),
+            Iru("いる", "イル", "0", 4, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(wakatte);
+        Assert.Equal(2, wakatte[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, wakatte[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true, false, false], wakatte[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], wakatte[1].PhrasePitch!.HighMorae);
+        Assert.False(wakatte[1].PhrasePitch!.EndsHeibanPhrase);
+
+        // 呼んで[0] + います[2] -> single 6-mora [5] AP.
+        var yonde = new[]
+        {
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("呼ん", "呼ぶ", "呼ぶ", "ヨン", "ヨブ", "ヨン",
+                            new("動詞", "一般", "", ""), "五段-バ行", "連用形-撥音便", "0", 0, "C4", "*"),
+                        new Token("で", "て", "て", "デ", "テ", "デ",
+                            new("助詞", "接続助詞", "", ""), "*", "*", "*", 2, "動詞%F1,形容詞%F2@-1", "*"),
+                    ],
+                    "呼ぶ",
+                    []),
+                new ScreenRect(0, 0, 60, 20))
+            {
+                SpanPitch = new("よんで", [0], SpanPitchSource.MorphologicalRule),
+            }.WithSegmentId("s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("い", "居る", "居る", "イ", "イル", "イ",
+                            new("動詞", "非自立可能", "", ""), "上一段-ア行", "連用形-一般", "0", 3, "C4", "*"),
+                        new Token("ます", "ます", "ます", "マス", "マス", "マス",
+                            new("助動詞", "*", "", ""), "助動詞-マス", "終止形-一般", "*", 4, "動詞%F4@1", "*"),
+                    ],
+                    "います",
+                    []),
+                new ScreenRect(60, 0, 60, 20))
+            {
+                SpanPitch = new("います", [2], SpanPitchSource.MorphologicalRule),
+            }.WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(yonde);
+        Assert.Equal(5, yonde[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, yonde[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true, true], yonde[0].PhrasePitch!.HighMorae);
+        Assert.Equal([true, true, false], yonde[1].PhrasePitch!.HighMorae);
+
+        // 勉強[0] + して[0] + いる[0] + から (動詞%F2@0) -> single 10-mora [8] AP (べんきょうしてい＼るから).
+        var benkyou = new[]
+        {
+            SahenNoun("勉強", "ベンキョウ", "0", 0, "s0-0"),
+            SuruTe("して", 2, "s0-0"),
+            Iru("いる", "イル", "0", 4, "s0-0"),
+            Particle("から", "カラ", "動詞%F2@0,形容詞%F2@-1,名詞%F1", 6, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(benkyou);
+        Assert.All(benkyou, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(8, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(10, w.PhrasePitch.PhraseMoraCount);
+            Assert.False(w.PhrasePitch.EndsHeibanPhrase);
+        });
+        Assert.Equal([false, true, true, true], benkyou[0].PhrasePitch!.HighMorae);
+        Assert.Equal([true, true], benkyou[1].PhrasePitch!.HighMorae);
+        Assert.Equal([true, true], benkyou[2].PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], benkyou[3].PhrasePitch!.HighMorae);
+
+        // Separate spans: 準備[1] + し[0] + て + いる[0] -> folds pending て before attaching いる.
+        var splitJunbi = new[]
+        {
+            SahenNoun("準備", "ジュンビ", "1", 0, "s0-0"),
+            new GroupedWord(
+                new Token("し", "為る", "為る", "シ", "スル", "シ",
+                    new("動詞", "非自立可能", "", ""), "サ行変格", "連用形-一般", "0", 2, "C5", "*"),
+                new ScreenRect(40, 0, 20, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("て", "て", "て", "テ", "テ", "テ",
+                    new("助詞", "接続助詞", "", ""), "*", "*", "*", 3, "動詞%F1,形容詞%F2@-1", "*"),
+                new ScreenRect(60, 0, 20, 20)).WithSegmentId("s0-0"),
+            Iru("いる", "イル", "0", 4, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(splitJunbi);
+        Assert.All(splitJunbi, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(7, w.PhrasePitch.PhraseMoraCount);
+        });
+        Assert.Equal([true, false, false], splitJunbi[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false], splitJunbi[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false], splitJunbi[2].PhrasePitch!.HighMorae);
+        Assert.Equal([false, false], splitJunbi[3].PhrasePitch!.HighMorae);
+
+        // Negative guard: 勉強[0] + を + する[0] must not merge across を.
+        var benkyouWoSuru = new[]
+        {
+            SahenNoun("勉強", "ベンキョウ", "0", 0, "s0-0"),
+            Particle("を", "ヲ", "動詞%F2@0,名詞%F1,形容詞%F2@-1", 2, "s0-0"),
+            new GroupedWord(
+                new Token("する", "為る", "為る", "スル", "スル", "スル",
+                    new("動詞", "非自立可能", "", ""), "サ行変格", "終止形-一般", "0", 3, "C5", "*"),
+                new ScreenRect(60, 0, 40, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(benkyouWoSuru);
+        Assert.Equal(5, benkyouWoSuru[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(5, benkyouWoSuru[1].PhrasePitch!.PhraseMoraCount);
+        Assert.Null(benkyouWoSuru[2].PhrasePitch);
+
+        // Negative guard: 部屋[2] + に + いる[0] must not merge after に.
+        var heyaNiIru = new[]
+        {
+            Noun("部屋", "ヘヤ", "2", 0, "s0-0"),
+            Particle("に", "ニ", "名詞%F1", 2, "s0-0"),
+            Iru("いる", "イル", "0", 3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(heyaNiIru);
+        Assert.Equal(3, heyaNiIru[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(3, heyaNiIru[1].PhrasePitch!.PhraseMoraCount);
+        Assert.Null(heyaNiIru[2].PhrasePitch);
+    }
+
+    [Fact]
+    public void Connects_oov_ko_name_suffix_and_respects_adverbial_guard()
+    {
+        // 青[1] + 子(名詞/普通名詞/一般, コ)[0] + は -> single 4-mora [1] AP.
+        var aokoWa = new[]
+        {
+            new GroupedWord(
+                new Token("青", "青", "青", "アオ", "アオ", "アオ",
+                    new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C1", "*"),
+                new ScreenRect(0, 0, 20, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("子", "子", "子", "コ", "コ", "コ",
+                    new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 1, "C4", "*"),
+                new ScreenRect(20, 0, 20, 20)).WithSegmentId("s0-0"),
+            Particle("は", "ハ", "動詞%F2@0,名詞%F1,形容詞%F2@-1", 2, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(aokoWa);
+        Assert.All(aokoWa, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(4, w.PhrasePitch.PhraseMoraCount);
+            Assert.False(w.PhrasePitch.EndsHeibanPhrase);
+        });
+        Assert.Equal([true, false], aokoWa[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false], aokoWa[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false], aokoWa[2].PhrasePitch!.HighMorae);
+
+        // 青[1] + 子(接尾辞, overridden reading こ)[0] -> single 3-mora [1] AP.
+        var aokoOverridden = new[]
+        {
+            new GroupedWord(
+                new Token("青", "青", "青", "アオ", "アオ", "アオ",
+                    new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C1", "*"),
+                new ScreenRect(0, 0, 20, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("子", "子", "子", "シ", "シ", "シ",
+                            new("接尾辞", "名詞的", "一般", ""), "*", "*", "*", 1, "C4", "*"),
+                    ],
+                    "子",
+                    [],
+                    overriddenReading: "こ"),
+                new ScreenRect(20, 0, 20, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(aokoOverridden);
+        Assert.Equal(1, aokoOverridden[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, aokoOverridden[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([true, false], aokoOverridden[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false], aokoOverridden[1].PhrasePitch!.HighMorae);
+
+        // 茜[0] + 子(名詞/普通名詞/一般, コ)[0] + は (3-mora stem) -> single 5-mora [3] AP.
+        var akanekoWa = new[]
+        {
+            new GroupedWord(
+                new Token("茜", "茜", "茜", "アカネ", "アカネ", "アカネ",
+                    new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 0, "C2", "*"),
+                new ScreenRect(0, 0, 20, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("子", "子", "子", "コ", "コ", "コ",
+                    new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 1, "C4", "*"),
+                new ScreenRect(20, 0, 20, 20)).WithSegmentId("s0-0"),
+            Particle("は", "ハ", "動詞%F2@0,名詞%F1,形容詞%F2@-1", 2, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(akanekoWa);
+        Assert.All(akanekoWa, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(3, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(5, w.PhrasePitch.PhraseMoraCount);
+        });
+        Assert.Equal([false, true, true], akanekoWa[0].PhrasePitch!.HighMorae);
+        Assert.Equal([false], akanekoWa[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false], akanekoWa[2].PhrasePitch!.HighMorae);
+
+        // Negative guard: 昨日(副詞可能)[2] + 子(名詞/普通名詞/一般, コ)[0] + を must not merge 昨日 + 子.
+        var kinouKoWo = new[]
+        {
+            new GroupedWord(
+                new Token("昨日", "昨日", "昨日", "キノー", "キノー", "キノー",
+                    new("名詞", "普通名詞", "副詞可能", ""), "*", "*", "2", 0, "C2", "*"),
+                new ScreenRect(0, 0, 40, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("子", "子", "子", "コ", "コ", "コ",
+                    new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 2, "C4", "*"),
+                new ScreenRect(40, 0, 20, 20)).WithSegmentId("s0-0"),
+            Particle("を", "ヲ", "動詞%F2@0,名詞%F1,形容詞%F2@-1", 3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(kinouKoWo);
+        Assert.Null(kinouKoWo[0].PhrasePitch);
+        Assert.Equal(0, kinouKoWo[1].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal([false], kinouKoWo[1].PhrasePitch!.HighMorae);
+        Assert.Equal([true], kinouKoWo[2].PhrasePitch!.HighMorae);
+    }
+
+    private static GroupedWord SahenNoun(string surface, string reading, string aType, int offset, string segmentId)
+        => new GroupedWord(
+            new Token(surface, surface, surface, reading, reading, reading,
+                new("名詞", "普通名詞", "サ変可能", ""), "*", "*", aType, offset, "C2", "*"),
+            new ScreenRect(offset * 20, 0, surface.Length * 20, 20))
+            .WithSegmentId(segmentId);
+
+    private static GroupedWord SuruTe(string surface, int offset, string segmentId)
+        => new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("し", "為る", "為る", "シ", "スル", "シ",
+                        new("動詞", "非自立可能", "", ""), "サ行変格", "連用形-一般", "0", offset, "C5", "*"),
+                    new Token("て", "て", "て", "テ", "テ", "テ",
+                        new("助詞", "接続助詞", "", ""), "*", "*", "*", offset + 1, "動詞%F1,形容詞%F2@-1", "*"),
+                ],
+                "為る",
+                []),
+            new ScreenRect(offset * 20, 0, surface.Length * 20, 20))
+        {
+            SpanPitch = new("して", [0], SpanPitchSource.MorphologicalRule),
+        }.WithSegmentId(segmentId);
+
+    private static GroupedWord Iru(string surface, string reading, string aType, int offset, string segmentId)
+        => new GroupedWord(
+            new Token(surface, "居る", "居る", reading, "イル", reading,
+                new("動詞", "非自立可能", "", ""), "上一段-ア行", "終止形-一般", aType, offset, "C4", "*"),
+            new ScreenRect(offset * 20, 0, surface.Length * 20, 20))
+            .WithSegmentId(segmentId);
+
     private static GroupedWord Prefix(string surface, string reading, string aConType, string aType, int offset, string segmentId)
         => new GroupedWord(
             new Token(surface, surface, surface, reading, reading, reading,
