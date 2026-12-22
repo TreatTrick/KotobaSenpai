@@ -32,6 +32,9 @@ public sealed record PhraseGroupView(
     IReadOnlyList<PhrasePartView> Parts)
 {
     public string? SegmentId { get; init; }
+
+    /// <summary>Sorted local span indices exactly covered by this group's tokens, or empty if boundaries do not align on full spans.</summary>
+    public IReadOnlyList<int> CoveredSpanIndices { get; init; } = Array.Empty<int>();
 }
 
 /// <summary>A part's drawable geometry: split into multiple rectangles by line, never spanning blank regions.</summary>

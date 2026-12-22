@@ -50,41 +50,52 @@ public sealed class WordPitchResolver
 
     /// <summary>
     /// Applies contextual reading overrides to matching words, re-resolves span/corrected pitch only for those words,
-    /// recomputes Accentual Phrase contours once across the full sentence, and refreshes Layer 5 sentence fallback.
+    /// recomputes Accentual Phrase contours once across the full sentence, applies contiguous LLM phrase group hints,
+    /// and refreshes Layer 5 sentence fallback.
     /// </summary>
     public IReadOnlyList<GroupedWord> ResolveWithReadingOverrides(
         IReadOnlyList<GroupedWord> words,
-        IReadOnlyDictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)> overrides)
+        IReadOnlyDictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)> overrides,
+        IReadOnlyList<ProsodyPhraseGroupHint>? phraseGroups = null)
     {
         ArgumentNullException.ThrowIfNull(words);
         ArgumentNullException.ThrowIfNull(overrides);
-        if (words.Count == 0 || overrides.Count == 0)
+        var hasPhraseGroups = phraseGroups is { Count: > 0 };
+        if (words.Count == 0 || (overrides.Count == 0 && !hasPhraseGroups))
             return words;
 
         var changes = new List<(int Index, GroupedWord Word)>();
-        for (var i = 0; i < words.Count; i++)
+        if (overrides.Count > 0)
         {
-            var word = words[i];
-            if (word.SegmentId is not { } segmentId || word.SegmentSpanIndex is not { } spanIndex
-                || !overrides.TryGetValue((segmentId, spanIndex), out var entry)
-                || entry.Headword != word.Surface || entry.Reading == word.Reading)
+            for (var i = 0; i < words.Count; i++)
             {
-                continue;
-            }
+                var word = words[i];
+                if (word.SegmentId is not { } segmentId || word.SegmentSpanIndex is not { } spanIndex
+                    || !overrides.TryGetValue((segmentId, spanIndex), out var entry)
+                    || entry.Headword != word.Surface || entry.Reading == word.Reading)
+                {
+                    continue;
+                }
 
-            changes.Add((i, word.WithContextualReading(entry.Reading)));
+                changes.Add((i, word.WithContextualReading(entry.Reading)));
+            }
         }
-        if (changes.Count == 0)
+        if (changes.Count == 0 && !hasPhraseGroups)
             return words;
 
-        var correctedWords = changes.Select(change => change.Word).ToArray();
-        ApplySpanAndCorrectedPitch(correctedWords);
-        NeuralPitchFallbackResolver.ApplyCompoundFallback(correctedWords, _neuralPredictor);
-
         var updatedWords = words.ToArray();
-        for (var i = 0; i < changes.Count; i++)
-            updatedWords[changes[i].Index] = correctedWords[i];
+        if (changes.Count > 0)
+        {
+            var correctedWords = changes.Select(change => change.Word).ToArray();
+            ApplySpanAndCorrectedPitch(correctedWords);
+            NeuralPitchFallbackResolver.ApplyCompoundFallback(correctedWords, _neuralPredictor);
+            for (var i = 0; i < changes.Count; i++)
+                updatedWords[changes[i].Index] = correctedWords[i];
+        }
+
         AccentualPhrasePitchResolver.ApplyTo(updatedWords);
+        if (hasPhraseGroups)
+            LlmPhraseGroupPitchResolver.ApplyTo(updatedWords, phraseGroups!, _spanPitchResolver, _wordPitchLookup, _neuralPredictor);
         NeuralPitchFallbackResolver.ApplySentenceFallback(updatedWords, _neuralPredictor);
         return updatedWords;
     }

@@ -8,7 +8,8 @@ public sealed record WordPitchCandidate(
     string AModType,
     string ConjugationType,
     string ConjugationForm,
-    bool HasMorphologicalMetadata = true);
+    bool HasMorphologicalMetadata = true,
+    PartsOfSpeech? PartsOfSpeech = null);
 
 /// <summary>Looks up lexical pitch variants and morphological metadata for an exact surface and corrected reading.</summary>
 public interface IWordPitchLookup

@@ -811,12 +811,12 @@ public sealed class PitchAccentEndToEndIntegrationTests
     }
 
     [Fact]
-    public void Suru_iru_continuations_and_oov_ko_names_connect_accentual_phrases_end_to_end()
+    public void Suru_iru_continuations_and_llm_phrase_groups_connect_accentual_phrases_end_to_end()
     {
         using var pipeline = TryCreatePipeline();
         if (pipeline is null) return;
 
-        // 根負け + して + いる -> single 8-mora [0] AP; 頃 + だ stays [1].
+        // Local 0 ms preview: 根負け + して + いる -> single 8-mora [0] AP; 頃 + だ stays [1].
         var konmakeWords = pipeline.Analyze("なら自分の良心も道徳も、いいかげん根負けしている頃だ。");
         var konmake = FindWord(konmakeWords, "根負け");
         var shite = FindWord(konmakeWords, "して");
@@ -839,7 +839,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal([true, false], koro.PhrasePitch.HighMorae);
         Assert.Equal([false], da.PhrasePitch!.HighMorae);
 
-        // 分かって + いる -> single 6-mora [2] AP.
+        // Local 0 ms preview: 分かって + いる -> single 6-mora [2] AP.
         var wakatteWords = pipeline.Analyze("彼女の言いたい事は分かっている。");
         var wakatte = FindWord(wakatteWords, "分かって");
         var wakatteIru = FindWord(wakatteWords, "いる");
@@ -850,14 +850,14 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(6, wakatteIru.PhrasePitch.PhraseMoraCount);
         Assert.Equal([false, false], wakatteIru.PhrasePitch.HighMorae);
 
-        // 準備 + して + いる -> single 7-mora [1] AP.
+        // Local 0 ms preview: 準備 + して + いる -> single 7-mora [1] AP.
         var junbiWords = pipeline.Analyze("準備している。");
         Assert.Equal(1, FindWord(junbiWords, "準備").PhrasePitch!.PhraseAccentPosition);
         Assert.Equal(7, FindWord(junbiWords, "準備").PhrasePitch!.PhraseMoraCount);
         Assert.Equal(1, FindWord(junbiWords, "して").PhrasePitch!.PhraseAccentPosition);
         Assert.Equal(1, FindWord(junbiWords, "いる").PhrasePitch!.PhraseAccentPosition);
 
-        // 見て + いる -> single 4-mora [1] AP.
+        // Local 0 ms preview: 見て + いる -> single 4-mora [1] AP.
         var miteWords = pipeline.Analyze("今テレビを見ている。");
         var mite = FindWord(miteWords, "見て");
         var miteIru = FindWord(miteWords, "いる");
@@ -868,11 +868,22 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(4, miteIru.PhrasePitch.PhraseMoraCount);
         Assert.Equal([false, false], miteIru.PhrasePitch.HighMorae);
 
-        // 青 + 子 + は -> single 4-mora [1] AP.
-        var aokoWords = pipeline.Analyze("よし、と青子は勢いよく体を起こす。");
-        var ao = FindWord(aokoWords, "青");
-        var ko = FindWord(aokoWords, "子");
-        var wa = FindWord(aokoWords, "は");
+        // Local 0 ms preview does NOT hardcode OOV -子 names (青 stays separate from 子 + は).
+        var aokoLocal = pipeline.Analyze("よし、と青子は勢いよく体を起こす。");
+        Assert.Null(FindWord(aokoLocal, "青").PhrasePitch);
+        Assert.Equal(0, FindWord(aokoLocal, "子").PhrasePitch!.PhraseAccentPosition);
+
+        if (!pipeline.HasNeuralPredictor)
+            return;
+
+        // With LLM phrase group [青, 子], clears stale 子+は, predicts 青子[1], and attaches trailing は -> [1] (4 morae).
+        var aokoGrouped = pipeline.ResolveWithLlmAnnotations(
+            aokoLocal,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [FindGroupHint(aokoLocal, "青", "子")]);
+        var ao = FindWord(aokoGrouped, "青");
+        var ko = FindWord(aokoGrouped, "子");
+        var wa = FindWord(aokoGrouped, "は");
         Assert.Equal(1, ao.PhrasePitch!.PhraseAccentPosition);
         Assert.Equal(4, ao.PhrasePitch.PhraseMoraCount);
         Assert.Equal([true, false], ao.PhrasePitch.HighMorae);
@@ -886,15 +897,16 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal([false], wa.PhrasePitch.HighMorae);
         Assert.False(wa.PhrasePitch.EndsHeibanPhrase);
 
-        // Overriding 子 -> こ on なにより青子自身がよく分かっている。 connects 青 + 子 ([1], 3 morae) and 分かって + いる ([2]).
+        // With LLM override 子 -> こ and group [青, 子], UniDic recovers 名詞/子(コ), skips C4 for all-nominal compound, and ONNX predicts [1].
         var aokoJishin = pipeline.Analyze("なにより青子自身がよく分かっている。");
         var koJishin = FindWord(aokoJishin, "子");
-        var overridden = pipeline.ResolveWithReadingOverrides(
+        var overridden = pipeline.ResolveWithLlmAnnotations(
             aokoJishin,
             new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>
             {
                 [(koJishin.SegmentId!, koJishin.SegmentSpanIndex!.Value)] = ("子", "こ"),
-            });
+            },
+            [FindGroupHint(aokoJishin, "青", "子")]);
         var aoJishin = FindWord(overridden, "青");
         var koOverridden = FindWord(overridden, "子");
         Assert.Equal(1, aoJishin.PhrasePitch!.PhraseAccentPosition);
@@ -906,14 +918,70 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(2, FindWord(overridden, "分かって").PhrasePitch!.PhraseAccentPosition);
         Assert.Equal(2, FindWord(overridden, "いる").PhrasePitch!.PhraseAccentPosition);
 
-        // Negative guard: 昨日子を連れた。 keeps 昨日 separate from 子 + を ([0] AP).
-        var kinouWords = pipeline.Analyze("昨日子を連れた。");
-        Assert.Null(FindWord(kinouWords, "昨日").PhrasePitch);
-        var kinouKo = FindWord(kinouWords, "子");
-        var kinouWo = FindWord(kinouWords, "を");
-        Assert.Equal(0, kinouKo.PhrasePitch!.PhraseAccentPosition);
-        Assert.Equal([false], kinouKo.PhrasePitch.HighMorae);
-        Assert.Equal([true], kinouWo.PhrasePitch!.HighMorae);
+        // Auxiliary verb continuations resolved generally via LLM phrase groups:
+        var sugiteWords = pipeline.Analyze("時間が過ぎてしまった。");
+        var sugiteGrouped = pipeline.ResolveWithLlmAnnotations(
+            sugiteWords,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [FindGroupHint(sugiteWords, "過ぎて", "しまった")]);
+        Assert.Equal(1, FindWord(sugiteGrouped, "過ぎて").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, FindWord(sugiteGrouped, "過ぎて").PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(1, FindWord(sugiteGrouped, "しまった").PhrasePitch!.PhraseAccentPosition);
+
+        var tabeteOkuWords = pipeline.Analyze("先に食べておく。");
+        var tabeteOkuGrouped = pipeline.ResolveWithLlmAnnotations(
+            tabeteOkuWords,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [FindGroupHint(tabeteOkuWords, "食べて", "おく")]);
+        Assert.Equal(1, FindWord(tabeteOkuGrouped, "食べて").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, FindWord(tabeteOkuGrouped, "食べて").PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(1, FindWord(tabeteOkuGrouped, "おく").PhrasePitch!.PhraseAccentPosition);
+
+        var aruiteIkuWords = pipeline.Analyze("歩いていく。");
+        var aruiteIkuGrouped = pipeline.ResolveWithLlmAnnotations(
+            aruiteIkuWords,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [FindGroupHint(aruiteIkuWords, "歩いて", "いく")]);
+        Assert.Equal(2, FindWord(aruiteIkuGrouped, "歩いて").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, FindWord(aruiteIkuGrouped, "歩いて").PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(2, FindWord(aruiteIkuGrouped, "いく").PhrasePitch!.PhraseAccentPosition);
+
+        // OOV male name 草十郎 + は -> [0] (7 morae: そ-う-じゅ-う-ろ-う-は) with EndsHeibanPhrase on は.
+        var soujuurouWords = pipeline.Analyze("草十郎は笑った。");
+        var soujuurouGrouped = pipeline.ResolveWithLlmAnnotations(
+            soujuurouWords,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [FindGroupHint(soujuurouWords, "草", "十郎")]);
+        var sou = FindWord(soujuurouGrouped, "草");
+        var juurou = FindWord(soujuurouGrouped, "十郎");
+        var souWa = FindWord(soujuurouGrouped, "は");
+        Assert.Equal(0, sou.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, sou.PhrasePitch.PhraseMoraCount);
+        Assert.Equal(0, juurou.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(0, souWa.PhrasePitch!.PhraseAccentPosition);
+        Assert.True(souWa.PhrasePitch.EndsHeibanPhrase);
+
+        // Negative guard: case-particle phrase 本を読む must not merge across を.
+        var honWoWords = pipeline.Analyze("本を読む。");
+        var honWoGrouped = pipeline.ResolveWithLlmAnnotations(
+            honWoWords,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [FindGroupHint(honWoWords, "本", "読む")]);
+        Assert.Equal(3, FindWord(honWoGrouped, "本").PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(3, FindWord(honWoGrouped, "を").PhrasePitch!.PhraseMoraCount);
+        Assert.Null(FindWord(honWoGrouped, "読む").PhrasePitch);
+    }
+
+    private static ProsodyPhraseGroupHint FindGroupHint(IReadOnlyList<GroupedWord> words, string startSurface, string endSurface)
+    {
+        var start = FindWord(words, startSurface);
+        var end = words.FirstOrDefault(word =>
+            string.Equals(word.SegmentId, start.SegmentId, StringComparison.Ordinal)
+            && word.SegmentSpanIndex > start.SegmentSpanIndex
+            && word.Surface == endSurface);
+        Assert.True(end is not null,
+            $"Expected grouped range '{startSurface}'..'{endSurface}', actual spans: [{string.Join(", ", words.Select(w => $"{w.Surface}({Kana.ToHiragana(w.Reading)})@{w.SegmentId}:{w.SegmentSpanIndex}"))}]");
+        return new ProsodyPhraseGroupHint(start.SegmentId!, start.SegmentSpanIndex!.Value, end!.SegmentSpanIndex!.Value);
     }
 
     private static GroupedWord FindWord(IReadOnlyList<GroupedWord> words, string surface)
@@ -970,6 +1038,9 @@ public sealed class PitchAccentEndToEndIntegrationTests
         private readonly WordGroupingService _grouping;
         private readonly SpanPitchResolver _spanPitchResolver;
         private readonly WordPitchResolver _wordPitchResolver;
+        private readonly OnnxPitchAccentPredictor _neuralPredictor;
+
+        public bool HasNeuralPredictor => _neuralPredictor.IsAvailable;
 
         public LocalPitchPipeline(string unidicDir, string jmdictDbPath, string pitchDbPath)
         {
@@ -980,7 +1051,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
             _grouping = new WordGroupingService(_tokenizer, new SentenceSegmenter(), spanResolver);
             var pitchDictionary = new PitchAccentSqliteRepository(pitchDbPath, logger);
             _spanPitchResolver = new SpanPitchResolver(pitchDictionary);
-            _wordPitchResolver = new WordPitchResolver(pitchDictionary, _tokenizer);
+            _neuralPredictor = OnnxPitchAccentPredictor.CreateOrDisabled(logger, TryResolvePitchModelDir());
+            _wordPitchResolver = new WordPitchResolver(pitchDictionary, _tokenizer, _neuralPredictor);
         }
 
         public IReadOnlyList<GroupedWord> Analyze(string text)
@@ -999,10 +1071,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
             word = array[0];
         }
 
-        public IReadOnlyList<GroupedWord> ResolveWithReadingOverrides(
+        public IReadOnlyList<GroupedWord> ResolveWithLlmAnnotations(
             IReadOnlyList<GroupedWord> words,
-            IReadOnlyDictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)> overrides)
-            => _wordPitchResolver.ResolveWithReadingOverrides(words, overrides);
+            IReadOnlyDictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)> overrides,
+            IReadOnlyList<ProsodyPhraseGroupHint> phraseGroups)
+            => _wordPitchResolver.ResolveWithReadingOverrides(words, overrides, phraseGroups);
 
         public SpanPitch? ResolveAsSingleGroupedSpan(string phrase)
         {
@@ -1021,7 +1094,26 @@ public sealed class PitchAccentEndToEndIntegrationTests
                 words[i] = resolved[i];
         }
 
-        public void Dispose() => _tokenizer.Dispose();
+        public void Dispose()
+        {
+            _neuralPredictor.Dispose();
+            _tokenizer.Dispose();
+        }
+    }
+
+    private static string? TryResolvePitchModelDir()
+    {
+        var besideAssembly = Path.Combine(AppContext.BaseDirectory, "Models", "pitch-accent");
+        if (File.Exists(Path.Combine(besideAssembly, "pitch-accent.onnx")))
+            return besideAssembly;
+
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "src", "KotobaSenpai.Platform.Windows", "Models", "pitch-accent");
+            if (File.Exists(Path.Combine(candidate, "pitch-accent.onnx")))
+                return candidate;
+        }
+        return null;
     }
 
     private sealed class NullLogger : ILogger

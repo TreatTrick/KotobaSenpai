@@ -127,11 +127,24 @@ internal sealed class WordOverlayPublisher(
                 && meaning.SpanIndex is { } spanIndex && run.SuccessfulSegmentIds.Contains(segmentId))
                 overrides.TryAdd((segmentId, spanIndex), (meaning.Headword, meaning.Reading));
         }
-        if (overrides.Count == 0)
+        var groupHints = new List<ProsodyPhraseGroupHint>();
+        foreach (var group in run.Groups)
+        {
+            if (group.SegmentId is not { } segmentId
+                || !run.SuccessfulSegmentIds.Contains(segmentId)
+                || !IsContiguousSpanRange(group.CoveredSpanIndices))
+            {
+                continue;
+            }
+
+            groupHints.Add(new ProsodyPhraseGroupHint(segmentId, group.CoveredSpanIndices[0], group.CoveredSpanIndices[^1]));
+        }
+
+        if (overrides.Count == 0 && groupHints.Count == 0)
             return words;
 
         if (pitchResolver is not null)
-            return pitchResolver.ResolveWithReadingOverrides(words, overrides);
+            return pitchResolver.ResolveWithReadingOverrides(words, overrides, groupHints);
 
         GroupedWord[]? updatedWords = null;
         for (var i = 0; i < words.Count; i++)
@@ -145,6 +158,19 @@ internal sealed class WordOverlayPublisher(
             updatedWords[i] = word.WithContextualReading(entry.Reading);
         }
         return updatedWords ?? words;
+    }
+
+    private static bool IsContiguousSpanRange(IReadOnlyList<int> indices)
+    {
+        if (indices.Count < 2)
+            return false;
+
+        for (var i = 1; i < indices.Count; i++)
+        {
+            if (indices[i] != indices[i - 1] + 1)
+                return false;
+        }
+        return true;
     }
 
     private static PhraseGroupView ToScreen(PhraseGroupView group, int frameWidth, int frameHeight, ScreenRect windowBounds)
@@ -164,5 +190,9 @@ internal sealed class WordOverlayPublisher(
                     Reading = part.Reading,
                     PitchAccents = part.PitchAccents,
                 })
-                .ToArray()) { SegmentId = group.SegmentId };
+                .ToArray())
+        {
+            SegmentId = group.SegmentId,
+            CoveredSpanIndices = group.CoveredSpanIndices,
+        };
 }

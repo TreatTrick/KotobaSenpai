@@ -7,9 +7,6 @@ internal static class JapaneseText
     internal static bool ContainsKanji(string text)
         => text.EnumerateRunes().Any(IsKanji);
 
-    internal static bool IsAllKanji(string text)
-        => text.Length > 0 && text.EnumerateRunes().All(IsKanji);
-
     internal static bool ContainsJapanese(string text)
         => text.EnumerateRunes().Any(IsJapaneseCharacter);
 

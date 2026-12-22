@@ -51,88 +51,21 @@ internal static partial class AccentualPhrasePitchResolver
             }
 
             var baseMorae = new List<string>(phraseMorae);
-            var attachedTokens = new List<Token>();
             var hasAttachedFunctionWord = false;
-
-            var j = nextIndex;
-            while (j < words.Length)
-            {
-                if (CanAttachSuffixOrFunction(
-                        words[j - 1], words[j], hasAttachedFunctionWord,
-                        out var memberReading, out var memberMoraCount, out var endsWithFunctionWord))
-                {
-                    var candidateTokens = new List<Token>(attachedTokens.Count + words[j].SourceTokens.Count);
-                    candidateTokens.AddRange(attachedTokens);
-                    candidateTokens.AddRange(words[j].SourceTokens);
-
-                    if (MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(
-                            baseMorae, phraseBaseAccent, phraseCategory, candidateTokens) is int resolvedAccent
-                        && resolvedAccent >= 0
-                        && resolvedAccent <= bestTotalMorae + memberMoraCount)
-                    {
-                        attachedTokens = candidateTokens;
-                        bestAccent = resolvedAccent;
-                        bestTotalMorae += memberMoraCount;
-                        memberSlices.Add((j, memberReading, memberMoraCount));
-                        hasAttachedFunctionWord = endsWithFunctionWord;
-                        j++;
-                        continue;
-                    }
-                }
-
-                if (TryResolveAttachedKoNameSuffix(
-                        words[j - 1], words[j], memberSlices.Count, hasAttachedFunctionWord, baseMorae, out var koAccent))
-                {
-                    baseMorae.Add("こ");
-                    phraseBaseAccent = koAccent;
-                    phraseCategory = "名詞";
-                    attachedTokens.Clear();
-                    bestAccent = koAccent;
-                    bestTotalMorae += 1;
-                    memberSlices.Add((j, "こ", 1));
-                    hasAttachedFunctionWord = false;
-                    j++;
-                    continue;
-                }
-
-                if (TryResolveAttachedVerbalSpan(
-                        words[j - 1], words[j], hasAttachedFunctionWord, phraseCategory, attachedTokens,
-                        out var verbalReading, out var verbalMorae, out var verbalAccent, out var verbalCategory)
-                    && TryFoldPendingAttachedTokens(baseMorae, ref phraseBaseAccent, attachedTokens, bestAccent))
-                {
-                    var n1 = baseMorae.Count;
-                    var m1 = phraseBaseAccent;
-                    var combinedAccent = m1 > 0 ? m1 : (verbalAccent == 0 ? 0 : n1 + verbalAccent);
-                    baseMorae.AddRange(verbalMorae);
-                    phraseBaseAccent = combinedAccent;
-                    phraseCategory = verbalCategory;
-                    bestAccent = combinedAccent;
-                    bestTotalMorae += verbalMorae.Count;
-                    memberSlices.Add((j, verbalReading, verbalMorae.Count));
-                    hasAttachedFunctionWord = true;
-                    j++;
-                    continue;
-                }
-
-                break;
-            }
+            ExtendPhrase(
+                words,
+                nextIndex,
+                baseMorae,
+                ref phraseBaseAccent,
+                ref phraseCategory,
+                memberSlices,
+                ref bestAccent,
+                ref bestTotalMorae,
+                ref hasAttachedFunctionWord);
 
             if (memberSlices.Count >= 2 && bestAccent is int phraseAccent)
             {
-                var fullPattern = PitchAccent.BuildPattern(phraseAccent, bestTotalMorae);
-                var moraOffset = 0;
-                foreach (var (wordIndex, reading, moraCount) in memberSlices)
-                {
-                    var slice = fullPattern.Skip(moraOffset).Take(moraCount).ToArray();
-                    words[wordIndex] = words[wordIndex].WithPhrasePitch(new AccentualPhrasePitch(
-                        reading,
-                        slice,
-                        phraseAccent,
-                        moraOffset,
-                        bestTotalMorae));
-                    moraOffset += moraCount;
-                }
-
+                WritePhraseSlices(words, memberSlices, phraseAccent, bestTotalMorae);
                 i = memberSlices[^1].WordIndex + 1;
             }
             else

@@ -62,7 +62,11 @@ internal sealed class PhraseRunAssembler
             var validation = PhraseGroupValidator.ValidateAndBuild(result.Groups, tokenById);
             warnings.AddRange(validation.Warnings);
             groups.AddRange(validation.ValidGroups.Select(group => PhraseGeometryMapper.MapGroup(group.WithSessionId(
-                GetSessionGroupId(request, group.ModelGroupId, epoch))) with { SegmentId = request.SegmentId }));
+                GetSessionGroupId(request, group.ModelGroupId, epoch))) with
+            {
+                SegmentId = request.SegmentId,
+                CoveredSpanIndices = ResolveCoveredSpanIndices(group, request.LocalSpans),
+            }));
 
             var wordValidation = WordMeaningValidator.ValidateAndBuild(result.Words, requests[i].LocalSpans,
                 request.SkipsBasicParticles);
@@ -216,6 +220,39 @@ internal sealed class PhraseRunAssembler
             && left.SkipLlmWordMeaning == right.SkipLlmWordMeaning
             && left.CandidateReadings.SequenceEqual(right.CandidateReadings)
             && left.PitchAccents.SequenceEqual(right.PitchAccents);
+
+    private static IReadOnlyList<int> ResolveCoveredSpanIndices(PhraseGroup group, IReadOnlyList<LocalSpanSummary> localSpans)
+    {
+        if (localSpans.Count == 0)
+            return [];
+
+        var groupTokenIds = group.Parts
+            .SelectMany(part => part.Tokens)
+            .Select(token => token.Id)
+            .ToHashSet();
+        if (groupTokenIds.Count == 0)
+            return [];
+
+        var matchedIndices = new List<int>();
+        var coveredTokenIds = new HashSet<SentenceTokenId>();
+        foreach (var span in localSpans)
+        {
+            if (span.SpanIndex is not int spanIndex || span.TokenIds.Count == 0)
+                continue;
+
+            if (!span.TokenIds.All(groupTokenIds.Contains))
+                continue;
+
+            matchedIndices.Add(spanIndex);
+            foreach (var tokenId in span.TokenIds)
+                coveredTokenIds.Add(tokenId);
+        }
+
+        if (coveredTokenIds.Count != groupTokenIds.Count)
+            return [];
+
+        return matchedIndices.Distinct().OrderBy(index => index).ToArray();
+    }
 
     private Guid GetSessionGroupId(PhraseAnalysisRequest request, string modelGroupId, long epoch)
     {
