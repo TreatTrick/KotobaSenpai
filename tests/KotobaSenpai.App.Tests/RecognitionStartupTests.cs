@@ -97,7 +97,9 @@ public sealed class RecognitionStartupTests
         services.AddScoped<IRegionSelector>(_ => new Region());
         services.AddScoped<IAutoRecognitionController>(_ => new Automatic());
         services.AddScoped<IOverlayRenderer>(_ => new Overlay());
-        services.AddSingleton<ITokenizer>(new Tokenizer());
+        var tokenizer = new Tokenizer();
+        services.AddSingleton<ITokenizer>(tokenizer);
+        services.AddSingleton<IWordPitchLookup>(tokenizer);
         return services;
     }
 
@@ -111,7 +113,11 @@ public sealed class RecognitionStartupTests
         public Task<WordRecognitionResult> RecognizeAsync(Guid recognitionId, WindowTarget target, CancellationToken cancellationToken = default, ScreenRect? region = null)
             => throw new InvalidOperationException("Runtime preparation must not perform recognition.");
     }
-    private sealed class Tokenizer : ITokenizer { public IReadOnlyList<Token> Tokenize(string? text) => []; }
+    private sealed class Tokenizer : ITokenizer, IWordPitchLookup
+    {
+        public IReadOnlyList<Token> Tokenize(string? text) => [];
+        public IReadOnlyList<int> FindWordPitch(Token source, string reading) => [];
+    }
     private sealed class Tracker : ITargetWindowTracker
     {
         public event EventHandler<TargetWindowSnapshot>? Changed { add { } remove { } }
