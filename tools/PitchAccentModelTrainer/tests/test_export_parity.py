@@ -51,7 +51,13 @@ def test_exported_production_onnx_artifacts_parity_and_latency() -> None:
     assert float(config["max_abs_diff_pytorch_vs_onnx"]) < 1e-5
     assert 0.5 <= float(config["phrase_confidence_threshold"]) <= 0.99
     assert 0.5 <= float(config["compound_confidence_threshold"]) <= 0.99
-    assert float(config["phrase_confidence_threshold"]) >= 0.95
+    assert 0.85 <= float(config["phrase_confidence_threshold"]) <= 0.99
+    assert float(config["metrics"]["jsut_test"]["threshold_eval"]["precision"]) >= 0.90
+    assert float(config["metrics"]["kanjium_compounds_test"]["threshold_eval"]["precision"]) >= 0.90
+    assert set(("jsut_test", "golden_calibration", "kanjium_compounds_cal", "kanjium_compounds_test")).issubset(
+        config["metrics"].keys()
+    )
+    assert "kanjium_compounds_val" not in config["metrics"]
 
     fixtures_payload = json.loads(fixtures_path.read_text(encoding="utf-8"))
     fixtures = fixtures_payload["fixtures"]

@@ -15,6 +15,7 @@ from .decoder import decode_accent_phrases
 from .feature_schema import SCHEMA_VERSION, extract_mora_sequence
 from .jsut_parser import sha256_file
 from .kana import format_pattern
+from .metrics import compute_dataset_metrics
 from .model import ModelConfig, PitchAccentNet, PitchAccentOnnxWrapper
 from .unidic import UniDicTokenizer
 from .vocab import FeatureVocab
@@ -107,7 +108,8 @@ def export_and_verify(
     compound_confidence_threshold: float,
     test_metrics: Mapping[str, object],
     golden_metrics: Mapping[str, object],
-    compound_val_metrics: Mapping[str, object],
+    compound_cal_metrics: Mapping[str, object],
+    compound_test_metrics: Mapping[str, object],
     tokenizer: UniDicTokenizer | None = None,
 ) -> dict[str, object]:
     """Export ONNX + vocab + config + parity fixtures and benchmark CPU latency."""
@@ -227,8 +229,11 @@ def export_and_verify(
             "golden_calibration": {
                 k: v for k, v in golden_metrics.items() if k != "coverage_precision_curve"
             },
-            "kanjium_compounds_val": {
-                k: v for k, v in compound_val_metrics.items() if k != "coverage_precision_curve"
+            "kanjium_compounds_cal": {
+                k: v for k, v in compound_cal_metrics.items() if k != "coverage_precision_curve"
+            },
+            "kanjium_compounds_test": {
+                k: v for k, v in compound_test_metrics.items() if k != "coverage_precision_curve"
             },
         },
         "license_notice": "Derived from sarulab-speech/jsut-label (CC BY-SA 4.0) and Kanjium (CC BY-SA 4.0).",
@@ -256,11 +261,74 @@ def evaluate_galgame_onnx(
     phrase_threshold: float,
     tokenizer: UniDicTokenizer | None = None,
 ) -> dict[str, object]:
-    """Run exported ONNX model on public Galgame evaluation set and write visual report."""
-    session = create_cpu_session(onnx_path)
-    tok = tokenizer or UniDicTokenizer()
-    records = [json.loads(line) for line in eval_jsonl_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    """Run exported ONNX model on public Galgame evaluation set and write report.
 
+    When records contain gold pitch-accent labels (features, boundary, nucleus, nucleus_mask),
+    computes labeled accuracy and accepted precision. Otherwise reports unlabeled acceptance rate
+    and mean confidence with an explicit disclaimer that no gold labels are present.
+    """
+    session = create_cpu_session(onnx_path)
+    records = [json.loads(line) for line in eval_jsonl_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    is_labeled = bool(records) and all(
+        isinstance(rec.get("features"), list)
+        and isinstance(rec.get("boundary"), list)
+        and isinstance(rec.get("nucleus"), list)
+        and isinstance(rec.get("nucleus_mask"), list)
+        for rec in records
+    )
+
+    if is_labeled:
+        boundary_logits_list: list[list[float]] = []
+        nucleus_logits_list: list[list[float]] = []
+        for rec in records:
+            feature_ids = vocab.encode_features(rec["features"])
+            ort_b, ort_n = session.run(None, {"feature_ids": np.asarray([feature_ids], dtype=np.int64)})
+            boundary_logits_list.append(ort_b[0].tolist())
+            nucleus_logits_list.append(ort_n[0].tolist())
+
+        metrics = compute_dataset_metrics(
+            records,
+            boundary_logits_list,
+            nucleus_logits_list,
+            boundary_temp=boundary_temperature,
+            nucleus_temp=nucleus_temperature,
+            thresholds=[float(phrase_threshold)],
+        )
+        point = metrics["coverage_precision_curve"][0]
+        accepted = int(point["accepted"])
+        total = int(metrics["pred_phrases"])
+        acceptance_rate = float(point["coverage"])
+        accepted_precision = float(point["precision"])
+
+        lines = [
+            "# Public Galgame Dialogue Evaluation Report (Labeled Gold Annotations)",
+            "",
+            f"- **Sentences evaluated**: {len(records)}",
+            f"- **Gold phrases / Predicted phrases**: {int(metrics['gold_phrases'])} / {total}",
+            f"- **Phrase Exact Acc (acoustic / strict)**: {float(metrics['phrase_exact_acc']) * 100:.2f}% / {float(metrics['phrase_strict_exact_acc']) * 100:.2f}%",
+            f"- **Oracle-Boundary Nucleus Acc (acoustic / strict)**: {float(metrics['oracle_nucleus_acc']) * 100:.2f}% / {float(metrics['oracle_nucleus_strict_acc']) * 100:.2f}%",
+            f"- **Boundary F1 (all / non-gap)**: {float(metrics['boundary_f1']) * 100:.2f}% / {float(metrics['boundary_nongap_f1']) * 100:.2f}%",
+            f"- **Mora H/L Pitch Acc**: {float(metrics['mora_pitch_acc']) * 100:.2f}%",
+            f"- **At threshold `{phrase_threshold:.2f}`**: accepted {accepted}/{total} ({acceptance_rate * 100:.2f}%), precision {accepted_precision * 100:.2f}%",
+            "",
+        ]
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text("\n".join(lines), encoding="utf-8")
+
+        return {
+            "labeled": True,
+            "sentences": len(records),
+            "total_phrases": total,
+            "accepted_phrases": accepted,
+            "acceptance_rate": acceptance_rate,
+            "coverage": acceptance_rate,
+            "accepted_precision": accepted_precision,
+            "phrase_exact_acc": float(metrics["phrase_exact_acc"]),
+            "oracle_nucleus_acc": float(metrics["oracle_nucleus_acc"]),
+            "mora_pitch_acc": float(metrics["mora_pitch_acc"]),
+        }
+
+    tok = tokenizer or UniDicTokenizer()
     cat_stats: dict[str, dict[str, int]] = {}
     rendered_lines: list[str] = []
     total_phrases = 0
@@ -310,16 +378,21 @@ def evaluate_galgame_onnx(
     overall_cov = accepted_phrases / max(1, total_phrases)
     mean_conf = conf_sum / max(1, total_phrases)
     lines = [
-        "# Public Galgame Dialogue Evaluation Report (Narcissu 150)",
+        "# Public Galgame Dialogue Evaluation Report (Narcissu 150 — Unlabeled Acceptance Diagnostics)",
+        "",
+        "> **Note (Unlabeled Corpus)**: This evaluation set has **no gold pitch-accent annotations**. "
+        "The figures below measure **unlabeled acceptance rate (coverage)** and mean model confidence only, "
+        "**not** pitch-accent accuracy. True accuracy is reported strictly on held-out labeled test splits "
+        "(`jsut_test.jsonl` and `kanjium_compounds_test.jsonl`).",
         "",
         f"- **Sentences evaluated**: {len(records)}",
         f"- **Total predicted phrases**: {total_phrases}",
         f"- **Mean phrase confidence**: {mean_conf:.4f}",
-        f"- **Accepted phrases at threshold `{phrase_threshold:.2f}`**: {accepted_phrases}/{total_phrases} ({overall_cov * 100:.2f}%)",
+        f"- **Accepted phrases (unlabeled acceptance rate) at threshold `{phrase_threshold:.2f}`**: {accepted_phrases}/{total_phrases} ({overall_cov * 100:.2f}%)",
         "",
-        "## Coverage by Linguistic Category",
+        "## Acceptance Rate by Linguistic Category (Unlabeled)",
         "",
-        "| Category | Total Phrases | Accepted | Coverage |",
+        "| Category | Total Phrases | Accepted | Acceptance Rate (Unlabeled) |",
         "|---|---:|---:|---:|",
     ]
     for cat in sorted(cat_stats.keys()):
@@ -332,9 +405,11 @@ def evaluate_galgame_onnx(
     report_path.write_text("\n".join(lines), encoding="utf-8")
 
     return {
+        "labeled": False,
         "sentences": len(records),
         "total_phrases": total_phrases,
         "accepted_phrases": accepted_phrases,
+        "acceptance_rate": overall_cov,
         "coverage": overall_cov,
         "mean_confidence": mean_conf,
     }

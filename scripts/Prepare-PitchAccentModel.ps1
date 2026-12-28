@@ -11,10 +11,13 @@ The staged assets stay out of git (see root .gitignore and Models/README.md).
 #>
 [CmdletBinding()]
 param(
-    [string]$SourceDirectory
+    [string]$SourceDirectory,
+    [switch]$AllowUnpinned
 )
 
 $ErrorActionPreference = "Stop"
+$expectedOnnxSha256 = "D97B9C9E8EFFBE60BDC2710563B822001BEE3C2D63FA70A4464F13B9F45146E0"
+$expectedVocabSha256 = "A58722381B2892F64ABF1F13D787C8BD549CB2C1FF3DD5C249D603949A8E8A0A"
 $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 if (-not $SourceDirectory) {
     $SourceDirectory = Join-Path $repositoryRoot "tools\PitchAccentModelTrainer\artifacts\export"
@@ -44,6 +47,15 @@ function Assert-Sha256 {
     $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
     if (-not [string]::Equals($actual, $Expected, [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "$Name SHA-256 mismatch at '$Path' (got $actual, expected $Expected)."
+    }
+}
+
+if (-not $AllowUnpinned) {
+    if (-not [string]::Equals([string]$config.onnx_sha256, $expectedOnnxSha256, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "model_config.json onnx_sha256 '$($config.onnx_sha256)' does not match pinned digest '$expectedOnnxSha256'. Pass -AllowUnpinned to stage an experimental export."
+    }
+    if (-not [string]::Equals([string]$config.vocab_sha256, $expectedVocabSha256, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "model_config.json vocab_sha256 '$($config.vocab_sha256)' does not match pinned digest '$expectedVocabSha256'. Pass -AllowUnpinned to stage an experimental export."
     }
 }
 

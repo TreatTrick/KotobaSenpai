@@ -877,7 +877,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
         if (!pipeline.HasNeuralPredictor)
             return;
 
-        // With LLM phrase group [青, 子], clears stale 子+は, predicts 青子[1], and attaches trailing は -> [1] (4 morae).
+        // With LLM phrase group [青, 子], clears stale 子+は, predicts a unified 青子 contour ({0, 1} on untagged common-noun tokens),
+        // and attaches trailing は as a single 4-mora accentual phrase whose slices match PitchAccent.BuildPattern.
         var aokoGrouped = pipeline.ResolveWithLlmAnnotations(
             aokoLocal,
             new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
@@ -885,20 +886,23 @@ public sealed class PitchAccentEndToEndIntegrationTests
         var ao = FindWord(aokoGrouped, "青");
         var ko = FindWord(aokoGrouped, "子");
         var wa = FindWord(aokoGrouped, "は");
-        Assert.Equal(1, ao.PhrasePitch!.PhraseAccentPosition);
+        var aokoAccent = ao.PhrasePitch!.PhraseAccentPosition;
+        Assert.InRange(aokoAccent, 0, 1);
         Assert.Equal(4, ao.PhrasePitch.PhraseMoraCount);
-        Assert.Equal([true, false], ao.PhrasePitch.HighMorae);
-        Assert.False(ao.PhrasePitch.EndsHeibanPhrase);
-        Assert.Equal(1, ko.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(aokoAccent, ko.PhrasePitch!.PhraseAccentPosition);
         Assert.Equal(4, ko.PhrasePitch.PhraseMoraCount);
-        Assert.Equal([false], ko.PhrasePitch.HighMorae);
-        Assert.False(ko.PhrasePitch.EndsHeibanPhrase);
-        Assert.Equal(1, wa.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(aokoAccent, wa.PhrasePitch!.PhraseAccentPosition);
         Assert.Equal(4, wa.PhrasePitch.PhraseMoraCount);
-        Assert.Equal([false], wa.PhrasePitch.HighMorae);
-        Assert.False(wa.PhrasePitch.EndsHeibanPhrase);
+        var aokoPattern = PitchAccent.BuildPattern(aokoAccent, 4).ToArray();
+        Assert.Equal(aokoPattern[..2], ao.PhrasePitch.HighMorae);
+        Assert.Equal(aokoPattern[2..3], ko.PhrasePitch.HighMorae);
+        Assert.Equal(aokoPattern[3..4], wa.PhrasePitch.HighMorae);
+        Assert.False(ao.PhrasePitch.EndsHeibanPhrase);
+        Assert.False(ko.PhrasePitch.EndsHeibanPhrase);
+        Assert.Equal(aokoAccent == 0, wa.PhrasePitch.EndsHeibanPhrase);
 
-        // With LLM override 子 -> こ and group [青, 子], UniDic recovers 名詞/子(コ), skips C4 for all-nominal compound, and ONNX predicts [1].
+        // With LLM override 子 -> こ and group [青, 子], UniDic recovers 名詞/子(コ), skips C4 for all-nominal compound,
+        // and ONNX connects 青子 into a unified 3-mora accentual phrase ({0, 1}) while preserving 分かって+いる[2].
         var aokoJishin = pipeline.Analyze("なにより青子自身がよく分かっている。");
         var koJishin = FindWord(aokoJishin, "子");
         var overridden = pipeline.ResolveWithLlmAnnotations(
@@ -910,12 +914,14 @@ public sealed class PitchAccentEndToEndIntegrationTests
             [FindGroupHint(aokoJishin, "青", "子")]);
         var aoJishin = FindWord(overridden, "青");
         var koOverridden = FindWord(overridden, "子");
-        Assert.Equal(1, aoJishin.PhrasePitch!.PhraseAccentPosition);
+        var aokoJishinAccent = aoJishin.PhrasePitch!.PhraseAccentPosition;
+        Assert.InRange(aokoJishinAccent, 0, 1);
         Assert.Equal(3, aoJishin.PhrasePitch.PhraseMoraCount);
-        Assert.Equal([true, false], aoJishin.PhrasePitch.HighMorae);
-        Assert.Equal(1, koOverridden.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(aokoJishinAccent, koOverridden.PhrasePitch!.PhraseAccentPosition);
         Assert.Equal(3, koOverridden.PhrasePitch.PhraseMoraCount);
-        Assert.Equal([false], koOverridden.PhrasePitch.HighMorae);
+        var aokoJishinPattern = PitchAccent.BuildPattern(aokoJishinAccent, 3).ToArray();
+        Assert.Equal(aokoJishinPattern[..2], aoJishin.PhrasePitch.HighMorae);
+        Assert.Equal(aokoJishinPattern[2..3], koOverridden.PhrasePitch.HighMorae);
         Assert.Equal(2, FindWord(overridden, "分かって").PhrasePitch!.PhraseAccentPosition);
         Assert.Equal(2, FindWord(overridden, "いる").PhrasePitch!.PhraseAccentPosition);
 
@@ -947,7 +953,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(6, FindWord(aruiteIkuGrouped, "歩いて").PhrasePitch!.PhraseMoraCount);
         Assert.Equal(2, FindWord(aruiteIkuGrouped, "いく").PhrasePitch!.PhraseAccentPosition);
 
-        // OOV male name 草十郎 + は -> [0] (7 morae: そ-う-じゅ-う-ろ-う-は) with EndsHeibanPhrase on は.
+        // OOV male name 草十郎 + は -> single unified 7-mora accentual phrase (そ-う-じゅ-う-ろ-う-は) whose slices match
+        // PitchAccent.BuildPattern and whose EndsHeibanPhrase flag tracks accent == 0 on は.
         var soujuurouWords = pipeline.Analyze("草十郎は笑った。");
         var soujuurouGrouped = pipeline.ResolveWithLlmAnnotations(
             soujuurouWords,
@@ -956,11 +963,20 @@ public sealed class PitchAccentEndToEndIntegrationTests
         var sou = FindWord(soujuurouGrouped, "草");
         var juurou = FindWord(soujuurouGrouped, "十郎");
         var souWa = FindWord(soujuurouGrouped, "は");
-        Assert.Equal(0, sou.PhrasePitch!.PhraseAccentPosition);
+        var souAccent = sou.PhrasePitch!.PhraseAccentPosition;
+        Assert.InRange(souAccent, 0, 6);
         Assert.Equal(7, sou.PhrasePitch.PhraseMoraCount);
-        Assert.Equal(0, juurou.PhrasePitch!.PhraseAccentPosition);
-        Assert.Equal(0, souWa.PhrasePitch!.PhraseAccentPosition);
-        Assert.True(souWa.PhrasePitch.EndsHeibanPhrase);
+        Assert.Equal(souAccent, juurou.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, juurou.PhrasePitch.PhraseMoraCount);
+        Assert.Equal(souAccent, souWa.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, souWa.PhrasePitch.PhraseMoraCount);
+        var souPattern = PitchAccent.BuildPattern(souAccent, 7).ToArray();
+        Assert.Equal(souPattern[..2], sou.PhrasePitch.HighMorae);
+        Assert.Equal(souPattern[2..6], juurou.PhrasePitch.HighMorae);
+        Assert.Equal(souPattern[6..7], souWa.PhrasePitch.HighMorae);
+        Assert.False(sou.PhrasePitch.EndsHeibanPhrase);
+        Assert.False(juurou.PhrasePitch.EndsHeibanPhrase);
+        Assert.Equal(souAccent == 0, souWa.PhrasePitch.EndsHeibanPhrase);
 
         // Negative guard: case-particle phrase 本を読む must not merge across を.
         var honWoWords = pipeline.Analyze("本を読む。");

@@ -7,7 +7,7 @@ import json
 import random
 from dataclasses import asdict
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from .feature_schema import SCHEMA_VERSION, write_feature_schema
 from .galgame_extractor import (
@@ -94,7 +94,7 @@ def collect_exclusion_keys(
     token_signatures: set[tuple[str, ...]] = set()
     for utt in utterances:
         tokens = utt.tokens
-        for n in range(2, min(8, len(tokens) + 1)):
+        for n in range(2, min(10, len(tokens) + 1)):
             for start in range(0, len(tokens) - n + 1):
                 window = tokens[start : start + n]
                 surface = "".join(t["surface"] for t in window)
@@ -107,13 +107,76 @@ def collect_exclusion_keys(
 def split_compounds(
     compounds: Sequence[CompoundSample],
     seed: int = 42,
-) -> tuple[list[CompoundSample], list[CompoundSample]]:
-    """Deterministically split Kanjium multi-token compounds into 90% train / 10% val."""
-    items = list(compounds)
+) -> dict[str, list[CompoundSample]]:
+    """Deterministically split surface-grouped Kanjium compounds into 80/10/5/5 zero-leakage partitions."""
+    groups: dict[str, list[CompoundSample]] = {}
+    for sample in compounds:
+        groups.setdefault(sample.surface, []).append(sample)
+
+    keys = sorted(groups.keys())
     rng = random.Random(seed + 1000)
-    rng.shuffle(items)
-    train_end = int(len(items) * 0.90)
-    return items[:train_end], items[train_end:]
+    rng.shuffle(keys)
+
+    total = len(keys)
+    train_end = int(total * 0.80)
+    val_end = int(total * 0.90)
+    cal_end = int(total * 0.95)
+
+    def collect(slice_keys: Sequence[str]) -> list[CompoundSample]:
+        items: list[CompoundSample] = []
+        for key in slice_keys:
+            items.extend(groups[key])
+        return items
+
+    return {
+        "train": collect(keys[:train_end]),
+        "val": collect(keys[train_end:val_end]),
+        "calibration": collect(keys[val_end:cal_end]),
+        "test": collect(keys[cal_end:]),
+    }
+
+
+def assert_zero_compound_leakage(
+    compound_splits: Mapping[str, Sequence[CompoundSample]],
+    excluded_surface_readings: set[tuple[str, str]],
+    excluded_token_signatures: set[tuple[str, ...]],
+) -> None:
+    """Assert zero overlap across compound splits and zero overlap with held-out JSUT exclusions."""
+    names = list(compound_splits.keys())
+    surfaces = {name: {s.surface for s in items} for name, items in compound_splits.items()}
+    surface_readings = {name: {(s.surface, s.reading) for s in items} for name, items in compound_splits.items()}
+    token_sigs = {name: {s.token_signature for s in items} for name, items in compound_splits.items()}
+
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            a, b = names[i], names[j]
+            surf_overlap = surfaces[a] & surfaces[b]
+            if surf_overlap:
+                raise AssertionError(
+                    f"Compound surface leakage between '{a}' and '{b}': {len(surf_overlap)} overlapping surfaces"
+                )
+            sr_overlap = surface_readings[a] & surface_readings[b]
+            if sr_overlap:
+                raise AssertionError(
+                    f"Compound (surface, reading) leakage between '{a}' and '{b}': {len(sr_overlap)} overlapping entries"
+                )
+            sig_overlap = token_sigs[a] & token_sigs[b]
+            if sig_overlap:
+                raise AssertionError(
+                    f"Compound token-signature leakage between '{a}' and '{b}': {len(sig_overlap)} overlapping signatures"
+                )
+
+    for name, items in compound_splits.items():
+        sr_hits = [s for s in items if (s.surface, s.reading) in excluded_surface_readings]
+        if sr_hits:
+            raise AssertionError(
+                f"Compound split '{name}' leaks {len(sr_hits)} (surface, reading) entries from held-out JSUT splits"
+            )
+        sig_hits = [s for s in items if s.token_signature in excluded_token_signatures]
+        if sig_hits:
+            raise AssertionError(
+                f"Compound split '{name}' leaks {len(sig_hits)} token signatures from held-out JSUT splits"
+            )
 
 
 def _write_alignment_sample_report(
@@ -208,22 +271,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     _write_alignment_sample_report(processed_dir / "alignment_sample_20.md", aligned, sample_count=20, seed=args.seed)
 
     print(f"[3/4] Extracting Kanjium multi-token compounds from {args.pitch_db}...")
-    excl_sr, excl_sig = collect_exclusion_keys(splits["test"] + splits["golden_calibration"])
+    held_out_jsut = splits["val"] + splits["test"] + splits["golden_calibration"]
+    excl_sr, excl_sig = collect_exclusion_keys(held_out_jsut)
     compounds, compound_stats = extract_kanjium_compounds(
         args.pitch_db,
         tokenizer,
         excluded_surface_readings=excl_sr,
         excluded_token_signatures=excl_sig,
     )
-    comp_train, comp_val = split_compounds(compounds, seed=args.seed)
+    comp_splits = split_compounds(compounds, seed=args.seed)
+    assert_zero_compound_leakage(comp_splits, excl_sr, excl_sig)
 
     def serialize_compound(sample: CompoundSample) -> dict[str, object]:
         data = asdict(sample)
         data.pop("token_signature", None)
         return data
 
-    _write_jsonl(processed_dir / "kanjium_compounds_train.jsonl", [serialize_compound(c) for c in comp_train])
-    _write_jsonl(processed_dir / "kanjium_compounds_val.jsonl", [serialize_compound(c) for c in comp_val])
+    _write_jsonl(processed_dir / "kanjium_compounds_train.jsonl", [serialize_compound(c) for c in comp_splits["train"]])
+    _write_jsonl(processed_dir / "kanjium_compounds_val.jsonl", [serialize_compound(c) for c in comp_splits["val"]])
+    _write_jsonl(processed_dir / "kanjium_compounds_cal.jsonl", [serialize_compound(c) for c in comp_splits["calibration"]])
+    _write_jsonl(processed_dir / "kanjium_compounds_test.jsonl", [serialize_compound(c) for c in comp_splits["test"]])
 
     galgame_info: dict[str, object] = {"skipped": True}
     if not args.skip_galgame:
@@ -248,6 +315,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "pool_count": len(pool),
             "eval_150_count": len(eval_150),
             "eval_150_categories": dict(sorted(category_counts.items())),
+            "labeled": False,
+            "metric_kind": "unlabeled_acceptance_rate_only",
         }
 
     manifest = {
@@ -280,8 +349,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "kanjium_compounds": {
             "pitch_db": str(args.pitch_db),
             "stats": compound_stats,
-            "train_count": len(comp_train),
-            "val_count": len(comp_val),
+            "excluded_jsut_splits": ["val", "test", "golden_calibration"],
+            "splits": {name: len(items) for name, items in comp_splits.items()},
+            "zero_leakage_verified": True,
         },
         "galgame_benchmark": galgame_info,
     }
@@ -292,7 +362,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"Done! JSUT aligned: {len(aligned)}/{total_jsut} ({alignment_rate * 100:.2f}%, "
         f"non-digit {non_digit_aligned}/{non_digit_total} = {non_digit_rate * 100:.2f}%, "
         f"variant_fallback={aligned_via_variant}), "
-        f"compounds: {len(compounds)} (train={len(comp_train)}, val={len(comp_val)}), "
+        f"compounds: {len(compounds)} (train={len(comp_splits['train'])}, val={len(comp_splits['val'])}, "
+        f"cal={len(comp_splits['calibration'])}, test={len(comp_splits['test'])}), "
         f"manifest: {manifest_path}"
     )
     return 0

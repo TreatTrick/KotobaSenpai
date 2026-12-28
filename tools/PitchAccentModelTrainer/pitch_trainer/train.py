@@ -19,6 +19,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from .feature_schema import FEATURE_NAMES
 from .metrics import (
+    DEFAULT_THRESHOLDS,
     _gold_phrases,
     calibrate_temperatures,
     compute_compound_metrics,
@@ -463,23 +464,44 @@ def _format_curve_table(curve: Sequence[Mapping[str, float | int]]) -> list[str]
     return lines
 
 
+def _thresholds_with(selected: float) -> tuple[float, ...]:
+    return tuple(sorted(set(DEFAULT_THRESHOLDS) | {float(selected)}))
+
+
+def _extract_threshold_eval(curve: Sequence[Mapping[str, float | int]], threshold: float) -> dict[str, float | int]:
+    for pt in curve:
+        if math.isclose(float(pt["threshold"]), float(threshold), abs_tol=1e-9):
+            return {
+                "threshold": float(pt["threshold"]),
+                "accepted": int(pt["accepted"]),
+                "coverage": float(pt["coverage"]),
+                "precision": float(pt["precision"]),
+            }
+    raise ValueError(f"Threshold {threshold} not found in coverage-precision curve.")
+
+
 def _write_training_report(
     path: Path,
     ablation_results: Sequence[Mapping[str, Any]],
     winner: Mapping[str, Any],
     test_metrics: Mapping[str, Any],
     golden_metrics: Mapping[str, Any],
-    comp_val_cal: Mapping[str, Any],
+    comp_cal_metrics: Mapping[str, Any],
+    comp_test_metrics: Mapping[str, Any],
     t_b: float,
     t_n: float,
     phrase_threshold: float,
     compound_threshold: float,
     export_summary: Mapping[str, Any],
+    galgame_summary: Mapping[str, Any] | None = None,
 ) -> None:
+    jsut_th_eval = test_metrics["threshold_eval"]
+    comp_th_eval = comp_test_metrics["threshold_eval"]
+
     lines: list[str] = [
         "# UniDic 3.1.0 Pitch-Accent Neural Model Training Report",
         "",
-        "## 1. Ablation Comparison (Validation Metrics Only)",
+        "## 1. Ablation Comparison (Validation Only: `jsut_val` + `kanjium_compounds_val`)",
         "",
         "| Experiment | Params | Best Ep | Time (s) | JSUT Phrase | Oracle Nuc | Bnd F1 | Mora H/L | Compound Acc | Composite |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
@@ -501,9 +523,24 @@ def _write_training_report(
             "",
             "Selection rule: composite validation score `0.35 * jsut_val.phrase_exact_acc + 0.30 * jsut_val.oracle_nucleus_acc + 0.35 * compound_val.compound_exact_acc`.",
             "",
-            f"## 2. Final Evaluation — Winner: `{winner['name']}`",
+            f"## 2. Calibration — Winner: `{winner['name']}`",
             "",
-            "### Held-out `jsut_test.jsonl` (Evaluated Once)",
+            "Temperatures and confidence thresholds are fit strictly on dedicated calibration splits (`golden_calibration.jsonl` and `kanjium_compounds_cal.jsonl`), never on validation or test splits.",
+            "",
+            f"- **`boundary_temperature` ($T_b$)**: `{t_b}`",
+            f"- **`nucleus_temperature` ($T_n$)**: `{t_n}`",
+            f"- **Selected `phrase_confidence_threshold`** (from `golden_calibration.jsonl`): `{phrase_threshold}`",
+            f"- **Selected `compound_confidence_threshold`** (from `kanjium_compounds_cal.jsonl`): `{compound_threshold}`",
+            "",
+            "### `golden_calibration.jsonl` Coverage vs. Precision (Calibrated)",
+            *_format_curve_table(golden_metrics["coverage_precision_curve"]),
+            "",
+            f"### `kanjium_compounds_cal.jsonl` Exact Acc: {float(comp_cal_metrics['compound_exact_acc']) * 100:.2f}%",
+            *_format_curve_table(comp_cal_metrics["coverage_precision_curve"]),
+            "",
+            "## 3. Final Held-Out Test Evaluation (Evaluated Once)",
+            "",
+            "### Held-out `jsut_test.jsonl`",
             f"- **Phrase Exact Acc (acoustic)**: {float(test_metrics['phrase_exact_acc']) * 100:.2f}%",
             f"- **Phrase Exact Acc (strict)**: {float(test_metrics['phrase_strict_exact_acc']) * 100:.2f}%",
             f"- **Oracle-Boundary Nucleus Acc (acoustic / strict)**: {float(test_metrics['oracle_nucleus_acc']) * 100:.2f}% / {float(test_metrics['oracle_nucleus_strict_acc']) * 100:.2f}%",
@@ -511,20 +548,14 @@ def _write_training_report(
             f"- **Boundary F1 (all / non-gap)**: {float(test_metrics['boundary_f1']) * 100:.2f}% / {float(test_metrics['boundary_nongap_f1']) * 100:.2f}%",
             f"- **Nucleus F1 (observed)**: {float(test_metrics['nucleus_f1']) * 100:.2f}%",
             f"- **Mora H/L Pitch Acc**: {float(test_metrics['mora_pitch_acc']) * 100:.2f}%",
+            f"- **Realized at `phrase_confidence_threshold={phrase_threshold:.2f}`**: accepted {int(jsut_th_eval['accepted'])}/{int(test_metrics['pred_phrases'])} ({float(jsut_th_eval['coverage']) * 100:.2f}% coverage, {float(jsut_th_eval['precision']) * 100:.2f}% precision)",
             "",
-            "### Temperature Calibration (`golden_calibration.jsonl`)",
-            f"- **`boundary_temperature` ($T_b$)**: `{t_b}`",
-            f"- **`nucleus_temperature` ($T_n$)**: `{t_n}`",
-            f"- **Selected `phrase_confidence_threshold`**: `{phrase_threshold}`",
-            f"- **Selected `compound_confidence_threshold`**: `{compound_threshold}`",
+            f"### Held-out `kanjium_compounds_test.jsonl` Exact Acc: {float(comp_test_metrics['compound_exact_acc']) * 100:.2f}%",
+            f"- **Realized at `compound_confidence_threshold={compound_threshold:.2f}`**: accepted {int(comp_th_eval['accepted'])}/{int(comp_test_metrics['compounds'])} ({float(comp_th_eval['coverage']) * 100:.2f}% coverage, {float(comp_th_eval['precision']) * 100:.2f}% precision)",
             "",
-            "### `golden_calibration.jsonl` Coverage vs. Precision (Calibrated)",
-            *_format_curve_table(golden_metrics["coverage_precision_curve"]),
+            *_format_curve_table(comp_test_metrics["coverage_precision_curve"]),
             "",
-            f"### `kanjium_compounds_val.jsonl` Exact Acc: {float(comp_val_cal['compound_exact_acc']) * 100:.2f}%",
-            *_format_curve_table(comp_val_cal["coverage_precision_curve"]),
-            "",
-            "## 3. ONNX Export & Latency Summary",
+            "## 4. ONNX Export & Latency Summary",
             f"- **Model path**: `{export_summary['onnx_path']}` ({float(export_summary['onnx_size_mb']):.2f} MB)",
             f"- **Max PyTorch vs ONNX diff (20 parity fixtures)**: `{export_summary['max_abs_diff']:.3e}`",
             f"- **CPU single-sentence latency (100 runs)**: mean `{float(export_summary['mean_ms']):.3f} ms`, p95 `{float(export_summary['p95_ms']):.3f} ms`",
@@ -532,6 +563,22 @@ def _write_training_report(
             "",
         ]
     )
+    if galgame_summary is not None:
+        if bool(galgame_summary.get("labeled")):
+            lines.append(
+                f"- **Galgame Eval (`galgame_eval_report.md`, labeled)**: phrase exact acc "
+                f"{float(galgame_summary['phrase_exact_acc']) * 100:.2f}%, accepted precision "
+                f"{float(galgame_summary['accepted_precision']) * 100:.2f}% "
+                f"at coverage {float(galgame_summary['acceptance_rate']) * 100:.2f}%."
+            )
+        else:
+            lines.append(
+                f"- **Galgame Eval (`galgame_eval_report.md`, Narcissu 150)**: unlabeled acceptance-rate diagnostic only "
+                f"({int(galgame_summary['accepted_phrases'])}/{int(galgame_summary['total_phrases'])} = "
+                f"{float(galgame_summary['acceptance_rate']) * 100:.2f}% accepted at threshold `{phrase_threshold:.2f}`). "
+                "No gold pitch-accent labels exist for this corpus; do not interpret acceptance rate as accuracy."
+            )
+        lines.append("")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -594,6 +641,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     golden_rec = load_jsonl(args.data_dir / "golden_calibration.jsonl")
     comp_train_rec = load_jsonl(args.data_dir / "kanjium_compounds_train.jsonl")
     comp_val_rec = load_jsonl(args.data_dir / "kanjium_compounds_val.jsonl")
+    comp_cal_rec = load_jsonl(args.data_dir / "kanjium_compounds_cal.jsonl")
+    comp_test_rec = load_jsonl(args.data_dir / "kanjium_compounds_test.jsonl")
 
     ckpt_dir = args.artifacts_dir / "checkpoints"
     export_dir = args.artifacts_dir / "export"
@@ -685,14 +734,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     gb, gn = predict_logits(model, golden_rec, vocab, device)
     t_b, t_n = calibrate_temperatures(golden_rec, gb, gn)
     golden_metrics = compute_dataset_metrics(golden_rec, gb, gn, boundary_temp=t_b, nucleus_temp=t_n)
-    _, cn = predict_logits(model, comp_val_rec, vocab, device)
-    comp_val_cal = compute_compound_metrics(comp_val_rec, cn, nucleus_temp=t_n)
+    _, ccal_n = predict_logits(model, comp_cal_rec, vocab, device)
+    comp_cal_metrics = compute_compound_metrics(comp_cal_rec, ccal_n, nucleus_temp=t_n)
 
     phrase_threshold = select_confidence_threshold(golden_metrics["coverage_precision_curve"], 0.95, 0.98)
-    compound_threshold = select_confidence_threshold(comp_val_cal["coverage_precision_curve"], 0.95, 0.98)
+    compound_threshold = select_confidence_threshold(comp_cal_metrics["coverage_precision_curve"], 0.95, 0.98)
 
     tb, tn = predict_logits(model, jsut_test_rec, vocab, device)
-    test_metrics = compute_dataset_metrics(jsut_test_rec, tb, tn, boundary_temp=t_b, nucleus_temp=t_n)
+    test_metrics = compute_dataset_metrics(
+        jsut_test_rec,
+        tb,
+        tn,
+        boundary_temp=t_b,
+        nucleus_temp=t_n,
+        thresholds=_thresholds_with(phrase_threshold),
+    )
+    test_metrics["threshold_eval"] = _extract_threshold_eval(test_metrics["coverage_precision_curve"], phrase_threshold)
+
+    _, ctest_n = predict_logits(model, comp_test_rec, vocab, device)
+    comp_test_metrics = compute_compound_metrics(
+        comp_test_rec,
+        ctest_n,
+        nucleus_temp=t_n,
+        thresholds=_thresholds_with(compound_threshold),
+    )
+    comp_test_metrics["threshold_eval"] = _extract_threshold_eval(
+        comp_test_metrics["coverage_precision_curve"], compound_threshold
+    )
 
     from .export_onnx import evaluate_galgame_onnx, export_and_verify
 
@@ -708,12 +776,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         compound_confidence_threshold=compound_threshold,
         test_metrics=test_metrics,
         golden_metrics=golden_metrics,
-        compound_val_metrics=comp_val_cal,
+        compound_cal_metrics=comp_cal_metrics,
+        compound_test_metrics=comp_test_metrics,
     )
 
+    galgame_summary: dict[str, Any] | None = None
     galgame_eval_path = args.data_dir / "galgame_eval_150.jsonl"
     if galgame_eval_path.is_file():
-        evaluate_galgame_onnx(
+        galgame_summary = evaluate_galgame_onnx(
             onnx_path=export_dir / "pitch-accent.onnx",
             vocab=vocab,
             eval_jsonl_path=galgame_eval_path,
@@ -729,12 +799,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         winner,
         test_metrics,
         golden_metrics,
-        comp_val_cal,
+        comp_cal_metrics,
+        comp_test_metrics,
         t_b,
         t_n,
         phrase_threshold,
         compound_threshold,
         export_summary,
+        galgame_summary=galgame_summary,
     )
 
     print(
@@ -742,7 +814,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"jsut_test phrase={float(test_metrics['phrase_exact_acc']) * 100:.2f}%, "
         f"oracle={float(test_metrics['oracle_nucleus_acc']) * 100:.2f}%, "
         f"mora={float(test_metrics['mora_pitch_acc']) * 100:.2f}%, "
-        f"comp_val={float(comp_val_cal['compound_exact_acc']) * 100:.2f}%, "
+        f"comp_cal={float(comp_cal_metrics['compound_exact_acc']) * 100:.2f}%, "
+        f"comp_test={float(comp_test_metrics['compound_exact_acc']) * 100:.2f}%, "
         f"T_b={t_b}, T_n={t_n}, th_phrase={phrase_threshold}, th_comp={compound_threshold}, "
         f"onnx_diff={export_summary['max_abs_diff']:.3e}, mean_ms={float(export_summary['mean_ms']):.3f}"
     )
