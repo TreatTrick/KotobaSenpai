@@ -77,17 +77,18 @@ When paired with a capable AI model, KotobaSenpai resolves context-dependent Jap
 
 <img src="docs/assets/multi-pronuciation.png" width="760" alt="Contextual homograph furigana and pitch-accent annotations produced with gemini-3.8-flash across 19 Japanese test sentences">
 
-| Metric | `gemini-4-hydrogen` (previous default `high`) | **`gemini-3.8-flash` (`low`, latest run)** | DeepSeek (baseline `OpenAiResponses`) |
-|---|---:|---:|---:|
-| **Thinking tokens / segment** | 575 – 2,081 | **0** | 0 |
-| **Latency / segment** | 5.0 s – 15.2 s | **3.4 s – 7.6 s** (mostly 4–5 s) | 1.1 s – 3.9 s |
-| **Full-page wall time (4 concurrent)** | 42.2 s (20 segments) | **25.0 s** (19 segments, ~41% faster) | 11.8 s (20 segments) |
-| **13 unambiguous homograph pairs** | **13 / 13** ✅ | **13 / 13** ✅ | 9 / 13 (4 errors) |
-| **Reading/pitch diffs across 127 spans** | Baseline | **0 diffs vs `gemini-4-hydrogen`** | 5 diffs (incl. `ひととき`) |
-| **Phrase groups (`phraseGroups`)** | 8 | **0** | 7 |
-| **Parser warnings** | 0 | **0** | 1 (`Dropping word '。'`) |
+| Metric | **`gemini-3.8-flash` (`low`, latest)** | `gemini-4-hydrogen` (`low`, latest) | `gemini-4-hydrogen` (`high`, Dec 10) | DeepSeek (`OpenAiResponses`, Dec 9) |
+|---|---:|---:|---:|---:|
+| **Thinking tokens / segment** | **0** | 351 – 1,005 | 575 – 2,081 | 0 |
+| **Latency / segment (19 segs)** | **3.6 s – 12.8 s** (median 6.2 s) | 3.9 s – 11.4 s (median 5.7 s) | 5.0 s – 15.2 s | 1.1 s – 3.9 s |
+| **Full-page wall time (4 concurrent)** | **32.9 s** (19 segs) | 33.7 s (19 segs) | 42.2 s (20 segs) | 11.8 s (20 segs) |
+| **13 unambiguous homograph pairs** | **13 / 13** ✅ | **13 / 13** ✅ (`ひととき`) | **13 / 13** ✅ | 9 / 13 (4 errors) |
+| **Suite A `phraseGroups` (homograph page)** | **3** (up from 0) | 1 | 8 (older dict spans) | 7 (older dict spans) |
+| **Suite B `phraseGroups` (split `A ... B`)** | **11 (9 split)** | 9 (6 split) | — | — |
+| **Suite B control `p7` noise groups** | **0** | **0** | — | — |
+| **Parser warnings** | **0** | **0** | 0 | 1 (`Dropping word '。'`) |
 
-See [benchmark notes](docs/research/llm-homograph-benchmark-2026-12-10.md) for the full per-segment breakdown.
+See [benchmark notes](docs/research/llm-homograph-benchmark-2026-12-28.md) for the full per-segment breakdown (including the `v1.2.0` baseline reproduction and `medium`-thinking probe).
 
 ### 4. ⚖️ KotobaSenpai vs. LunaTranslator: which should you choose?
 

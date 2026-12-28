@@ -25,8 +25,13 @@ public sealed class PhrasePromptBuilder
 
     private const string GroupInstructions = """
         groups contains only meaningful multi-token combinations that are not ordinary words or contiguous chunks already recognized locally.
+        Include all genuine patterns present in the segment across these three categories:
+        1. Split or correlative grammar patterns separated by intervening tokens (such as `もし...たら`, `だけでなく...も`, `まるで...かのように`, `決して...ない`).
+        2. Multi-token idioms, fixed expressions, or grammatical constructions spanning multiple local chunks (such as `〜の為に`, `〜しかない`, `〜てしまう`, `〜わけではない`, `〜気がする`).
+        3. Multi-token proper names or unmerged compounds that function as a single lexical or prosodic unit (such as a person's full name split across tokens).
+        Do not skip genuine patterns in these categories, and do not group ordinary subject-verb or modifier-noun pairs; return `[]` only when the segment genuinely contains none.
         Every group must contain exactly `modelGroupId`, `type`, `parts`, `label`, `meaning`, and `grammar`.
-        Copy every token ID in `parts` exactly from the token table in l<line>:t<token> form.
+        Copy every token ID in `parts` exactly from the token table in l<line>:t<token> form. Keep contiguous tokens together in one inner array (e.g. `[["l0:t1","l0:t2"]]`); use multiple inner arrays only for discontinuous pieces separated by intervening tokens (e.g. `[["l0:t0"],["l0:t4"]]`).
         """;
 
     private const string LanguageInstructions = """
@@ -153,15 +158,15 @@ public sealed class PhrasePromptBuilder
         => profile switch
         {
             LlmPromptProfile.AnthropicMessages =>
-                "Call the `return_groups` tool exactly once and put the complete answer in its input as a JSON object with the top-level arrays `groups` and `words` (`groups` may be empty). Do not emit a plain-text or Markdown answer.",
+                "Call the `return_groups` tool exactly once and put the complete answer in its input as a JSON object with the top-level arrays `groups` and `words` (`groups` is empty only when the segment has no meaningful multi-token combinations). Do not emit a plain-text or Markdown answer.",
             LlmPromptProfile.OpenAiChatCompletions =>
-                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) following the supplied JSON structure example with the top-level arrays `groups` and `words` (`groups` may be empty) as assistant content. Do not call tools and do not emit Markdown or other text.",
+                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) following the supplied JSON structure example with the top-level arrays `groups` and `words` (`groups` is empty only when the segment has no meaningful multi-token combinations) as assistant content. Do not call tools and do not emit Markdown or other text.",
             LlmPromptProfile.OpenAiResponses =>
-                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) matching the `text.format` schema with the top-level arrays `groups` and `words` (`groups` may be empty) as output text. Do not call tools and do not emit Markdown or other text.",
+                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) matching the `text.format` schema with the top-level arrays `groups` and `words` (`groups` is empty only when the segment has no meaningful multi-token combinations) as output text. Do not call tools and do not emit Markdown or other text.",
             LlmPromptProfile.GeminiGenerateContent =>
-                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) matching the response JSON schema with the top-level arrays `groups` and `words` (`groups` may be empty) as plain JSON text. Do not call tools and do not emit Markdown or other text.",
+                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) matching the response JSON schema with the top-level arrays `groups` and `words` (`groups` is empty only when the segment has no meaningful multi-token combinations) as plain JSON text. Do not call tools and do not emit Markdown or other text.",
             LlmPromptProfile.GeminiInteractions =>
-                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) matching the `response_format` JSON schema with the top-level arrays `groups` and `words` (`groups` may be empty) as plain JSON text. Do not call tools and do not emit Markdown or other text.",
+                "Return minified single-line JSON (no extra whitespace, indentation, or line breaks) matching the `response_format` JSON schema with the top-level arrays `groups` and `words` (`groups` is empty only when the segment has no meaningful multi-token combinations) as plain JSON text. Do not call tools and do not emit Markdown or other text.",
             _ => throw new ArgumentOutOfRangeException(nameof(profile), profile, "Unknown LLM prompt profile."),
         };
 }

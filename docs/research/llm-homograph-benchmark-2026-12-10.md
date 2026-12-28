@@ -1,5 +1,7 @@
 # LLM Homograph Disambiguation & Latency Benchmark — 2026-12-10
 
+> **Historical baseline.** For the latest `gemini-3.8-flash` (`thinking_level: low`) and `gemini-4-hydrogen` (`low`) results—including the `phraseGroups: 0` fix and split-grammar (`A ... B`) suite—see [llm-homograph-benchmark-2026-12-28.md](llm-homograph-benchmark-2026-12-28.md).
+
 ## Test Setup
 
 - **Date**: 2026-12-10
@@ -62,11 +64,12 @@ Across the 13 unambiguous homograph context pairs, **`gemini-4-hydrogen` achieve
 
 ### Application / Configuration Issues
 
-1. **Unconfigured `thinking_level` in `GeminiInteractionsProtocol` (major latency bottleneck)**
-   - `OpenAiResponsesProtocol` explicitly passes `"reasoning": { "effort": "none" }`, whereas `GeminiInteractionsProtocol` only sets `generation_config.max_output_tokens`, leaving `gemini-4-hydrogen` on its default `high` thinking level.
-   - Because Gemini 4 models and `gemini-3.8-flash` do not support `minimal`, `generation_config.thinking_level` should default to `"low"` for single-turn structured JSON extraction.
-2. **Non-Japanese UI noise segments are still sent to the LLM (`s19-24`)**
-   - `s19-24` (`CLn8Cl181286charactesMPlaintextTUi(LFLUTF.8119090`) contains zero kana or kanji characters, yet spent 6,922 ms and 1,209 thinking tokens in the Gemini run. Segments with no Japanese characters should be skipped before dispatching LLM requests.
+1. **Unconfigured `thinking_level` in `GeminiInteractionsProtocol` (resolved in `v1.2.0`, `6486c64`)**
+   - `OpenAiResponsesProtocol` explicitly passes `"reasoning": { "effort": "none" }`, whereas `GeminiInteractionsProtocol` previously only set `generation_config.max_output_tokens`, leaving `gemini-4-hydrogen` on its default `high` thinking level.
+   - Resolved by adding `GeminiThinkingConfig` so Gemini Interactions defaults to `"low"` (or `"minimal"` on supported Flash-Lite/3.x variants).
+2. **Non-Japanese UI noise segments are still sent to the LLM (`s19-24`) (resolved in `v1.2.0`, `7671c39`)**
+   - `s19-24` (`CLn8Cl181286charactesMPlaintextTUi(LFLUTF.8119090`) contained zero kana or kanji characters, yet spent 6,922 ms and 1,209 thinking tokens in the Dec 10 Gemini run.
+   - Resolved by skipping segments with no Japanese characters before dispatching LLM requests (covered by shared `LocalSegmentAnalyzer` tests).
 3. **`s6-6` (`一時に大勢の人が集まった。`) retaining `いちじ`**
    - Intentional local segmentation splits `一時` + `に` to protect high-frequency `一時になる` (`いちじ`). In JMdict, `いちどきに` is only indexed under `一時に`, while standalone `一時` only lists `いちじ`, `ひととき`, and `いっとき`, and the sentence itself is also grammatical as "at 1 o'clock".
 
