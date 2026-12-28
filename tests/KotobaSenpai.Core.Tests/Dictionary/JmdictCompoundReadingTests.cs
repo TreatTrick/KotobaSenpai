@@ -178,6 +178,64 @@ public sealed class JmdictCompoundReadingTests
         Assert.Equal(6, span.EndOffset);
     }
 
+    [Fact]
+    public void Keeps_unidic_reading_when_single_multi_reading_entry_already_contains_it()
+    {
+        var headShakeLookup = FakeLookup.SingleEntry("頭を振る", "かぶりをふる", "あたまをふる");
+        var headShakeTokens = new[]
+        {
+            Token("頭", 0, "アタマ"),
+            Token("を", 1, "ヲ"),
+            Token("振る", 2, "フル", pos1: "動詞"),
+        };
+        var headShake = Assert.Single(new TokenBoundarySpanResolver(headShakeLookup).Resolve(headShakeTokens));
+        Assert.Equal("頭を振る", headShake.LookupKey);
+        AssertOriginal(headShake, "アタマヲフル");
+
+        var headShookLookup = FakeLookup.SingleEntry("頭を振る", "かぶりをふる", "あたまをふる");
+        var headShookTokens = new[]
+        {
+            Token("頭", 0, "アタマ"),
+            Token("を", 1, "ヲ"),
+            Token("振っ", 2, "フッ", lemma: "振る", orthBase: "振る", baseReading: "フル", pos1: "動詞"),
+            Token("た", 4, "タ", pos1: "助動詞"),
+        };
+        var headShook = Assert.Single(new TokenBoundarySpanResolver(headShookLookup).Resolve(headShookTokens));
+        Assert.Equal("頭を振る", headShook.LookupKey);
+        AssertOriginal(headShook, "アタマヲフッタ");
+
+        var sonogoLookup = FakeLookup.SingleEntry("その後", "そのあと", "そのご", "そののち");
+        var sonogoTokens = new[] { Token("その", 0, "ソノ"), Token("後", 2, "ゴ") };
+        var sonogo = Assert.Single(new TokenBoundarySpanResolver(sonogoLookup).Resolve(sonogoTokens));
+        Assert.Equal("その後", sonogo.LookupKey);
+        AssertOriginal(sonogo, "ソノゴ");
+    }
+
+    [Fact]
+    public void Overrides_with_primary_reading_when_single_multi_reading_entry_matches_no_unidic_reading()
+    {
+        var lookup = FakeLookup.SingleEntry("踵を返す", "きびすをかえす", "くびすをかえす");
+        var tokens = new[]
+        {
+            Token("踵", 0, "カカト"),
+            Token("を", 1, "ヲ"),
+            Token("返す", 2, "カエス", pos1: "動詞"),
+        };
+        var span = Assert.Single(new TokenBoundarySpanResolver(lookup).Resolve(tokens));
+        AssertOverride(span, "きびすをかえす");
+
+        var inflectedLookup = FakeLookup.SingleEntry("踵を返す", "きびすをかえす", "くびすをかえす");
+        var inflectedTokens = new[]
+        {
+            Token("踵", 0, "カカト"),
+            Token("を", 1, "ヲ"),
+            Token("返し", 2, "カエシ", lemma: "返す", orthBase: "返す", baseReading: "カエス", pos1: "動詞"),
+            Token("て", 4, "テ", pos1: "助詞", pos2: "接続助詞"),
+        };
+        var inflectedSpan = Assert.Single(new TokenBoundarySpanResolver(inflectedLookup).Resolve(inflectedTokens));
+        AssertOverride(inflectedSpan, "きびすをかえして");
+    }
+
     private static void AssertOverride(LookupSpan span, string reading)
     {
         Assert.Equal(reading, span.Reading);
@@ -202,6 +260,14 @@ public sealed class JmdictCompoundReadingTests
 
     private sealed class FakeLookup(string key, params string[] readings) : IBatchDictionaryLookup
     {
+        private readonly DictionaryEntry[]? _explicitEntries;
+
+        public FakeLookup(string key, DictionaryEntry[] explicitEntries) : this(key)
+            => _explicitEntries = explicitEntries;
+
+        public static FakeLookup SingleEntry(string key, params string[] readings)
+            => new(key, [new DictionaryEntry(key, readings[0], [], readings)]);
+
         public IReadOnlyCollection<string> RequestedForms { get; private set; } = [];
 
         public IReadOnlyDictionary<string, IReadOnlyList<DictionaryEntry>> LookupForms(IReadOnlyCollection<string> forms)
@@ -211,7 +277,7 @@ public sealed class JmdictCompoundReadingTests
             return forms.Contains(key)
                 ? new Dictionary<string, IReadOnlyList<DictionaryEntry>>
                 {
-                    [key] = readings.Select(reading => new DictionaryEntry(key, reading, [])).ToArray(),
+                    [key] = _explicitEntries ?? readings.Select(reading => new DictionaryEntry(key, reading, [])).ToArray(),
                 }
                 : new Dictionary<string, IReadOnlyList<DictionaryEntry>>();
         }

@@ -384,6 +384,9 @@ public sealed class TokenBoundarySpanResolver : ITokenSpanResolver
             return false;
 
         var source = segment.Skip(start).Take(count).ToArray();
+        // Keep primary-reading matching only: secondary readings of particle-closing entries
+        // (e.g. 一時に with primary いちどきに and secondary いちじに) can collide with ordinary
+        // compositional noun+particle sequences such as もうすぐ一時になる.
         var entryReadings = entries
             .Select(entry => entry.Reading)
             .Where(reading => !string.IsNullOrWhiteSpace(reading))
@@ -427,16 +430,35 @@ public sealed class TokenBoundarySpanResolver : ITokenSpanResolver
         if (!tokens.Any(token => JapaneseText.ContainsKanji(token.Surface)))
             return null;
 
-        var readings = entries.Select(entry => entry.Reading)
+        var readings = entries
+            .SelectMany(entry => entry.Readings)
             .Where(reading => !string.IsNullOrWhiteSpace(reading))
             .Select(Kana.ToHiragana)
+            .Where(JapaneseText.IsHiraganaReading)
             .Distinct(StringComparer.Ordinal)
-            .Take(2)
             .ToArray();
-        if (readings.Length != 1 || !JapaneseText.IsHiraganaReading(readings[0]))
+        if (readings.Length == 0)
             return null;
 
-        var reading = readings[0];
+        string reading;
+        if (readings.Length == 1)
+        {
+            reading = readings[0];
+        }
+        else
+        {
+            // Multiple dictionary entries remain ambiguous; a single entry with variant readings only
+            // overrides UniDic when UniDic's compositional reading matches none of those variants.
+            if (entries.Count != 1)
+                return null;
+
+            var compositionalBase = BuildCompositionalBaseReading(tokens, inflectingTokenIndex);
+            if (compositionalBase is not null && readings.Contains(compositionalBase, StringComparer.Ordinal))
+                return null;
+
+            reading = readings[0];
+        }
+
         var surface = string.Concat(tokens.Select(token => token.Surface));
         var leadingHiraganaLength = 0;
         while (leadingHiraganaLength < surface.Length && IsLeadingHiraganaOrChoon(surface[leadingHiraganaLength]))
@@ -458,6 +480,37 @@ public sealed class TokenBoundarySpanResolver : ITokenSpanResolver
             return null;
 
         return reading[..^baseReading.Length] + string.Concat(occurringReadings);
+    }
+
+    private static string? BuildCompositionalBaseReading(
+        IReadOnlyList<Token> tokens,
+        int? inflectingTokenIndex)
+    {
+        if (inflectingTokenIndex is int baseIndex)
+        {
+            if (baseIndex < 0 || baseIndex >= tokens.Count)
+                return null;
+
+            var parts = new string[baseIndex + 1];
+            for (var i = 0; i < baseIndex; i++)
+            {
+                var part = Kana.ToHiragana(tokens[i].Reading);
+                if (!JapaneseText.IsHiraganaReading(part))
+                    return null;
+                parts[i] = part;
+            }
+
+            var basePart = Kana.ToHiragana(tokens[baseIndex].BaseReading);
+            if (!JapaneseText.IsHiraganaReading(basePart))
+                return null;
+            parts[baseIndex] = basePart;
+            return string.Concat(parts);
+        }
+
+        var tokenReadings = tokens.Select(token => Kana.ToHiragana(token.Reading)).ToArray();
+        return tokenReadings.All(JapaneseText.IsHiraganaReading)
+            ? string.Concat(tokenReadings)
+            : null;
     }
 
     private static bool IsLeadingHiraganaOrChoon(char c)

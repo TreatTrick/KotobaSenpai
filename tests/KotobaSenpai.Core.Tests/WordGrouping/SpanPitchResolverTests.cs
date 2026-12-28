@@ -308,6 +308,55 @@ public sealed class SpanPitchResolverTests
     }
 
     [Fact]
+    public void FallsBackToUniqueKanjiHeadwordForPureKanaSecondaryReading()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries = { [("明日", "あす")] = [2] },
+        };
+        var asu = new GroupedWord(
+            new LookupSpan(
+                [new Token("あす", "明日", "あす", "アス", "アス", "アス", new("名詞", "普通名詞", "", ""), "", "", "2", 0)],
+                "明日",
+                [new DictionaryEntry("明日", "あした", [], ["あした", "あす", "みょうにち"])]),
+            new ScreenRect(0, 0, 20, 10));
+
+        var pitch = Assert.Single(new SpanPitchResolver(dictionary).Resolve([asu]));
+
+        Assert.NotNull(pitch);
+        Assert.Equal(SpanPitchSource.Dictionary, pitch.Source);
+        Assert.Equal([2], pitch.Positions);
+    }
+
+    [Fact]
+    public void DoesNotFallBackWhenPureKanaSecondaryReadingMatchesMultipleKanjiHeadwords()
+    {
+        var dictionary = new AccentDictionary
+        {
+            Entries =
+            {
+                [("昨日", "さくじつ")] = [2],
+                [("朔日", "さくじつ")] = [2],
+            },
+        };
+        var sakujitsu = new GroupedWord(
+            new LookupSpan(
+                [new Token("さくじつ", "昨日", "さくじつ", "サクジツ", "サクジツ", "サクジツ", new("名詞", "普通名詞", "", ""), "", "", "2", 0)],
+                "さくじつ",
+                [
+                    new DictionaryEntry("昨日", "きのう", [], ["きのう", "さくじつ"]),
+                    new DictionaryEntry("朔日", "さくじつ", [], ["さくじつ"]),
+                ]),
+            new ScreenRect(0, 0, 40, 10));
+
+        var pitch = Assert.Single(new SpanPitchResolver(dictionary).Resolve([sakujitsu]));
+
+        Assert.Null(pitch);
+        Assert.DoesNotContain(("昨日", "さくじつ"), dictionary.LastRequest);
+        Assert.DoesNotContain(("朔日", "さくじつ"), dictionary.LastRequest);
+    }
+
+    [Fact]
     public void DoesNotFallBackToKanjiHeadwordForPureFunctionTokens()
     {
         var dictionary = new AccentDictionary

@@ -112,7 +112,7 @@ public sealed class SpanPitchResolver
         string? matchedHeadword = null;
         foreach (var entry in word.Entries)
         {
-            if (!string.Equals(Kana.ToHiragana(entry.Reading), reading, StringComparison.Ordinal))
+            if (!entry.Readings.Any(candidate => string.Equals(Kana.ToHiragana(candidate), reading, StringComparison.Ordinal)))
                 continue;
 
             if (matchedHeadword is null)
