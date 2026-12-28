@@ -801,6 +801,68 @@ public sealed class AccentualPhrasePitchResolverTests
         Assert.Null(heyaNiIru[2].PhrasePitch);
     }
 
+    [Fact]
+    public void ResolvesCrossSpanDeshitaAndNaiDesuChains()
+    {
+        // 学生 + でした -> PhraseAccentPosition 5 across both spans.
+        var gakuseiDeshita = new[]
+        {
+            Noun("学生", "ガクセイ", "0", 0, "s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("でし", "です", "です", "デシ", "デス", "デシ",
+                            new("助動詞", "*", "", ""), "助動詞-デス", "連用形-一般", "*", 2, "形容詞%F2@-1,動詞%F2@0,名詞%F2@1", "*"),
+                        new Token("た", "た", "た", "タ", "タ", "タ",
+                            new("助動詞", "*", "", ""), "助動詞-タ", "終止形-一般", "*", 4, "動詞%F2@1,形容詞%F4@-2", "*"),
+                    ],
+                    "でした",
+                    []),
+                new ScreenRect(40, 0, 60, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(gakuseiDeshita);
+        Assert.All(gakuseiDeshita, w => Assert.Equal(5, w.PhrasePitch!.PhraseAccentPosition));
+
+        // 静か + でした + よ -> PhraseAccentPosition 1 across all spans.
+        var shizukaDeshitaYo = new[]
+        {
+            new GroupedWord(
+                new Token("静か", "静か", "静か", "シズカ", "シズカ", "シズカ",
+                    new("形状詞", "一般", "", ""), "*", "*", "1", 0, "C1", "*"),
+                new ScreenRect(0, 0, 40, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("でし", "です", "です", "デシ", "デス", "デシ",
+                            new("助動詞", "*", "", ""), "助動詞-デス", "連用形-一般", "*", 2, "形容詞%F2@-1,動詞%F2@0,名詞%F2@1", "*"),
+                        new Token("た", "た", "た", "タ", "タ", "タ",
+                            new("助動詞", "*", "", ""), "助動詞-タ", "終止形-一般", "*", 4, "動詞%F2@1,形容詞%F4@-2", "*"),
+                    ],
+                    "でした",
+                    []),
+                new ScreenRect(40, 0, 60, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("よ", "よ", "よ", "ヨ", "ヨ", "ヨ",
+                    new("助詞", "終助詞", "", ""), "*", "*", "*", 5, "名詞%F1,動詞%F2@0,形容詞%F2@-1", "*"),
+                new ScreenRect(100, 0, 20, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(shizukaDeshitaYo);
+        Assert.All(shizukaDeshitaYo, w => Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition));
+
+        // 行か + ない + です -> PhraseAccentPosition 3 across all spans.
+        var ikanaidesu = new[]
+        {
+            new GroupedWord(
+                new Token("行か", "行く", "行く", "イカ", "イク", "イカ",
+                    new("動詞", "非自立可能", "", ""), "五段-カ行", "未然形-一般", "0", 0, "C2", "*"),
+                new ScreenRect(0, 0, 40, 20)).WithSegmentId("s0-0"),
+            Aux("ない", "ナイ", "助動詞-ナイ", "動詞%F3@0", 2, "s0-0"),
+            Aux("です", "デス", "助動詞-デス", "形容詞%F2@-1,動詞%F2@0,名詞%F2@1", 4, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(ikanaidesu);
+        Assert.All(ikanaidesu, w => Assert.Equal(3, w.PhrasePitch!.PhraseAccentPosition));
+    }
+
     private static GroupedWord SahenNoun(string surface, string reading, string aType, int offset, string segmentId)
         => new GroupedWord(
             new Token(surface, surface, surface, reading, reading, reading,
