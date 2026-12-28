@@ -242,7 +242,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [InlineData(true)]
     public Task Wrapped_sources_anchor_the_popup_to_the_hovered_line(bool phrase) => RunSta(() =>
     {
-        var target = new Window { ShowActivated = false, ShowInTaskbar = false, Left = 100, Top = 100, Width = 700, Height = 600 };
+        var target = new Window { ShowActivated = false, ShowInTaskbar = false, Left = 100, Top = 20, Width = 700, Height = 400 };
         var registry = new OverlayWindowRegistry();
         var overlay = new OverlayWindow(windowRegistry: registry);
         try
@@ -250,8 +250,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             target.Show();
             var handle = new WindowInteropHelper(target).Handle;
             Assert.True(Native.GetWindowRect(handle, out var targetBounds));
-            var first = new ScreenRect(targetBounds.Left + 100, targetBounds.Top + 50, 100, 40);
-            var hovered = new ScreenRect(targetBounds.Left + 300, targetBounds.Top + 200, 100, 40);
+            var first = new ScreenRect(targetBounds.Left + 100, targetBounds.Top + 20, 100, 40);
+            var hovered = new ScreenRect(targetBounds.Left + 300, targetBounds.Top + 140, 100, 40);
             var word = new GroupedWord(new Token("Word", "Word", "Word", "", "", "",
                 new PartsOfSpeech("Noun", "", "", ""), "", "", "", 0), [first, hovered]);
             GroupedWord Neighbor(string surface, ScreenRect rect) => new(new Token(surface, surface, surface, "", "", "",
@@ -276,7 +276,11 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             var popup = Assert.Single(overlay.OwnedWindows.OfType<PhrasePopup>());
             Assert.True(popup.IsVisible);
             Assert.True(Native.GetWindowRect(new WindowInteropHelper(popup).Handle, out var bounds));
-            Assert.Equal(hovered.Y, bounds.Top);
+            Assert.True(KotobaSenpai.Platform.Windows.Overlay.PhrasePopupNativeHost.TryGetWorkArea(hovered, out var workArea, out _));
+            var popupHeight = bounds.Bottom - bounds.Top;
+            var expectedTop = Math.Clamp(hovered.Y, workArea.Y, workArea.Bottom - popupHeight);
+            Assert.Equal(expectedTop, bounds.Top);
+            Assert.True(bounds.Top > first.Y);
             Assert.True(bounds.Left > hovered.Right || bounds.Right < hovered.X);
             var underlines = Assert.IsType<Canvas>(overlay.Content).Children.OfType<OverlayAnnotation>().ToArray();
             Assert.Equal([OverlayColorRole.Hover, OverlayColorRole.Hover,
