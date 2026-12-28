@@ -9,6 +9,12 @@
 | 文本检测 | `meiki.text.detect.v0.1.960x544.onnx`（14.5MB） | 定位文本框 |
 | 横排识别 | `meiki.text.rec.v0.960x32.onnx`（18.6MB） | 识别横排字符 |
 
+通过固定版本脚本下载并校验 SHA-256（`Build-Installer.ps1` 与 CI 的 `Test / Platform.Windows (assets)` Job 会自动执行）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Prepare-MeikiOcr.ps1
+```
+
 第二阶段（竖排）另需 `meiki.text.rec.v0.vertical.32x480.onnx`。
 
 ## 可选：PP-OCRv5 兜底识别

@@ -18,18 +18,18 @@ namespace KotobaSenpai.Platform.Windows.Tests;
 /// <summary>
 /// UniDic tokenizer tests. The missing-dictionary / invalid-version tests always run (no real dictionary needed);
 /// the golden-corpus tests require a local UniDic dictionary (env var <c>KOTOBA_UNIDIC_DIR</c> or the machine's DokiDokiDict directory),
-/// otherwise they run empty and are skipped — the dictionary is not in git and tests do not download over the network.
+/// otherwise they are explicitly skipped with <c>Category=RequiresAssets</c>.
 /// The dictionary-parsing and tokenizer <see cref="UniDicDictionaryMissing"/>/<see cref="UniDicDictionaryInvalid"/> branches are always covered.
 /// </summary>
 public sealed class UniDicTokenizerTests
 {
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("頭を垂れる", "こうべ", new[] { 0, 3 })]
     [InlineData("踵を返す", "きびす", new[] { 0 })]
     public void Finds_pitch_for_a_reading_outside_the_best_tokenization(string text, string reading, int[] expected)
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
         using var tokenizer = new UniDicTokenizer(Logger, dict);
         var token = tokenizer.Tokenize(text)[0];
 
@@ -38,14 +38,14 @@ public sealed class UniDicTokenizerTests
         Assert.Empty(tokenizer.FindWordPitch(token, "ほげ"));
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("行った", "おこなっ", "五段-ワア行")]
     [InlineData("通った", "とおっ", "五段-ラ行")]
     public void Finds_cross_conjugation_type_verb_candidates_with_morphological_metadata(
         string text, string reading, string expectedConjugationType)
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
         using var tokenizer = new UniDicTokenizer(Logger, dict);
         var token = tokenizer.Tokenize(text)[0];
 
@@ -68,13 +68,13 @@ public sealed class UniDicTokenizerTests
         Assert.Empty(tokenizer.FindWordPitchCandidates(wrongCForm, reading));
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Completed_block_plan_keeps_real_UniDic_grouping_and_provider_requests_aligned_after_reflow(bool sameLine)
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
         using var tokenizer = new UniDicTokenizer(Logger, dict);
         var resolver = new TokenBoundarySpanResolver(new EmptyDictionary());
         var analyzer = new ReplayAnalyzer();
@@ -114,11 +114,11 @@ public sealed class UniDicTokenizerTests
             => new Dictionary<string, IReadOnlyList<DictionaryEntry>>();
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public async Task Recorded_four_sentence_sequence_reuses_real_UniDic_results_despite_trailing_quote_punctuation()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
         using var tokenizer = new UniDicTokenizer(Logger, dict);
         var analyzer = new ReplayAnalyzer();
         var orchestrator = new PhraseAnalysisOrchestrator(analyzer, tokenBuilder: new SentenceTokenBuilder(tokenizer));
@@ -149,11 +149,11 @@ public sealed class UniDicTokenizerTests
         Assert.Equal(["「" + first, second, third, "いやみ" + fourth], analyzer.Texts);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public async Task Recorded_dialogue_reuses_two_cached_sentences_with_real_UniDic_after_a_third_sentence_appears()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
         using var tokenizer = new UniDicTokenizer(Logger, dict);
         var analyzer = new ReplayAnalyzer();
         var orchestrator = new PhraseAnalysisOrchestrator(analyzer, tokenBuilder: new SentenceTokenBuilder(tokenizer));
@@ -178,11 +178,11 @@ public sealed class UniDicTokenizerTests
         Assert.Null(completed.Warning);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public async Task Recorded_dialogue_with_misread_quotes_only_sends_the_new_wrapped_sentence()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
         using var tokenizer = new UniDicTokenizer(Logger, dict);
         var analyzer = new ReplayAnalyzer();
         var orchestrator = new PhraseAnalysisOrchestrator(analyzer, tokenBuilder: new SentenceTokenBuilder(tokenizer));
@@ -263,11 +263,11 @@ public sealed class UniDicTokenizerTests
         Assert.Equal(ErrorCodes.UniDicDictionaryMissing, ex.ErrorCode);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public void Golden_sentence_returns_expected_fields_and_offsets()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return; // no dictionary, skip (CI does not download)
+        var dict = ResolveRequiredDictionary();
 
         var tokenizer = new UniDicTokenizer(Logger, dict);
         var tokens = tokenizer.Tokenize("日本語の解析テストです。");
@@ -289,11 +289,11 @@ public sealed class UniDicTokenizerTests
             Assert.Equal(t.Surface, input.Substring(t.StartOffset, t.Surface.Length));
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public void Conjugated_verb_reports_lemma_separate_reading_fields()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
 
         var tokenizer = new UniDicTokenizer(Logger, dict);
         var tokens = tokenizer.Tokenize("買った");
@@ -309,11 +309,11 @@ public sealed class UniDicTokenizerTests
         Assert.Equal("連用形-促音便", buy.ConjugationForm);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public void UniDic310_segmentation_splits_aluminum_foil()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
 
         var tokenizer = new UniDicTokenizer(Logger, dict);
         var tokens = tokenizer.Tokenize("アルミホイルを買った");
@@ -322,11 +322,11 @@ public sealed class UniDicTokenizerTests
         Assert.Contains(tokens, t => t.Surface == "ホイル");
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public void Multi_value_accent_field_is_preserved_as_raw()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
 
         var tokenizer = new UniDicTokenizer(Logger, dict);
         var tokens = tokenizer.Tokenize("覆うふりをした。");
@@ -337,11 +337,11 @@ public sealed class UniDicTokenizerTests
         Assert.Equal(0, cover.PitchAccentPosition);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public void Exposes_UniDic_accent_connection_and_modification_types_and_resolves_conjugations()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
 
         using var tokenizer = new UniDicTokenizer(Logger, dict);
         var tabeteTokens = tokenizer.Tokenize("食べて");
@@ -392,11 +392,11 @@ public sealed class UniDicTokenizerTests
             => new Dictionary<(string Surface, string Reading), IReadOnlyList<int>>();
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public void Whitespace_offsets_are_utf16_code_units()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
 
         var tokenizer = new UniDicTokenizer(Logger, dict);
         var tokens = tokenizer.Tokenize("  日本\n語").ToArray();
@@ -419,11 +419,11 @@ public sealed class UniDicTokenizerTests
         Assert.True(unknownToken.IsUnknown);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public void Exposes_IsUnknown_for_known_and_out_of_vocabulary_tokens()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
 
         using var tokenizer = new UniDicTokenizer(Logger, dict);
         var tokens = tokenizer.Tokenize("日本語䶮爩");
@@ -434,11 +434,11 @@ public sealed class UniDicTokenizerTests
         Assert.True(tokens[2].IsUnknown);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic)]
+    [Trait("Category", "RequiresAssets")]
     public void Concurrent_tokenization_is_deterministic()
     {
-        var dict = TryResolveDictionary();
-        if (dict is null) return;
+        var dict = ResolveRequiredDictionary();
 
         var tokenizer = new UniDicTokenizer(Logger, dict);
         var sentence = "日本語の解析テストです。";
@@ -459,13 +459,12 @@ public sealed class UniDicTokenizerTests
         });
     }
 
-    private static string? TryResolveDictionary()
+    private static string ResolveRequiredDictionary()
     {
-        var env = Environment.GetEnvironmentVariable("KOTOBA_UNIDIC_DIR");
-        if (!string.IsNullOrWhiteSpace(env))
-            return Path.GetFullPath(env);
-        var doki = @"C:\Program Files (x86)\DokiDokiDict\_internal\unidic\dicdir";
-        return Directory.Exists(doki) ? doki : null;
+        var dict = TestAssetLocator.TryResolveUniDic();
+        Assert.True(dict is not null,
+            "Expected UniDic dictionary directory. Run scripts/Prepare-UniDic.ps1 and set KOTOBA_UNIDIC_DIR.");
+        return dict!;
     }
 
     private sealed class NullLogger : ILogger

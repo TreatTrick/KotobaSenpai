@@ -45,6 +45,9 @@ public sealed class CompositionRootTests
         DesktopComposition.ConfigureServices(services);
         services.AddSingleton<KotobaSenpai.Core.Threading.IUiThread>(ViewModelDependencies.UiThread());
         services.AddSingleton<ISettingsService>(new MemorySettings());
+        var tokenizer = new StubTokenizer();
+        services.AddSingleton<KotobaSenpai.Core.Tokenization.ITokenizer>(tokenizer);
+        services.AddSingleton<KotobaSenpai.Core.Tokenization.IWordPitchLookup>(tokenizer);
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         using var first = provider.CreateScope();
         using var second = provider.CreateScope();
@@ -143,6 +146,9 @@ public sealed class CompositionRootTests
         var services = new ServiceCollection();
         DesktopComposition.ConfigureServices(services);
         services.AddSingleton<KotobaSenpai.Core.Threading.IUiThread>(ViewModelDependencies.UiThread());
+        var tokenizer = new StubTokenizer();
+        services.AddSingleton<KotobaSenpai.Core.Tokenization.ITokenizer>(tokenizer);
+        services.AddSingleton<KotobaSenpai.Core.Tokenization.IWordPitchLookup>(tokenizer);
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         using var scope = provider.CreateScope();
         var scoped = scope.ServiceProvider;
@@ -154,6 +160,12 @@ public sealed class CompositionRootTests
         Assert.IsType<KotobaSenpai.Core.Dictionary.JmdictLookupService>(batch);
         Assert.IsType<KotobaSenpai.Core.Dictionary.TokenBoundarySpanResolver>(resolver);
         Assert.NotNull(analyzer);
+    }
+
+    private sealed class StubTokenizer : KotobaSenpai.Core.Tokenization.ITokenizer, KotobaSenpai.Core.Tokenization.IWordPitchLookup
+    {
+        public IReadOnlyList<KotobaSenpai.Core.Tokenization.Token> Tokenize(string? text) => [];
+        public IReadOnlyList<int> FindWordPitch(KotobaSenpai.Core.Tokenization.Token source, string reading) => [];
     }
 
     private sealed class MemorySettings : KotobaSenpai.TestSupport.SettingsStub

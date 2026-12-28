@@ -4,14 +4,21 @@ Stages and verifies the optional UniDic 3.1.0 neural pitch-accent fallback model
 
 .DESCRIPTION
 Copies pitch-accent.onnx, vocab.json, and model_config.json from -SourceDirectory (defaults to
-tools/PitchAccentModelTrainer/artifacts/export) into src/KotobaSenpai.Platform.Windows/Models/pitch-accent,
-then validates schema_version == 1 and both SHA-256 digests recorded in model_config.json.
+tools/PitchAccentModelTrainer/artifacts/export, falling back to verifying already-staged assets in
+src/KotobaSenpai.Platform.Windows/Models/pitch-accent), then validates schema_version == 1 and
+both SHA-256 digests recorded in model_config.json against the pinned release hashes unless
+-AllowUnpinned is specified.
+
+Pass -Optional to warn instead of failing when no source export or staged model directory is present.
+Incomplete or corrupted staged assets always fail loudly.
+Pass -AllowUnpinned to stage an experimental export whose digests differ from the pinned release hashes.
 
 The staged assets stay out of git (see root .gitignore and Models/README.md).
 #>
 [CmdletBinding()]
 param(
     [string]$SourceDirectory,
+    [switch]$Optional,
     [switch]$AllowUnpinned
 )
 
@@ -19,13 +26,65 @@ $ErrorActionPreference = "Stop"
 $expectedOnnxSha256 = "D97B9C9E8EFFBE60BDC2710563B822001BEE3C2D63FA70A4464F13B9F45146E0"
 $expectedVocabSha256 = "A58722381B2892F64ABF1F13D787C8BD549CB2C1FF3DD5C249D603949A8E8A0A"
 $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
-if (-not $SourceDirectory) {
-    $SourceDirectory = Join-Path $repositoryRoot "tools\PitchAccentModelTrainer\artifacts\export"
-}
-$sourceDir = (Resolve-Path -LiteralPath $SourceDirectory -ErrorAction Stop).Path
+$defaultSourceDir = Join-Path $repositoryRoot "tools\PitchAccentModelTrainer\artifacts\export"
 $destinationDir = Join-Path $repositoryRoot "src\KotobaSenpai.Platform.Windows\Models\pitch-accent"
-
 $requiredFiles = @("pitch-accent.onnx", "vocab.json", "model_config.json")
+
+function Assert-Sha256 {
+    param([string]$Path, [string]$Expected, [string]$Name)
+    $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    if (-not [string]::Equals($actual, $Expected, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "$Name SHA-256 mismatch at '$Path' (got $actual, expected $Expected)."
+    }
+}
+
+function Test-AllAssetsPresent {
+    param([string]$Directory)
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
+        return $false
+    }
+    foreach ($fileName in $requiredFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Directory $fileName) -PathType Leaf)) {
+            return $false
+        }
+    }
+    return $true
+}
+
+function Test-AnyAssetPresent {
+    param([string]$Directory)
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
+        return $false
+    }
+    foreach ($fileName in $requiredFiles) {
+        if (Test-Path -LiteralPath (Join-Path $Directory $fileName) -PathType Leaf) {
+            return $true
+        }
+    }
+    return $false
+}
+
+if ($SourceDirectory) {
+    $sourceDir = (Resolve-Path -LiteralPath $SourceDirectory -ErrorAction Stop).Path
+}
+elseif (Test-AllAssetsPresent $defaultSourceDir) {
+    $sourceDir = $defaultSourceDir
+}
+elseif (Test-AllAssetsPresent $destinationDir) {
+    $sourceDir = $destinationDir
+}
+elseif (Test-AnyAssetPresent $destinationDir) {
+    $missing = @($requiredFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $destinationDir $_) -PathType Leaf) })
+    throw "Staged pitch-accent fallback assets in '$destinationDir' are incomplete; missing: $($missing -join ', ')."
+}
+elseif ($Optional) {
+    Write-Warning "Optional neural pitch-accent fallback assets are absent (checked '$defaultSourceDir' and '$destinationDir'); Layer 5 fallback stays disabled."
+    return
+}
+else {
+    throw "Required pitch-accent fallback asset directory not found: '$defaultSourceDir'."
+}
+
 foreach ($fileName in $requiredFiles) {
     $sourcePath = Join-Path $sourceDir $fileName
     if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
@@ -40,14 +99,6 @@ if ([int]$config.schema_version -ne 1) {
 }
 if ($config.model_file -ne "pitch-accent.onnx" -or $config.vocab_file -ne "vocab.json") {
     throw "Unexpected file names in model_config.json (model_file=$($config.model_file), vocab_file=$($config.vocab_file))."
-}
-
-function Assert-Sha256 {
-    param([string]$Path, [string]$Expected, [string]$Name)
-    $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
-    if (-not [string]::Equals($actual, $Expected, [System.StringComparison]::OrdinalIgnoreCase)) {
-        throw "$Name SHA-256 mismatch at '$Path' (got $actual, expected $Expected)."
-    }
 }
 
 if (-not $AllowUnpinned) {
@@ -66,7 +117,7 @@ New-Item -ItemType Directory -Path $destinationDir -Force | Out-Null
 foreach ($fileName in $requiredFiles) {
     $sourcePath = Join-Path $sourceDir $fileName
     $destinationPath = Join-Path $destinationDir $fileName
-    if ($sourcePath -ne $destinationPath) {
+    if ([System.IO.Path]::GetFullPath($sourcePath) -ne [System.IO.Path]::GetFullPath($destinationPath)) {
         Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
     }
 }
