@@ -170,6 +170,28 @@ public sealed class SentenceTokenBuilderTests
         Assert.Empty(built.LocalSpans[3].CandidateReadings);
     }
 
+    [Fact]
+    public void Populates_candidate_readings_from_single_entry_with_multiple_readings_and_deduplicates_katakana()
+    {
+        var ashita = Token("明日", 0, "3");
+        var kinou = Token("昨日", 2, "2");
+        var nihon = Token("日本", 4, "2");
+        var nani = Token("何", 6, "1");
+        var builder = new SentenceTokenBuilder(
+            new FixedTokenListTokenizer([ashita, kinou, nihon, nani]),
+            new StubSpanResolver(
+                new LookupSpan([ashita], "明日", [new DictionaryEntry("明日", "あした", [], ["あした", "あす", "みょうにち"])]),
+                new LookupSpan([kinou], "昨日", [new DictionaryEntry("昨日", "きのう", [], ["きのう", "さくじつ"])]),
+                new LookupSpan([nihon], "日本", [new DictionaryEntry("日本", "にほん", [], ["にほん", "にっぽん"])]),
+                new LookupSpan([nani], "何", [new DictionaryEntry("何", "なに", [], ["なに", "ナニ"])])));
+        var built = builder.Build([Line("明日昨日日本何")], new SentenceSegment([0]));
+
+        Assert.Equal(["あした", "あす", "みょうにち"], built.LocalSpans[0].CandidateReadings);
+        Assert.Equal(["きのう", "さくじつ"], built.LocalSpans[1].CandidateReadings);
+        Assert.Equal(["にほん", "にっぽん"], built.LocalSpans[2].CandidateReadings);
+        Assert.Empty(built.LocalSpans[3].CandidateReadings);
+    }
+
     private sealed class FixedTokenListTokenizer(IReadOnlyList<Token> tokens) : ITokenizer
     {
         public IReadOnlyList<Token> Tokenize(string? text) => tokens;

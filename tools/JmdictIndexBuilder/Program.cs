@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using KotobaSenpai.Core.Dictionary;
 using Microsoft.Data.Sqlite;
 
@@ -32,7 +33,7 @@ CreateSchema(conn);
 
 using var tx = conn.BeginTransaction();
 var entryCmd = conn.CreateCommand();
-entryCmd.CommandText = "INSERT INTO entries(id, headword, reading, senses) VALUES (@id, @headword, @reading, @senses)";
+entryCmd.CommandText = "INSERT INTO entries(id, headword, reading, readings, senses) VALUES (@id, @headword, @reading, @readings, @senses)";
 var kanjiCmd = conn.CreateCommand();
 kanjiCmd.CommandText = "INSERT INTO kanji(form, entry_id) VALUES (@form, @id)";
 var readingCmd = conn.CreateCommand();
@@ -41,20 +42,21 @@ readingCmd.CommandText = "INSERT INTO reading(form, entry_id) VALUES (@form, @id
 int id = 0;
 foreach (var word in words.EnumerateArray())
 {
-    var kanjiList = TextList(word, "kanji");
-    var kanaList = TextList(word, "kana");
+    var kanjiList = TextList(word, "kanji").Distinct(StringComparer.Ordinal).ToList();
+    var kanaList = ReadKanaList(word);
     var senses = ReadSenses(word);
     if ((kanjiList.Count == 0 && kanaList.Count == 0) || senses.Count == 0)
         continue;
 
     id++;
-    var headword = kanjiList.FirstOrDefault() ?? kanaList[0];
-    var reading = kanaList.FirstOrDefault() ?? "";
+    var headword = kanjiList.FirstOrDefault() ?? kanaList[0].Text;
+    var reading = kanaList.FirstOrDefault()?.Text ?? "";
 
     entryCmd.Parameters.Clear();
     entryCmd.Parameters.AddWithValue("@id", id);
     entryCmd.Parameters.AddWithValue("@headword", headword);
     entryCmd.Parameters.AddWithValue("@reading", reading);
+    entryCmd.Parameters.AddWithValue("@readings", JsonSerializer.Serialize(kanaList));
     entryCmd.Parameters.AddWithValue("@senses", JsonSerializer.Serialize(senses));
     entryCmd.ExecuteNonQuery();
 
@@ -65,10 +67,10 @@ foreach (var word in words.EnumerateArray())
         kanjiCmd.Parameters.AddWithValue("@id", id);
         kanjiCmd.ExecuteNonQuery();
     }
-    foreach (var k in kanaList)
+    foreach (var kana in kanaList)
     {
         readingCmd.Parameters.Clear();
-        readingCmd.Parameters.AddWithValue("@form", k);
+        readingCmd.Parameters.AddWithValue("@form", kana.Text);
         readingCmd.Parameters.AddWithValue("@id", id);
         readingCmd.ExecuteNonQuery();
     }
@@ -86,6 +88,78 @@ static List<string> TextList(JsonElement word, string prop)
         if (item.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(t.GetString()))
             list.Add(t.GetString()!);
     return list;
+}
+
+static List<StoredKanaReading> ReadKanaList(JsonElement word)
+{
+    if (!word.TryGetProperty("kana", out var arr) || arr.ValueKind != JsonValueKind.Array)
+        return [];
+
+    var result = new List<StoredKanaReading>();
+    var indexByText = new Dictionary<string, int>(StringComparer.Ordinal);
+    foreach (var item in arr.EnumerateArray())
+    {
+        if (!item.TryGetProperty("text", out var textElement) || textElement.ValueKind != JsonValueKind.String)
+            continue;
+        var text = textElement.GetString();
+        if (string.IsNullOrEmpty(text))
+            continue;
+
+        var appliesToKanji = ReadAppliesToKanji(item);
+        if (indexByText.TryGetValue(text, out var existingIndex))
+        {
+            var existing = result[existingIndex];
+            result[existingIndex] = existing with
+            {
+                AppliesToKanji = MergeAppliesToKanji(existing.AppliesToKanji, appliesToKanji),
+            };
+            continue;
+        }
+
+        indexByText[text] = result.Count;
+        result.Add(new StoredKanaReading(text, appliesToKanji));
+    }
+
+    return result;
+
+    static IReadOnlyList<string>? ReadAppliesToKanji(JsonElement item)
+    {
+        if (!item.TryGetProperty("appliesToKanji", out var applies) || applies.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var forms = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var element in applies.EnumerateArray())
+        {
+            if (element.ValueKind != JsonValueKind.String)
+                continue;
+            var form = element.GetString();
+            if (string.Equals(form, "*", StringComparison.Ordinal))
+                return null;
+            if (!string.IsNullOrEmpty(form) && seen.Add(form))
+                forms.Add(form);
+        }
+
+        return forms;
+    }
+
+    static IReadOnlyList<string>? MergeAppliesToKanji(
+        IReadOnlyList<string>? first,
+        IReadOnlyList<string>? second)
+    {
+        if (first is null || second is null)
+            return null;
+
+        var merged = new List<string>(first.Count + second.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var form in first)
+            if (seen.Add(form))
+                merged.Add(form);
+        foreach (var form in second)
+            if (seen.Add(form))
+                merged.Add(form);
+        return merged;
+    }
 }
 
 static List<DictionarySense> ReadSenses(JsonElement word)
@@ -135,6 +209,7 @@ static void CreateSchema(SqliteConnection conn)
             id INTEGER PRIMARY KEY,
             headword TEXT NOT NULL,
             reading TEXT,
+            readings TEXT NOT NULL,
             senses TEXT NOT NULL
         );
         CREATE TABLE kanji (
@@ -147,6 +222,7 @@ static void CreateSchema(SqliteConnection conn)
         );
         CREATE INDEX idx_kanji_form ON kanji(form);
         CREATE INDEX idx_reading_form ON reading(form);
+        CREATE INDEX idx_reading_entry_id ON reading(entry_id);
         """;
     cmd.ExecuteNonQuery();
 }
@@ -186,3 +262,9 @@ static async Task<JsonDocument> DownloadLatestEnglishJsonAsync()
     using var jsonStream = jsonEntry.Open();
     return await JsonDocument.ParseAsync(jsonStream);
 }
+
+sealed record StoredKanaReading(
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("appliesToKanji")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? AppliesToKanji = null);

@@ -7,7 +7,10 @@ Reuses the bundled asset, imports an existing index with -DatabasePath,
 or builds it from JMdict English data at build time.
 #>
 [CmdletBinding()]
-param([string]$DatabasePath)
+param(
+    [string]$DatabasePath,
+    [switch]$Force
+)
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
@@ -22,7 +25,7 @@ if ($DatabasePath) {
     }
 }
 
-if ($source -ne $destination -and ($source -or -not (Test-Path -LiteralPath $destination -PathType Leaf))) {
+if ($source -ne $destination -and ($Force -or $source -or -not (Test-Path -LiteralPath $destination -PathType Leaf))) {
     New-Item -ItemType Directory -Path $assetDirectory -Force | Out-Null
     $temporaryDatabase = Join-Path $assetDirectory ("jmdict.db." + [guid]::NewGuid().ToString("N") + ".partial")
     try {
