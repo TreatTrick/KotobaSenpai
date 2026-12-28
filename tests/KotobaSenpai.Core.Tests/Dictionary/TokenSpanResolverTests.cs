@@ -546,6 +546,22 @@ public sealed class TokenSpanResolverTests
         Assert.Equal("でも", demo.Surface);
     }
 
+    [Fact]
+    public void Rejects_particle_closing_compound_when_only_a_secondary_reading_matches()
+    {
+        var lookup = new FakeLookup(
+            new DictionaryEntry("一時", "いちじ", []),
+            new DictionaryEntry("一時に", "いちどきに", [], ["いちどきに", "いちじに", "いっときに"]));
+        var resolver = new TokenBoundarySpanResolver(lookup);
+
+        var spans = resolver.Resolve([
+            Token("一時", 0, "イチジ", pos1: "名詞", pos2: "普通名詞"),
+            Token("に", 2, "ニ", pos1: "助詞", pos2: "格助詞"),
+        ]);
+
+        Assert.Equal(["一時", "に"], spans.Select(span => span.Surface));
+    }
+
     private static Token Token(
         string surface,
         int start,
