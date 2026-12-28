@@ -1,26 +1,53 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using KotobaSenpai.Core.Dictionary;
 using Microsoft.Data.Sqlite;
 
-// Build tool: jmdict-simplified JSON → the SQLite dictionary index used by KotobaSenpai.
-// Usage: JmdictIndexBuilder [jsonPath] [dbOut]
-//        JmdictIndexBuilder --output <dbOut>
-//   When jsonPath is omitted, downloads JMdict_e.json from the latest jmdict-simplified release.
+// Build tool: jmdict-simplified JSON/ZIP -> the SQLite dictionary index used by KotobaSenpai.
+// Usage: JmdictIndexBuilder [jsonOrZipPath] [dbOut]
+//        JmdictIndexBuilder --output <dbOut> [--source <jsonOrZipPath>]
+//   When no source path is provided, downloads the pinned jmdict-simplified release archive and verifies SHA-256.
 //   dbOut defaults to ./jmdict.db.
 // Output schema matches JmdictSqliteRepository: the entries / kanji / reading tables.
 
-if (args is ["--output"])
-    throw new ArgumentException("Specify a database path after --output.");
+const string PinnedReleaseTag = "3.6.2+20261221203755";
+const string PinnedAssetName = "jmdict-eng-3.6.2+20261221203755.json.zip";
+const string PinnedSourceUrl = "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261221203755/jmdict-eng-3.6.2%2B20261221203755.json.zip";
+const string PinnedArchiveSha256 = "7BFAB59B86B0CC4A7EE3A81A137A10ADDD60119046BA916EC1EB34CE55F2C842";
 
-var downloadToPath = args is ["--output", _];
-var jsonPath = args.Length > 0 && !downloadToPath ? args[0] : null;
-var dbOut = args.Length > 1 ? args[1] : "jmdict.db";
+string? jsonPath = null;
+string dbOut = "jmdict.db";
+if (args is ["--output", var outputOnly])
+{
+    dbOut = outputOnly;
+}
+else if (args is ["--output", var outputFirst, "--source", var sourceSecond])
+{
+    dbOut = outputFirst;
+    jsonPath = sourceSecond;
+}
+else if (args is ["--source", var sourceFirst, "--output", var outputSecond])
+{
+    jsonPath = sourceFirst;
+    dbOut = outputSecond;
+}
+else if (args.Length > 0 && args[0].StartsWith("--", StringComparison.Ordinal))
+{
+    throw new ArgumentException("Usage: JmdictIndexBuilder --output <dbOut> [--source <jsonOrZipPath>] | [jsonOrZipPath] [dbOut]");
+}
+else
+{
+    if (args.Length > 0)
+        jsonPath = args[0];
+    if (args.Length > 1)
+        dbOut = args[1];
+}
 
 using var doc = jsonPath is null
-    ? await DownloadLatestEnglishJsonAsync()
-    : await ReadJsonAsync(jsonPath);
+    ? await DownloadPinnedEnglishJsonAsync(PinnedSourceUrl, PinnedArchiveSha256, PinnedReleaseTag, PinnedAssetName)
+    : await ReadSourceJsonAsync(jsonPath);
 var root = doc.RootElement;
 var words = root.TryGetProperty("words", out var w) ? w : root;
 
@@ -227,38 +254,40 @@ static void CreateSchema(SqliteConnection conn)
     cmd.ExecuteNonQuery();
 }
 
-static async Task<JsonDocument> ReadJsonAsync(string path)
+static async Task<JsonDocument> ReadSourceJsonAsync(string path)
 {
+    if (string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase))
+    {
+        using var zipStream = File.OpenRead(path);
+        using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read);
+        var jsonEntry = archive.Entries.FirstOrDefault(entry => string.Equals(Path.GetExtension(entry.Name), ".json", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("The JMdict archive does not contain a JSON file.");
+        using var jsonStream = jsonEntry.Open();
+        return await JsonDocument.ParseAsync(jsonStream);
+    }
+
     using var source = File.OpenRead(path);
     return await JsonDocument.ParseAsync(source);
 }
 
-static async Task<JsonDocument> DownloadLatestEnglishJsonAsync()
+static async Task<JsonDocument> DownloadPinnedEnglishJsonAsync(string url, string expectedSha256, string releaseTag, string assetName)
 {
     using var client = new HttpClient();
     client.DefaultRequestHeaders.UserAgent.ParseAdd("KotobaSenpai-JmdictIndexBuilder");
 
-    // Parse the latest release and take jmdict-eng-*.json.zip (release assets carry a version number, not a fixed name).
-    using var release = JsonDocument.Parse(
-        await client.GetStringAsync("https://api.github.com/repos/scriptin/jmdict-simplified/releases/latest"));
-    string? url = null;
-    foreach (var asset in release.RootElement.GetProperty("assets").EnumerateArray())
+    Console.WriteLine($"Downloading pinned JMdict {releaseTag} ({assetName})...");
+    var bytes = await client.GetByteArrayAsync(url);
+    var actualSha256 = Convert.ToHexString(SHA256.HashData(bytes));
+    if (!string.Equals(actualSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
     {
-        var name = asset.GetProperty("name").GetString();
-        if (name is not null && name.StartsWith("jmdict-eng-") && name.EndsWith(".json.zip"))
-        {
-            url = asset.GetProperty("browser_download_url").GetString();
-            break;
-        }
+        throw new InvalidDataException(
+            $"Pinned JMdict archive SHA-256 mismatch for {releaseTag}/{assetName} (got {actualSha256}, expected {expectedSha256}).");
     }
-    if (url is null)
-        throw new InvalidOperationException("No English JMdict asset found in latest release.");
 
-    Console.WriteLine($"Downloading {url} ...");
-    using var zipStream = await client.GetStreamAsync(url);
+    using var zipStream = new MemoryStream(bytes, writable: false);
     using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read);
-    var jsonEntry = archive.Entries.FirstOrDefault(entry => Path.GetExtension(entry.Name) == ".json")
-        ?? throw new InvalidOperationException("The English JMdict archive does not contain a JSON file.");
+    var jsonEntry = archive.Entries.FirstOrDefault(entry => string.Equals(Path.GetExtension(entry.Name), ".json", StringComparison.OrdinalIgnoreCase))
+        ?? throw new InvalidOperationException("The pinned English JMdict archive does not contain a JSON file.");
     using var jsonStream = jsonEntry.Open();
     return await JsonDocument.ParseAsync(jsonStream);
 }

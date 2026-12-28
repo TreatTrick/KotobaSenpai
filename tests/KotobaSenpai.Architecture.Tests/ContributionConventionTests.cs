@@ -14,7 +14,7 @@ public sealed class ContributionConventionTests
     private static readonly Regex QuotedSampleRegex = new(@"'[^']*'", RegexOptions.Compiled);
     private static readonly Regex GlobalDesktopStateRegex = new(@"\b(GetForegroundWindow|Process\.GetProcesses)\b", RegexOptions.Compiled);
     private static readonly Regex TestAttributeMethodRegex = new(
-        @"\[(?:Fact|Theory)\b[^\]]*\]\s*(?:\[[^\]]+\]\s*)*(?:public|internal|private|protected)\s+(?:static\s+)?(?:async\s+)?[\w<>.,\[\]?\s]+\s+([^\s(<]+)\s*\(",
+        @"\[(?:Fact|Theory|RequiresAssetsFact|RequiresAssetsTheory)\b[^\]]*\]\s*(?:\[[^\]]+\]\s*)*(?:public|internal|private|protected)\s+(?:static\s+)?(?:async\s+)?[\w<>.,\[\]?\s]+\s+([^\s(<]+)\s*\(",
         RegexOptions.Compiled | RegexOptions.Singleline);
 
     [Fact]

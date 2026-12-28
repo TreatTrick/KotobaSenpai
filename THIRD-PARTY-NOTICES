@@ -41,10 +41,12 @@ SOFTWARE.
 ## meiki 模型权重
 
 - 来源：
-  - https://huggingface.co/rtr46/meiki.text.detect.v0
-  - https://huggingface.co/rtr46/meiki.txt.recognition.v0
+  - 检测模型：https://huggingface.co/rtr46/meiki.text.detect.v0 ，固定 revision `a9cffa4f60cbf72ddb87edf19c6f98a01cd042e6`，文件 `meiki.text.detect.v0.1.960x544.onnx`
+    - SHA-256：`40B6A016667745CAE7D3055929AE3B8B1E7716AAC795F5904CD3C2C7C3B8404B`
+  - 横排识别模型：https://huggingface.co/rtr46/meiki.txt.recognition.v0 ，固定 revision `a28cf5874dc2438ebb1c86336be26bcec51e3375`，文件 `meiki.text.rec.v0.960x32.onnx`
+    - SHA-256：`3E96BC772FBEE9717E536A6353032BB944C3382DD2F6960EF4890DECDA43B000`
 - 许可：GNU Lesser General Public License v3.0 (LGPL-3.0)
-- 说明：模型文件仅随发布打包，不纳入源码仓库。原权重、模型卡与修订历史见上述 URL。
+- 说明：模型文件仅随发布打包，不纳入源码仓库，由 `scripts/Prepare-MeikiOcr.ps1` 按上述固定 URL 与 SHA-256 下载校验。原权重、模型卡与修订历史见上述 URL。
 
 ## PP-OCRv5 模型权重（可选兜底识别）
 
@@ -83,7 +85,9 @@ SOFTWARE.
 
 ## JMdict English dictionary data
 
-- The bundled SQLite index is derived from the EDRDG JMdict data distributed by jmdict-simplified.
+- The bundled SQLite index is derived from the EDRDG JMdict data distributed by `scriptin/jmdict-simplified`:
+  - Pinned release tag: `3.6.2+20261221203755` (`jmdict-eng-3.6.2+20261221203755.json.zip`)
+  - Archive SHA-256: `7BFAB59B86B0CC4A7EE3A81A137A10ADDD60119046BA916EC1EB34CE55F2C842`
 - License and attribution are included in `Assets/Dictionary/JMdict-NOTICE.txt` and `Assets/Dictionary/JMdict-LICENSE.txt`.
 
 Kanjium pitch accents (CC BY-SA 4.0)

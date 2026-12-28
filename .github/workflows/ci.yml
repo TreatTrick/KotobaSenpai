@@ -1,14 +1,11 @@
 ﻿name: CI
 
-# Every pull request must run this workflow: there are no path filters, so a PR
-# that touches a single comment still selects the merge gate.
+# Automatic CI runs only on pull requests targeting main.
+# There are no path filters, so every PR runs the full merge gate.
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
-  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -55,8 +52,11 @@ jobs:
           # violation must fail the PR even when every behavior test still passes.
           - suite: Architecture
             project: tests/KotobaSenpai.Architecture.Tests/KotobaSenpai.Architecture.Tests.csproj
+          # Asset-backed Platform.Windows integration tests run in the dedicated
+          # integration-assets job below with all pinned offline assets staged.
           - suite: Platform.Windows
             project: tests/KotobaSenpai.Platform.Windows.Tests/KotobaSenpai.Platform.Windows.Tests.csproj
+            filter: Category!=RequiresAssets
           - suite: Presentation.Wpf
             project: tests/KotobaSenpai.Presentation.Wpf.Tests/KotobaSenpai.Presentation.Wpf.Tests.csproj
           # Only OS-foreground and SendInput tests (Category=InteractiveDesktop) are
@@ -90,11 +90,94 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  integration-assets:
+    name: Test / Platform.Windows (assets)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Cache pinned offline assets
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/KotobaSenpai.App/Assets/UniDic/unidic-3.1.0.zip
+            src/KotobaSenpai.App/Assets/Dictionary/jmdict.db
+            src/KotobaSenpai.App/Assets/Dictionary/pitch-accent.db
+            src/KotobaSenpai.Platform.Windows/Models/meiki.text.detect.v0.1.960x544.onnx
+            src/KotobaSenpai.Platform.Windows/Models/meiki.text.rec.v0.960x32.onnx
+            src/KotobaSenpai.Platform.Windows/Models/ppocrv5_mobile_rec.onnx
+            src/KotobaSenpai.Platform.Windows/Models/ppocrv5_dict.txt
+            artifacts/ci-unidic-dicdir
+          key: offline-assets-v1-${{ hashFiles('src/KotobaSenpai.Core/Japanese/UniDicAssets.cs', 'tools/JmdictIndexBuilder/Program.cs', 'tools/PitchAccentIndexBuilder/Program.cs', 'scripts/Prepare-MeikiOcr.ps1', 'scripts/Prepare-PpOcrV5.ps1') }}
+      - name: Prepare pinned offline assets
+        shell: pwsh
+        run: |
+          $unidicZip = ./scripts/Prepare-UniDic.ps1 | Select-Object -Last 1
+          ./scripts/Prepare-Jmdict.ps1
+          ./scripts/Prepare-PitchAccent.ps1
+          ./scripts/Prepare-MeikiOcr.ps1
+          ./scripts/Prepare-PpOcrV5.ps1
+          $extractRoot = Join-Path $PWD 'artifacts/ci-unidic-dicdir'
+          $dicrc = Get-ChildItem -LiteralPath $extractRoot -Filter 'dicrc' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dicrc) {
+            if (Test-Path -LiteralPath $extractRoot) { Remove-Item -LiteralPath $extractRoot -Recurse -Force }
+            New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($unidicZip, $extractRoot)
+            $dicrc = Get-ChildItem -LiteralPath $extractRoot -Filter 'dicrc' -File -Recurse -ErrorAction Stop | Select-Object -First 1
+          }
+          if (-not $dicrc) { throw "Could not locate UniDic dicrc under $extractRoot." }
+          $modelDir = Join-Path $PWD 'src/KotobaSenpai.Platform.Windows/Models'
+          "KOTOBA_UNIDIC_DIR=$($dicrc.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KOTOBA_MEIKIOCR_MODEL_DIR=$modelDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Run asset-backed integration tests
+        shell: pwsh
+        env:
+          KOTOBA_REQUIRE_CI_ASSETS: '1'
+        run: |
+          dotnet test tests/KotobaSenpai.Platform.Windows.Tests/KotobaSenpai.Platform.Windows.Tests.csproj -c Release --nologo `
+            --filter "Category=RequiresAssets&AssetScope!=LocalTrainer" `
+            --logger "trx;LogFileName=integration-assets.trx" `
+            --results-directory TestResults --blame-hang --blame-hang-timeout 10m
+          exit $LASTEXITCODE
+      - name: Assert zero skipped tests in TRX
+        shell: pwsh
+        run: |
+          $trxPath = 'TestResults/integration-assets.trx'
+          if (-not (Test-Path -LiteralPath $trxPath -PathType Leaf)) {
+            throw "Expected TRX report not found: $trxPath"
+          }
+          [xml]$trx = Get-Content -LiteralPath $trxPath -Raw
+          $ns = New-Object System.Xml.XmlNamespaceManager($trx.NameTable)
+          $ns.AddNamespace('t', 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010')
+          $counters = $trx.SelectSingleNode('//t:ResultSummary/t:Counters', $ns)
+          if (-not $counters) { throw 'TRX ResultSummary/Counters element is missing.' }
+          $total = [int]$counters.total
+          $executed = [int]$counters.executed
+          $passed = [int]$counters.passed
+          $failed = [int]$counters.failed
+          $notExecuted = [int]$counters.notExecuted
+          Write-Host "TRX counters: total=$total executed=$executed passed=$passed failed=$failed notExecuted=$notExecuted"
+          if ($total -eq 0 -or $executed -eq 0 -or $failed -ne 0 -or $notExecuted -ne 0 -or $passed -ne $total) {
+            throw "Asset-backed integration suite failed zero-skip verification (total=$total, executed=$executed, passed=$passed, failed=$failed, notExecuted=$notExecuted)."
+          }
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-Platform.Windows-assets
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 7
+
   desktop-acceptance:
     name: Desktop acceptance (not gating)
     # Runs OS-foreground and SendInput desktop tests (Category=InteractiveDesktop)
-    # that depend on an interactive desktop session.
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # that depend on an interactive desktop session when triggered manually.
+    if: github.event_name == 'workflow_dispatch'
     continue-on-error: true
     runs-on: windows-latest
     timeout-minutes: 30
@@ -131,6 +214,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Cache pinned dictionary assets
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/KotobaSenpai.App/Assets/UniDic/unidic-3.1.0.zip
+            src/KotobaSenpai.App/Assets/Dictionary/jmdict.db
+            src/KotobaSenpai.App/Assets/Dictionary/pitch-accent.db
+          key: offline-dict-v1-${{ hashFiles('src/KotobaSenpai.Core/Japanese/UniDicAssets.cs', 'tools/JmdictIndexBuilder/Program.cs', 'tools/PitchAccentIndexBuilder/Program.cs') }}
       - name: Prepare offline dictionary assets
         shell: pwsh
         run: |
@@ -148,7 +239,7 @@ jobs:
   gate:
     name: Gate
     # Single required status check: "Gate" fails unless every gating job succeeded.
-    needs: [build, test, cli-contract]
+    needs: [build, test, integration-assets, cli-contract]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -157,12 +248,13 @@ jobs:
         env:
           BUILD: ${{ needs.build.result }}
           TEST: ${{ needs.test.result }}
+          INTEGRATION_ASSETS: ${{ needs.integration-assets.result }}
           CLI_CONTRACT: ${{ needs.cli-contract.result }}
         run: |
-          echo "build=$BUILD test=$TEST cli-contract=$CLI_CONTRACT"
-          for result in "$BUILD" "$TEST" "$CLI_CONTRACT"; do
+          echo "build=$BUILD test=$TEST integration-assets=$INTEGRATION_ASSETS cli-contract=$CLI_CONTRACT"
+          for result in "$BUILD" "$TEST" "$INTEGRATION_ASSETS" "$CLI_CONTRACT"; do
             if [ "$result" != "success" ]; then
-              echo "::error::A required job did not succeed ($BUILD / $TEST / $CLI_CONTRACT)."
+              echo "::error::A required job did not succeed ($BUILD / $TEST / $INTEGRATION_ASSETS / $CLI_CONTRACT)."
               exit 1
             fi
           done

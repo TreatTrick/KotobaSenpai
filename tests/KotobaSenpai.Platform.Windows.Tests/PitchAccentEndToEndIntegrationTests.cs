@@ -14,11 +14,13 @@ namespace KotobaSenpai.Platform.Windows.Tests;
 
 /// <summary>
 /// Full local end-to-end pitch-accent integration tests using the real bundled UniDic 3.1.0, JMdict SQLite index,
-/// and Kanjium pitch-accent SQLite index. Skips cleanly when any local offline asset is unavailable (e.g. clean CI).
+/// and Kanjium pitch-accent SQLite index. Explicitly skipped with <c>Category=RequiresAssets</c> when any required
+/// offline asset is unavailable.
 /// </summary>
 public sealed class PitchAccentEndToEndIntegrationTests
 {
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("一週間ほど待った。", "一週間", "いっしゅうかん", 3, SpanPitchSource.Dictionary)]
     [InlineData("1週間ほど待った。", "1週間", "いっしゅうかん", 3, SpanPitchSource.Dictionary)]
     [InlineData("１週間ほど待った。", "１週間", "いっしゅうかん", 3, SpanPitchSource.Dictionary)]
@@ -27,8 +29,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
     public void Dictionary_whole_words_and_numeral_normalization_resolve_end_to_end(
         string sentence, string targetSurface, string expectedReading, int expectedPrimary, SpanPitchSource expectedSource)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var word = FindWord(pipeline.Analyze(sentence), targetSurface);
         Assert.Equal(expectedReading, Kana.ToHiragana(word.Reading));
@@ -37,7 +38,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(expectedPrimary, word.SpanPitch.Positions[0]);
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("二週間と三週間。", "二週間", "にしゅうかん", 2)]
     [InlineData("二週間と三週間。", "三週間", "さんしゅうかん", 3)]
     [InlineData("四時間と九時間。", "四時間", "よじかん", 2)]
@@ -56,8 +58,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
     public void Whitelisted_counters_resolve_reading_and_pitch_end_to_end(
         string sentence, string targetSurface, string expectedReading, int expectedPrimary)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var word = FindWord(pipeline.Analyze(sentence), targetSurface);
         Assert.Equal(expectedReading, Kana.ToHiragana(word.Reading));
@@ -65,11 +66,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(expectedPrimary, word.SpanPitch.Positions[0]);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Numeric_boundaries_prevent_false_merges_while_preserving_exact_compounds()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         Assert.DoesNotContain(pipeline.Analyze("家を三軒見た。"), word => word.Surface == "三軒");
         Assert.DoesNotContain(pipeline.Analyze("100週間も待てない。"), word => word.Surface == "100週間");
@@ -80,11 +81,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Contains(pipeline.Analyze("一十分で終わる。"), word => word.Surface == "十分");
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Homographs_context_override_and_single_token_word_pitch_boundaries_hold_end_to_end()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         // Simulated LLM contextual reading override for the first 額 -> ひたい while keeping the second 額 -> がく.
         var words = pipeline.Analyze("額に汗をかくが、支払う額は大きい。").ToArray();
@@ -163,7 +164,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(0, FindWord(homophones, "端").SpanPitch!.Positions[0]);
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("時間が過ぎる。", "過ぎる", "すぎる", 2, SpanPitchSource.Dictionary, "[2] LH↓L")]
     [InlineData("過ぎて。", "過ぎて", "すぎて", 1, SpanPitchSource.MorphologicalRule, "[1] H↓LL")]
     [InlineData("時間が過ぎてしまった。", "過ぎて", "すぎて", 1, SpanPitchSource.MorphologicalRule, "[1] H↓LL")]
@@ -183,8 +185,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
         SpanPitchSource expectedSource,
         string expectedNotation)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var word = FindWord(pipeline.Analyze(sentence), targetSurface);
         Assert.Equal(expectedReading, Kana.ToHiragana(word.Reading));
@@ -197,11 +198,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(expectedNotation, pattern.Notation);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Particles_with_multiple_kanji_homophones_do_not_resolve_kanji_pitch_end_to_end()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var words = pipeline.Analyze("なにが起きたの？");
         Assert.Null(FindWord(words, "が").SpanPitch);
@@ -212,11 +213,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
             Assert.Null(FindWord(particleWords, particle).SpanPitch);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Accentual_phrases_resolve_connected_particle_pitch_end_to_end()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var kareWords = pipeline.Analyze("彼は静かに頭を垂れた。");
         var wa = FindWord(kareWords, "は");
@@ -259,11 +260,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
         }
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Intra_span_particle_pitch_and_na_adjective_attachments_resolve_end_to_end()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var bowedSentence = pipeline.Analyze("彼は静かに頭を垂れた。");
         var shizukani = FindWord(bowedSentence, "静かに");
@@ -382,11 +383,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
             ni => Assert.NotNull(ni.Pitch));
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Cross_span_prefixes_and_suffixes_resolve_accentual_phrases_end_to_end()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var sato = pipeline.Analyze("佐藤さんは優しい。");
         Assert.Null(FindWord(sato, "さん").SpanPitch);
@@ -458,7 +459,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Null(FindWord(oneesama, "様だ").PhrasePitch);
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("五人と12人。", "五人", "ごにん", 2)]
     [InlineData("五人と12人。", "12人", "じゅうににん", 3)]
     [InlineData("四回と12回。", "四回", "よんかい", 3)]
@@ -487,8 +489,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
     public void Expanded_counters_resolve_reading_and_pitch_end_to_end(
         string sentence, string targetSurface, string expectedReading, int expectedPrimary)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var word = FindWord(pipeline.Analyze(sentence), targetSurface);
         Assert.Equal(expectedReading, Kana.ToHiragana(word.Reading));
@@ -496,11 +497,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(expectedPrimary, word.SpanPitch.Positions[0]);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Phrase_continuation_rules_cover_te_de_odaka_no_trailing_clauses_and_final_particles_end_to_end()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var teDe = pipeline.Analyze("食べてから行く。見てもいい。飲んではいけない。高くても買う。");
         Assert.NotNull(FindWord(teDe, "から").PhrasePitch);
@@ -546,7 +547,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
             word => Assert.NotNull(word.PhrasePitch));
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("そろそろ食べよう。", "食べよう", 3)]
     [InlineData("一緒に行こう。", "行こう", 2)]
     [InlineData("食べて、食べた。", "食べて", 1)]
@@ -570,15 +572,15 @@ public sealed class PitchAccentEndToEndIntegrationTests
     public void Verb_te_ta_volitional_and_devoiced_exceptions_resolve_end_to_end(
         string sentence, string targetSurface, int expectedPrimary)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var word = FindWord(pipeline.Analyze(sentence), targetSurface);
         Assert.NotNull(word.SpanPitch);
         Assert.Equal(expectedPrimary, word.SpanPitch.Positions[0]);
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("食べます。行きます。", "食べます", 3)]
     [InlineData("食べます。行きます。", "行きます", 3)]
     [InlineData("食べません。買いません。", "食べません", 4)]
@@ -602,15 +604,15 @@ public sealed class PitchAccentEndToEndIntegrationTests
     public void Multi_layer_verb_auxiliary_chains_resolve_end_to_end(
         string sentence, string targetSurface, int expectedPrimary)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var word = FindWord(pipeline.Analyze(sentence), targetSurface);
         Assert.NotNull(word.SpanPitch);
         Assert.Equal(expectedPrimary, word.SpanPitch.Positions[0]);
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("高かった。赤かった。白かった。面白かった。", "高かった", 2)]
     [InlineData("高かった。赤かった。白かった。面白かった。", "赤かった", 2)]
     [InlineData("高かった。赤かった。白かった。面白かった。", "白かった", 2)]
@@ -638,19 +640,18 @@ public sealed class PitchAccentEndToEndIntegrationTests
     public void Adjectives_affixes_and_lexical_compounds_resolve_end_to_end(
         string sentence, string targetSurface, int expectedPrimary)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var word = FindWord(pipeline.Analyze(sentence), targetSurface);
         Assert.NotNull(word.SpanPitch);
         Assert.Equal(expectedPrimary, word.SpanPitch.Positions[0]);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Particle_before_honorific_prefix_and_dictionary_adjectival_suffix_compounds_preserve_exact_boundaries()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var prefixWords = pipeline.Analyze("お寿司とお米とお茶碗。");
         Assert.DoesNotContain(prefixWords, word => word.Surface == "とお");
@@ -667,14 +668,14 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(5, dictCompound.SpanPitch.Positions[0]);
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("お寿司", 2, SpanPitchSource.MorphologicalRule)]
     [InlineData("お茶碗", 0, SpanPitchSource.MorphologicalRule)]
     public void Real_unidic_tokens_for_unmerged_affixes_resolve_accurately_when_grouped(
         string phrase, int expectedPrimary, SpanPitchSource expectedSource)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var pitch = pipeline.ResolveAsSingleGroupedSpan(phrase);
         Assert.NotNull(pitch);
@@ -682,11 +683,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(expectedPrimary, pitch.Positions[0]);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Particle_closing_compound_boundaries_prevent_false_merges_and_preserve_consistent_entries()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var timeWords = pipeline.Analyze("もうすぐ一時になる。");
         Assert.DoesNotContain(timeWords, word => word.Surface == "一時に");
@@ -733,7 +734,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal("あっというまに", Kana.ToHiragana(attoiuma.Reading));
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("もうすぐ一時になる。", "一時", "いちじ", 2)]
     [InlineData("一時の気の迷いだ。", "一時", "いっとき", 4)]
     [InlineData("支払う額は大きい。", "額", "がく", 0)]
@@ -765,8 +767,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
     public void Fourteen_homograph_pairs_resolve_contextual_readings_and_kanjium_pitch_end_to_end(
         string sentence, string targetSurface, string expectedReading, int expectedPrimaryPitch)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var word = FindWord(pipeline.Analyze(sentence), targetSurface);
         if (Kana.ToHiragana(word.Reading) != expectedReading)
@@ -780,7 +781,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(expectedPrimaryPitch, word.SpanPitch.Positions[0]);
     }
 
-    [Theory]
+    [RequiresAssetsTheory(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     [InlineData("会議を行った。", "行った", "いった", 0)]
     [InlineData("学校へ行った。", "行った", "おこなった", 0)]
     [InlineData("学校に通った。", "通った", "とおった", 1)]
@@ -791,8 +793,7 @@ public sealed class PitchAccentEndToEndIntegrationTests
     public void Overridden_inflected_homographs_recalculate_whole_span_morphological_pitch_end_to_end(
         string sentence, string targetSurface, string targetReading, int expectedPrimaryPitch)
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var original = FindWord(pipeline.Analyze(sentence), targetSurface);
         Assert.NotEqual(targetReading, Kana.ToHiragana(original.Reading));
@@ -811,11 +812,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Empty(corrected.CorrectedPitchAccents);
     }
 
-    [Fact]
-    public void Suru_iru_continuations_and_llm_phrase_groups_connect_accentual_phrases_end_to_end()
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
+    public void Suru_iru_continuations_connect_accentual_phrases_end_to_end()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         // Local 0 ms preview: 根負け + して + いる -> single 8-mora [0] AP; 頃 + だ stays [1].
         var konmakeWords = pipeline.Analyze("なら自分の良心も道徳も、いいかげん根負けしている頃だ。");
@@ -873,9 +874,20 @@ public sealed class PitchAccentEndToEndIntegrationTests
         var aokoLocal = pipeline.Analyze("よし、と青子は勢いよく体を起こす。");
         Assert.Null(FindWord(aokoLocal, "青").PhrasePitch);
         Assert.Equal(0, FindWord(aokoLocal, "子").PhrasePitch!.PhraseAccentPosition);
+    }
 
-        if (!pipeline.HasNeuralPredictor)
-            return;
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline | TestAssetRequirement.PitchAccentModel)]
+    [Trait("Category", "RequiresAssets")]
+    [Trait("AssetScope", "LocalTrainer")]
+    public void Llm_phrase_groups_connect_oov_names_and_auxiliary_continuations_end_to_end()
+    {
+        using var pipeline = CreatePipeline();
+        Assert.True(pipeline.HasNeuralPredictor,
+            "Expected neural pitch-accent fallback model. Run scripts/Prepare-PitchAccentModel.ps1.");
+
+        var aokoLocal = pipeline.Analyze("よし、と青子は勢いよく体を起こす。");
+        Assert.Null(FindWord(aokoLocal, "青").PhrasePitch);
+        Assert.Equal(0, FindWord(aokoLocal, "子").PhrasePitch!.PhraseAccentPosition);
 
         // With LLM phrase group [青, 子], clears stale 子+は, predicts 青子[1], and attaches trailing は -> [1] (4 morae).
         var aokoGrouped = pipeline.ResolveWithLlmAnnotations(
@@ -973,11 +985,11 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Null(FindWord(honWoGrouped, "読む").PhrasePitch);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline)]
+    [Trait("Category", "RequiresAssets")]
     public void Secondary_jmdict_readings_drive_candidates_kana_lookup_and_compound_guards_end_to_end()
     {
-        using var pipeline = TryCreatePipeline();
-        if (pipeline is null) return;
+        using var pipeline = CreatePipeline();
 
         var ashitaCandidates = pipeline.GetCandidateReadings("明日。");
         Assert.Equal(["あした", "あす", "みょうにち"], ashitaCandidates["明日"]);
@@ -1048,44 +1060,15 @@ public sealed class PitchAccentEndToEndIntegrationTests
         return match!;
     }
 
-    private static LocalPitchPipeline? TryCreatePipeline()
+    private static LocalPitchPipeline CreatePipeline()
     {
-        var unidic = TryResolveUniDic();
-        var jmdict = TryResolveDictionaryAsset("jmdict.db");
-        var pitchDb = TryResolveDictionaryAsset("pitch-accent.db");
-        if (unidic is null || jmdict is null || pitchDb is null)
-            return null;
+        var unidic = TestAssetLocator.TryResolveUniDic();
+        var jmdict = TestAssetLocator.TryResolveDictionaryAsset("jmdict.db");
+        var pitchDb = TestAssetLocator.TryResolveDictionaryAsset("pitch-accent.db");
+        Assert.True(unidic is not null && jmdict is not null && pitchDb is not null,
+            $"Missing dictionary pipeline assets (UniDic={unidic ?? "<missing>"}, jmdict={jmdict ?? "<missing>"}, pitch-accent={pitchDb ?? "<missing>"}).");
 
-        return new LocalPitchPipeline(unidic, jmdict, pitchDb);
-    }
-
-    private static string? TryResolveUniDic()
-    {
-        var env = Environment.GetEnvironmentVariable("KOTOBA_UNIDIC_DIR");
-        if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env))
-            return Path.GetFullPath(env);
-        var localAppData = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "KotobaSenpai", "UniDic", "dicdir");
-        if (Directory.Exists(localAppData))
-            return localAppData;
-        var doki = @"C:\Program Files (x86)\DokiDokiDict\_internal\unidic\dicdir";
-        return Directory.Exists(doki) ? doki : null;
-    }
-
-    private static string? TryResolveDictionaryAsset(string fileName)
-    {
-        var besideAssembly = Path.Combine(AppContext.BaseDirectory, fileName);
-        if (File.Exists(besideAssembly))
-            return besideAssembly;
-
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine(dir.FullName, "src", "KotobaSenpai.App", "Assets", "Dictionary", fileName);
-            if (File.Exists(candidate))
-                return candidate;
-        }
-        return null;
+        return new LocalPitchPipeline(unidic!, jmdict!, pitchDb!);
     }
 
     private sealed class LocalPitchPipeline : IDisposable
