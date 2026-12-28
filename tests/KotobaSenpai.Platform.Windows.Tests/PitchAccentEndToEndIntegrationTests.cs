@@ -4,6 +4,7 @@ using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.WordGrouping;
 using KotobaSenpai.Platform.Windows.Dictionary;
@@ -972,6 +973,61 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Null(FindWord(honWoGrouped, "読む").PhrasePitch);
     }
 
+    [Fact]
+    public void Secondary_jmdict_readings_drive_candidates_kana_lookup_and_compound_guards_end_to_end()
+    {
+        using var pipeline = TryCreatePipeline();
+        if (pipeline is null) return;
+
+        var ashitaCandidates = pipeline.GetCandidateReadings("明日。");
+        Assert.Equal(["あした", "あす", "みょうにち"], ashitaCandidates["明日"]);
+
+        var kinouCandidates = pipeline.GetCandidateReadings("昨日。");
+        Assert.Equal(["きのう", "さくじつ"], kinouCandidates["昨日"]);
+
+        var nihonCandidates = pipeline.GetCandidateReadings("日本。");
+        Assert.Equal(["にほん", "にっぽん"], nihonCandidates["日本"]);
+
+        var ichijiCandidates = pipeline.GetCandidateReadings("一時。");
+        Assert.Contains("ひととき", ichijiCandidates["一時"]);
+        Assert.Contains("いっとき", ichijiCandidates["一時"]);
+        Assert.Contains("いちじ", ichijiCandidates["一時"]);
+
+        var asuEntries = pipeline.FindByKana("あす");
+        var asuEntry = Assert.Single(asuEntries, entry => entry.Headword == "明日");
+        Assert.Equal("あす", asuEntry.Reading);
+        Assert.Contains("あした", asuEntry.Readings);
+        Assert.Contains("みょうにち", asuEntry.Readings);
+
+        foreach (var (text, surface, expectedPitch) in new[]
+        {
+            ("あす。", "あす", 2),
+            ("みょうにち。", "みょうにち", 1),
+            ("にっぽん。", "にっぽん", 3),
+        })
+        {
+            var word = FindWord(pipeline.Analyze(text), surface);
+            Assert.NotNull(word.SpanPitch);
+            Assert.Equal(SpanPitchSource.Dictionary, word.SpanPitch.Source);
+            Assert.Equal(expectedPitch, word.SpanPitch.Positions[0]);
+        }
+
+        var kenWords = pipeline.Analyze("剣を抜く。");
+        var kenWord = kenWords.FirstOrDefault(w => w.Surface == "剣を抜く");
+        if (kenWord is not null)
+            Assert.False(kenWord.HasOverriddenReading);
+
+        var sonogoWords = pipeline.Analyze("その後。");
+        var sonogoWord = sonogoWords.FirstOrDefault(w => w.Surface == "その後");
+        if (sonogoWord is not null)
+            Assert.False(sonogoWord.HasOverriddenReading);
+
+        var sonotaWords = pipeline.Analyze("その他。");
+        var sonotaWord = sonotaWords.FirstOrDefault(w => w.Surface == "その他");
+        if (sonotaWord is not null)
+            Assert.False(sonotaWord.HasOverriddenReading);
+    }
+
     private static ProsodyPhraseGroupHint FindGroupHint(IReadOnlyList<GroupedWord> words, string startSurface, string endSurface)
     {
         var start = FindWord(words, startSurface);
@@ -1035,6 +1091,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
     private sealed class LocalPitchPipeline : IDisposable
     {
         private readonly UniDicTokenizer _tokenizer;
+        private readonly JmdictSqliteRepository _jmdictRepository;
+        private readonly SentenceTokenBuilder _sentenceTokenBuilder;
         private readonly WordGroupingService _grouping;
         private readonly SpanPitchResolver _spanPitchResolver;
         private readonly WordPitchResolver _wordPitchResolver;
@@ -1046,13 +1104,25 @@ public sealed class PitchAccentEndToEndIntegrationTests
         {
             var logger = new NullLogger();
             _tokenizer = new UniDicTokenizer(logger, unidicDir);
-            var jmdict = new JmdictLookupService(new JmdictSqliteRepository(jmdictDbPath, logger));
+            _jmdictRepository = new JmdictSqliteRepository(jmdictDbPath, logger);
+            var jmdict = new JmdictLookupService(_jmdictRepository);
             var spanResolver = new TokenBoundarySpanResolver(jmdict);
+            _sentenceTokenBuilder = new SentenceTokenBuilder(_tokenizer, spanResolver);
             _grouping = new WordGroupingService(_tokenizer, new SentenceSegmenter(), spanResolver);
             var pitchDictionary = new PitchAccentSqliteRepository(pitchDbPath, logger);
             _spanPitchResolver = new SpanPitchResolver(pitchDictionary);
             _neuralPredictor = OnnxPitchAccentPredictor.CreateOrDisabled(logger, TryResolvePitchModelDir());
             _wordPitchResolver = new WordPitchResolver(pitchDictionary, _tokenizer, _neuralPredictor);
+        }
+
+        public IReadOnlyList<DictionaryEntry> FindByKana(string kana) => _jmdictRepository.FindByKana(kana);
+
+        public IReadOnlyDictionary<string, IReadOnlyList<string>> GetCandidateReadings(string text)
+        {
+            var line = new OcrLine(text.Select((ch, i) =>
+                new OcrWord(ch.ToString(), new ScreenRect(i * 20, 0, 20, 30))).ToArray());
+            var built = _sentenceTokenBuilder.Build([line], new SentenceSegment([0]));
+            return built.LocalSpans.ToDictionary(span => span.Surface, span => span.CandidateReadings, StringComparer.Ordinal);
         }
 
         public IReadOnlyList<GroupedWord> Analyze(string text)

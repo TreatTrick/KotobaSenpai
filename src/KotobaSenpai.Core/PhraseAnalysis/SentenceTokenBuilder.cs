@@ -113,7 +113,7 @@ public sealed class SentenceTokenBuilder
             return Array.Empty<string>();
 
         var readings = span.Entries
-            .Select(entry => entry.Reading)
+            .SelectMany(entry => entry.Readings)
             .Where(reading => !string.IsNullOrWhiteSpace(reading))
             .Select(Kana.ToHiragana)
             .Where(JapaneseText.IsHiraganaReading)
