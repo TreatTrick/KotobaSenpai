@@ -313,6 +313,83 @@ public sealed class MorphologicalPitchRulesTests
         Assert.Equal(2, MorphologicalPitchRules.ResolveAttachedFunctionPosition(["は", "な"], 2, "名詞", [noFinal]));
     }
 
+    [Fact]
+    public void AuxiliaryChainCategoryTransitionsResolveStandardTokyoPitch()
+    {
+        var ika = Verb("行か", "イカ", "0", aConType: "C2");
+        var iki = Verb("行き", "イキ", "0", aConType: "C2");
+        var tabe = Verb("食べ", "タベ", "2", aModType: "M4@1");
+        var gakusei = Noun("学生", "ガクセイ", "0", "C2");
+        var genki = Noun("元気", "ゲンキ", "1", "C1");
+        var shizuka = new Token("静か", "静か", "静か", "シズカ", "シズカ", "シズカ",
+            new("形状詞", "一般", "", ""), "*", "*", "1", 0, "C1", "*");
+        var kirei = new Token("きれい", "綺麗", "綺麗", "キレイ", "キレイ", "キレイ",
+            new("形状詞", "一般", "", ""), "*", "*", "1", 0, "C1", "*");
+
+        var nai = Aux("ない", "ナイ", "助動詞-ナイ", "動詞%F3@0");
+        var naku = Aux("なく", "ナク", "助動詞-ナイ", "動詞%F3@0");
+        var nakat = Aux("なかっ", "ナカッ", "助動詞-ナイ", "動詞%F3@0", aModType: "M2@2");
+        var tai = Aux("たい", "タイ", "助動詞-タイ", "動詞%F4@1");
+        var taku = Aux("たく", "タク", "助動詞-タイ", "動詞%F4@1");
+        var takat = Aux("たかっ", "タカッ", "助動詞-タイ", "動詞%F4@1", aModType: "M2@2");
+        var rare = Aux("られ", "ラレ", "助動詞-レル", "動詞%F3@2", aModType: "M4@1");
+        var desu = Aux("です", "デス", "助動詞-デス", "形容詞%F2@-1,動詞%F2@0,名詞%F2@1");
+        var deshi = Aux("でし", "デシ", "助動詞-デス", "形容詞%F2@-1,動詞%F2@0,名詞%F2@1");
+        var da = new Token("だ", "だ", "だ", "ダ", "ダ", "ダ",
+            new("助動詞", "*", "", ""), "助動詞-ダ", "終止形-一般", "*", 0, "名詞%F1", "*");
+        var darou = new Token("だろう", "だ", "だ", "ダロウ", "ダ", "ダロウ",
+            new("助動詞", "*", "", ""), "助動詞-ダ", "意志推量形", "*", 0, "名詞%F1", "M1@1");
+        var ta = Aux("た", "タ", "助動詞-タ", "動詞%F2@1,形容詞%F4@-2");
+        var tara = Aux("たら", "タラ", "助動詞-タ", "動詞%F2@1,形容詞%F4@-2", aModType: "M2@1");
+        var te = Particle("て", "テ", "動詞%F1,形容詞%F2@-1");
+        var de = Particle("で", "デ", "動詞%F1,形容詞%F2@-1");
+        var mo = new Token("も", "も", "も", "モ", "モ", "モ",
+            new("助詞", "係助詞", "", ""), "*", "*", "*", 0, "動詞%F2@-1,形容詞%F4@-2,名詞%F1", "*");
+        var kara = Particle("から", "カラ", "動詞%F2@0,形容詞%F2@-1");
+        var yo = new Token("よ", "よ", "よ", "ヨ", "ヨ", "ヨ",
+            new("助詞", "終助詞", "", ""), "*", "*", "*", 0, "名詞%F1,動詞%F2@0,形容詞%F2@-1", "*");
+
+        // 助動詞-ナイ transitions heiban chains to 形容詞 while accented stems keep 動詞.
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([ika, nai, desu]));
+        Assert.Equal(2, MorphologicalPitchRules.ResolvePosition([tabe, nai, desu]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([ika, naku, te]));
+        Assert.Equal(2, MorphologicalPitchRules.ResolvePosition([tabe, naku, te]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([ika, naku, te, mo]));
+        Assert.Equal(2, MorphologicalPitchRules.ResolvePosition([tabe, naku, te, mo]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([ika, nakat, ta]));
+        Assert.Equal(2, MorphologicalPitchRules.ResolvePosition([tabe, nakat, ta]));
+        Assert.Equal(2, MorphologicalPitchRules.ResolvePosition([tabe, nakat, tara]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([ika, nai, kara]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([ika, nai, yo]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([ika, nai, de]));
+
+        // 助動詞-タイ always transitions to 形容詞.
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([tabe, tai, desu]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([tabe, taku, te]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([iki, taku, te]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([tabe, takat, ta]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([iki, takat, ta]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([tabe, taku, te, mo]));
+
+        // 助動詞-デス transitions to 動詞 so た / から chain cleanly after nouns and na-adjectives.
+        Assert.Equal(5, MorphologicalPitchRules.ResolvePosition([gakusei, deshi, ta]));
+        Assert.Equal(5, MorphologicalPitchRules.ResolvePosition([gakusei, deshi, ta, yo]));
+        Assert.Equal(5, MorphologicalPitchRules.ResolvePosition([gakusei, desu, kara]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([shizuka, deshi, ta]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([shizuka, deshi, ta, yo]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([kirei, deshi, ta]));
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([genki, deshi, ta]));
+
+        // 助動詞-ダ transitions だろう to 動詞 while keeping 終止形 だ on 名詞.
+        Assert.Equal(6, MorphologicalPitchRules.ResolvePosition([gakusei, darou, kara]));
+        Assert.Equal(0, MorphologicalPitchRules.ResolvePosition([gakusei, da, yo]));
+
+        // Multi-layer 助動詞-レル -> 助動詞-ナイ chains.
+        Assert.Equal(4, MorphologicalPitchRules.ResolvePosition([tabe, rare, nakat, ta]));
+        Assert.Equal(5, MorphologicalPitchRules.ResolvePosition([ika, rare, nai, desu]));
+        Assert.Equal(4, MorphologicalPitchRules.ResolvePosition([tabe, rare, nai, desu]));
+    }
+
     private static Token Verb(string surface, string reading, string aType, string aConType = "C1", string aModType = "*")
         => new(surface, surface, surface, reading, reading, reading,
             new("動詞", "一般", "", ""), "下一段", "連用形", aType, 0, aConType, aModType);
