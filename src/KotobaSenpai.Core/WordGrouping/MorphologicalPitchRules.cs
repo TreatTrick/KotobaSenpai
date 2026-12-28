@@ -230,7 +230,7 @@ internal static class MorphologicalPitchRules
             return false;
 
         accent = combined;
-        UpdateFunctionCategory(token, ref category);
+        UpdateFunctionCategory(token, accent, ref category);
         previousWasFunctionWord = true;
         return TryApplyOptionalModification(token.AModType, moraeBuffer, ref accent);
     }
@@ -311,14 +311,41 @@ internal static class MorphologicalPitchRules
         return null;
     }
 
-    private static void UpdateFunctionCategory(Token token, ref string category)
+    private static void UpdateFunctionCategory(Token token, int accent, ref string category)
     {
-        // UniDic 3.1.0 tags 助動詞-タ with 動詞%F2@1,形容詞%F4@-2, so だっ must transition to 動詞 before た.
-        if (token.PartsOfSpeech.Pos1 == "助動詞"
-            && token.ConjugationType == "助動詞-ダ"
-            && token.ConjugationForm == "連用形-促音便")
+        if (token.PartsOfSpeech.Pos1 != "助動詞")
+            return;
+
+        switch (token.ConjugationType)
         {
-            category = "動詞";
+            case "助動詞-ナイ":
+                // Heiban verb + ない (e.g. 行かない, 行かなく, 行かなかっ) follows 形容詞% rules on subsequent tokens
+                // (です, て, から, よ, た, も). When a verb-stem accent is already present (e.g. 食べなかった [2],
+                // 食べなくても [2]), keep 動詞 so 形容詞%F4@-2 does not overwrite the stem accent with n1 - 2.
+                if (accent == 0)
+                    category = "形容詞";
+                break;
+
+            case "助動詞-タイ":
+                // たい (動詞%F4@1) places the accent kernel on た, matching lexical 形容詞 conjugation patterns.
+                category = "形容詞";
+                break;
+
+            case "助動詞-デス":
+                // UniDic 3.1.0 tags 助動詞-タ (でした) and clause particles (から/けど) with 動詞%/形容詞%, not 名詞%.
+                category = "動詞";
+                break;
+
+            case "助動詞-ダ":
+                // だっ (連用形-促音便) and だろう (意志推量形) transition to 動詞 so た/たら/から/けど chain cleanly.
+                // Keep 終止形-一般 (だ) on 名詞 so heiban noun + だよ (e.g. 学生だよ [0]) stays flat.
+                if (token.ConjugationForm is "連用形-促音便" or "意志推量形")
+                    category = "動詞";
+                break;
+
+            case "助動詞-レル" or "助動詞-マス":
+                category = "動詞";
+                break;
         }
     }
 
