@@ -787,6 +787,7 @@ API Key：YOUR_API_KEY
   <data name="About_StartingInstaller" xml:space="preserve"><value>正在启动安装器，应用将关闭并在更新后重新打开。</value></data>
   <data name="About_OpenRelease" xml:space="preserve"><value>查看发布页</value></data>
   <data name="About_ManualInstall" xml:space="preserve"><value>当前运行版本不支持自动安装，请打开发布页手动安装新版。</value></data>
+  <data name="About_ManualInstallElevated" xml:space="preserve"><value>以管理员身份运行时已禁用自动静默更新。请以普通权限重新启动 KotobaSenpai，或打开发布页手动安装。</value></data>
   <data name="About_UpdateHint" xml:space="preserve"><value>下载和安装都由你点击触发。更新会保留设置和已安装词典。</value></data>
   <data name="About_LinkFailed" xml:space="preserve"><value>无法打开浏览器，请重试。</value></data>
   <data name="AppUpdateCheckFailed" xml:space="preserve"><value>无法检查更新，请检查网络后重试。</value></data>
@@ -796,5 +797,6 @@ API Key：YOUR_API_KEY
   <data name="AppUpdateVerificationFailed" xml:space="preserve"><value>安装包校验失败，请重新下载更新。</value></data>
   <data name="AppUpdateInstallFailed" xml:space="preserve"><value>无法启动安装器，请重新下载或打开发布页手动安装。</value></data>
   <data name="AppUpdateInstallUnavailable" xml:space="preserve"><value>当前运行版本不支持自动安装，请打开发布页手动安装。</value></data>
+  <data name="AppUpdateInstallElevated" xml:space="preserve"><value>以管理员身份运行时已禁用自动静默更新。请以普通权限重新启动 KotobaSenpai，或打开发布页手动安装。</value></data>
   <data name="AppUpdateTimedOut" xml:space="preserve"><value>更新请求超时，请重试。</value></data>
 </root>

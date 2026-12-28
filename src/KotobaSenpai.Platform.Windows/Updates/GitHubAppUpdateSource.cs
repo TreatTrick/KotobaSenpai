@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using KotobaSenpai.Core.Errors;
@@ -9,9 +10,29 @@ using KotobaSenpai.Core.Updates;
 
 namespace KotobaSenpai.Platform.Windows.Updates;
 
-/// <summary>Downloads only versioned Windows installers from the project's public GitHub releases.</summary>
-public sealed class GitHubAppUpdateSource(HttpClient http, string downloadDirectory, bool ownsHttpClient = true) : IAppUpdateSource, IDisposable
+/// <summary>Downloads only versioned, cryptographically signed Windows installers from the project's public GitHub releases.</summary>
+public sealed class GitHubAppUpdateSource : IAppUpdateSource, IDisposable
 {
+    private readonly HttpClient _http;
+    private readonly string _downloadDirectory;
+    private readonly bool _ownsHttpClient;
+    private readonly UpdateSignatureVerifier _verifier;
+
+    public GitHubAppUpdateSource(HttpClient http, string downloadDirectory, bool ownsHttpClient = true)
+        : this(http, downloadDirectory, ownsHttpClient, UpdateSignatureVerifier.Default) { }
+
+    internal GitHubAppUpdateSource(
+        HttpClient http,
+        string downloadDirectory,
+        bool ownsHttpClient,
+        UpdateSignatureVerifier verifier)
+    {
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        _downloadDirectory = downloadDirectory ?? throw new ArgumentNullException(nameof(downloadDirectory));
+        _ownsHttpClient = ownsHttpClient;
+        _verifier = verifier ?? throw new ArgumentNullException(nameof(verifier));
+    }
+
     public async Task<AppRelease?> CheckAsync(Version currentVersion, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -22,7 +43,7 @@ public sealed class GitHubAppUpdateSource(HttpClient http, string downloadDirect
                 "https://api.github.com/repos/TreatTrick/KotobaSenpai/releases/latest");
             request.Headers.UserAgent.ParseAdd("KotobaSenpai/" + currentVersion.ToString(3));
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
                 throw new AppUpdateException(ErrorCodes.AppUpdateRateLimited, "GitHub rejected the release request due to a rate limit or access restriction.");
             if (response.StatusCode == HttpStatusCode.NotFound)
@@ -35,11 +56,17 @@ public sealed class GitHubAppUpdateSource(HttpClient http, string downloadDirect
                 return null;
 
             var name = $"KotobaSenpai-{version.ToString(3)}-win-x64-Setup.exe";
+            var signatureName = name + ".sig";
             var asset = data.Assets?.FirstOrDefault(item => item.Name == name && item.State == "uploaded");
-            if (asset is null || !Uri.TryCreate(asset.DownloadUrl, UriKind.Absolute, out var uri)
-                || asset.Digest?.StartsWith("sha256:", StringComparison.Ordinal) != true)
-                throw new AppUpdateException(ErrorCodes.AppUpdateReleaseUnavailable, "The release is missing its installer or SHA-256 digest.");
-            var release = new AppRelease(data.Tag!, version, data.Body ?? string.Empty, uri, asset.Size, asset.Digest[7..]);
+            var signatureAsset = data.Assets?.FirstOrDefault(item => item.Name == signatureName && item.State == "uploaded");
+            if (asset is null
+                || !Uri.TryCreate(asset.DownloadUrl, UriKind.Absolute, out var uri)
+                || asset.Digest?.StartsWith("sha256:", StringComparison.Ordinal) != true
+                || signatureAsset is null
+                || !Uri.TryCreate(signatureAsset.DownloadUrl, UriKind.Absolute, out var signatureUri)
+                || signatureAsset.Size is <= 0 or > UpdateSignatureVerifier.MaxSignatureFileBytes)
+                throw new AppUpdateException(ErrorCodes.AppUpdateReleaseUnavailable, "The release is missing its installer, detached signature, or SHA-256 digest.");
+            var release = new AppRelease(data.Tag!, version, data.Body ?? string.Empty, uri, asset.Size, asset.Digest[7..], signatureUri, signatureAsset.Size);
             UpdatePackage.ValidateRelease(release);
             return release;
         }
@@ -58,14 +85,23 @@ public sealed class GitHubAppUpdateSource(HttpClient http, string downloadDirect
     {
         UpdatePackage.ValidateRelease(release);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var directory = Path.Combine(downloadDirectory, release.Version.ToString(3));
+        var directory = Path.Combine(_downloadDirectory, release.Version.ToString(3));
         Directory.CreateDirectory(directory);
         var destination = Path.Combine(directory, release.InstallerName);
-        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".partial";
+        var signatureDestination = destination + ".sig";
+        var id = Guid.NewGuid().ToString("N");
+        var temporary = destination + "." + id + ".partial";
+        var temporarySignature = signatureDestination + "." + id + ".partial";
         try
         {
+            // Verify the detached signature before downloading the full installer so untrusted releases fail fast.
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
-            using var response = await http.GetAsync(release.DownloadUri, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            var signatureJson = await DownloadSignatureAsync(release, timeout.Token).ConfigureAwait(false);
+            _verifier.VerifyDetachedSignature(release, signatureJson);
+            await File.WriteAllTextAsync(temporarySignature, signatureJson, new UTF8Encoding(false), timeout.Token).ConfigureAwait(false);
+
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            using var response = await _http.GetAsync(release.DownloadUri, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long length && length != release.Size)
                 throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed, "The download content length does not match the release.");
@@ -98,10 +134,11 @@ public sealed class GitHubAppUpdateSource(HttpClient http, string downloadDirect
 
             progress.Report(new(release.Size, release.Size, IsVerifying: true));
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
-            await using (await UpdatePackage.OpenVerifiedAsync(new(release, temporary), timeout.Token).ConfigureAwait(false)) { }
+            await using (await UpdatePackage.OpenVerifiedAsync(new(release, temporary, temporarySignature), _verifier, timeout.Token).ConfigureAwait(false)) { }
             cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporarySignature, signatureDestination, overwrite: true);
             File.Move(temporary, destination, overwrite: true);
-            return new(release, destination);
+            return new(release, destination, signatureDestination);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -110,12 +147,39 @@ public sealed class GitHubAppUpdateSource(HttpClient http, string downloadDirect
         finally
         {
             if (File.Exists(temporary)) File.Delete(temporary);
+            if (File.Exists(temporarySignature)) File.Delete(temporarySignature);
         }
+    }
+
+    private async Task<string> DownloadSignatureAsync(AppRelease release, CancellationToken cancellationToken)
+    {
+        using var response = await _http.GetAsync(release.SignatureUri!, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength is long length && length != release.SignatureSize)
+            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed, "The signature download content length does not match the release.");
+
+        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var output = new MemoryStream((int)Math.Min(release.SignatureSize, UpdateSignatureVerifier.MaxSignatureFileBytes));
+        var buffer = new byte[4096];
+        long received = 0;
+        while (true)
+        {
+            var count = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (count == 0) break;
+            received += count;
+            if (received > release.SignatureSize || received > UpdateSignatureVerifier.MaxSignatureFileBytes)
+                throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed, "The detached signature exceeds the declared release size.");
+            output.Write(buffer, 0, count);
+        }
+        if (received != release.SignatureSize)
+            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed, "The detached signature download was incomplete.");
+
+        return Encoding.UTF8.GetString(output.GetBuffer(), 0, (int)output.Length);
     }
 
     public void Dispose()
     {
-        if (ownsHttpClient) http.Dispose();
+        if (_ownsHttpClient) _http.Dispose();
     }
 
     private sealed record ReleaseResponse(

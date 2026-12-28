@@ -36,6 +36,7 @@ public static class ResourceKeys
     public const string About_StartingInstaller = nameof(About_StartingInstaller);
     public const string About_OpenRelease = nameof(About_OpenRelease);
     public const string About_ManualInstall = nameof(About_ManualInstall);
+    public const string About_ManualInstallElevated = nameof(About_ManualInstallElevated);
     public const string About_UpdateHint = nameof(About_UpdateHint);
     public const string About_LinkFailed = nameof(About_LinkFailed);
     public const string SentenceTranslation_Title = nameof(SentenceTranslation_Title);

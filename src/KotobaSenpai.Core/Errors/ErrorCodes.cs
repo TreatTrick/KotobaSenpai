@@ -14,6 +14,7 @@ public static class ErrorCodes
     public const string AppUpdateVerificationFailed = nameof(AppUpdateVerificationFailed);
     public const string AppUpdateInstallFailed = nameof(AppUpdateInstallFailed);
     public const string AppUpdateInstallUnavailable = nameof(AppUpdateInstallUnavailable);
+    public const string AppUpdateInstallElevated = nameof(AppUpdateInstallElevated);
     public const string AppUpdateTimedOut = nameof(AppUpdateTimedOut);
 
     /// <summary>The desktop window picker could not initialize or complete.</summary>

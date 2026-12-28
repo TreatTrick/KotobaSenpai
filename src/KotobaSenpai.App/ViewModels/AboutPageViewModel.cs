@@ -52,7 +52,10 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
     public bool HasUpdate => _release is not null;
     public bool ShowDownload => HasUpdate && !IsReady;
     public bool CanAutoInstall { get; }
+    public bool IsBlockedByElevation => _installer.IsBlockedByElevation;
     public bool RequiresManualInstall => !CanAutoInstall;
+    public string ManualInstallMessage => _localizer.Get(
+        _installer.IsBlockedByElevation ? ResourceKeys.About_ManualInstallElevated : ResourceKeys.About_ManualInstall);
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CheckCommand), nameof(DownloadCommand), nameof(InstallCommand))]
@@ -193,7 +196,8 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
     private void RefreshText()
     {
         foreach (var property in new[] { nameof(CurrentVersionText), nameof(LatestVersionText), nameof(ReleaseNotes),
-            nameof(PackageSize), nameof(ProgressText), nameof(Status), nameof(HasUpdate), nameof(ShowDownload) })
+            nameof(PackageSize), nameof(ProgressText), nameof(Status), nameof(HasUpdate), nameof(ShowDownload),
+            nameof(ManualInstallMessage) })
             OnPropertyChanged(property);
         DownloadCommand.NotifyCanExecuteChanged();
     }

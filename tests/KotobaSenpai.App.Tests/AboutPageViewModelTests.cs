@@ -110,7 +110,35 @@ public sealed class AboutPageViewModelTests
         await page.DownloadCommand.ExecuteAsync(null);
         Assert.True(page.IsReady);
         Assert.True(page.RequiresManualInstall);
+        Assert.False(page.IsBlockedByElevation);
         Assert.False(page.InstallCommand.CanExecute(null));
+        Assert.Contains("Open the release page", page.ManualInstallMessage);
+    }
+
+    [Fact]
+    public async Task Elevated_builds_explain_why_automatic_install_is_disabled_and_retranslate()
+    {
+        var localizer = LocalizerFactory.Create(CultureInfo.GetCultureInfo("en"));
+        using var page = new AboutPageViewModel(
+            new Source(),
+            new Installer { IsAvailable = false, IsBlockedByElevation = true },
+            localizer,
+            new UserMessageResolver(localizer),
+            ViewModelDependencies.Logger,
+            new(1, 0, 1, 0));
+        await page.EnsureCheckedAsync();
+        await page.DownloadCommand.ExecuteAsync(null);
+
+        Assert.True(page.IsReady);
+        Assert.True(page.RequiresManualInstall);
+        Assert.True(page.IsBlockedByElevation);
+        Assert.False(page.InstallCommand.CanExecute(null));
+        var english = page.ManualInstallMessage;
+        Assert.Contains("administrator", english, StringComparison.OrdinalIgnoreCase);
+
+        localizer.ApplyCulture(CultureInfo.GetCultureInfo("zh-CN"));
+        Assert.NotEqual(english, page.ManualInstallMessage);
+        Assert.Contains("管理员", page.ManualInstallMessage);
     }
 
     private static AboutPageViewModel Page(Source source, Installer installer)
@@ -143,6 +171,7 @@ public sealed class AboutPageViewModelTests
     private sealed class Installer : IAppUpdateInstaller
     {
         public bool IsAvailable { get; set; } = true;
+        public bool IsBlockedByElevation { get; set; }
         public int Launches { get; private set; }
         public Exception? Failure { get; set; }
         public Task LaunchAsync(DownloadedAppUpdate update, CancellationToken cancellationToken)

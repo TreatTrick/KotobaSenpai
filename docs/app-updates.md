@@ -4,38 +4,53 @@
 
 1. 点击左侧“关于”。本次运行第一次打开时会自动检查 GitHub 最新正式版，也可以点击“检查更新”。
 2. 有新版时，页面显示版本、安装包大小和更新说明。点击“下载更新”后才会下载，可以随时取消。
-3. 下载后会检查大小和 SHA-256。通过校验后，点击“更新并重启”。
+3. 下载前会先下载并验证独立的分离签名（`.sig`，基于客户端内嵌的 ECDSA P-256 公钥）；下载后会再次验证签名、大小、SHA-256 以及（若配置了证书指纹）Authenticode 签名。通过校验后，点击“更新并重启”。
 4. 应用正常停止识别并退出，安装器显示进度，安装成功后自动打开新版。不会自动重启 Windows。
 
-设置、API 配置和已安装词典保存在原来的用户数据目录，升级不会清空它们。网络失败不会影响识别。
+设置、API 配置（API Key 以 Windows DPAPI 按当前用户加密存储）和已安装词典保存在原来的用户数据目录，升级不会清空它们。网络失败不会影响识别。
 
-从源码或未登记的目录运行时，可以检查和下载，但不允许自动覆盖开发目录。请使用“查看发布页”手动安装。
+从源码或未登记的目录运行时，可以检查和下载，但不允许自动覆盖开发目录。**以管理员身份运行时同样禁用自动静默更新**（防止安装器继承高权限执行，且低权限安装器无法等待高权限父进程退出）。请以普通权限重启应用，或使用“查看发布页”手动安装。
 
-## 发布新版本
+## 签名密钥管理与发布新版本
 
-默认版本保存在仓库根目录的 `Directory.Build.props`。修改其中的三段版本号后打包，例如：
+### 首次生成离线签名密钥
+
+在仓库目录之外生成离线 ECDSA P-256 私钥（脚本会拒绝写入仓库内部）：
 
 ```powershell
-pwsh -File scripts/Build-Installer.ps1
+pwsh -File scripts/New-UpdateSigningKey.ps1 -PrivateKeyOut C:\Keys\kotobasenpai-update.pem
 ```
 
-也可以在本次打包时指定版本。脚本会把同一个版本传给应用和安装器：
+将输出的 `keyId` 和 SPKI 公钥 PEM 嵌入 `src/KotobaSenpai.Platform.Windows/Updates/UpdateSignatureVerifier.cs` 的 `UpdateTrustPolicy.Production`（可选：接入 Authenticode 代码签名后同步填入证书 SHA-256 指纹）。在嵌入受信任公钥前，客户端按 **fail-closed** 原则拒绝自动安装任何未签名/不可信更新。
+
+### 构建并签名安装包
+
+默认版本保存在仓库根目录的 `Directory.Build.props`。修改其中的三段版本号后打包并签名，例如：
 
 ```powershell
-pwsh -File scripts/Build-Installer.ps1 -Version 1.0.3
+pwsh -File scripts/Build-Installer.ps1 -SigningKeyPath C:\Keys\kotobasenpai-update.pem
+```
+
+若同时拥有 Authenticode 代码签名证书，可传入 `-AuthenticodeCertificatePath`（及可选 `-AuthenticodeCertificatePassword` / `-AuthenticodeTimestampUrl` / `-SignToolPath`），脚本会在生成 `.sig` 之前先对应用、CLI 与安装包完成 Authenticode 签名。
+
+也可以单独对已构建的版本化安装包补签：
+
+```powershell
+pwsh -File scripts/Sign-UpdatePackage.ps1 -InstallerPath artifacts\installer\KotobaSenpai-1.2.0-win-x64-Setup.exe -Version 1.2.0 -PrivateKeyPath C:\Keys\kotobasenpai-update.pem
 ```
 
 发布 GitHub Release 时需要保持以下信息一致：
 
 | 项目 | 示例 |
 | --- | --- |
-| 构建版本 | `1.0.3` |
-| Release 标签 | `v1.0.3` 或 `1.0.3` |
-| 应用内更新安装包 | `KotobaSenpai-1.0.3-win-x64-Setup.exe` |
+| 构建版本 | `1.2.0` |
+| Release 标签 | `v1.2.0` |
+| 应用内更新安装包 | `KotobaSenpai-1.2.0-win-x64-Setup.exe` |
+| 分离签名文件 | `KotobaSenpai-1.2.0-win-x64-Setup.exe.sig` |
 | 官网下载安装包 | `KotobaSenpai-win-x64-Setup.exe` |
 | GitHub 资产摘要 | `digest` 字段为 `sha256:` 加 64 位十六进制摘要 |
 
-发布正式 Release 前，先上传表中的两个安装包。发布后，从官网验证下载按钮能在未登录 GitHub 的情况下开始下载安装包。应用只检查 `/releases/latest`，不接收草稿和预览版。安装包缺失、名字不匹配或没有有效摘要时，会提示该版本暂不可用，禁止安装。
+发布正式 Release 前，先上传表中的安装包与 `.sig` 分离签名。发布后，从官网验证下载按钮能在未登录 GitHub 的情况下开始下载安装包。应用只检查 `/releases/latest`，不接收草稿和预览版。安装包、分离签名缺失，名字不匹配，签名校验失败或没有有效摘要时，会拒绝安装。
 
 脚本仍生成不带版本号的 `KotobaSenpai-win-x64-Setup.exe` 供网站链接使用。应用内更新使用带版本号的资产，避免下载到与检查结果不一致的版本。
 
