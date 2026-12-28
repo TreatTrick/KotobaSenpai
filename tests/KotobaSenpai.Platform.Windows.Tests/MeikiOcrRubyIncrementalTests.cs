@@ -18,16 +18,13 @@ namespace KotobaSenpai.Platform.Windows.Tests;
 
 public sealed class MeikiOcrRubyIncrementalTests
 {
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.MeikiOcr)]
+    [Trait("Category", "RequiresAssets")]
     public async Task Newly_visible_sentences_are_analyzed_once_when_ruby_appears_with_the_last_sentence()
     {
-        var modelDirectory = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
-        if (string.IsNullOrWhiteSpace(modelDirectory))
-        {
-            modelDirectory = Path.Combine(AppContext.BaseDirectory, "Models");
-            if (!HasModels(modelDirectory))
-                return; // ONNX models are optional in CI.
-        }
+        var modelDirectory = TestAssetLocator.TryResolveMeikiModelDirectory();
+        Assert.True(TestAssetLocator.HasMeikiModels(modelDirectory),
+            $"Expected meikiocr ONNX models in '{modelDirectory ?? "<missing>"}'. Run scripts/Prepare-MeikiOcr.ps1 or set KOTOBA_MEIKIOCR_MODEL_DIR.");
 
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "meikiocr-ruby-incremental.png");
         var frames = new SequencedFrameCapture(
@@ -83,16 +80,13 @@ public sealed class MeikiOcrRubyIncrementalTests
         Assert.Equal([firstRequest.SegmentText, secondRequest, thirdRequest], analyzer.Requests.Select(request => request.SegmentText));
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.MeikiOcr)]
+    [Trait("Category", "RequiresAssets")]
     public async Task New_lines_do_not_reanalyze_a_completed_block_after_ocr_resegmentation()
     {
-        var modelDirectory = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
-        if (string.IsNullOrWhiteSpace(modelDirectory))
-        {
-            modelDirectory = Path.Combine(AppContext.BaseDirectory, "Models");
-            if (!HasModels(modelDirectory))
-                return; // ONNX models are optional in CI.
-        }
+        var modelDirectory = TestAssetLocator.TryResolveMeikiModelDirectory();
+        Assert.True(TestAssetLocator.HasMeikiModels(modelDirectory),
+            $"Expected meikiocr ONNX models in '{modelDirectory ?? "<missing>"}'. Run scripts/Prepare-MeikiOcr.ps1 or set KOTOBA_MEIKIOCR_MODEL_DIR.");
 
         var fixtureDirectory = Path.Combine(AppContext.BaseDirectory, "Fixtures");
         var initialFixturePath = Path.Combine(fixtureDirectory, "meikiocr-completed-block-resegmentation-initial.png");
@@ -128,10 +122,6 @@ public sealed class MeikiOcrRubyIncrementalTests
         Assert.Equal(2, analyzer.Requests.Count);
         Assert.DoesNotContain("遠い", analyzer.Requests[1].SegmentText, StringComparison.Ordinal);
     }
-
-    private static bool HasModels(string directory)
-        => File.Exists(Path.Combine(directory, "meiki.text.detect.v0.1.960x544.onnx"))
-            && File.Exists(Path.Combine(directory, "meiki.text.rec.v0.960x32.onnx"));
 
     private static CapturedFrame LoadFrame(string path, int? coverFromY)
     {

@@ -30,17 +30,15 @@ public sealed class PpOcrV5LineRecognizerTests
         Assert.DoesNotContain(result.Chars, character => char.IsSurrogate(character.Char));
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.PpOcrV5)]
+    [Trait("Category", "RequiresAssets")]
     public void Real_model_reads_japanese_lines_from_the_golden_fixture()
     {
-        var modelDirectory = ResolveModelDirectory();
-        if (!File.Exists(Path.Combine(modelDirectory, PpOcrV5LineRecognizer.ModelFileName))
-            || !File.Exists(Path.Combine(modelDirectory, PpOcrV5LineRecognizer.DictionaryFileName)))
-        {
-            return; // Pinned optional assets come from scripts/Prepare-PpOcrV5.ps1 and are absent in CI by default.
-        }
+        var modelDirectory = TestAssetLocator.TryResolvePpOcrV5ModelDirectory();
+        Assert.True(TestAssetLocator.HasPpOcrV5Assets(modelDirectory),
+            $"Expected PP-OCRv5 assets in '{modelDirectory ?? "<missing>"}'. Run scripts/Prepare-PpOcrV5.ps1.");
 
-        using var recognizer = PpOcrV5LineRecognizer.TryOpen(modelDirectory, logger: null);
+        using var recognizer = PpOcrV5LineRecognizer.TryOpen(modelDirectory!, logger: null);
         Assert.NotNull(recognizer);
         using var frame = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Fixtures", "meikiocr-leading-stroke.png"));
         using var options = new RunOptions();

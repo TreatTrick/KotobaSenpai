@@ -12,8 +12,8 @@ namespace KotobaSenpai.Platform.Windows.Tests;
 
 /// <summary>
 /// meikiocr engine tests. The missing-model tests always run (no model needed); the end-to-end golden tests
-/// require a local model file (env var <c>KOTOBA_MEIKIOCR_MODEL_DIR</c>) and a sample image
-/// (<c>KOTOBA_MEIKIOCR_GOLDEN_IMAGE</c>), otherwise they are skipped — the model is not in git, so CI is unaffected.
+/// require local ONNX models prepared via <c>scripts/Prepare-MeikiOcr.ps1</c> (and optional <c>KOTOBA_MEIKIOCR_GOLDEN_IMAGE</c>
+/// override), otherwise they are explicitly skipped with <c>Category=RequiresAssets</c>.
 /// </summary>
 public sealed class MeikiOcrEngineTests
 {
@@ -80,13 +80,12 @@ public sealed class MeikiOcrEngineTests
         }
     }
 
-    [Fact]
-    public void Golden_end_to_end_skips_without_models_or_sample()
+    [RequiresAssetsFact(TestAssetRequirement.MeikiOcr)]
+    [Trait("Category", "RequiresAssets")]
+    public void Golden_end_to_end_recognizes_text_with_in_bounds_character_boxes()
     {
-        var modelDir = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
-        var samplePath = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_GOLDEN_IMAGE");
-        if (string.IsNullOrWhiteSpace(modelDir) || string.IsNullOrWhiteSpace(samplePath) || !File.Exists(samplePath))
-            return; // model/sample not ready, skip (CI has no model).
+        var modelDir = ResolveRequiredModelDirectory();
+        var samplePath = ResolveGoldenSamplePath();
 
         using var engine = new MeikiOcrEngine(modelDir);
         var (bgra, width, height) = LoadBgra(samplePath);
@@ -106,13 +105,12 @@ public sealed class MeikiOcrEngineTests
         }
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.MeikiOcr)]
+    [Trait("Category", "RequiresAssets")]
     public void Recognition_result_is_independent_of_batch_chunking()
     {
-        var modelDir = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
-        var samplePath = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_GOLDEN_IMAGE");
-        if (string.IsNullOrWhiteSpace(modelDir) || string.IsNullOrWhiteSpace(samplePath) || !File.Exists(samplePath))
-            return; // model/sample not ready, skip (CI has no model).
+        var modelDir = ResolveRequiredModelDirectory();
+        var samplePath = ResolveGoldenSamplePath();
 
         var (bgra, width, height) = LoadBgra(samplePath);
         using var singleItemEngine = new MeikiOcrEngine(modelDir, maxBatchSize: 1);
@@ -138,17 +136,13 @@ public sealed class MeikiOcrEngineTests
         Assert.Equal(0.2f, recParam.DefaultValue);
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.MeikiOcr | TestAssetRequirement.PpOcrV5)]
+    [Trait("Category", "RequiresAssets")]
     public void Engine_runs_the_optional_ppocrv5_fallback_on_uncertain_lines()
     {
-        var modelDirectory = ResolveModelDirectory();
-        if (!File.Exists(Path.Combine(modelDirectory, "meiki.text.detect.v0.1.960x544.onnx"))
-            || !File.Exists(Path.Combine(modelDirectory, "meiki.text.rec.v0.960x32.onnx"))
-            || !File.Exists(Path.Combine(modelDirectory, PpOcrV5LineRecognizer.ModelFileName))
-            || !File.Exists(Path.Combine(modelDirectory, PpOcrV5LineRecognizer.DictionaryFileName)))
-        {
-            return; // The ONNX models are optional in CI; Prepare-PpOcrV5.ps1 installs the pinned fallback assets.
-        }
+        var modelDirectory = ResolveRequiredModelDirectory();
+        Assert.True(TestAssetLocator.HasPpOcrV5Assets(modelDirectory),
+            $"Expected PP-OCRv5 assets in '{modelDirectory}'. Run scripts/Prepare-PpOcrV5.ps1.");
 
         var logger = new FallbackRecordingLogger();
         using var engine = new MeikiOcrEngine(modelDirectory, logger: logger);
@@ -252,17 +246,11 @@ public sealed class MeikiOcrEngineTests
         Assert.True(PpOcrV5LineRecognizer.AcceptsFallback(meiki, CreateFallbackResult("あいうえおかきくけこ", 0.90f)));
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.MeikiOcr)]
+    [Trait("Category", "RequiresAssets")]
     public void Narrow_leading_stroke_is_recognized_with_the_rest_of_the_line()
     {
-        var modelDir = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
-        if (string.IsNullOrWhiteSpace(modelDir))
-        {
-            modelDir = Path.Combine(AppContext.BaseDirectory, "Models");
-            if (!File.Exists(Path.Combine(modelDir, "meiki.text.detect.v0.1.960x544.onnx"))
-                || !File.Exists(Path.Combine(modelDir, "meiki.text.rec.v0.960x32.onnx")))
-                return; // The ONNX models are optional in CI.
-        }
+        var modelDir = ResolveRequiredModelDirectory();
 
         var samplePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "meikiocr-leading-stroke.png");
         var (bgra, width, height) = LoadBgra(samplePath);
@@ -282,12 +270,21 @@ public sealed class MeikiOcrEngineTests
             string.Join(';', line.Chars.Select(c => $"{c.Char}:{c.X1},{c.Y1},{c.X2},{c.Y2}"))))
             .ToArray();
 
-    private static string ResolveModelDirectory()
+    private static string ResolveRequiredModelDirectory()
     {
-        var overrideDirectory = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
-        return string.IsNullOrWhiteSpace(overrideDirectory)
-            ? Path.Combine(AppContext.BaseDirectory, "Models")
-            : overrideDirectory;
+        var modelDir = TestAssetLocator.TryResolveMeikiModelDirectory();
+        Assert.True(TestAssetLocator.HasMeikiModels(modelDir),
+            $"Expected meikiocr ONNX models in '{modelDir ?? "<missing>"}'. Run scripts/Prepare-MeikiOcr.ps1 or set KOTOBA_MEIKIOCR_MODEL_DIR.");
+        return modelDir!;
+    }
+
+    private static string ResolveGoldenSamplePath()
+    {
+        var samplePath = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_GOLDEN_IMAGE");
+        if (!string.IsNullOrWhiteSpace(samplePath) && File.Exists(samplePath))
+            return samplePath;
+
+        return Path.Combine(AppContext.BaseDirectory, "Fixtures", "meikiocr-leading-stroke.png");
     }
 
     private sealed class FallbackRecordingLogger : ILogger

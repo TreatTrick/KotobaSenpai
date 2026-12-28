@@ -20,13 +20,15 @@ namespace KotobaSenpai.Platform.Windows.Tests;
 /// </summary>
 public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
 {
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.PitchAccentModel | TestAssetRequirement.PitchTrainerParityFixtures)]
+    [Trait("Category", "RequiresAssets")]
+    [Trait("AssetScope", "LocalTrainer")]
     public void CSharp_encoder_onnx_logits_decoder_and_latency_match_python_parity_fixtures()
     {
-        var modelDir = TryResolvePitchModelDir();
-        var fixturesPath = TryFindRepoRelativeFile("tools", "PitchAccentModelTrainer", "artifacts", "export", "parity_fixtures.json");
-        if (modelDir is null || fixturesPath is null)
-            return;
+        var modelDir = TestAssetLocator.TryResolvePitchModelDir();
+        var fixturesPath = TestAssetLocator.TryFindRepoRelativeFile("tools", "PitchAccentModelTrainer", "artifacts", "export", "parity_fixtures.json");
+        Assert.True(modelDir is not null && fixturesPath is not null,
+            "Expected staged pitch-accent model and Python parity fixtures.");
 
         using var predictor = OnnxPitchAccentPredictor.CreateOrDisabled(new NullLogger(), modelDir);
         Assert.True(predictor.IsAvailable);
@@ -228,15 +230,17 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
-    public void Real_pipeline_preserves_deterministic_regressions_and_improves_galgame_coverage()
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline | TestAssetRequirement.PitchAccentModel)]
+    [Trait("Category", "RequiresAssets")]
+    [Trait("AssetScope", "LocalTrainer")]
+    public void Real_pipeline_preserves_deterministic_regressions_and_curated_galgame_spot_checks()
     {
-        var unidic = TryResolveUniDic();
-        var jmdict = TryResolveDictionaryAsset("jmdict.db");
-        var pitchDb = TryResolveDictionaryAsset("pitch-accent.db");
-        var modelDir = TryResolvePitchModelDir();
-        if (unidic is null || jmdict is null || pitchDb is null || modelDir is null)
-            return;
+        var unidic = TestAssetLocator.TryResolveUniDic();
+        var jmdict = TestAssetLocator.TryResolveDictionaryAsset("jmdict.db");
+        var pitchDb = TestAssetLocator.TryResolveDictionaryAsset("pitch-accent.db");
+        var modelDir = TestAssetLocator.TryResolvePitchModelDir();
+        Assert.True(unidic is not null && jmdict is not null && pitchDb is not null && modelDir is not null,
+            "Expected UniDic, JMdict, Kanjium pitch-accent DB, and staged pitch-accent model.");
 
         var logger = new NullLogger();
         using var tokenizer = new UniDicTokenizer(logger, unidic);
@@ -303,11 +307,31 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
             }
         }
         output.WriteLine($"Curated Galgame Layer 5 additions ({spotFallbacks.Count}): {string.Join(", ", spotFallbacks)}");
+    }
 
-        // 3. Full 150-line Narcissu public Galgame dialogue sweep.
-        var galgamePath = TryFindRepoRelativeFile("tools", "PitchAccentModelTrainer", "data", "processed", "galgame_eval_150.jsonl");
-        if (galgamePath is null)
-            return;
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline | TestAssetRequirement.PitchAccentModel | TestAssetRequirement.PitchTrainerGalgameEval)]
+    [Trait("Category", "RequiresAssets")]
+    [Trait("AssetScope", "LocalTrainer")]
+    public void Real_pipeline_improves_narcissu_galgame_eval_coverage_without_overwriting_deterministic_layers()
+    {
+        var unidic = TestAssetLocator.TryResolveUniDic();
+        var jmdict = TestAssetLocator.TryResolveDictionaryAsset("jmdict.db");
+        var pitchDb = TestAssetLocator.TryResolveDictionaryAsset("pitch-accent.db");
+        var modelDir = TestAssetLocator.TryResolvePitchModelDir();
+        var galgamePath = TestAssetLocator.TryFindRepoRelativeFile("tools", "PitchAccentModelTrainer", "data", "processed", "galgame_eval_150.jsonl");
+        Assert.True(unidic is not null && jmdict is not null && pitchDb is not null && modelDir is not null && galgamePath is not null,
+            "Expected dictionary pipeline, staged pitch-accent model, and galgame_eval_150.jsonl.");
+
+        var logger = new NullLogger();
+        using var tokenizer = new UniDicTokenizer(logger, unidic);
+        using var predictor = OnnxPitchAccentPredictor.CreateOrDisabled(logger, modelDir);
+        Assert.True(predictor.IsAvailable);
+
+        var jmdictService = new JmdictLookupService(new JmdictSqliteRepository(jmdict, logger));
+        var grouping = new WordGroupingService(tokenizer, new SentenceSegmenter(), new TokenBoundarySpanResolver(jmdictService));
+        var pitchDict = new PitchAccentSqliteRepository(pitchDb, logger);
+        var resolverL4 = new WordPitchResolver(pitchDict, tokenizer);
+        var resolverL5 = new WordPitchResolver(pitchDict, tokenizer, predictor);
 
         var totalWords = 0;
         var resolvedL4 = 0;
@@ -344,13 +368,15 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
         Assert.True(resolvedL5 > resolvedL4, $"Expected Layer 5 to improve Galgame coverage over L4 ({resolvedL4} -> {resolvedL5}).");
     }
 
-    [Fact]
+    [RequiresAssetsFact(TestAssetRequirement.UniDic | TestAssetRequirement.PitchAccentModel)]
+    [Trait("Category", "RequiresAssets")]
+    [Trait("AssetScope", "LocalTrainer")]
     public void Real_onnx_model_resolves_multi_token_galgame_compounds_and_layer5a_fallback_end_to_end()
     {
-        var unidic = TryResolveUniDic();
-        var modelDir = TryResolvePitchModelDir();
-        if (unidic is null || modelDir is null)
-            return;
+        var unidic = TestAssetLocator.TryResolveUniDic();
+        var modelDir = TestAssetLocator.TryResolvePitchModelDir();
+        Assert.True(unidic is not null && modelDir is not null,
+            "Expected UniDic dictionary and staged pitch-accent model.");
 
         var logger = new NullLogger();
         using var tokenizer = new UniDicTokenizer(logger, unidic);
@@ -528,44 +554,7 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
     private static Token DummyToken()
         => new("花", "花", "花", "ハナ", "ハナ", "ハナ", new("名詞", "普通名詞", "", ""), "*", "*", "2", 0, "C3", "*");
 
-    private static string? TryResolvePitchModelDir()
-    {
-        var besideAssembly = Path.Combine(AppContext.BaseDirectory, "Models", "pitch-accent");
-        if (File.Exists(Path.Combine(besideAssembly, "pitch-accent.onnx")))
-            return besideAssembly;
-        var repoDir = TryFindRepoRelativeFile("src", "KotobaSenpai.Platform.Windows", "Models", "pitch-accent", "pitch-accent.onnx");
-        return repoDir is null ? null : Path.GetDirectoryName(repoDir);
-    }
-
-    private static string? TryResolveUniDic()
-    {
-        var env = Environment.GetEnvironmentVariable("KOTOBA_UNIDIC_DIR");
-        if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env))
-            return Path.GetFullPath(env);
-        var localAppData = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "KotobaSenpai", "UniDic", "dicdir");
-        return Directory.Exists(localAppData) ? localAppData : null;
-    }
-
-    private static string? TryResolveDictionaryAsset(string fileName)
-    {
-        var besideAssembly = Path.Combine(AppContext.BaseDirectory, fileName);
-        if (File.Exists(besideAssembly))
-            return besideAssembly;
-        return TryFindRepoRelativeFile("src", "KotobaSenpai.App", "Assets", "Dictionary", fileName);
-    }
-
-    private static string? TryFindRepoRelativeFile(params string[] segments)
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine([dir.FullName, .. segments]);
-            if (File.Exists(candidate))
-                return candidate;
-        }
-        return null;
-    }
+    private static string? TryResolvePitchModelDir() => TestAssetLocator.TryResolvePitchModelDir();
 
     private sealed class NullLogger : ILogger
     {

@@ -1,0 +1,216 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version X.Y.Z (must match Directory.Build.props)'
+        required: false
+        type: string
+      draft:
+        description: 'Create the GitHub Release as a draft'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  release:
+    name: Build, verify, and draft release
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Resolve and validate release version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          [xml]$props = Get-Content -LiteralPath 'Directory.Build.props' -Raw
+          $propsVersion = [string]$props.Project.PropertyGroup.Version
+          if ($env:EVENT_NAME -eq 'push') {
+            if ($env:REF_NAME -notmatch '^v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$') {
+              throw "Release tag '$env:REF_NAME' must match vX.Y.Z."
+            }
+            $version = $Matches[1]
+          }
+          elseif ($env:INPUT_VERSION) {
+            $version = $env:INPUT_VERSION
+          }
+          else {
+            $version = $propsVersion
+          }
+          if ($version -ne $propsVersion) {
+            throw "Release version '$version' does not match Directory.Build.props <Version> '$propsVersion'."
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          $iscc = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed with exit code $LASTEXITCODE." }
+          }
+
+      - name: Prepare pinned offline assets
+        shell: pwsh
+        run: |
+          $unidicZip = ./scripts/Prepare-UniDic.ps1 | Select-Object -Last 1
+          ./scripts/Prepare-Jmdict.ps1
+          ./scripts/Prepare-PitchAccent.ps1
+          ./scripts/Prepare-MeikiOcr.ps1
+          ./scripts/Prepare-PpOcrV5.ps1
+          ./scripts/Prepare-PitchAccentModel.ps1 -Optional
+          $extractRoot = Join-Path $env:RUNNER_TEMP 'ci-unidic-dicdir'
+          if (Test-Path -LiteralPath $extractRoot) { Remove-Item -LiteralPath $extractRoot -Recurse -Force }
+          New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($unidicZip, $extractRoot)
+          $dicrc = Get-ChildItem -LiteralPath $extractRoot -Filter 'dicrc' -File -Recurse -ErrorAction Stop | Select-Object -First 1
+          if (-not $dicrc) { throw "Could not locate UniDic dicrc under $extractRoot." }
+          $modelDir = Join-Path $PWD 'src/KotobaSenpai.Platform.Windows/Models'
+          "KOTOBA_UNIDIC_DIR=$($dicrc.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KOTOBA_MEIKIOCR_MODEL_DIR=$modelDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build and run full test gate
+        shell: pwsh
+        env:
+          KOTOBA_REQUIRE_CI_ASSETS: '1'
+        run: |
+          dotnet build KotobaSenpai.slnx -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/KotobaSenpai.Architecture.Tests/KotobaSenpai.Architecture.Tests.csproj -c Release --no-build --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/KotobaSenpai.Core.Tests/KotobaSenpai.Core.Tests.csproj -c Release --no-build --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/KotobaSenpai.Presentation.Wpf.Tests/KotobaSenpai.Presentation.Wpf.Tests.csproj -c Release --no-build --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj -c Release --no-build --nologo --filter "Category!=InteractiveDesktop"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/KotobaSenpai.Platform.Windows.Tests/KotobaSenpai.Platform.Windows.Tests.csproj -c Release --no-build --nologo --filter "Category!=RequiresAssets"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/KotobaSenpai.Platform.Windows.Tests/KotobaSenpai.Platform.Windows.Tests.csproj -c Release --no-build --nologo `
+            --filter "Category=RequiresAssets&AssetScope!=LocalTrainer" `
+            --logger "trx;LogFileName=release-integration-assets.trx" `
+            --results-directory TestResults --blame-hang --blame-hang-timeout 10m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$trx = Get-Content -LiteralPath 'TestResults/release-integration-assets.trx' -Raw
+          $ns = New-Object System.Xml.XmlNamespaceManager($trx.NameTable)
+          $ns.AddNamespace('t', 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010')
+          $counters = $trx.SelectSingleNode('//t:ResultSummary/t:Counters', $ns)
+          if (-not $counters -or [int]$counters.total -eq 0 -or [int]$counters.executed -eq 0 -or [int]$counters.failed -ne 0 -or [int]$counters.notExecuted -ne 0 -or [int]$counters.passed -ne [int]$counters.total) {
+            throw "Release asset-backed integration suite failed zero-skip verification."
+          }
+
+      - name: Stage signing secrets
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          UPDATE_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY_PEM }}
+          AUTHENTICODE_PFX_BASE64: ${{ secrets.AUTHENTICODE_PFX_BASE64 }}
+          AUTHENTICODE_PFX_PASSWORD: ${{ secrets.AUTHENTICODE_PFX_PASSWORD }}
+        run: |
+          if ($env:UPDATE_SIGNING_PRIVATE_KEY_PEM) {
+            $keyPath = Join-Path $env:RUNNER_TEMP 'kotobasenpai-update-signing.pem'
+            [IO.File]::WriteAllText($keyPath, $env:UPDATE_SIGNING_PRIVATE_KEY_PEM, [Text.UTF8Encoding]::new($false))
+            "STAGED_SIGNING_KEY_PATH=$keyPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          elseif ($env:EVENT_NAME -eq 'push') {
+            throw "Secret UPDATE_SIGNING_PRIVATE_KEY_PEM is required for tag-triggered releases."
+          }
+          if ($env:AUTHENTICODE_PFX_BASE64) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP 'kotobasenpai-authenticode.pfx'
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:AUTHENTICODE_PFX_BASE64))
+            "STAGED_AUTHENTICODE_PFX_PATH=$pfxPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
+      - name: Build and verify installer
+        shell: pwsh
+        env:
+          AUTHENTICODE_PFX_PASSWORD: ${{ secrets.AUTHENTICODE_PFX_PASSWORD }}
+        run: |
+          $argsList = @('-Version', '${{ steps.version.outputs.version }}')
+          if ($env:STAGED_SIGNING_KEY_PATH) {
+            $argsList += @('-SigningKeyPath', $env:STAGED_SIGNING_KEY_PATH)
+          }
+          if ($env:STAGED_AUTHENTICODE_PFX_PATH) {
+            $argsList += @('-AuthenticodeCertificatePath', $env:STAGED_AUTHENTICODE_PFX_PATH)
+            if ($env:AUTHENTICODE_PFX_PASSWORD) {
+              $argsList += @('-AuthenticodeCertificatePassword', $env:AUTHENTICODE_PFX_PASSWORD)
+            }
+          }
+          ./scripts/Build-Installer.ps1 @argsList
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $installerDir = 'artifacts/installer'
+          $version = '${{ steps.version.outputs.version }}'
+          $targets = @(
+            "KotobaSenpai-$version-win-x64-Setup.exe",
+            "KotobaSenpai-$version-win-x64-Setup.exe.sig",
+            'KotobaSenpai-win-x64-Setup.exe'
+          ) | Where-Object { Test-Path -LiteralPath (Join-Path $installerDir $_) -PathType Leaf }
+          $lines = foreach ($name in $targets) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path $installerDir $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $name"
+          }
+          [IO.File]::WriteAllLines((Join-Path $installerDir 'SHA256SUMS.txt'), $lines, [Text.UTF8Encoding]::new($false))
+          Get-Content -LiteralPath (Join-Path $installerDir 'SHA256SUMS.txt')
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.version.outputs.tag }}
+          path: |
+            artifacts/installer/KotobaSenpai-${{ steps.version.outputs.version }}-win-x64-Setup.exe
+            artifacts/installer/KotobaSenpai-${{ steps.version.outputs.version }}-win-x64-Setup.exe.sig
+            artifacts/installer/KotobaSenpai-win-x64-Setup.exe
+            artifacts/installer/SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Create GitHub Release draft
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $tag = '${{ steps.version.outputs.tag }}'
+          $files = @(
+            "artifacts/installer/KotobaSenpai-$version-win-x64-Setup.exe",
+            "artifacts/installer/KotobaSenpai-$version-win-x64-Setup.exe.sig",
+            'artifacts/installer/KotobaSenpai-win-x64-Setup.exe',
+            'artifacts/installer/SHA256SUMS.txt'
+          ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+          gh release create $tag --draft --verify-tag --title $tag --generate-notes @files
+
+      - name: Clean up staged signing secrets
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:STAGED_SIGNING_KEY_PATH, $env:STAGED_AUTHENTICODE_PFX_PATH)) {
+            if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) {
+              Remove-Item -LiteralPath $path -Force
+            }
+          }

@@ -30,8 +30,11 @@ param(
     [string]$UniDicArchive,
     [string]$JmdictDatabase,
     [string]$PitchAccentDatabase,
+    [string]$MeikiDetectModel,
+    [string]$MeikiRecognitionModel,
     [string]$PpOcrV5Model,
     [string]$PpOcrV5Dictionary,
+    [string]$PitchAccentModelDirectory,
     [string]$SigningKeyPath,
     [string]$AuthenticodeCertificatePath,
     [string]$AuthenticodeCertificatePassword,
@@ -168,12 +171,6 @@ $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 if (-not (Test-Path -LiteralPath $project -PathType Leaf)) {
     throw "Application project not found: $project"
 }
-foreach ($model in $requiredModels) {
-    $modelPath = Join-Path $modelsDirectory $model
-    if (-not (Test-Path -LiteralPath $modelPath -PathType Leaf)) {
-        throw "Required OCR model not found: $modelPath"
-    }
-}
 if (-not (Test-Path -LiteralPath $notices -PathType Leaf)) {
     throw "Third-party notices not found: $notices"
 }
@@ -185,10 +182,26 @@ $compiler = Find-InnoSetupCompiler -ExplicitPath $InnoSetupCompiler
 $bundledArchive = & (Join-Path $PSScriptRoot "Prepare-UniDic.ps1") -ArchivePath $UniDicArchive
 $null = & (Join-Path $PSScriptRoot "Prepare-Jmdict.ps1") -DatabasePath $JmdictDatabase
 $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccent.ps1") -DatabasePath $PitchAccentDatabase
+$meikiArguments = @{}
+if ($MeikiDetectModel) { $meikiArguments.DetectModelPath = $MeikiDetectModel }
+if ($MeikiRecognitionModel) { $meikiArguments.RecognitionModelPath = $MeikiRecognitionModel }
+$null = & (Join-Path $PSScriptRoot "Prepare-MeikiOcr.ps1") @meikiArguments
+foreach ($model in $requiredModels) {
+    $modelPath = Join-Path $modelsDirectory $model
+    if (-not (Test-Path -LiteralPath $modelPath -PathType Leaf)) {
+        throw "Required OCR model not found: $modelPath"
+    }
+}
 $ppOcrV5Arguments = @{}
 if ($PpOcrV5Model) { $ppOcrV5Arguments.ModelPath = $PpOcrV5Model }
 if ($PpOcrV5Dictionary) { $ppOcrV5Arguments.DictionaryPath = $PpOcrV5Dictionary }
 $null = & (Join-Path $PSScriptRoot "Prepare-PpOcrV5.ps1") @ppOcrV5Arguments
+if ($PitchAccentModelDirectory) {
+    $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccentModel.ps1") -SourceDirectory $PitchAccentModelDirectory
+}
+else {
+    $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccentModel.ps1") -Optional
+}
 $installerName = "KotobaSenpai-$Version-win-x64-Setup.exe"
 $tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
 $workDirectory = Join-Path $tempRoot ("KotobaSenpai-installer-" + [guid]::NewGuid().ToString("N"))
