@@ -79,6 +79,27 @@ public sealed class PhrasePromptBuilderTests
         Assert.StartsWith("Segment text:", user, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(LlmPromptProfile.AnthropicMessages)]
+    [InlineData(LlmPromptProfile.OpenAiChatCompletions)]
+    [InlineData(LlmPromptProfile.OpenAiResponses)]
+    [InlineData(LlmPromptProfile.GeminiGenerateContent)]
+    [InlineData(LlmPromptProfile.GeminiInteractions)]
+    public void Prompt_explicitly_guides_split_grammar_idiom_and_proper_name_phrase_groups(LlmPromptProfile profile)
+    {
+        var first = _builder.Build(Request(Segment("あ")), profile);
+        var second = _builder.Build(Request(Segment("い")), profile);
+
+        Assert.Contains("Split or correlative grammar patterns", first.SystemPrompt);
+        Assert.Contains("Multi-token idioms, fixed expressions, or grammatical constructions", first.SystemPrompt);
+        Assert.Contains("Multi-token proper names or unmerged compounds", first.SystemPrompt);
+        Assert.Contains("Keep contiguous tokens together in one inner array", first.SystemPrompt);
+        Assert.Contains("use multiple inner arrays only for discontinuous pieces", first.SystemPrompt);
+        Assert.Contains("do not group ordinary subject-verb or modifier-noun pairs", first.SystemPrompt);
+        Assert.DoesNotContain("(`groups` may be empty)", first.SystemPrompt);
+        Assert.Equal(first.SystemPrompt, second.SystemPrompt);
+    }
+
     [Fact]
     public void Prompt_profile_uses_protocol_specific_tool_or_json_instructions()
     {
