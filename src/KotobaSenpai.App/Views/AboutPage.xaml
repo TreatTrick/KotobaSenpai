@@ -96,7 +96,7 @@
           </ScrollViewer>
         </StackPanel>
       </Border>
-      <TextBlock Text="{loc:Loc Key=About_ManualInstall}" Style="{StaticResource Description}"
+      <TextBlock Text="{Binding ManualInstallMessage}" Style="{StaticResource Description}"
                  Visibility="{Binding RequiresManualInstall, Converter={StaticResource BoolToVisibility}}" />
       <TextBlock Text="{loc:Loc Key=About_UpdateHint}" Style="{StaticResource Description}" Margin="0,8,0,0" />
     </StackPanel>

@@ -8,11 +8,20 @@ public interface IAppUpdateSource
         CancellationToken cancellationToken);
 }
 
-public sealed record AppRelease(string Tag, Version Version, string ReleaseNotes, Uri DownloadUri, long Size, string Sha256)
+public sealed record AppRelease(
+    string Tag,
+    Version Version,
+    string ReleaseNotes,
+    Uri DownloadUri,
+    long Size,
+    string Sha256,
+    Uri? SignatureUri = null,
+    long SignatureSize = 0)
 {
     public string InstallerName => $"KotobaSenpai-{Version.ToString(3)}-win-x64-Setup.exe";
+    public string SignatureName => InstallerName + ".sig";
 }
 
 public sealed record AppUpdateProgress(long BytesReceived, long TotalBytes, bool IsVerifying = false);
 
-public sealed record DownloadedAppUpdate(AppRelease Release, string InstallerPath);
+public sealed record DownloadedAppUpdate(AppRelease Release, string InstallerPath, string? SignaturePath = null);

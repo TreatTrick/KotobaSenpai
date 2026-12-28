@@ -1,6 +1,8 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Settings;
 
 namespace KotobaSenpai.Platform.Windows.Settings;
@@ -9,15 +11,22 @@ namespace KotobaSenpai.Platform.Windows.Settings;
 /// File implementation of <see cref="ISettingsService"/>: the single owner of <c>%LocalAppData%/KotobaSenpai/settings.json</c>.
 /// Singleton, loaded into an in-memory <see cref="JsonObject"/> during construction with write-through persistence; unknown fields are preserved
 /// (<c>Language</c>/<c>Theme</c>/<c>MinimumLogLevel</c> coexist without overwriting each other); a missing or corrupt file is treated as an empty object, never throwing.
+/// Sensitive keys (such as <see cref="LlmSettingsKeys.ApiKey"/>) are encrypted at rest with Windows DPAPI (current-user scope),
+/// while legacy plaintext values remain readable and are transparently migrated to ciphertext on startup or the next write.
 /// All reads and writes are serialized through an internal <see cref="lock"/>. Replaces the per-file read logic previously scattered across
 /// <c>LocalAppDataSettingsFile</c> and <c>LogConfiguration</c>.
 /// </summary>
 public sealed class SettingsService : ISettingsService
 {
     private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
+    private static readonly HashSet<string> ProtectedKeys = new(StringComparer.Ordinal)
+    {
+        LlmSettingsKeys.ApiKey,
+    };
 
     private readonly string _filePath;
     private readonly object _gate = new();
+    private readonly ISecretValueProtector _secretProtector;
     private JsonObject _settings;
     private readonly bool _readOnly;
 
@@ -31,10 +40,16 @@ public sealed class SettingsService : ISettingsService
 
     /// <summary><paramref name="filePath"/> is injected so tests can point at a temporary file.</summary>
     public SettingsService(string filePath, bool readOnly = false)
+        : this(filePath, readOnly, WindowsDpapiSecretProtector.Instance) { }
+
+    internal SettingsService(string filePath, bool readOnly, ISecretValueProtector secretProtector)
     {
         _filePath = filePath;
         _readOnly = readOnly;
+        _secretProtector = secretProtector ?? throw new ArgumentNullException(nameof(secretProtector));
         _settings = LoadOrEmpty();
+        if (!_readOnly)
+            MigratePlaintextSecretsOnStartup();
     }
 
     /// <inheritdoc />
@@ -42,18 +57,15 @@ public sealed class SettingsService : ISettingsService
     {
         lock (_gate)
         {
-            if (!_settings.TryGetPropertyValue(key, out JsonNode? node) || node is null)
-                return null;
+            var raw = GetRawStringLocked(key);
+            if (raw is null || raw.Length == 0 || !ProtectedKeys.Contains(key))
+                return raw;
 
-            // When the node is not a string (e.g. a number or object), fall back to null, consistent with the existing preference store's fault-tolerance semantics.
-            try
-            {
-                return node.GetValue<string>();
-            }
-            catch (InvalidOperationException)
-            {
-                return null;
-            }
+            if (_secretProtector.IsProtectedFormat(raw))
+                return _secretProtector.TryUnprotect(key, raw, out var plaintext) ? plaintext : null;
+
+            // Legacy plaintext entry (read-only mode or failed startup migration).
+            return raw;
         }
     }
 
@@ -76,15 +88,79 @@ public sealed class SettingsService : ISettingsService
             if (expected.Any(entry => GetValue(entry.Key) != entry.Value))
                 return false;
             var next = (JsonObject)_settings.DeepClone();
+            MigratePlaintextSecrets(next, excludedKeys: changes.Keys);
             foreach (var (key, value) in changes)
+            {
                 if (value is null)
                     next.Remove(key);
+                else if (ProtectedKeys.Contains(key) && value.Length > 0)
+                    next[key] = _secretProtector.Protect(key, value);
                 else
                     next[key] = value;
+            }
             Save(next);
             _settings = next;
             return true;
         }
+    }
+
+    private string? GetRawStringLocked(string key)
+    {
+        if (!_settings.TryGetPropertyValue(key, out JsonNode? node) || node is null)
+            return null;
+
+        // When the node is not a string (e.g. a number or object), fall back to null, consistent with the existing preference store's fault-tolerance semantics.
+        try
+        {
+            return node.GetValue<string>();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private void MigratePlaintextSecretsOnStartup()
+    {
+        try
+        {
+            var migrated = (JsonObject)_settings.DeepClone();
+            if (!MigratePlaintextSecrets(migrated))
+                return;
+            Save(migrated);
+            _settings = migrated;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            // Keep the legacy plaintext readable in memory; the next successful write will encrypt it.
+        }
+    }
+
+    private bool MigratePlaintextSecrets(JsonObject target, IEnumerable<string>? excludedKeys = null)
+    {
+        HashSet<string>? excluded = excludedKeys is null ? null : new HashSet<string>(excludedKeys, StringComparer.Ordinal);
+        var changed = false;
+        foreach (var key in ProtectedKeys)
+        {
+            if (excluded is not null && excluded.Contains(key))
+                continue;
+            if (!target.TryGetPropertyValue(key, out JsonNode? node) || node is null)
+                continue;
+            string raw;
+            try
+            {
+                raw = node.GetValue<string>();
+            }
+            catch (InvalidOperationException)
+            {
+                continue;
+            }
+            if (raw.Length == 0 || _secretProtector.IsProtectedFormat(raw))
+                continue;
+            target[key] = _secretProtector.Protect(key, raw);
+            changed = true;
+        }
+        return changed;
     }
 
     private JsonObject LoadOrEmpty()

@@ -4,5 +4,6 @@ namespace KotobaSenpai.Core.Updates;
 public interface IAppUpdateInstaller
 {
     bool IsAvailable { get; }
+    bool IsBlockedByElevation => false;
     Task LaunchAsync(DownloadedAppUpdate update, CancellationToken cancellationToken);
 }

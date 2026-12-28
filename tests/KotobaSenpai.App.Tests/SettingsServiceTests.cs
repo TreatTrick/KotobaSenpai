@@ -225,6 +225,139 @@ public sealed class SettingsServiceTests : IDisposable
         Assert.Equal("en", svc.GetValue("Language"));
     }
 
+    private const string DpapiPrefix = "dpapi:v1:";
+
+    [Fact]
+    public void Api_key_is_encrypted_on_disk_with_dpapi_and_round_trips_across_instances()
+    {
+        var path = NewPath();
+        const string secret = "sk-test-secret-value-12345";
+        var svc = new SettingsService(path);
+
+        svc.SetValue(Core.Llm.LlmSettingsKeys.ApiKey, secret);
+
+        var rawJson = File.ReadAllText(path);
+        Assert.DoesNotContain(secret, rawJson, StringComparison.Ordinal);
+        Assert.Contains(DpapiPrefix, rawJson, StringComparison.Ordinal);
+        Assert.Equal(secret, svc.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        Assert.Equal(secret, new SettingsService(path).GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        Assert.Equal(secret, new SettingsService(path, readOnly: true).GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+    }
+
+    [Fact]
+    public void Legacy_plaintext_api_key_is_automatically_migrated_on_startup()
+    {
+        var path = NewPath();
+        const string secret = "sk-legacy-plaintext-key";
+        File.WriteAllText(path, $@"{{""{Core.Llm.LlmSettingsKeys.ApiKey}"":""{secret}"",""Theme"":""Dark""}}");
+
+        var svc = new SettingsService(path);
+
+        Assert.Equal(secret, svc.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        Assert.Equal("Dark", svc.GetValue("Theme"));
+        var rawJson = File.ReadAllText(path);
+        Assert.DoesNotContain(secret, rawJson, StringComparison.Ordinal);
+        Assert.Contains(DpapiPrefix, rawJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Legacy_plaintext_api_key_is_readable_in_read_only_mode_without_modifying_file()
+    {
+        var path = NewPath();
+        const string secret = "sk-readonly-legacy-key";
+        var originalJson = $@"{{""{Core.Llm.LlmSettingsKeys.ApiKey}"":""{secret}""}}";
+        File.WriteAllText(path, originalJson);
+
+        var svc = new SettingsService(path, readOnly: true);
+
+        Assert.Equal(secret, svc.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        Assert.Equal(originalJson, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Legacy_plaintext_api_key_survives_locked_startup_and_migrates_on_next_unrelated_write()
+    {
+        var path = NewPath();
+        const string secret = "sk-locked-legacy-key";
+        File.WriteAllText(path, $@"{{""{Core.Llm.LlmSettingsKeys.ApiKey}"":""{secret}""}}");
+
+        SettingsService svc;
+        using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            svc = new SettingsService(path);
+            Assert.Equal(secret, svc.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+            Assert.Contains(secret, File.ReadAllText(path), StringComparison.Ordinal);
+        }
+
+        svc.SetValue("Theme", "Dark");
+
+        Assert.Equal(secret, svc.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        var rawJson = File.ReadAllText(path);
+        Assert.DoesNotContain(secret, rawJson, StringComparison.Ordinal);
+        Assert.Contains(DpapiPrefix, rawJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Corrupt_protected_api_key_returns_null_without_throwing_and_can_be_overwritten()
+    {
+        var path = NewPath();
+        const string corrupt = DpapiPrefix + "not-valid-ciphertext!!!";
+        File.WriteAllText(path, $@"{{""{Core.Llm.LlmSettingsKeys.ApiKey}"":""{corrupt}""}}");
+
+        var svc = new SettingsService(path);
+
+        Assert.Null(svc.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        svc.SetValue("Theme", "Dark");
+        Assert.Null(svc.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        Assert.Contains(corrupt, File.ReadAllText(path), StringComparison.Ordinal);
+
+        const string replacement = "sk-fresh-replacement";
+        svc.SetValue(Core.Llm.LlmSettingsKeys.ApiKey, replacement);
+        Assert.Equal(replacement, svc.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        Assert.DoesNotContain(replacement, File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.Contains(DpapiPrefix, File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Conditional_batch_update_matches_decrypted_api_key_snapshot()
+    {
+        var path = NewPath();
+        var svc = new SettingsService(path);
+        svc.SetValue(Core.Llm.LlmSettingsKeys.ApiKey, "sk-initial");
+
+        var before = svc.GetSnapshot([Core.Llm.LlmSettingsKeys.ApiKey, Core.Llm.LlmSettingsKeys.Model]);
+        Assert.Equal("sk-initial", before[Core.Llm.LlmSettingsKeys.ApiKey]);
+
+        Assert.True(svc.TryUpdate(before, new Dictionary<string, string?>
+        {
+            [Core.Llm.LlmSettingsKeys.ApiKey] = "sk-updated",
+            [Core.Llm.LlmSettingsKeys.Model] = "model-b",
+        }));
+        Assert.False(svc.TryUpdate(before, new Dictionary<string, string?>
+        {
+            [Core.Llm.LlmSettingsKeys.ApiKey] = "sk-stale",
+        }));
+
+        var reloaded = new SettingsService(path);
+        Assert.Equal("sk-updated", reloaded.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        Assert.Equal("model-b", reloaded.GetValue(Core.Llm.LlmSettingsKeys.Model));
+    }
+
+    [Fact]
+    public void Empty_or_removed_api_key_round_trips_cleanly()
+    {
+        var path = NewPath();
+        var svc = new SettingsService(path);
+        svc.SetValue(Core.Llm.LlmSettingsKeys.ApiKey, "sk-temp");
+
+        svc.SetValue(Core.Llm.LlmSettingsKeys.ApiKey, string.Empty);
+        Assert.Equal(string.Empty, svc.GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+        Assert.DoesNotContain(DpapiPrefix, File.ReadAllText(path), StringComparison.Ordinal);
+
+        svc.SetValue(Core.Llm.LlmSettingsKeys.ApiKey, null);
+        Assert.Null(new SettingsService(path).GetValue(Core.Llm.LlmSettingsKeys.ApiKey));
+    }
+
     public void Dispose()
     {
         foreach (var path in _tempPaths)

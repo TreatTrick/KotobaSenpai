@@ -31,10 +31,68 @@ param(
     [string]$JmdictDatabase,
     [string]$PitchAccentDatabase,
     [string]$PpOcrV5Model,
-    [string]$PpOcrV5Dictionary
+    [string]$PpOcrV5Dictionary,
+    [string]$SigningKeyPath,
+    [string]$AuthenticodeCertificatePath,
+    [string]$AuthenticodeCertificatePassword,
+    [string]$AuthenticodeTimestampUrl = "http://timestamp.digicert.com",
+    [string]$SignToolPath
 )
 
 $ErrorActionPreference = "Stop"
+
+function Find-SignTool {
+    param([string]$ExplicitPath)
+
+    if ($ExplicitPath) {
+        $resolved = (Resolve-Path -LiteralPath $ExplicitPath -ErrorAction Stop).Path
+        if (-not (Test-Path -LiteralPath $resolved -PathType Leaf)) {
+            throw "signtool.exe not found: $resolved"
+        }
+        return $resolved
+    }
+
+    $command = Get-Command "signtool.exe" -ErrorAction SilentlyContinue
+    if ($command) {
+        return $command.Source
+    }
+
+    $kitsRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+    if (Test-Path -LiteralPath $kitsRoot -PathType Container) {
+        $found = Get-ChildItem -LiteralPath $kitsRoot -Filter "signtool.exe" -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName -match '\\x64$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+        if ($found) {
+            return $found
+        }
+    }
+
+    throw "signtool.exe was not found. Install the Windows SDK or pass -SignToolPath."
+}
+
+function Invoke-AuthenticodeSign {
+    param(
+        [Parameter(Mandatory)][string]$ToolPath,
+        [Parameter(Mandatory)][string]$CertificatePath,
+        [string]$CertificatePassword,
+        [Parameter(Mandatory)][string]$TimestampUrl,
+        [Parameter(Mandatory)][string[]]$Targets
+    )
+
+    $signArguments = @("sign", "/fd", "SHA256", "/f", $CertificatePath)
+    if ($CertificatePassword) {
+        $signArguments += @("/p", $CertificatePassword)
+    }
+    if ($TimestampUrl) {
+        $signArguments += @("/tr", $TimestampUrl, "/td", "SHA256")
+    }
+    $signArguments += $Targets
+    & $ToolPath @signArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Authenticode signing failed with exit code $LASTEXITCODE."
+    }
+}
 
 function Find-InnoSetupCompiler {
     param([string]$ExplicitPath)
@@ -207,6 +265,19 @@ try {
     }
     & (Join-Path $script:RepositoryRoot "tests\Check-AgentCli.ps1") -PublishDirectory $publishDirectory
 
+    $resolvedSignTool = $null
+    if ($AuthenticodeCertificatePath) {
+        $resolvedSignTool = Find-SignTool -ExplicitPath $SignToolPath
+        $appExe = Join-Path $publishDirectory "KotobaSenpai.App.exe"
+        $cliExe = Join-Path $publishDirectory "KotobaSenpai.Cli.exe"
+        $signTargets = @($appExe, $cliExe) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+        if ($signTargets.Count -gt 0) {
+            Write-Host "Authenticode-signing published executables..."
+            Invoke-AuthenticodeSign -ToolPath $resolvedSignTool -CertificatePath $AuthenticodeCertificatePath `
+                -CertificatePassword $AuthenticodeCertificatePassword -TimestampUrl $AuthenticodeTimestampUrl -Targets $signTargets
+        }
+    }
+
     Write-Host "Compiling installer..."
     $compilerArguments = @('/Qp', "/DPublishDir=$publishDirectory", "/DNoticesFile=$notices",
         "/DAppIcon=$(Join-Path $script:RepositoryRoot 'src\KotobaSenpai.App\Assets\Branding\app-icon.ico')",
@@ -219,6 +290,20 @@ try {
     $installerPath = Join-Path $OutputDirectory $installerName
     if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
         throw "Inno Setup completed without producing the installer: $installerPath"
+    }
+
+    if ($AuthenticodeCertificatePath) {
+        Write-Host "Authenticode-signing installer..."
+        Invoke-AuthenticodeSign -ToolPath $resolvedSignTool -CertificatePath $AuthenticodeCertificatePath `
+            -CertificatePassword $AuthenticodeCertificatePassword -TimestampUrl $AuthenticodeTimestampUrl -Targets @($installerPath)
+    }
+
+    if ($SigningKeyPath) {
+        & (Join-Path $PSScriptRoot "Sign-UpdatePackage.ps1") `
+            -InstallerPath $installerPath -Version $Version -Tag "v$Version" -PrivateKeyPath $SigningKeyPath
+    }
+    else {
+        Write-Warning "No -SigningKeyPath was supplied; no detached .sig file was generated. Clients with pinned update signing keys will reject unsigned releases."
     }
 
     $installer = Get-Item -LiteralPath $installerPath
