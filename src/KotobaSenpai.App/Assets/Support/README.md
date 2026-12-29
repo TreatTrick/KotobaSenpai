@@ -1,15 +1,21 @@
 # Clutch support assets
 
 Generated from the owner's `Clutch/Mascot/MascotA.heic` and `MascotB.heic`.
-Both sequences have **121 frames, 249 × 560 pixels, 24 fps**. PNGs retain the
-original transparent canvas and frame order; they are not resized website atlases.
-`frames.json` records source hashes, dimensions and counts.
+Both sequences have **121 frames, 249 × 560 pixels, 24 fps**. Frames are stored as
+full-resolution 8-bit palette RGBA PNGs (`libimagequant` 128 colors + `oxipng`) that
+retain the original transparent canvas and frame order; they are not resized website
+atlases. `frames.json` records source hashes, dimensions and counts.
 
 Regenerate from the repository root (development only):
 
 ```powershell
-python -m pip install Pillow pillow-heif
-python scripts/convert-support-assets.py D:/project/Clutch
+uv run --with pillow --with pillow-heif --with imagequant --with pyoxipng python scripts/convert-support-assets.py D:/project/Clutch
+```
+
+Re-optimize the checked-in frames in place:
+
+```powershell
+uv run --with pillow --with imagequant --with pyoxipng python scripts/convert-support-assets.py --optimize-existing
 ```
 
 `happy.png` is the last A frame; `thanks.png` is the first B frame. The three

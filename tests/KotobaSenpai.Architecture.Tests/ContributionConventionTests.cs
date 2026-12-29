@@ -382,6 +382,60 @@ public sealed class ContributionConventionTests
         Assert.True(broken.Count == 0, $"Broken relative links in markdown docs: {string.Join(", ", broken)}");
     }
 
+    [Fact]
+    public void Repository_has_no_orphan_gitlinks_without_gitmodules()
+    {
+        var root = FindRepositoryRoot();
+        var startInfo = new System.Diagnostics.ProcessStartInfo("git")
+        {
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        startInfo.ArgumentList.Add("ls-files");
+        startInfo.ArgumentList.Add("--stage");
+
+        using var process = System.Diagnostics.Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Failed to start git ls-files.");
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, $"git ls-files --stage failed ({process.ExitCode}): {stderr}");
+
+        var gitlinks = stdout.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => line.StartsWith("160000 ", StringComparison.Ordinal))
+            .Select(line =>
+            {
+                var tabIndex = line.IndexOf('\t');
+                return tabIndex >= 0 ? line[(tabIndex + 1)..] : line;
+            })
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+
+        if (gitlinks.Length == 0)
+            return;
+
+        var gitmodulesPath = Path.Combine(root, ".gitmodules");
+        Assert.True(File.Exists(gitmodulesPath),
+            $"Repository contains gitlink entries without a .gitmodules file: {string.Join(", ", gitlinks)}");
+
+        var mappedPaths = File.ReadLines(gitmodulesPath)
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("path", StringComparison.Ordinal))
+            .Select(line =>
+            {
+                var equalsIndex = line.IndexOf('=');
+                return equalsIndex >= 0 ? line[(equalsIndex + 1)..].Trim().Replace('\\', '/') : string.Empty;
+            })
+            .ToHashSet(StringComparer.Ordinal);
+
+        var unmapped = gitlinks.Where(path => !mappedPaths.Contains(path.Replace('\\', '/'))).ToArray();
+        Assert.True(unmapped.Length == 0,
+            $"Every gitlink entry must be declared in .gitmodules: {string.Join(", ", unmapped)}");
+    }
+
     private static List<string> ExtractTopLevelArguments(string source, int openParenEndIndex)
     {
         var args = new List<string>();
