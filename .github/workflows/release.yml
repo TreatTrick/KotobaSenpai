@@ -63,14 +63,30 @@ jobs:
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      - name: Ensure Inno Setup is installed
+      - name: Ensure Inno Setup 7 is installed
         shell: pwsh
         run: |
-          $iscc = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue
-          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe")) {
-            choco install innosetup --no-progress -y
-            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed with exit code $LASTEXITCODE." }
+          $innoDir = Join-Path $env:RUNNER_TEMP 'inno-setup-7'
+          $isccPath = Join-Path $innoDir 'ISCC.exe'
+          $installerExe = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          $expectedSha256 = '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0'
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $installerExe
+          $actualSha256 = (Get-FileHash -LiteralPath $installerExe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "Inno Setup 7.1.1 SHA-256 mismatch: expected $expectedSha256, got $actualSha256."
           }
+          $proc = Start-Process -FilePath $installerExe -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', "/DIR=$innoDir") -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "Inno Setup 7.1.1 installation failed with exit code $($proc.ExitCode)."
+          }
+          if (-not (Test-Path -LiteralPath $isccPath -PathType Leaf)) {
+            throw "ISCC.exe was not found after Inno Setup 7.1.1 installation: $isccPath"
+          }
+          $zhIsl = Join-Path $innoDir 'Languages\ChineseSimplified.isl'
+          if (-not (Test-Path -LiteralPath $zhIsl -PathType Leaf)) {
+            throw "ChineseSimplified.isl was not found in Inno Setup 7.1.1 installation: $zhIsl"
+          }
+          "INNO_SETUP_COMPILER=$isccPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Prepare pinned offline assets
         shell: pwsh
@@ -151,6 +167,9 @@ jobs:
         run: |
           $installerArgs = @{
             Version = '${{ steps.version.outputs.version }}'
+          }
+          if ($env:INNO_SETUP_COMPILER) {
+            $installerArgs.InnoSetupCompiler = $env:INNO_SETUP_COMPILER
           }
           if ($env:STAGED_SIGNING_KEY_PATH) {
             $installerArgs.SigningKeyPath = $env:STAGED_SIGNING_KEY_PATH
