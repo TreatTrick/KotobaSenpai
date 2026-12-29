@@ -316,6 +316,7 @@ public sealed class ContextualHomographReadingTests
         public bool IsAvailable => true;
         public float PhraseConfidenceThreshold => 0.96f;
         public float CompoundConfidenceThreshold => 0.85f;
+        public float GroupCompoundConfidenceThreshold => 0.50f;
         public NeuralSentencePrediction? PredictSentence(IReadOnlyList<Token> tokens) => null;
         public NeuralCompoundPrediction? PredictCompound(IReadOnlyList<Token> tokens) => new(accentPosition, confidence);
     }

@@ -73,7 +73,8 @@ public sealed class PitchAccentEndToEndIntegrationTests
         using var pipeline = CreatePipeline();
 
         Assert.DoesNotContain(pipeline.Analyze("家を三軒見た。"), word => word.Surface == "三軒");
-        Assert.DoesNotContain(pipeline.Analyze("100週間も待てない。"), word => word.Surface == "100週間");
+        Assert.DoesNotContain(pipeline.Analyze("10000週間も待てない。"), word => word.Surface == "10000週間");
+        Assert.DoesNotContain(pipeline.Analyze("0週間は存在しない。"), word => word.Surface == "0週間");
         Assert.DoesNotContain(pipeline.Analyze("1.5週間ほど休む。"), word => word.Surface == "5週間");
         Assert.DoesNotContain(pipeline.Analyze("01週間は番号だ。"), word => word.Surface == "01週間");
 
@@ -484,7 +485,22 @@ public sealed class PitchAccentEndToEndIntegrationTests
     [InlineData("三歳と12歳。", "三歳", "さんさい", 1)]
     [InlineData("三歳と12歳。", "12歳", "じゅうにさい", 3)]
     [InlineData("四階と12階。", "四階", "よんかい", 0)]
-    [InlineData("四階と12階。", "12階", "じゅうにかい", 0)]
+    [InlineData("四階と12階。", "12階", "じゅうにかい", 4)]
+    [InlineData("10円と100円と200円と1000円。", "10円", "じゅうえん", 0)]
+    [InlineData("10円と100円と200円と1000円。", "100円", "ひゃくえん", 0)]
+    [InlineData("10円と100円と200円と1000円。", "200円", "にひゃくえん", 3)]
+    [InlineData("10円と100円と200円と1000円。", "1000円", "せんえん", 0)]
+    [InlineData("14人と24人。", "14人", "じゅうよにん", 3)]
+    [InlineData("14人と24人。", "24人", "にじゅうよにん", 4)]
+    [InlineData("100週間待った。", "100週間", "ひゃくしゅうかん", 3)]
+    [InlineData("何週間と何年生。", "何週間", "なんしゅうかん", 1)]
+    [InlineData("何週間と何年生。", "何年生", "なんねんせい", 0)]
+    [InlineData("10秒と3時と2台と5件と3杯と1番。", "10秒", "じゅうびょう", 1)]
+    [InlineData("10秒と3時と2台と5件と3杯と1番。", "3時", "さんじ", 1)]
+    [InlineData("10秒と3時と2台と5件と3杯と1番。", "2台", "にだい", 1)]
+    [InlineData("10秒と3時と2台と5件と3杯と1番。", "5件", "ごけん", 1)]
+    [InlineData("10秒と3時と2台と5件と3杯と1番。", "3杯", "さんばい", 1)]
+    [InlineData("10秒と3時と2台と5件と3杯と1番。", "1番", "いちばん", 2)]
     [InlineData("十分だった。", "十分", "じゅうぶん", 3)]
     public void Expanded_counters_resolve_reading_and_pitch_end_to_end(
         string sentence, string targetSurface, string expectedReading, int expectedPrimary)

@@ -111,6 +111,7 @@ def export_and_verify(
     compound_cal_metrics: Mapping[str, object],
     compound_test_metrics: Mapping[str, object],
     tokenizer: UniDicTokenizer | None = None,
+    group_compound_confidence_threshold: float | None = None,
 ) -> dict[str, object]:
     """Export ONNX + vocab + config + parity fixtures and benchmark CPU latency."""
     export_dir.mkdir(parents=True, exist_ok=True)
@@ -206,6 +207,12 @@ def export_and_verify(
     vocab_sha = sha256_file(vocab_path)
     onnx_size_mb = onnx_path.stat().st_size / (1024.0 * 1024.0)
 
+    resolved_group_threshold = (
+        min(float(compound_confidence_threshold), 0.50)
+        if group_compound_confidence_threshold is None
+        else float(group_compound_confidence_threshold)
+    )
+
     config_payload = {
         "schema_version": SCHEMA_VERSION,
         "model_file": onnx_path.name,
@@ -219,6 +226,7 @@ def export_and_verify(
         "boundary_threshold": boundary_threshold,
         "phrase_confidence_threshold": phrase_confidence_threshold,
         "compound_confidence_threshold": compound_confidence_threshold,
+        "group_compound_confidence_threshold": round(resolved_group_threshold, 4),
         "max_abs_diff_pytorch_vs_onnx": max_abs_diff,
         "cpu_latency_mean_ms": round(mean_ms, 4),
         "cpu_latency_p95_ms": round(p95_ms, 4),

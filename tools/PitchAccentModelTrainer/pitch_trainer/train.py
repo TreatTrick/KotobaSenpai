@@ -492,6 +492,7 @@ def _write_training_report(
     t_n: float,
     phrase_threshold: float,
     compound_threshold: float,
+    group_compound_threshold: float,
     export_summary: Mapping[str, Any],
     galgame_summary: Mapping[str, Any] | None = None,
 ) -> None:
@@ -531,6 +532,7 @@ def _write_training_report(
             f"- **`nucleus_temperature` ($T_n$)**: `{t_n}`",
             f"- **Selected `phrase_confidence_threshold`** (from `golden_calibration.jsonl`): `{phrase_threshold}`",
             f"- **Selected `compound_confidence_threshold`** (from `kanjium_compounds_cal.jsonl`): `{compound_threshold}`",
+            f"- **Selected `group_compound_confidence_threshold`** (from `kanjium_compounds_cal.jsonl`, target>=0.85): `{group_compound_threshold}`",
             "",
             "### `golden_calibration.jsonl` Coverage vs. Precision (Calibrated)",
             *_format_curve_table(golden_metrics["coverage_precision_curve"]),
@@ -739,6 +741,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     phrase_threshold = select_confidence_threshold(golden_metrics["coverage_precision_curve"], 0.95, 0.98)
     compound_threshold = select_confidence_threshold(comp_cal_metrics["coverage_precision_curve"], 0.95, 0.98)
+    group_compound_threshold = select_confidence_threshold(comp_cal_metrics["coverage_precision_curve"], 0.85, 0.50)
 
     tb, tn = predict_logits(model, jsut_test_rec, vocab, device)
     test_metrics = compute_dataset_metrics(
@@ -774,6 +777,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         boundary_threshold=0.5,
         phrase_confidence_threshold=phrase_threshold,
         compound_confidence_threshold=compound_threshold,
+        group_compound_confidence_threshold=group_compound_threshold,
         test_metrics=test_metrics,
         golden_metrics=golden_metrics,
         compound_cal_metrics=comp_cal_metrics,
@@ -805,6 +809,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         t_n,
         phrase_threshold,
         compound_threshold,
+        group_compound_threshold,
         export_summary,
         galgame_summary=galgame_summary,
     )
@@ -816,7 +821,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"mora={float(test_metrics['mora_pitch_acc']) * 100:.2f}%, "
         f"comp_cal={float(comp_cal_metrics['compound_exact_acc']) * 100:.2f}%, "
         f"comp_test={float(comp_test_metrics['compound_exact_acc']) * 100:.2f}%, "
-        f"T_b={t_b}, T_n={t_n}, th_phrase={phrase_threshold}, th_comp={compound_threshold}, "
+        f"T_b={t_b}, T_n={t_n}, th_phrase={phrase_threshold}, th_comp={compound_threshold}, th_group={group_compound_threshold}, "
         f"onnx_diff={export_summary['max_abs_diff']:.3e}, mean_ms={float(export_summary['mean_ms']):.3f}"
     )
     return 0

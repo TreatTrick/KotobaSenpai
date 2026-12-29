@@ -34,6 +34,8 @@ public interface INeuralPitchPredictor
 
     float CompoundConfidenceThreshold { get; }
 
+    float GroupCompoundConfidenceThreshold => CompoundConfidenceThreshold;
+
     NeuralSentencePrediction? PredictSentence(IReadOnlyList<Token> tokens);
 
     NeuralCompoundPrediction? PredictCompound(IReadOnlyList<Token> tokens);
