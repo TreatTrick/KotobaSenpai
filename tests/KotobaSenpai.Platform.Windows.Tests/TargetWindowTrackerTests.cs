@@ -77,4 +77,109 @@ public sealed class TargetWindowTrackerTests
         tracker.Detach();
         Assert.Null(tracker.Current);
     }
+
+    [Theory]
+    [InlineData(1u)]
+    [InlineData(2u)]
+    [InlineData(4u)]
+    public void Cloaked_windows_are_excluded_from_occlusion(uint cloakedFlags)
+    {
+        var targetBounds = new ScreenRect(0, 0, 800, 600);
+        var candidates = new[]
+        {
+            new WindowOcclusionEvaluator.OcclusionCandidate((nint)2, targetBounds, 0L, IsAuxiliary: false, CloakResult: 0, CloakedFlags: cloakedFlags),
+        };
+
+        var result = WindowOcclusionEvaluator.EvaluateCandidates(targetBounds, candidates);
+
+        Assert.False(result.Occluded);
+        Assert.Equal(0.0, result.Ratio, precision: 10);
+        Assert.Equal(0, result.OccluderCount);
+        Assert.Equal("cloaked", Assert.Single(result.Evaluated).Exclusion);
+    }
+
+    [Fact]
+    public void Uncloaked_and_failed_cloak_queries_still_treat_solid_windows_as_occluders()
+    {
+        var targetBounds = new ScreenRect(0, 0, 800, 600);
+
+        var uncloaked = WindowOcclusionEvaluator.EvaluateCandidates(targetBounds,
+        [
+            new WindowOcclusionEvaluator.OcclusionCandidate((nint)2, targetBounds, 0L, IsAuxiliary: false, CloakResult: 0, CloakedFlags: 0),
+        ]);
+        Assert.Equal(1.0, uncloaked.Ratio, precision: 10);
+        Assert.Equal(1, uncloaked.OccluderCount);
+        Assert.Equal("none", Assert.Single(uncloaked.Evaluated).Exclusion);
+
+        var failedQuery = WindowOcclusionEvaluator.EvaluateCandidates(targetBounds,
+        [
+            new WindowOcclusionEvaluator.OcclusionCandidate((nint)3, targetBounds, 0L, IsAuxiliary: false, CloakResult: -1, CloakedFlags: 1),
+        ]);
+        Assert.Equal(1.0, failedQuery.Ratio, precision: 10);
+        Assert.Equal(1, failedQuery.OccluderCount);
+        Assert.Equal("none", Assert.Single(failedQuery.Evaluated).Exclusion);
+    }
+
+    [Fact]
+    public void Mixed_occlusion_candidates_only_count_solid_uncloaked_non_auxiliary_windows()
+    {
+        var targetBounds = new ScreenRect(0, 0, 800, 600);
+        var smallSolid = new ScreenRect(0, 0, 100, 100);
+        var candidates = new[]
+        {
+            new WindowOcclusionEvaluator.OcclusionCandidate((nint)2, targetBounds, 0L, IsAuxiliary: true, CloakResult: 0, CloakedFlags: 0),
+            new WindowOcclusionEvaluator.OcclusionCandidate((nint)3, targetBounds, 0L, IsAuxiliary: false, CloakResult: 0, CloakedFlags: 2),
+            new WindowOcclusionEvaluator.OcclusionCandidate((nint)4, targetBounds, 0x80020L, IsAuxiliary: false, CloakResult: 0, CloakedFlags: 0),
+            new WindowOcclusionEvaluator.OcclusionCandidate((nint)5, smallSolid, 0L, IsAuxiliary: false, CloakResult: 0, CloakedFlags: 0),
+        };
+
+        var result = WindowOcclusionEvaluator.EvaluateCandidates(targetBounds, candidates);
+
+        Assert.False(result.Occluded);
+        Assert.Equal(1, result.OccluderCount);
+        Assert.Equal(["auxiliary", "cloaked", "layered-click-through", "none"], result.Evaluated.Select(c => c.Exclusion).ToArray());
+    }
+
+    [Fact]
+    public void Is_topmost_style_detects_ws_ex_topmost()
+    {
+        Assert.True(OverlayWindowNativeHost.IsTopmostStyle(WindowNativeMethods.WsExTopmost));
+        Assert.True(OverlayWindowNativeHost.IsTopmostStyle(0x00080008L));
+        Assert.False(OverlayWindowNativeHost.IsTopmostStyle(0L));
+        Assert.False(OverlayWindowNativeHost.IsTopmostStyle(0x00080020L));
+    }
+
+    [Fact]
+    public void Z_order_plan_handles_topmost_promotion_demotion_and_already_ordered_states()
+    {
+        const nint overlay = 100;
+        const nint other = 200;
+
+        Assert.Equal(new OverlayWindowNativeHost.ZOrderPlan(null, nint.Zero, KeepZOrder: true),
+            OverlayWindowNativeHost.ComputeZOrderPlan(overlay, overlayIsTopmost: false, targetIsTopmost: false, targetPrevHandle: overlay));
+
+        Assert.Equal(new OverlayWindowNativeHost.ZOrderPlan(null, WindowNativeMethods.HwndTopMost, KeepZOrder: false),
+            OverlayWindowNativeHost.ComputeZOrderPlan(overlay, overlayIsTopmost: false, targetIsTopmost: true, targetPrevHandle: nint.Zero));
+
+        Assert.Equal(new OverlayWindowNativeHost.ZOrderPlan(null, WindowNativeMethods.HwndTopMost, KeepZOrder: false),
+            OverlayWindowNativeHost.ComputeZOrderPlan(overlay, overlayIsTopmost: true, targetIsTopmost: true, targetPrevHandle: nint.Zero));
+
+        Assert.Equal(new OverlayWindowNativeHost.ZOrderPlan(WindowNativeMethods.HwndTopMost, other, KeepZOrder: false),
+            OverlayWindowNativeHost.ComputeZOrderPlan(overlay, overlayIsTopmost: false, targetIsTopmost: true, targetPrevHandle: other));
+
+        Assert.Equal(new OverlayWindowNativeHost.ZOrderPlan(null, other, KeepZOrder: false),
+            OverlayWindowNativeHost.ComputeZOrderPlan(overlay, overlayIsTopmost: true, targetIsTopmost: true, targetPrevHandle: other));
+
+        Assert.Equal(new OverlayWindowNativeHost.ZOrderPlan(null, nint.Zero, KeepZOrder: true),
+            OverlayWindowNativeHost.ComputeZOrderPlan(overlay, overlayIsTopmost: true, targetIsTopmost: true, targetPrevHandle: overlay));
+
+        Assert.Equal(new OverlayWindowNativeHost.ZOrderPlan(null, WindowNativeMethods.HwndNoTopMost, KeepZOrder: false),
+            OverlayWindowNativeHost.ComputeZOrderPlan(overlay, overlayIsTopmost: true, targetIsTopmost: false, targetPrevHandle: overlay));
+
+        Assert.Equal(new OverlayWindowNativeHost.ZOrderPlan(null, WindowNativeMethods.HwndNoTopMost, KeepZOrder: false),
+            OverlayWindowNativeHost.ComputeZOrderPlan(overlay, overlayIsTopmost: true, targetIsTopmost: false, targetPrevHandle: nint.Zero));
+
+        Assert.Equal(new OverlayWindowNativeHost.ZOrderPlan(WindowNativeMethods.HwndNoTopMost, other, KeepZOrder: false),
+            OverlayWindowNativeHost.ComputeZOrderPlan(overlay, overlayIsTopmost: true, targetIsTopmost: false, targetPrevHandle: other));
+    }
 }

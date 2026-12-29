@@ -8,6 +8,8 @@ internal static class WindowNativeMethods
 {
     public const int GwlStyle = -16;
     public const int GwlExStyle = -20;
+    public const int DwmwaCloaked = 14;
+    public const long WsExTopmost = 0x00000008;
     public const long WsExTransparent = 0x20;
     public const long WsExNoActivate = 0x08000000;
     public const long WsExToolWindow = 0x80;
@@ -15,9 +17,13 @@ internal static class WindowNativeMethods
     public const uint GwHwndNext = 2;
     public const uint GwOwner = 4;
     public const uint SwpNoSize = 0x0001;
+    public const uint SwpNoMove = 0x0002;
     public const uint SwpNoActivate = 0x0010;
     public const uint SwpNoZOrder = 0x0004;
     public const uint SwpShowWindow = 0x0040;
+    public static readonly nint HwndTop = nint.Zero;
+    public static readonly nint HwndTopMost = (nint)(-1);
+    public static readonly nint HwndNoTopMost = (nint)(-2);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     public static extern nint GetWindowLongPtr(nint hWnd, int index);

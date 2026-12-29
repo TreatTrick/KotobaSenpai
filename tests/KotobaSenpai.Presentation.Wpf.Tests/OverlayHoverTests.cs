@@ -84,6 +84,35 @@ public sealed class OverlayHoverTests
         Assert.False(OverlayWindow.HasIdenticalWordLayout(rendered, longer));
     }
 
+    [Theory]
+    [InlineData(1.5, 1.0, 1.5)]
+    [InlineData(null, 1.25, 1.25)]
+    [InlineData(0.0, 1.75, 1.75)]
+    [InlineData(null, 0.0, 1.0)]
+    public void Render_dpi_scale_prefers_target_dpi_and_falls_back_safely(double? targetDpi, double overlayDpi, double expected)
+        => Assert.Equal(expected, OverlayWindow.ResolveRenderDpiScale(targetDpi, overlayDpi), precision: 6);
+
+    [Fact]
+    public void Parses_wm_dpichanged_wparam_and_ignores_unrelated_or_zero_messages()
+    {
+        Assert.True(OverlayWindow.TryParseDpiChangedScale(OverlayWindow.WmDpiChanged, (144 << 16) | 144, out var scale150));
+        Assert.Equal(1.5, scale150, precision: 6);
+
+        Assert.True(OverlayWindow.TryParseDpiChangedScale(OverlayWindow.WmDpiChanged, (120 << 16) | 120, out var scale125));
+        Assert.Equal(1.25, scale125, precision: 6);
+
+        Assert.False(OverlayWindow.TryParseDpiChangedScale(0x0005, (144 << 16) | 144, out _));
+        Assert.False(OverlayWindow.TryParseDpiChangedScale(OverlayWindow.WmDpiChanged, 0, out _));
+    }
+
+    [Theory]
+    [InlineData(1.0, 1.5, true)]
+    [InlineData(1.5, 1.5, false)]
+    [InlineData(1.5, 1.50005, false)]
+    [InlineData(1.0, 0.0, false)]
+    public void Determines_when_dpi_change_requires_overlay_refresh(double rendered, double incoming, bool expected)
+        => Assert.Equal(expected, OverlayWindow.ShouldRefreshForDpiChange(rendered, incoming));
+
     private static Token Token(string surface)
         => new(surface, surface, surface, surface, surface, surface,
             new PartsOfSpeech("助詞", "", "", ""), "", "", "", 0);

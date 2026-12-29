@@ -6,11 +6,25 @@ namespace KotobaSenpai.Platform.Windows.Overlay;
 /// <summary>Owns native input styles, DPI and target-relative placement shared by overlay surfaces.</summary>
 public static class OverlayWindowNativeHost
 {
-    public static double ReadDpiScale(nint handle)
+    internal readonly record struct ZOrderPlan(nint? BandTransitionInsertAfter, nint PositionInsertAfter, bool KeepZOrder);
+
+    public static bool TryReadDpiScale(nint handle, out double scale)
     {
-        var dpi = WindowNativeMethods.GetDpiForWindow(handle);
-        return (dpi == 0 ? 96 : dpi) / 96d;
+        if (handle != nint.Zero)
+        {
+            var dpi = WindowNativeMethods.GetDpiForWindow(handle);
+            if (dpi > 0)
+            {
+                scale = dpi / 96d;
+                return true;
+            }
+        }
+        scale = 1d;
+        return false;
     }
+
+    public static double ReadDpiScale(nint handle)
+        => TryReadDpiScale(handle, out var scale) ? scale : 1d;
 
     public static void ConfigureInput(nint handle, bool clickThrough)
     {
@@ -26,18 +40,57 @@ public static class OverlayWindowNativeHost
 
     public static void PositionAboveTarget(nint handle, WindowTarget target, int edgePaddingPixels = 0, ILogger? logger = null)
     {
-        var insertAfter = WindowNativeMethods.GetWindow(target.Handle, WindowNativeMethods.GwHwndPrev);
-        var flags = WindowNativeMethods.SwpNoActivate | WindowNativeMethods.SwpShowWindow;
-        if (insertAfter == handle)
+        var overlayIsTopmost = IsTopmostStyle(WindowNativeMethods.GetWindowLongPtr(handle, WindowNativeMethods.GwlExStyle).ToInt64());
+        var targetIsTopmost = IsTopmostStyle(WindowNativeMethods.GetWindowLongPtr(target.Handle, WindowNativeMethods.GwlExStyle).ToInt64());
+        var targetPrevHandle = WindowNativeMethods.GetWindow(target.Handle, WindowNativeMethods.GwHwndPrev);
+        var plan = ComputeZOrderPlan(handle, overlayIsTopmost, targetIsTopmost, targetPrevHandle);
+
+        if (plan.BandTransitionInsertAfter is { } bandInsertAfter)
         {
-            insertAfter = nint.Zero;
-            flags |= WindowNativeMethods.SwpNoZOrder;
+            const uint bandFlags = WindowNativeMethods.SwpNoMove | WindowNativeMethods.SwpNoSize | WindowNativeMethods.SwpNoActivate;
+            if (!WindowNativeMethods.SetWindowPos(handle, bandInsertAfter, 0, 0, 0, 0, bandFlags))
+                logger?.LogWarning("[OVERLAY] SetWindowPos band transition failed: hwnd={0}, targetHandle={1}, insertAfter={2}, error={3}.",
+                    handle, target.Handle, bandInsertAfter, System.Runtime.InteropServices.Marshal.GetLastWin32Error());
         }
-        if (!WindowNativeMethods.SetWindowPos(handle, insertAfter,
-            target.Bounds.X - edgePaddingPixels, target.Bounds.Y - edgePaddingPixels, 0, 0,
-            flags | WindowNativeMethods.SwpNoSize))
-            logger?.LogWarning("[OVERLAY] SetWindowPos failed: hwnd={0}, targetHandle={1}, insertAfter={2}, error={3}.",
-                handle, target.Handle, insertAfter, System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+
+        var flags = WindowNativeMethods.SwpNoActivate | WindowNativeMethods.SwpShowWindow | WindowNativeMethods.SwpNoSize;
+        if (plan.KeepZOrder)
+            flags |= WindowNativeMethods.SwpNoZOrder;
+        if (!WindowNativeMethods.SetWindowPos(handle, plan.PositionInsertAfter,
+            target.Bounds.X - edgePaddingPixels, target.Bounds.Y - edgePaddingPixels, 0, 0, flags))
+            logger?.LogWarning("[OVERLAY] SetWindowPos failed: hwnd={0}, targetHandle={1}, insertAfter={2}, targetTopmost={3}, overlayTopmost={4}, error={5}.",
+                handle, target.Handle, plan.PositionInsertAfter, targetIsTopmost, overlayIsTopmost, System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+    }
+
+    internal static bool IsTopmostStyle(long extendedStyle)
+        => (extendedStyle & WindowNativeMethods.WsExTopmost) != 0;
+
+    internal static ZOrderPlan ComputeZOrderPlan(
+        nint overlayHandle,
+        bool overlayIsTopmost,
+        bool targetIsTopmost,
+        nint targetPrevHandle)
+    {
+        if (targetIsTopmost)
+        {
+            if (overlayIsTopmost && targetPrevHandle == overlayHandle)
+                return new ZOrderPlan(null, nint.Zero, KeepZOrder: true);
+            if (targetPrevHandle == nint.Zero || targetPrevHandle == overlayHandle)
+                return new ZOrderPlan(null, WindowNativeMethods.HwndTopMost, KeepZOrder: false);
+            if (!overlayIsTopmost)
+                return new ZOrderPlan(WindowNativeMethods.HwndTopMost, targetPrevHandle, KeepZOrder: false);
+            return new ZOrderPlan(null, targetPrevHandle, KeepZOrder: false);
+        }
+
+        if (!overlayIsTopmost && targetPrevHandle == overlayHandle)
+            return new ZOrderPlan(null, nint.Zero, KeepZOrder: true);
+        if (overlayIsTopmost)
+        {
+            if (targetPrevHandle == nint.Zero || targetPrevHandle == overlayHandle)
+                return new ZOrderPlan(null, WindowNativeMethods.HwndNoTopMost, KeepZOrder: false);
+            return new ZOrderPlan(WindowNativeMethods.HwndNoTopMost, targetPrevHandle, KeepZOrder: false);
+        }
+        return new ZOrderPlan(null, targetPrevHandle, KeepZOrder: false);
     }
 
     public static bool TryGetCursorPosition(out int x, out int y)
