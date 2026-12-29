@@ -5,14 +5,12 @@ using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.Platform.Windows.Capture;
 
-public sealed record WindowPickHover(WindowPickerCandidate? Candidate, int X, int Y);
-
 /// <summary>Owns the native picking thread, hooks and message pump; presentation receives immutable hover observations.</summary>
 public sealed class WindowPickingSession(
     ILogger logger,
     CancellationToken token,
     Func<uint, bool>? requiresElevation = null,
-    IOverlayWindowRegistry? windowRegistry = null)
+    IOverlayWindowRegistry? windowRegistry = null) : IWindowPickingSession
 {
     private const int EscapeHotkeyId = 1;
     private const uint ModNoRepeat = 0x4000;

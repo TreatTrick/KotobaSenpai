@@ -10,7 +10,6 @@ using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Presentation.Wpf.Guidance;
-using KotobaSenpai.Platform.Windows.Overlay;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -27,6 +26,7 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
     private readonly ITargetWindowTracker? _tracker;
     private readonly ITourPresentation? _guidance;
     private readonly IOverlayWindowRegistry? _windowRegistry;
+    private readonly IOverlayNativeHost _nativeHost;
     private readonly RegionSelectionVisuals _visuals;
     private Canvas _canvas => _visuals.Canvas;
     private Button _confirmButton => _visuals.ConfirmButton;
@@ -46,13 +46,15 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
         ITargetWindowTracker? tracker = null,
         ITourPresentation? guidance = null,
         Func<Border, Button, FrameworkElement>? decorateBubble = null,
-        IOverlayWindowRegistry? windowRegistry = null)
+        IOverlayWindowRegistry? windowRegistry = null,
+        IOverlayNativeHost? nativeHost = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _localizer = localizer;
         _tracker = tracker;
         _guidance = guidance;
         _windowRegistry = windowRegistry;
+        _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
         _visuals = new RegionSelectionVisuals(localizer, guidance, decorateBubble);
         _confirmButton.Click += (_, _) => Confirm();
         if (_guidance is not null) _guidance.Changed += OnGuidanceChanged;
@@ -322,13 +324,13 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
     private void PositionAndRedraw()
     {
         var handle = new WindowInteropHelper(this).Handle;
-        var scale = OverlayWindowNativeHost.ReadDpiScale(handle);
+        var scale = _nativeHost.ReadDpiScale(handle);
         if (_scale != scale)
             _drag.End();
         _scale = scale;
         Width = _target!.Bounds.Width / _scale;
         Height = _target.Bounds.Height / _scale;
-        OverlayWindowNativeHost.PositionAboveTarget(handle, _target);
+        _nativeHost.PositionAboveTarget(handle, _target);
         Redraw();
     }
 
@@ -356,7 +358,7 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
     }
 
     private void SetNoActivate()
-        => OverlayWindowNativeHost.ConfigureInput(new WindowInteropHelper(this).Handle, clickThrough: _feedback.IsActive);
+        => _nativeHost.ConfigureInput(new WindowInteropHelper(this).Handle, clickThrough: _feedback.IsActive);
 
     private void SetOwnerHandle()
     {

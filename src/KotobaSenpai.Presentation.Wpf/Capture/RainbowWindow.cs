@@ -3,8 +3,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.TargetWindow;
-using KotobaSenpai.Platform.Windows.Capture;
 using KotobaSenpai.Presentation.Wpf.Overlay;
 
 namespace KotobaSenpai.Presentation.Wpf.Capture;
@@ -20,13 +20,17 @@ internal sealed class RainbowWindow : DesktopOverlayWindow
     private readonly string _defaultHint;
     private readonly Func<WindowTarget, string>? _elevatedHintFormatter;
     private readonly IOverlayWindowRegistry? _windowRegistry;
+    private readonly IWindowPickerNativeHost _pickerHost;
 
     public RainbowWindow(
+        IWindowPickerNativeHost pickerHost,
         string? hint = null,
         Func<WindowTarget, string>? elevatedHintFormatter = null,
-        IOverlayWindowRegistry? windowRegistry = null)
-        : base(windowRegistry)
+        IOverlayWindowRegistry? windowRegistry = null,
+        IOverlayNativeHost? nativeHost = null)
+        : base(windowRegistry, nativeHost)
     {
+        _pickerHost = pickerHost ?? throw new ArgumentNullException(nameof(pickerHost));
         _defaultHint = hint ?? string.Empty;
         _elevatedHintFormatter = elevatedHintFormatter;
         _windowRegistry = windowRegistry;
@@ -60,13 +64,13 @@ internal sealed class RainbowWindow : DesktopOverlayWindow
         {
             try
             {
-                if (!WindowPickerCandidates.HasSameIdentity(handle, selected.ThreadId, selected.ProcessId))
+                if (!_pickerHost.HasSameIdentity(handle, selected.ThreadId, selected.ProcessId))
                 {
                     Close();
                     return;
                 }
                 // Recheck identity even while hidden, so a reused HWND never acquires the old outline.
-                var current = WindowPickerCandidates.ReadCandidate(handle, 0, windowRegistry: _windowRegistry);
+                var current = _pickerHost.ReadCandidate(handle, 0, windowRegistry: _windowRegistry);
                 if (current is null) { Hide(); return; }
                 if (current.ProcessId != selected.ProcessId || current.ThreadId != selected.ThreadId) { Close(); return; }
                 if (!IsVisible || DesktopBounds != desktop)
@@ -112,7 +116,7 @@ internal sealed class RainbowWindow : DesktopOverlayWindow
             _hint.BorderBrush = null;
             _hint.BorderThickness = new Thickness(0);
         }
-        var screen = WindowPickerCandidates.GetWorkAreaAt(x, y, DesktopBounds);
+        var screen = _pickerHost.GetWorkAreaAt(x, y, DesktopBounds);
         var localScreen = FromScreenPixels(new Rect(screen.X, screen.Y, screen.Width, screen.Height));
         _hint.MaxWidth = Math.Max(1, localScreen.Width - 16);
         _hint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

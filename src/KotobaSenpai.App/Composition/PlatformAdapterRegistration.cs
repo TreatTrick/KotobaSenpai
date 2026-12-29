@@ -57,6 +57,8 @@ internal static class PlatformAdapterRegistration
         services.AddScoped<ITargetWindowTracker, WinEventTargetWindowTracker>();
         services.AddSingleton<ISupportWindowHost, Win32SupportWindowHost>();
         services.AddSingleton<IPopupMouseHook, Win32PopupMouseHook>();
+        services.AddSingleton<IOverlayNativeHost>(Win32OverlayNativeHost.Instance);
+        services.AddSingleton<IWindowPickerNativeHost>(Win32WindowPickerNativeHost.Instance);
         services.AddScoped<IAutoRecognitionController>(sp => new AutoRecognitionController(
             sp.GetRequiredService<IWindowFrameCapture>(),
             sp.GetRequiredService<ITargetWindowTracker>(),

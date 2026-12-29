@@ -7,6 +7,7 @@ using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Updates;
@@ -45,7 +46,10 @@ internal static class ViewModelRegistration
             Controls.WindowPreviewFlight.CreateThumbnailFrame,
             sp.GetRequiredService<ITargetWindowTracker>(),
             sp.GetRequiredService<IWindowFrameCapture>(),
-            sp.GetRequiredService<IAppElevationService>()));
+            sp.GetRequiredService<IAppElevationService>())
+        {
+            OverlayHost = sp.GetRequiredService<IOverlayNativeHost>(),
+        });
         services.AddScoped<RecognitionPageViewModel>();
         services.AddScoped<SupportService>();
         services.AddScoped<MainWindowViewModel>();

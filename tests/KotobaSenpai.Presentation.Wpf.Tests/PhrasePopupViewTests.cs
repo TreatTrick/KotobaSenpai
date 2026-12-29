@@ -26,7 +26,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Translation_mouse_gesture_is_consumed_and_toggles_once_without_activation() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var activeBefore = Native.GetActiveWindow();
@@ -62,7 +62,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Hiding_or_replacing_a_pressed_translation_consumes_release_without_toggling() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var anchor = new ScreenRect(100, 100, 100, 30);
@@ -103,7 +103,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Intercepted_wheel_scrolls_only_the_visible_popup() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var activeBefore = Native.GetActiveWindow();
@@ -126,7 +126,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Collapsing_a_translation_above_its_source_does_not_dismiss_at_the_old_button_position() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         Native.GetCursorPos(out var originalCursor);
         try
         {
@@ -156,7 +156,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Translation_opens_above_word_details_and_setting_changes_preserve_the_bound_result() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var word = new WordMeaningView("学校", "がっこう", "Noun", "School", "Word grammar");
@@ -200,7 +200,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Background_defaults_to_thirty_percent_transparency_without_fading_content() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             popup.ShowResult("Phrase", "Meaning", "", new ScreenRect(100, 100, 100, 30));
@@ -221,7 +221,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Background_transparency_changes_preserve_opaque_content(double transparency, double opacity) => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             popup.ShowResult("Phrase", "Meaning", "", new ScreenRect(100, 100, 100, 30));
@@ -244,7 +244,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     {
         var target = new Window { ShowActivated = false, ShowInTaskbar = false, Left = 100, Top = 20, Width = 700, Height = 400 };
         var registry = new OverlayWindowRegistry();
-        var overlay = new OverlayWindow(windowRegistry: registry);
+        var overlay = new OverlayWindow(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             target.Show();
@@ -310,7 +310,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     {
         var target = new Window { ShowActivated = false, ShowInTaskbar = false, Left = 100, Top = 100, Width = 700, Height = 500 };
         var registry = new OverlayWindowRegistry();
-        var overlay = new OverlayWindow(windowRegistry: registry);
+        var overlay = new OverlayWindow(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             target.Show();
@@ -347,7 +347,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Contextual_reading_and_pitch_are_displayed_in_the_word_popup_and_phrase_member_list() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var anchor = new ScreenRect(100, 100, 100, 30);
@@ -383,7 +383,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     [InlineData(true)]
     public Task Display_binds_presentation_data_without_App_resources(bool localized) => RunSta(() =>
     {
-        var popup = new PhrasePopup(localized ? new TestLocalizer() : null);
+        var popup = new PhrasePopup(localized ? new TestLocalizer() : null, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var anchor = new ScreenRect(100, 100, 100, 30);
@@ -442,7 +442,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Known_pitch_is_superscript_and_the_metadata_cards_have_distinct_underlines() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var word = new WordMeaningView("尽きる", "ツキル", "Verb", "Run out", "",
@@ -465,7 +465,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Theme_brush_changes_update_the_existing_popup() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             popup.ShowWordMeaning(new WordMeaningView("Word", "Reading", "Noun", "Meaning", ""), new ScreenRect(100, 100, 100, 30));
@@ -493,7 +493,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Long_headings_can_expand_beyond_the_preferred_reading_column() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             popup.ShowResult(string.Join(" ", Enumerable.Repeat("Wide heading", 12)), "Meaning", "", new ScreenRect(100, 100, 100, 30));
@@ -509,7 +509,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Replacing_short_long_short_content_measures_the_current_templates() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var anchor = new ScreenRect(100, 100, 100, 30);
@@ -549,7 +549,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             Left = 100, Top = 100, Width = 600, Height = 450, Background = Brushes.White,
         };
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         nint handle = 0;
         try
         {
@@ -624,7 +624,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Mouse_entry_between_poll_ticks_enables_the_exit_margin() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             popup.ShowResult("Phrase", "Meaning", "", new ScreenRect(100, 100, 100, 30));
@@ -653,7 +653,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     {
         var target = new Window { ShowActivated = false, ShowInTaskbar = false, Left = 100, Top = 100, Width = 700, Height = 600 };
         var registry = new OverlayWindowRegistry();
-        var overlay = new OverlayWindow(windowRegistry: registry);
+        var overlay = new OverlayWindow(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         nint overlayHandle = 0;
         nint popupHandle = 0;
         try
@@ -741,7 +741,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
     public Task Long_content_has_a_scrollbar_and_accepts_wheel_input_without_activation() => RunSta(() =>
     {
         var registry = new OverlayWindowRegistry();
-        var popup = new PhrasePopup(windowRegistry: registry);
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var anchor = new ScreenRect(100, 100, 100, 30);

@@ -162,6 +162,38 @@ public sealed class CompositionRootTests
         Assert.NotNull(analyzer);
     }
 
+    [Fact]
+    public async Task Shutdown_tracker_cancels_and_drains_in_flight_work_without_surfacing_object_disposed()
+    {
+        using var tracker = new DesktopComposition.ShutdownTracker();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = tracker.RunTrackedAsync<int>(async token =>
+        {
+            started.SetResult();
+            using var _ = token.Register(() => release.TrySetResult());
+            await release.Task;
+            throw new ObjectDisposedException("ServiceProvider");
+        }, CancellationToken.None);
+
+        await started.Task;
+        tracker.CancelAndDrain();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+    }
+
+    [Fact]
+    public void Desktop_composition_dispose_is_idempotent()
+    {
+        var resources = new System.Windows.ResourceDictionary();
+        var composition = DesktopComposition.Create(resources);
+
+        composition.Dispose();
+        composition.Dispose();
+
+        Assert.False(resources.Contains(KotobaSenpai.App.Localization.LocalizationHost.ResourceKey));
+    }
+
     private sealed class StubTokenizer : KotobaSenpai.Core.Tokenization.ITokenizer, KotobaSenpai.Core.Tokenization.IWordPitchLookup
     {
         public IReadOnlyList<KotobaSenpai.Core.Tokenization.Token> Tokenize(string? text) => [];

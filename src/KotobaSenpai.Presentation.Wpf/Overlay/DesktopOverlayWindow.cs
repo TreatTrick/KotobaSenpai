@@ -1,8 +1,8 @@
 using System.Windows;
 using System.Windows.Interop;
 using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.TargetWindow;
-using KotobaSenpai.Platform.Windows.Overlay;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -10,12 +10,14 @@ namespace KotobaSenpai.Presentation.Wpf.Overlay;
 public class DesktopOverlayWindow : Window
 {
     private readonly IOverlayWindowRegistry? _windowRegistry;
+    private readonly IOverlayNativeHost _nativeHost;
     private HwndSource? _hwndSource;
     private bool _positionPending;
 
-    public DesktopOverlayWindow(IOverlayWindowRegistry? windowRegistry = null)
+    public DesktopOverlayWindow(IOverlayWindowRegistry? windowRegistry = null, IOverlayNativeHost? nativeHost = null)
     {
         _windowRegistry = windowRegistry;
+        _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = System.Windows.Media.Brushes.Transparent;
@@ -26,7 +28,7 @@ public class DesktopOverlayWindow : Window
         Topmost = true;
     }
 
-    public static ScreenRect DesktopBounds => DesktopOverlayNativeHost.DesktopBounds;
+    public ScreenRect DesktopBounds => _nativeHost.DesktopBounds;
 
     public void ShowOverDesktop()
     {
@@ -47,7 +49,7 @@ public class DesktopOverlayWindow : Window
     {
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
-        OverlayWindowNativeHost.ConfigureInput(handle, clickThrough: true);
+        _nativeHost.ConfigureInput(handle, clickThrough: true);
         _hwndSource = HwndSource.FromHwnd(handle);
         _hwndSource?.AddHook(OnWindowMessage);
         _windowRegistry?.Register(handle);
@@ -82,6 +84,6 @@ public class DesktopOverlayWindow : Window
     private void PositionOverDesktop()
     {
         if (!IsVisible) return;
-        DesktopOverlayNativeHost.PositionOverDesktop(new WindowInteropHelper(this).Handle);
+        _nativeHost.PositionOverDesktop(new WindowInteropHelper(this).Handle);
     }
 }

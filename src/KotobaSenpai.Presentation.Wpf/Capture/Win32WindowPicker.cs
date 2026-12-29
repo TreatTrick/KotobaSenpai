@@ -1,9 +1,8 @@
 using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.TargetWindow;
-using KotobaSenpai.Platform.Windows;
-using KotobaSenpai.Platform.Windows.Capture;
 
 namespace KotobaSenpai.Presentation.Wpf.Capture;
 
@@ -11,8 +10,12 @@ namespace KotobaSenpai.Presentation.Wpf.Capture;
 public sealed class Win32WindowPicker(
     IStringLocalizer localizer,
     ILogger logger,
+    IWindowPickerNativeHost pickerHost,
+    IOverlayNativeHost overlayHost,
     IOverlayWindowRegistry? windowRegistry = null) : IWindowPicker, IDisposable
 {
+    private readonly IWindowPickerNativeHost _pickerHost = pickerHost ?? throw new ArgumentNullException(nameof(pickerHost));
+    private readonly IOverlayNativeHost _overlayHost = overlayHost ?? throw new ArgumentNullException(nameof(overlayHost));
     private int _active;
     private RainbowWindow? _highlight;
     private nint _highlightTarget;
@@ -28,9 +31,9 @@ public sealed class Win32WindowPicker(
         _highlight?.Close();
         _highlight = null;
         _highlightTarget = 0;
-        if (target is null || WindowPickerCandidates.ReadCandidate(target.Handle, excludedProcessId, windowRegistry: windowRegistry) is not { } candidate) return;
+        if (target is null || _pickerHost.ReadCandidate(target.Handle, excludedProcessId, windowRegistry: windowRegistry) is not { } candidate) return;
         _highlightTarget = target.Handle;
-        var outline = new RainbowWindow(windowRegistry: windowRegistry);
+        var outline = new RainbowWindow(_pickerHost, windowRegistry: windowRegistry, nativeHost: _overlayHost);
         _highlight = outline;
         outline.Closed += (_, _) => { if (ReferenceEquals(_highlight, outline)) _highlight = null; };
         outline.Follow(candidate, logger);
@@ -49,13 +52,15 @@ public sealed class Win32WindowPicker(
             LastBlockedElevatedTarget = null;
             Highlight(null);
             outline = new RainbowWindow(
+                _pickerHost,
                 localizer.Get("WindowPicker_Hint"),
                 target => string.IsNullOrWhiteSpace(target.Title)
                     ? localizer.Get("WindowPicker_ElevatedHintUntitled")
                     : localizer.Get("WindowPicker_ElevatedHint", target.Title),
-                windowRegistry);
+                windowRegistry,
+                _overlayHost);
             outline.ShowOverDesktop();
-            var session = new WindowPickingSession(logger, cancellationToken, windowRegistry: windowRegistry);
+            var session = _pickerHost.CreateSession(logger, cancellationToken, windowRegistry: windowRegistry);
             WindowPickHover? latest = null;
             var updateQueued = 0;
             var finished = 0;
@@ -86,9 +91,9 @@ public sealed class Win32WindowPicker(
             }
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not IUserFacingException)
         {
-            throw new WindowsPlatformException(ErrorCodes.WindowSelectionFailed, "Desktop window picking failed.", exception);
+            throw new WindowSelectionException("Desktop window picking failed.", exception);
         }
         finally
         {

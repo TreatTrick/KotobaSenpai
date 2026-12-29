@@ -4,8 +4,6 @@ using KotobaSenpai.App.Composition;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Resources;
 using KotobaSenpai.Core.Logging;
-using KotobaSenpai.Platform.Windows.Capture;
-using KotobaSenpai.Platform.Windows.Llm;
 
 namespace KotobaSenpai.App;
 
@@ -14,16 +12,13 @@ public partial class App : Application
 {
     private DesktopComposition? _composition;
     private ILogger? _logger;
-    private ConfigurationProcessLock? _settingsLease;
+    private IDisposable? _settingsLease;
     private bool _handlingDispatcherError;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var waitForLock = e.Args.Any(arg =>
-            string.Equals(arg, WindowsAppElevationService.WaitForLockArgument, StringComparison.OrdinalIgnoreCase));
-        _settingsLease = ConfigurationProcessLock.TryAcquire(
-            timeout: waitForLock ? TimeSpan.FromSeconds(8) : TimeSpan.Zero);
+        _settingsLease = DesktopComposition.TryAcquireProcessLock(e.Args);
         if (_settingsLease is null)
         {
             MessageBox.Show(new ResourceManagerStringLocalizer().Get("Agent_AppBusy"), "KotobaSenpai");

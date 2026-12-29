@@ -5,6 +5,7 @@ using KotobaSenpai.App.Guidance.Presentation;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Themes;
 using KotobaSenpai.Core.Localization;
+using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
@@ -23,7 +24,12 @@ internal static class PresentationRegistration
     public static IServiceCollection AddWpfPresentationServices(this IServiceCollection services)
     {
         services.AddSingleton<IUiThread>(_ => new WpfUiThread(Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher));
-        services.AddScoped<IWindowPicker, Win32WindowPicker>();
+        services.AddScoped<IWindowPicker>(sp => new Win32WindowPicker(
+            sp.GetRequiredService<IStringLocalizer>(),
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<IWindowPickerNativeHost>(),
+            sp.GetRequiredService<IOverlayNativeHost>(),
+            sp.GetRequiredService<IOverlayWindowRegistry>()));
         services.AddScoped<WpfOverlayRenderer>();
         services.AddScoped<IOverlayRenderer>(sp => sp.GetRequiredService<WpfOverlayRenderer>());
         services.AddScoped<ContextualGuidance>();
@@ -33,7 +39,8 @@ internal static class PresentationRegistration
             sp.GetRequiredService<ITargetWindowTracker>(),
             new TourPresentation(sp.GetRequiredService<ContextualGuidance>().Region, sp.GetRequiredService<IStringLocalizer>()),
             (bubble, button) => GuidanceLight.DecorateBubble(bubble, button, reactToPointerWhenInactive: true),
-            sp.GetRequiredService<IOverlayWindowRegistry>()));
+            sp.GetRequiredService<IOverlayWindowRegistry>(),
+            sp.GetRequiredService<IOverlayNativeHost>()));
 
         services.AddSingleton<LocalizationHost>();
         services.AddSingleton<ResourceManagerStringLocalizer>();

@@ -4,8 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.TargetWindow;
-using KotobaSenpai.Platform.Windows.Overlay;
 using KotobaSenpai.Presentation.Wpf.Overlay;
 
 namespace KotobaSenpai.App.Controls;
@@ -45,13 +45,14 @@ internal static class WindowPreviewFlight
         return thumbnail;
     }
 
-    internal static async Task PlayAsync(BitmapSource source, ScreenRect start, FrameworkElement destination, CancellationToken cancellationToken)
+    internal static async Task PlayAsync(BitmapSource source, ScreenRect start, FrameworkElement destination, IOverlayNativeHost nativeHost, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(nativeHost);
         if (!SystemParameters.ClientAreaAnimation || !destination.IsVisible || cancellationToken.IsCancellationRequested) return;
         var target = GetDestination(destination, source);
         if (target.IsEmpty || target.Width <= 0 || target.Height <= 0) return;
-        var desktop = DesktopOverlayWindow.DesktopBounds;
-        var surface = new DesktopOverlayWindow();
+        var surface = new DesktopOverlayWindow(nativeHost: nativeHost);
+        var desktop = surface.DesktopBounds;
         var canvas = new Canvas();
         var image = new Image { Source = source, Stretch = Stretch.Uniform };
         canvas.Children.Add(image);
@@ -66,7 +67,7 @@ internal static class WindowPreviewFlight
             try
             {
                 if (cancellationToken.IsCancellationRequested || !destination.IsVisible
-                    || DesktopOverlayWindow.DesktopBounds != desktop || GetDestination(destination, source) != target)
+                    || surface.DesktopBounds != desktop || GetDestination(destination, source) != target)
                 {
                     completed.TrySetResult();
                     return;

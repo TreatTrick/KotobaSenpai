@@ -125,6 +125,37 @@ public sealed class DependencyDirectionTests
         Assert.True(result.IsSuccessful, FormatFailure("Platform.Windows must not depend on App", result));
     }
 
+    [Fact]
+    public void Presentation_ShouldNotDependOn_Platform_Or_App()
+    {
+        var result = Types.InAssembly(typeof(KotobaSenpai.Presentation.Wpf.Overlay.PhrasePopup).Assembly)
+            .ShouldNot().HaveDependencyOnAny("KotobaSenpai.Platform.Windows", "KotobaSenpai.App")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, FormatFailure("Presentation.Wpf must not depend on Platform.Windows or App", result));
+
+        var forbiddenAssemblies = new[]
+        {
+            "KotobaSenpai.Platform.Windows",
+            "Microsoft.ML.OnnxRuntime",
+            "Microsoft.Data.Sqlite",
+            "Vortice.Direct3D11",
+        };
+        var referenced = typeof(KotobaSenpai.Presentation.Wpf.Overlay.PhrasePopup).Assembly.GetReferencedAssemblies();
+        Assert.DoesNotContain(referenced, assembly => forbiddenAssemblies.Contains(assembly.Name));
+    }
+
+    [Fact]
+    public void Only_App_Composition_May_Depend_On_Platform_Windows()
+    {
+        var result = Types.InAssembly(typeof(KotobaSenpai.App.App).Assembly)
+            .That().ResideInNamespaceMatching(@"^KotobaSenpai\.App(?:\.(?!Composition(?:\.|$)).*)?$")
+            .ShouldNot().HaveDependencyOn("KotobaSenpai.Platform.Windows")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, FormatFailure("Only App.Composition may depend on Platform.Windows", result));
+    }
+
     /// <summary>ViewModels depend only on Core ports and application services, not platform or presentation implementations.</summary>
     [Fact]
     public void ViewModels_ShouldNotDependOn_Platform_Presentation_Or_Wpf()

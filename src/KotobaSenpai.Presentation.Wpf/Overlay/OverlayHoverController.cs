@@ -2,7 +2,6 @@ using System.Windows.Threading;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.PhraseAnalysis;
-using KotobaSenpai.Platform.Windows.Overlay;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -11,16 +10,18 @@ internal sealed class OverlayHoverController
 {
     private readonly OverlayAnnotationLayer _annotations;
     private readonly PhrasePopup _phrasePopup;
+    private readonly IOverlayNativeHost _nativeHost;
     private readonly DispatcherTimer _hoverTimer;
     private WordOverlaySession? _session;
     private int _hoverIndex = -1;
     private int _hoveredGroup = -1;
     private IReadOnlyList<int> _hoveredGroupLines = Array.Empty<int>();
 
-    public OverlayHoverController(OverlayAnnotationLayer annotations, PhrasePopup popup)
+    public OverlayHoverController(OverlayAnnotationLayer annotations, PhrasePopup popup, IOverlayNativeHost? nativeHost = null)
     {
         _annotations = annotations;
         _phrasePopup = popup;
+        _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
         _hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         _hoverTimer.Tick += (_, _) => PollHover();
     }
@@ -125,7 +126,7 @@ internal sealed class OverlayHoverController
     /// </summary>
     private void PollHover()
     {
-        if (OverlayWindowNativeHost.TryGetCursorPosition(out var x, out var y))
+        if (_nativeHost.TryGetCursorPosition(out var x, out var y))
             PollHover(x, y);
     }
 

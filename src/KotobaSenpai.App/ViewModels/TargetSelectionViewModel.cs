@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.App.Resources;
+using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Logging;
@@ -23,6 +24,8 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
     private bool _recognitionActive;
     private bool _isSelectingRegion;
     private Func<string> _renderStatus = () => string.Empty;
+
+    internal IOverlayNativeHost? OverlayHost { get; init; }
 
     public TargetSelectionViewModel(IWindowPicker picker, IStringLocalizer localizer,
         IUserMessageResolver messageResolver, ILogger logger, Func<CapturedFrame, CapturedFrame> createPreview,

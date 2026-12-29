@@ -8,7 +8,6 @@ using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
-using KotobaSenpai.Platform.Windows.Overlay;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -19,6 +18,9 @@ namespace KotobaSenpai.Presentation.Wpf.Overlay;
 /// </summary>
 public sealed partial class PhrasePopup : Window
 {
+    private const int WmMouseActivate = 0x0021;
+    private const int WmMouseWheel = 0x020A;
+    private const int MaNoActivate = 3;
     private const double ReadingWidth = 440;
     private const double MinimumWidth = 280;
 
@@ -26,6 +28,7 @@ public sealed partial class PhrasePopup : Window
     private readonly ILogger? _logger;
     private readonly IOverlayWindowRegistry? _windowRegistry;
     private readonly IPopupMouseHook? _mouseHook;
+    private readonly IOverlayNativeHost _nativeHost;
     private readonly PhrasePopupHoverTracker _hoverTracker = new();
     private ScreenRect? _anchor;
     private bool _sentenceTranslationEnabled = true;
@@ -34,7 +37,8 @@ public sealed partial class PhrasePopup : Window
         IStringLocalizer? localizer = null,
         ILogger? logger = null,
         IOverlayWindowRegistry? windowRegistry = null,
-        IPopupMouseHook? mouseHook = null)
+        IPopupMouseHook? mouseHook = null,
+        IOverlayNativeHost? nativeHost = null)
     {
         InitializeComponent();
         ApplyAppearance(OverlayAppearanceSettings.Default);
@@ -50,6 +54,7 @@ public sealed partial class PhrasePopup : Window
         _logger = logger;
         _windowRegistry = windowRegistry;
         _mouseHook = mouseHook;
+        _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
         IsVisibleChanged += (_, _) => UpdateMouseInputHook();
         Closed += (_, _) => ReleaseMouseInputHook();
         SourceInitialized += (_, _) =>
@@ -159,10 +164,10 @@ public sealed partial class PhrasePopup : Window
         if (!IsVisible)
             return false;
         var handle = new WindowInteropHelper(this).Handle;
-        if (!PhrasePopupNativeHost.TryGetWindowBounds(handle, out var bounds))
+        if (!_nativeHost.TryGetWindowBounds(handle, out var bounds))
             return false;
         return _hoverTracker.ShouldRemainOpen(bounds, cursorX, cursorY,
-            PhrasePopupNativeHost.ReadDpiScale(handle), isOverSource);
+            _nativeHost.ReadDpiScale(handle), isOverSource);
     }
 
     private void ShowAndPosition(ScreenRect anchor)
@@ -228,7 +233,7 @@ public sealed partial class PhrasePopup : Window
 
     private void Position(ScreenRect anchor)
     {
-        if (!PhrasePopupNativeHost.TryGetWorkArea(anchor, out var workArea, out var workAreaError))
+        if (!_nativeHost.TryGetWorkArea(anchor, out var workArea, out var workAreaError))
         {
             _logger?.LogWarning("[OVERLAY] Popup monitor work area is unavailable: error={0}.", workAreaError);
             HidePopup();
@@ -240,12 +245,12 @@ public sealed partial class PhrasePopup : Window
         // A move to another monitor may change the popup's DPI and native size once.
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            var dpi = PhrasePopupNativeHost.ReadDpi(handle);
+            var dpi = _nativeHost.ReadDpi(handle);
             var scale = dpi == 0 ? 1 : dpi / 96d;
             MeasureContent(workArea, scale);
             if (!IsVisible)
                 Show();
-            if (!PhrasePopupNativeHost.TryGetWindowBounds(handle, out var window))
+            if (!_nativeHost.TryGetWindowBounds(handle, out var window))
             {
                 _logger?.LogWarning("[OVERLAY] Popup window bounds are unavailable.");
                 HidePopup();
@@ -254,7 +259,7 @@ public sealed partial class PhrasePopup : Window
             var gap = (int)Math.Ceiling(8 * scale);
             var placement = CalculatePlacement(anchor, workArea, window.Width, window.Height, gap);
             Height = placement.Height / scale;
-            if (!PhrasePopupNativeHost.TrySetWindowPosition(handle, placement, out var positionError))
+            if (!_nativeHost.TrySetWindowPosition(handle, placement, out var positionError))
             {
                 _logger?.LogWarning("[OVERLAY] Popup positioning failed: error={0}.", positionError);
                 HidePopup();
@@ -262,7 +267,7 @@ public sealed partial class PhrasePopup : Window
             }
             _logger?.Log(LogLevel.Trace, null, "[OVERLAY] Popup positioned: anchor={0}, workArea={1}, dpi={2}, bounds={3}.",
                 anchor, workArea, dpi, placement);
-            if (PhrasePopupNativeHost.ReadDpi(handle) == dpi)
+            if (_nativeHost.ReadDpi(handle) == dpi)
                 break;
         }
     }
@@ -296,17 +301,17 @@ public sealed partial class PhrasePopup : Window
     private void ConfigureMouseInput()
     {
         var handle = new WindowInteropHelper(this).Handle;
-        OverlayWindowNativeHost.ConfigureInput(handle, clickThrough: false);
+        _nativeHost.ConfigureInput(handle, clickThrough: false);
     }
 
     private nint WindowProc(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
-        if (message == PhrasePopupNativeHost.WmMouseActivate)
+        if (message == WmMouseActivate)
         {
             handled = true;
-            return PhrasePopupNativeHost.MaNoActivate;
+            return MaNoActivate;
         }
-        if (message == PhrasePopupNativeHost.WmMouseWheel)
+        if (message == WmMouseWheel)
         {
             // Route directly to the scroll viewer even though this window never takes keyboard focus.
             var delta = unchecked((short)(wParam.ToInt64() >> 16));

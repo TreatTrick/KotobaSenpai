@@ -7,7 +7,6 @@ using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
-using KotobaSenpai.Platform.Windows.Overlay;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -24,6 +23,7 @@ internal sealed class OverlayWindow : Window
     private readonly ILogger? _logger;
     private readonly IRegionSelector? _regionSelector;
     private readonly IOverlayWindowRegistry? _windowRegistry;
+    private readonly IOverlayNativeHost _nativeHost;
     private WordOverlaySession? _session;
     private WordOverlaySession? _renderedSession;
     private bool _presentationSuspended;
@@ -43,11 +43,13 @@ internal sealed class OverlayWindow : Window
         ILogger? logger = null,
         IRegionSelector? regionSelector = null,
         IOverlayWindowRegistry? windowRegistry = null,
-        IPopupMouseHook? mouseHook = null)
+        IPopupMouseHook? mouseHook = null,
+        IOverlayNativeHost? nativeHost = null)
     {
-        _phrasePopup = new PhrasePopup(localizer, logger, windowRegistry, mouseHook);
-        _hover = new OverlayHoverController(_annotations, _phrasePopup);
-        _diagnostics = new OverlayDiagnostics(logger);
+        _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
+        _phrasePopup = new PhrasePopup(localizer, logger, windowRegistry, mouseHook, _nativeHost);
+        _hover = new OverlayHoverController(_annotations, _phrasePopup, _nativeHost);
+        _diagnostics = new OverlayDiagnostics(logger, _nativeHost);
         _tracker = tracker;
         _logger = logger;
         _regionSelector = regionSelector;
@@ -293,11 +295,11 @@ internal sealed class OverlayWindow : Window
 
         _session = session;
         var handle = new WindowInteropHelper(this).Handle;
-        var initialScale = ResolveRenderDpiScale(ReadTargetDpiScale(session.Target.Handle), OverlayWindowNativeHost.ReadDpiScale(handle));
+        var initialScale = ResolveRenderDpiScale(ReadTargetDpiScale(session.Target.Handle), _nativeHost.ReadDpiScale(handle));
         _edgePaddingPixels = (int)Math.Ceiling(OverlayAppearanceSettings.MaximumOutlineThickness * initialScale);
         // Move onto the target monitor before final DPI read and annotation layout to prevent cross-DPI lag.
         PositionAboveTarget(session.Target);
-        var scale = ResolveRenderDpiScale(ReadTargetDpiScale(session.Target.Handle), OverlayWindowNativeHost.ReadDpiScale(handle));
+        var scale = ResolveRenderDpiScale(ReadTargetDpiScale(session.Target.Handle), _nativeHost.ReadDpiScale(handle));
         var updatedPaddingPixels = (int)Math.Ceiling(OverlayAppearanceSettings.MaximumOutlineThickness * scale);
         if (updatedPaddingPixels != _edgePaddingPixels)
         {
@@ -335,11 +337,11 @@ internal sealed class OverlayWindow : Window
     }
 
     private void PositionAboveTarget(WindowTarget target)
-        => OverlayWindowNativeHost.PositionAboveTarget(new WindowInteropHelper(this).Handle, target, _edgePaddingPixels, _logger);
+        => _nativeHost.PositionAboveTarget(new WindowInteropHelper(this).Handle, target, _edgePaddingPixels, _logger);
 
     private double? ReadTargetDpiScale(nint targetHandle)
     {
-        if (OverlayWindowNativeHost.TryReadDpiScale(targetHandle, out var targetDpi))
+        if (_nativeHost.TryReadDpiScale(targetHandle, out var targetDpi))
             return targetDpi;
         var snapshot = _tracker?.Current;
         return snapshot is not null && snapshot.Handle == targetHandle && snapshot.DpiScale > 0
@@ -394,7 +396,7 @@ internal sealed class OverlayWindow : Window
 
             var handle = new WindowInteropHelper(this).Handle;
             var effectiveScale = ResolveRenderDpiScale(ReadTargetDpiScale(sessionToRender.Target.Handle),
-                OverlayWindowNativeHost.ReadDpiScale(handle));
+                _nativeHost.ReadDpiScale(handle));
             if (!geometryChanged
                 && !ShouldRefreshForDpiChange(_renderedDpiScale, effectiveScale)
                 && !ShouldRefreshForDpiChange(_renderedDpiScale, _pendingDpiScale))
@@ -471,7 +473,7 @@ internal sealed class OverlayWindow : Window
     private void SetClickThrough()
     {
         var handle = new WindowInteropHelper(this).Handle;
-        OverlayWindowNativeHost.ConfigureInput(handle, clickThrough: true);
+        _nativeHost.ConfigureInput(handle, clickThrough: true);
     }
 
     internal static bool RequiresGeometryRender(TargetWindowSnapshot? rendered, TargetWindowSnapshot current, bool isVisible)

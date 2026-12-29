@@ -23,7 +23,12 @@ public sealed class WindowPickerTests
         var target = new Window { Title = "Target", Width = 240, Height = 180, ShowActivated = false, ShowInTaskbar = false };
         var logger = new RecordingLogger();
         var registry = new OverlayWindowRegistry();
-        using var picker = new Win32WindowPicker(new FakeLocalizer(), logger, registry);
+        using var picker = new Win32WindowPicker(
+            new FakeLocalizer(),
+            logger,
+            Win32WindowPickerNativeHost.Instance,
+            Win32OverlayNativeHost.Instance,
+            registry);
         try
         {
             target.Show();
@@ -52,7 +57,10 @@ public sealed class WindowPickerTests
     {
         var target = new Window { Title = "Target", Width = 240, Height = 180, Left = 30, Top = 40, ShowActivated = false, ShowInTaskbar = false };
         var registry = new OverlayWindowRegistry();
-        var outline = new RainbowWindow(windowRegistry: registry);
+        var outline = new RainbowWindow(
+            Win32WindowPickerNativeHost.Instance,
+            windowRegistry: registry,
+            nativeHost: Win32OverlayNativeHost.Instance);
         var logger = new RecordingLogger();
         var closed = false;
         outline.Closed += (_, _) => closed = true;
@@ -137,7 +145,7 @@ public sealed class WindowPickerTests
     {
         var active = Native.GetActiveWindow();
         var registry = new OverlayWindowRegistry();
-        var surface = new DesktopOverlayWindow(registry);
+        var surface = new DesktopOverlayWindow(registry, Win32OverlayNativeHost.Instance);
         nint handle = 0;
         try
         {
@@ -161,8 +169,10 @@ public sealed class WindowPickerTests
     public Task Hovering_an_elevated_candidate_switches_the_outline_and_hint_and_restores_on_normal_windows() => RunSta(() =>
     {
         var surface = new RainbowWindow(
+            Win32WindowPickerNativeHost.Instance,
             "Default hint",
-            target => $"Elevated: {target.Title}");
+            target => $"Elevated: {target.Title}",
+            nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             surface.ShowOverDesktop();

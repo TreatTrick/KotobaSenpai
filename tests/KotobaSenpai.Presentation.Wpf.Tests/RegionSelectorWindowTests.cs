@@ -25,7 +25,7 @@ public sealed class RegionSelectorWindowTests
         var localizer = new FeedbackLocalizer();
         var tracker = new FakeTracker();
         var registry = new OverlayWindowRegistry();
-        var selector = new RegionSelectorWindow(new RecordingSettings(), localizer, tracker, windowRegistry: registry);
+        var selector = new RegionSelectorWindow(new RecordingSettings(), localizer, tracker, windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         Window? target = null;
         nint handle = 0;
         try
@@ -63,7 +63,7 @@ public sealed class RegionSelectorWindowTests
         var (window, target) = CreateTarget();
         var tracker = new FakeTracker();
         var snapshot = tracker.Attach(target);
-        var selector = new RegionSelectorWindow(new RecordingSettings(), tracker: tracker);
+        var selector = new RegionSelectorWindow(new RecordingSettings(), tracker: tracker, nativeHost: Win32OverlayNativeHost.Instance);
         var states = new List<bool>();
         selector.SelectionStateChanged += (_, _) => states.Add(selector.IsSelecting);
         try
@@ -106,7 +106,7 @@ public sealed class RegionSelectorWindowTests
         var (window, target) = CreateTarget();
         var tracker = new FakeTracker();
         var snapshot = tracker.Attach(target);
-        var selector = new RegionSelectorWindow(new RecordingSettings(), tracker: tracker);
+        var selector = new RegionSelectorWindow(new RecordingSettings(), tracker: tracker, nativeHost: Win32OverlayNativeHost.Instance);
         var changes = 0;
         selector.SelectionStateChanged += (_, _) => changes++;
         try
@@ -133,7 +133,7 @@ public sealed class RegionSelectorWindowTests
     {
         var (window, target) = CreateTarget();
         var registry = new OverlayWindowRegistry();
-        var selector = new RegionSelectorWindow(new RecordingSettings(), windowRegistry: registry);
+        var selector = new RegionSelectorWindow(new RecordingSettings(), windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var region = new RecognitionRegion(0.1, 0.2, 0.6, 0.5);
@@ -166,7 +166,7 @@ public sealed class RegionSelectorWindowTests
         var tracker = new FakeTracker();
         var snapshot = tracker.Attach(target);
         var settings = new RecordingSettings();
-        var selector = new RegionSelectorWindow(settings, tracker: tracker);
+        var selector = new RegionSelectorWindow(settings, tracker: tracker, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             selector.Show(target, new RecognitionRegion(0.1, 0.2, 0.6, 0.5));
@@ -214,7 +214,7 @@ public sealed class RegionSelectorWindowTests
         var (window, target) = CreateTarget();
         var settings = new RecordingSettings();
         var registry = new OverlayWindowRegistry();
-        var selector = new RegionSelectorWindow(settings, windowRegistry: registry);
+        var selector = new RegionSelectorWindow(settings, windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             var region = savedRegion ? new RecognitionRegion(0.1, 0.6, 0.8, 0.3) : null;
@@ -266,7 +266,7 @@ public sealed class RegionSelectorWindowTests
     {
         var (window, target) = CreateTarget();
         var registry = new OverlayWindowRegistry();
-        var selector = new RegionSelectorWindow(new RecordingSettings(), windowRegistry: registry);
+        var selector = new RegionSelectorWindow(new RecordingSettings(), windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         var handle = nint.Zero;
         try
         {
@@ -321,7 +321,7 @@ public sealed class RegionSelectorWindowTests
     {
         var (window, target) = CreateTarget();
         var registry = new OverlayWindowRegistry();
-        var selector = new RegionSelectorWindow(new RecordingSettings(), windowRegistry: registry);
+        var selector = new RegionSelectorWindow(new RecordingSettings(), windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             selector.Flash(target);
@@ -358,7 +358,7 @@ public sealed class RegionSelectorWindowTests
         var (window, target) = CreateTarget();
         var tracker = new FakeTracker();
         var initial = tracker.Attach(target);
-        var selector = new RegionSelectorWindow(new RecordingSettings(), tracker: tracker);
+        var selector = new RegionSelectorWindow(new RecordingSettings(), tracker: tracker, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             selector.Flash(target, new RecognitionRegion(0.1, 0.6, 0.8, 0.3));
@@ -395,7 +395,7 @@ public sealed class RegionSelectorWindowTests
     {
         var (window, target) = CreateTarget();
         var localizer = new FeedbackLocalizer();
-        var selector = new RegionSelectorWindow(new RecordingSettings(), localizer);
+        var selector = new RegionSelectorWindow(new RecordingSettings(), localizer, nativeHost: Win32OverlayNativeHost.Instance);
         try
         {
             selector.Flash(target);

@@ -163,7 +163,8 @@ public partial class TargetSelectionView : UserControl
             await Dispatcher.Yield(DispatcherPriority.Loaded);
             if (cancellation.IsCancellationRequested || !IsVisible || _host?.IsActive != true) return;
             UpdateLayout();
-            await WindowPreviewFlight.PlayAsync(source, preview.Bounds, TargetPreviewImage, cancellation.Token);
+            if (_viewModel?.OverlayHost is { } overlayHost)
+                await WindowPreviewFlight.PlayAsync(source, preview.Bounds, TargetPreviewImage, overlayHost, cancellation.Token);
             if (!cancellation.IsCancellationRequested && _viewModel?.SelectionVersion == preview.Version)
             {
                 var transform = (ScaleTransform)TargetPreviewImage.RenderTransform;

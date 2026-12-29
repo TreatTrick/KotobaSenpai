@@ -24,6 +24,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
     private readonly IRegionSelector? _regionSelector;
     private readonly IOverlayWindowRegistry? _windowRegistry;
     private readonly IPopupMouseHook? _mouseHook;
+    private readonly IOverlayNativeHost? _nativeHost;
     private OverlayWindow? _window;
     private bool _disposed;
 
@@ -36,7 +37,8 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
         SentenceTranslationPreferences? sentenceTranslation = null,
         IRegionSelector? regionSelector = null,
         IOverlayWindowRegistry? windowRegistry = null,
-        IPopupMouseHook? mouseHook = null)
+        IPopupMouseHook? mouseHook = null,
+        IOverlayNativeHost? nativeHost = null)
     {
         _uiThread = uiThread ?? throw new ArgumentNullException(nameof(uiThread));
         _localizer = localizer;
@@ -46,6 +48,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
         _regionSelector = regionSelector;
         _windowRegistry = windowRegistry;
         _mouseHook = mouseHook;
+        _nativeHost = nativeHost;
         _sentenceTranslation = sentenceTranslation ?? (settings is null ? null : new SentenceTranslationPreferences(settings));
         if (_sentenceTranslation is not null)
             _sentenceTranslation.Changed += OnSentenceTranslationChanged;
@@ -76,7 +79,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
                 session.PhraseGroups.Count,
                 _tracker is not null,
                 session.Target.Bounds);
-            _window ??= new OverlayWindow(_localizer, _tracker, _logger, _regionSelector, _windowRegistry, _mouseHook);
+            _window ??= new OverlayWindow(_localizer, _tracker, _logger, _regionSelector, _windowRegistry, _mouseHook, _nativeHost);
             _window.SetSentenceTranslationEnabled(_sentenceTranslation?.Enabled ?? true);
             _window.ApplyAppearance(ResolveAppearance());
             _window.Render(session, ResolveFontScale());

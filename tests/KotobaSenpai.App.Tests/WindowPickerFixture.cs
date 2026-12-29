@@ -50,10 +50,15 @@ internal static class WindowPickerFixture
             new WordGroupingService(new Tokenizer(), new SentenceSegmenter(), new SpanResolver()),
             new Renderer(), KotobaSenpai.TestSupport.PhraseAnalysisStub.Create());
         var settings = new Settings();
-        var selection = new TargetSelectionViewModel(new Win32WindowPicker(localizer, logger), localizer,
+        var selection = new TargetSelectionViewModel(
+            new Win32WindowPicker(localizer, logger, Win32WindowPickerNativeHost.Instance, Win32OverlayNativeHost.Instance),
+            localizer,
             new UserMessageResolver(localizer), logger, KotobaSenpai.App.Controls.WindowPreviewFlight.CreateThumbnailFrame, tracker, capture,
-            new WindowsAppElevationService(() => application.Shutdown()));
-        var region = new RegionSelectorWindow(settings, localizer, tracker);
+            new WindowsAppElevationService(() => application.Shutdown()))
+        {
+            OverlayHost = Win32OverlayNativeHost.Instance,
+        };
+        var region = new RegionSelectorWindow(settings, localizer, tracker, nativeHost: Win32OverlayNativeHost.Instance);
         var session = new RecognitionSessionController(workflow, settings, logger: logger);
         var actions = new KotobaSenpai.App.Reading.ReadingActions(selection, session, region, settings, tracker);
         using var vm = new RecognitionPageViewModel(selection, session, actions, region, settings, localizer,

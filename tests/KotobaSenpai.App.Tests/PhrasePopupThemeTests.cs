@@ -23,7 +23,7 @@ public sealed class PhrasePopupThemeTests
         PhrasePopup? popup = null;
         try
         {
-            popup = new PhrasePopup();
+            popup = new PhrasePopup(nativeHost: KotobaSenpai.Platform.Windows.Overlay.Win32OverlayNativeHost.Instance);
             popup.ShowWordMeaning(new WordMeaningView("Word", "", "Noun", "Meaning", ""),
                 new ScreenRect(100, 100, 100, 30));
             var content = popup.DataContext;
