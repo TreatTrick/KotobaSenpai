@@ -9,6 +9,10 @@ TestResults/
 artifacts/
 .artifacts/
 
+# Local scratch / research checkouts and isolated git worktrees
+tmp/
+.worktrees/
+
 # IDE / tools
 .vs/
 .idea/
