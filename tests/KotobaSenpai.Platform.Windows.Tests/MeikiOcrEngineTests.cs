@@ -6,6 +6,7 @@ using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Platform.Windows;
 using KotobaSenpai.Platform.Windows.Ocr;
 using KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
+using Microsoft.ML.OnnxRuntime;
 using System.Drawing;
 
 namespace KotobaSenpai.Platform.Windows.Tests;
@@ -261,6 +262,32 @@ public sealed class MeikiOcrEngineTests
         Assert.Equal(["金額", "頭を垂れる", "踵を返す", "目の当たり", "一週間"], lines.Select(line => line.Text));
         Assert.Equal('一', lines[^1].Chars[0].Char);
         Assert.InRange(lines[^1].Chars[0].X1, 0, 25);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(3, 1)]
+    [InlineData(4, 2)]
+    [InlineData(6, 3)]
+    [InlineData(8, 4)]
+    [InlineData(16, 4)]
+    [InlineData(32, 4)]
+    public void ResolveIntraOpNumThreads_clamps_half_processor_count_between_one_and_four(int processorCount, int expected)
+    {
+        Assert.Equal(expected, MeikiOcrInferenceSession.ResolveIntraOpNumThreads(processorCount));
+    }
+
+    [Fact]
+    public void CreateSessionOptions_enables_all_graph_optimizations_and_caps_cpu_threads()
+    {
+        using var options = MeikiOcrInferenceSession.CreateSessionOptions(8);
+
+        Assert.NotNull(options);
+        Assert.Equal(GraphOptimizationLevel.ORT_ENABLE_ALL, options.GraphOptimizationLevel);
+        Assert.Equal(4, options.IntraOpNumThreads);
+        Assert.Equal(1, options.InterOpNumThreads);
     }
 
     private static string[] Snapshot(IReadOnlyList<MeikiLine> lines)

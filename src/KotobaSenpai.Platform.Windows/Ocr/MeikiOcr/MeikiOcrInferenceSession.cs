@@ -52,10 +52,24 @@ internal sealed class MeikiOcrInferenceSession : IDisposable
         }
     }
 
+    /// <summary>Resolves the intra-op CPU thread count for OCR inference sessions.</summary>
+    internal static int ResolveIntraOpNumThreads(int processorCount) => Math.Clamp(processorCount / 2, 1, 4);
+
+    /// <summary>Creates session options with graph optimization enabled and capped CPU threads.</summary>
+    internal static SessionOptions CreateSessionOptions(int processorCount) => new()
+    {
+        GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+        IntraOpNumThreads = ResolveIntraOpNumThreads(processorCount),
+        InterOpNumThreads = 1,
+    };
+
+    /// <summary>Creates session options for the current machine's processor count.</summary>
+    internal static SessionOptions CreateSessionOptions() => CreateSessionOptions(Environment.ProcessorCount);
+
     /// <summary>Creates a CPU inference session.</summary>
     private static InferenceSession CreateSession(string modelPath)
     {
-        var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
+        using var options = CreateSessionOptions();
         return new InferenceSession(modelPath, options);
     }
 
