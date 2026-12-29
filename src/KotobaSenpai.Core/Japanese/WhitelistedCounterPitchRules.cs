@@ -2,37 +2,91 @@ namespace KotobaSenpai.Core.Japanese;
 
 internal static class WhitelistedCounterPitchRules
 {
-    private sealed record Counter(string Surface, string BaseReading, string[] AcceptedSuffixes);
+    private enum EuphonyKind
+    {
+        None,
+        Sokuon0168,
+        Sokuon018,
+        Hon,
+        Fun,
+        Kai,
+        Hai,
+        Nichi,
+        Nin,
+        Jikan,
+        Ji,
+        En,
+        Nen,
+        Nensei,
+        Sai,
+        Ken,
+    }
 
-    private static readonly Counter[] Counters =
+    private enum AccentKind
+    {
+        PrefixRetract,
+        CounterHead,
+        HeibanUpToTenThenCounterHead,
+        Person,
+        KaiCounter,
+        Day,
+        Yen,
+        Ban,
+    }
+
+    private sealed record CounterSpec(
+        string Surface,
+        string BaseReading,
+        string[] AcceptedSuffixes,
+        EuphonyKind Euphony,
+        AccentKind Accent,
+        int NanAccent,
+        string? NanReadingOverride = null);
+
+    private static readonly CounterSpec[] Counters =
     [
-        new("週間", "しゅうかん", ["しゅうかん"]),
-        new("時間", "じかん", ["じかん"]),
-        new("年生", "ねんせい", ["ねんせい"]),
-        new("ヶ月", "かげつ", ["かげつ"]),
-        new("か月", "かげつ", ["かげつ"]),
-        new("ヵ月", "かげつ", ["かげつ"]),
-        new("カ月", "かげつ", ["かげつ"]),
-        new("箇月", "かげつ", ["かげつ"]),
-        new("曜日", "ようび", ["ようび"]),
-        new("人", "にん", ["にん"]),
-        new("回", "かい", ["かい"]),
-        new("枚", "まい", ["まい"]),
-        new("冊", "さつ", ["さつ"]),
-        new("本", "ほん", ["ほん", "ぽん", "ぼん"]),
-        new("個", "こ", ["こ"]),
+        new("週間", "しゅうかん", ["しゅうかん"], EuphonyKind.Sokuon018, AccentKind.CounterHead, NanAccent: 1),
+        new("時間", "じかん", ["じかん"], EuphonyKind.Jikan, AccentKind.CounterHead, NanAccent: 3),
+        new("年生", "ねんせい", ["ねんせい"], EuphonyKind.Nensei, AccentKind.CounterHead, NanAccent: 0),
+        new("ヶ月", "かげつ", ["かげつ"], EuphonyKind.Sokuon0168, AccentKind.CounterHead, NanAccent: 3),
+        new("か月", "かげつ", ["かげつ"], EuphonyKind.Sokuon0168, AccentKind.CounterHead, NanAccent: 3),
+        new("ヵ月", "かげつ", ["かげつ"], EuphonyKind.Sokuon0168, AccentKind.CounterHead, NanAccent: 3),
+        new("カ月", "かげつ", ["かげつ"], EuphonyKind.Sokuon0168, AccentKind.CounterHead, NanAccent: 3),
+        new("箇月", "かげつ", ["かげつ"], EuphonyKind.Sokuon0168, AccentKind.CounterHead, NanAccent: 3),
+        new("曜日", "ようび", ["ようび"], EuphonyKind.None, AccentKind.CounterHead, NanAccent: 3),
+        new("人", "にん", ["にん"], EuphonyKind.Nin, AccentKind.Person, NanAccent: 1),
+        new("回", "かい", ["かい"], EuphonyKind.Sokuon0168, AccentKind.KaiCounter, NanAccent: 1),
+        new("枚", "まい", ["まい"], EuphonyKind.None, AccentKind.PrefixRetract, NanAccent: 1),
+        new("冊", "さつ", ["さつ"], EuphonyKind.Sokuon018, AccentKind.PrefixRetract, NanAccent: 1),
+        new("本", "ほん", ["ほん", "ぽん", "ぼん"], EuphonyKind.Hon, AccentKind.PrefixRetract, NanAccent: 1, NanReadingOverride: "なんぼん"),
+        new("個", "こ", ["こ"], EuphonyKind.Sokuon0168, AccentKind.PrefixRetract, NanAccent: 1),
         // Restrict 分 to minutes (ふん/ぷん) so 十分(じゅうぶん) and 十二分(じゅうにぶん) stay on dictionary pitch.
-        new("分", "ふん", ["ふん", "ぷん"]),
-        new("円", "えん", ["えん"]),
-        new("年", "ねん", ["ねん"]),
-        new("日", "にち", ["にち"]),
-        new("歳", "さい", ["さい"]),
-        new("才", "さい", ["さい"]),
-        new("階", "かい", ["かい", "がい"]),
+        new("分", "ふん", ["ふん", "ぷん"], EuphonyKind.Fun, AccentKind.PrefixRetract, NanAccent: 1, NanReadingOverride: "なんぷん"),
+        new("円", "えん", ["えん"], EuphonyKind.En, AccentKind.Yen, NanAccent: 1),
+        new("年", "ねん", ["ねん"], EuphonyKind.Nen, AccentKind.PrefixRetract, NanAccent: 1),
+        new("日", "にち", ["にち"], EuphonyKind.Nichi, AccentKind.Day, NanAccent: 1),
+        new("歳", "さい", ["さい"], EuphonyKind.Sai, AccentKind.PrefixRetract, NanAccent: 1),
+        new("才", "さい", ["さい"], EuphonyKind.Sai, AccentKind.PrefixRetract, NanAccent: 1),
+        new("階", "かい", ["かい", "がい"], EuphonyKind.Kai, AccentKind.HeibanUpToTenThenCounterHead, NanAccent: 1, NanReadingOverride: "なんがい"),
+        new("秒", "びょう", ["びょう"], EuphonyKind.None, AccentKind.PrefixRetract, NanAccent: 1),
+        new("時", "じ", ["じ"], EuphonyKind.Ji, AccentKind.PrefixRetract, NanAccent: 1),
+        new("台", "だい", ["だい"], EuphonyKind.None, AccentKind.PrefixRetract, NanAccent: 1),
+        new("件", "けん", ["けん"], EuphonyKind.Ken, AccentKind.PrefixRetract, NanAccent: 1),
+        new("杯", "はい", ["はい", "ぱい", "ばい"], EuphonyKind.Hai, AccentKind.PrefixRetract, NanAccent: 1, NanReadingOverride: "なんばい"),
+        new("番", "ばん", ["ばん"], EuphonyKind.None, AccentKind.Ban, NanAccent: 1),
     ];
 
     private static readonly string[] StandardNumbers =
         ["", "いち", "に", "さん", "よん", "ご", "ろく", "なな", "はち", "きゅう"];
+
+    private static readonly string[] HundredsReadings =
+        ["", "ひゃく", "にひゃく", "さんびゃく", "よんひゃく", "ごひゃく", "ろっぴゃく", "ななひゃく", "はっぴゃく", "きゅうひゃく"];
+
+    private static readonly string[] HundredsSokuonReadings =
+        ["", "ひゃっ", "にひゃっ", "さんびゃっ", "よんひゃっ", "ごひゃっ", "ろっぴゃっ", "ななひゃっ", "はっぴゃっ", "きゅうひゃっ"];
+
+    private static readonly string[] ThousandsReadings =
+        ["", "せん", "にせん", "さんぜん", "よんせん", "ごせん", "ろくせん", "ななせん", "はっせん", "きゅうせん"];
 
     private static readonly Dictionary<int, string> IrregularDayReadings = new()
     {
@@ -53,6 +107,7 @@ internal static class WhitelistedCounterPitchRules
 
     private static readonly Dictionary<string, int> IrregularDayAccents = new()
     {
+        ["いちにち"] = 4,
         ["ついたち"] = 4,
         ["ふつか"] = 0,
         ["みっか"] = 0,
@@ -84,18 +139,18 @@ internal static class WhitelistedCounterPitchRules
         return position is int value && value >= 0 && value <= totalMorae ? value : null;
     }
 
-    private static int? ResolveAccent(Counter counter, bool isNan, int number, string reading)
+    private static int? ResolveAccent(CounterSpec counter, bool isNan, int number, string reading)
     {
-        if (counter.Surface == "人")
+        if (counter.Accent == AccentKind.Person)
         {
             if (reading == "ひとり") return 2;
             if (reading == "ふたり") return 3;
         }
-        else if (counter.Surface == "日" && IrregularDayAccents.TryGetValue(reading, out var dayAccent))
+        else if (counter.Accent == AccentKind.Day && IrregularDayAccents.TryGetValue(reading, out var dayAccent))
         {
             return dayAccent;
         }
-        else if (counter.Surface is "歳" or "才" && reading == "はたち")
+        else if (counter.Euphony == EuphonyKind.Sai && reading == "はたち")
         {
             return 1;
         }
@@ -117,21 +172,27 @@ internal static class WhitelistedCounterPitchRules
             return null;
 
         var units = number % 10;
-        return counter.Surface switch
+        return counter.Accent switch
         {
-            "週間" or "時間" or "年生" or "曜日" => prefixMorae.Count + 1,
-            _ when counter.BaseReading == "かげつ" => prefixMorae.Count + 1,
-            "回" => isNan ? 1 : (number == 2 ? 0 : prefixMorae.Count + 1),
-            "階" => isNan ? 1 : 0,
-            "人" => isNan ? 1
-                : units == 4 ? 0
+            AccentKind.CounterHead => isNan ? counter.NanAccent : prefixMorae.Count + 1,
+            AccentKind.KaiCounter => isNan ? counter.NanAccent : (number == 2 ? 0 : prefixMorae.Count + 1),
+            AccentKind.HeibanUpToTenThenCounterHead => isNan
+                ? counter.NanAccent
+                : (number <= 10 ? 0 : prefixMorae.Count + 1),
+            AccentKind.Person => isNan ? counter.NanAccent
+                : number == 4 ? 0
                 : units is 3 or 5 ? prefixMorae.Count + 1
                 : units == 7 && reading.EndsWith("しちにん", StringComparison.Ordinal) ? prefixMorae.Count + 1
                 : units == 9 && reading.EndsWith("くにん", StringComparison.Ordinal) ? prefixMorae.Count + 1
                 : RetractCounterPrefixAccent(prefixMorae),
-            "日" => isNan ? 1 : RetractCounterPrefixAccent(prefixMorae),
-            "枚" or "冊" or "本" or "個" or "分" or "円" or "年" or "歳" or "才"
-                => RetractCounterPrefixAccent(prefixMorae),
+            AccentKind.Day => isNan ? counter.NanAccent : RetractCounterPrefixAccent(prefixMorae),
+            AccentKind.Yen => isNan ? counter.NanAccent
+                : number is 1 or 10 or 100 or 1000 ? 0
+                : RetractCounterPrefixAccent(prefixMorae),
+            AccentKind.Ban => isNan ? counter.NanAccent
+                : number == 3 ? 0
+                : RetractCounterPrefixAccent(prefixMorae),
+            AccentKind.PrefixRetract => isNan ? counter.NanAccent : RetractCounterPrefixAccent(prefixMorae),
             _ => null,
         };
     }
@@ -156,7 +217,7 @@ internal static class WhitelistedCounterPitchRules
         => mora[^1] is 'う' or 'く' or 'ぐ' or 'す' or 'ず' or 'つ' or 'づ'
             or 'ぬ' or 'ふ' or 'ぶ' or 'ぷ' or 'む' or 'ゆ' or 'ゅ' or 'る';
 
-    private static (Counter Counter, bool IsNan, int Number, string DerivedReading)? Match(string surface)
+    private static (CounterSpec Counter, bool IsNan, int Number, string DerivedReading)? Match(string surface)
     {
         foreach (var counter in Counters)
         {
@@ -165,16 +226,8 @@ internal static class WhitelistedCounterPitchRules
 
             var prefix = surface[..^counter.Surface.Length];
             if (prefix == "何")
-            {
-                var nanReading = counter.Surface switch
-                {
-                    "本" => "なんぼん",
-                    "分" => "なんぷん",
-                    "階" => "なんがい",
-                    _ => "なん" + counter.BaseReading,
-                };
-                return (counter, true, 0, nanReading);
-            }
+                return (counter, true, 0, counter.NanReadingOverride ?? ("なん" + counter.BaseReading));
+
             if (counter.Surface == "曜日")
             {
                 var day = prefix switch
@@ -192,68 +245,130 @@ internal static class WhitelistedCounterPitchRules
         return null;
     }
 
-    private static string DeriveNumericReading(int number, Counter counter)
+    private static string DeriveNumericReading(int number, CounterSpec counter)
     {
-        var tens = number / 10;
-        var units = number % 10;
-        var tensPrefix = tens > 1 ? StandardNumbers[tens] : "";
-        var prefix = tens == 0 ? "" : tensPrefix + "じゅう";
-
-        return counter.Surface switch
+        if (counter.Euphony == EuphonyKind.Nin)
         {
-            "人" => number switch
+            if (number == 1) return "ひとり";
+            if (number == 2) return "ふたり";
+        }
+        else if (counter.Euphony == EuphonyKind.Nichi && IrregularDayReadings.TryGetValue(number, out var irregularDay))
+        {
+            return irregularDay;
+        }
+        else if (counter.Euphony == EuphonyKind.Sai && number == 20)
+        {
+            return "はたち";
+        }
+
+        var thousands = number / 1000;
+        var hundreds = (number / 100) % 10;
+        var tens = (number / 10) % 10;
+        var units = number % 10;
+
+        // Exact multiples of 1000 end in ん, triggering voiced/p-sound sandhi on Hon, Fun, Hai, and Kai.
+        if (number % 1000 == 0)
+        {
+            var thousandPrefix = ThousandsReadings[thousands];
+            var suffix = counter.Euphony switch
             {
-                1 => "ひとり",
-                2 => "ふたり",
-                _ when units == 4 => prefix + "よにん",
-                _ when units == 7 => prefix + "ななにん",
-                _ => prefix + StandardNumbers[units] + "にん",
+                EuphonyKind.Hon => "ぼん",
+                EuphonyKind.Fun => "ぷん",
+                EuphonyKind.Hai => "ばい",
+                EuphonyKind.Kai => "がい",
+                _ => counter.BaseReading,
+            };
+            return thousandPrefix + suffix;
+        }
+
+        // Exact multiples of 100 geminate (ひゃっ) before k-initial and h-initial (-> p) counters, not s-initial counters.
+        if (number % 100 == 0)
+        {
+            var thousandPart = ThousandsReadings[thousands];
+            var sokuonSuffix = counter.Euphony switch
+            {
+                EuphonyKind.Sokuon0168 or EuphonyKind.Ken or EuphonyKind.Kai
+                    => counter.BaseReading,
+                EuphonyKind.Hon => "ぽん",
+                EuphonyKind.Fun => "ぷん",
+                EuphonyKind.Hai => "ぱい",
+                _ => null,
+            };
+            return sokuonSuffix is not null
+                ? thousandPart + HundredsSokuonReadings[hundreds] + sokuonSuffix
+                : thousandPart + HundredsReadings[hundreds] + counter.BaseReading;
+        }
+
+        var higherPrefix = ThousandsReadings[thousands] + HundredsReadings[hundreds];
+        var tensStem = tens switch
+        {
+            0 => string.Empty,
+            1 => string.Empty,
+            _ => StandardNumbers[tens],
+        };
+        var tensPrefix = tens == 0 ? higherPrefix : higherPrefix + tensStem + "じゅう";
+
+        return counter.Euphony switch
+        {
+            EuphonyKind.Nin => units switch
+            {
+                4 => tensPrefix + "よにん",
+                7 => tensPrefix + "ななにん",
+                _ => tensPrefix + StandardNumbers[units] + "にん",
             },
-            "回" => (units is 0 or 1 or 6 or 8 ? Sokuon() : prefix + StandardNumbers[units]) + "かい",
-            "枚" => prefix + StandardNumbers[units] + "まい",
-            "冊" => (units is 0 or 1 or 8 ? Sokuon() : prefix + StandardNumbers[units]) + "さつ",
-            "本" => units switch
+            EuphonyKind.Sokuon0168 => (units is 0 or 1 or 6 or 8 ? Sokuon() : tensPrefix + StandardNumbers[units]) + counter.BaseReading,
+            EuphonyKind.Sokuon018 or EuphonyKind.Sai => (units is 0 or 1 or 8 ? Sokuon() : tensPrefix + StandardNumbers[units]) + counter.BaseReading,
+            EuphonyKind.Ken => (units is 0 or 1 or 6 or 8 ? Sokuon() : tensPrefix + StandardNumbers[units]) + "けん",
+            EuphonyKind.Hon => units switch
             {
                 0 or 1 or 6 or 8 => Sokuon() + "ぽん",
-                3 => prefix + "さんぼん",
-                _ => prefix + StandardNumbers[units] + "ほん",
+                3 => tensPrefix + "さんぼん",
+                _ => tensPrefix + StandardNumbers[units] + "ほん",
             },
-            "個" => (units is 0 or 1 or 6 or 8 ? Sokuon() : prefix + StandardNumbers[units]) + "こ",
-            "分" => units switch
+            EuphonyKind.Hai => units switch
+            {
+                0 or 1 or 6 or 8 => Sokuon() + "ぱい",
+                3 => tensPrefix + "さんばい",
+                _ => tensPrefix + StandardNumbers[units] + "はい",
+            },
+            EuphonyKind.Fun => units switch
             {
                 0 or 1 or 6 or 8 => Sokuon() + "ぷん",
-                3 or 4 => prefix + StandardNumbers[units] + "ぷん",
-                _ => prefix + StandardNumbers[units] + "ふん",
+                3 or 4 => tensPrefix + StandardNumbers[units] + "ぷん",
+                _ => tensPrefix + StandardNumbers[units] + "ふん",
             },
-            "円" => prefix + (units == 4 ? "よえん" : StandardNumbers[units] + "えん"),
-            "年" => prefix + (units == 4 ? "よねん" : StandardNumbers[units] + "ねん"),
-            "日" => IrregularDayReadings.TryGetValue(number, out var irregularDay)
-                ? irregularDay
-                : prefix + StandardNumbers[units] + "にち",
-            "歳" or "才" => number == 20
-                ? "はたち"
-                : (units is 0 or 1 or 8 ? Sokuon() : prefix + StandardNumbers[units]) + "さい",
-            "階" => units switch
+            EuphonyKind.Kai => units switch
             {
                 0 or 1 or 6 or 8 => Sokuon() + "かい",
-                3 => prefix + "さんがい",
-                _ => prefix + StandardNumbers[units] + "かい",
+                3 => tensPrefix + "さんがい",
+                _ => tensPrefix + StandardNumbers[units] + "かい",
             },
-            "週間" => (units is 0 or 1 or 8 ? Sokuon() : prefix + StandardNumbers[units]) + counter.BaseReading,
-            "時間" => (units switch { 4 => prefix + "よ", 7 => prefix + "しち", 9 => prefix + "く", _ => prefix + StandardNumbers[units] })
-                + counter.BaseReading,
-            "年生" => (units == 4 ? prefix + "よ" : prefix + StandardNumbers[units]) + counter.BaseReading,
-            _ when counter.BaseReading == "かげつ"
-                => (units is 0 or 1 or 6 or 8 ? Sokuon() : prefix + StandardNumbers[units]) + counter.BaseReading,
-            _ => prefix + StandardNumbers[units] + counter.BaseReading,
+            EuphonyKind.En => tensPrefix + (units == 4 ? "よえん" : StandardNumbers[units] + "えん"),
+            EuphonyKind.Nen => tensPrefix + (units == 4 ? "よねん" : StandardNumbers[units] + "ねん"),
+            EuphonyKind.Nensei => tensPrefix + (units == 4 ? "よねんせい" : StandardNumbers[units] + "ねんせい"),
+            EuphonyKind.Jikan => tensPrefix + (units switch
+            {
+                4 => "よ",
+                7 => "しち",
+                9 => "く",
+                _ => StandardNumbers[units],
+            }) + "じかん",
+            EuphonyKind.Ji => tensPrefix + (units switch
+            {
+                4 => "よ",
+                7 => "しち",
+                9 => "く",
+                _ => StandardNumbers[units],
+            }) + "じ",
+            _ => tensPrefix + StandardNumbers[units] + counter.BaseReading,
         };
 
         string Sokuon() => units switch
         {
-            0 => tensPrefix + "じゅっ",
-            1 => prefix + "いっ",
-            6 => prefix + "ろっ",
-            _ => prefix + "はっ",
+            0 => higherPrefix + tensStem + "じゅっ",
+            1 => tensPrefix + "いっ",
+            6 => tensPrefix + "ろっ",
+            _ => tensPrefix + "はっ",
         };
     }
 }

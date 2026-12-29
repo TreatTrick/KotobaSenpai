@@ -13,9 +13,6 @@ public readonly record struct ProsodyPhraseGroupHint(string SegmentId, int Start
 /// </summary>
 internal static class LlmPhraseGroupPitchResolver
 {
-    // Lower confidence floor than local unguided compound fallback because the LLM already confirmed the group boundary.
-    internal const float GroupCompoundConfidenceThreshold = 0.30f;
-
     public static void ApplyTo(
         GroupedWord[] words,
         IReadOnlyList<ProsodyPhraseGroupHint> hints,
@@ -300,7 +297,7 @@ internal static class LlmPhraseGroupPitchResolver
             var prediction = predictor.PredictCompound(effectiveTokens);
             if (prediction is not null
                 && float.IsFinite(prediction.Confidence)
-                && prediction.Confidence >= GroupCompoundConfidenceThreshold
+                && prediction.Confidence >= predictor.GroupCompoundConfidenceThreshold
                 && prediction.AccentPosition >= 0
                 && prediction.AccentPosition <= moraCount)
             {

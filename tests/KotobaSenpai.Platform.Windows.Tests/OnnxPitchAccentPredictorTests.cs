@@ -221,6 +221,9 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
                 Assert.False(real.IsAvailable);
                 Assert.Null(real.PredictSentence([DummyToken()]));
                 Assert.Null(real.PredictCompound([DummyToken(), DummyToken()]));
+
+                // Optional group_compound_confidence_threshold: valid override, fallback when omitted, and invalid rejection.
+                VerifyGroupThresholdConfigBehavior(tempRoot, modelDir);
             }
         }
         finally
@@ -228,6 +231,53 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    private static void VerifyGroupThresholdConfigBehavior(string tempRoot, string sourceModelDir)
+    {
+        var baseConfigJson = File.ReadAllText(Path.Combine(sourceModelDir, "model_config.json"));
+        var baseNode = System.Text.Json.Nodes.JsonNode.Parse(baseConfigJson)!.AsObject();
+        var expectedCompound = (float)baseNode["compound_confidence_threshold"]!.GetValue<double>();
+
+        // 1. Omitted -> falls back to the legacy v1 85%-precision calibration point capped by compound_confidence_threshold.
+        var omittedDir = Path.Combine(tempRoot, "group-omitted");
+        CopyModelFiles(sourceModelDir, omittedDir);
+        baseNode.Remove("group_compound_confidence_threshold");
+        File.WriteAllText(Path.Combine(omittedDir, "model_config.json"), baseNode.ToJsonString());
+        using (var omitted = OnnxPitchAccentPredictor.CreateOrDisabled(new NullLogger(), omittedDir))
+        {
+            Assert.True(omitted.IsAvailable);
+            Assert.Equal(MathF.Min(expectedCompound, 0.50f), omitted.GroupCompoundConfidenceThreshold);
+        }
+
+        // 2. Valid explicit value -> honored.
+        var explicitDir = Path.Combine(tempRoot, "group-explicit");
+        CopyModelFiles(sourceModelDir, explicitDir);
+        baseNode["group_compound_confidence_threshold"] = 0.70;
+        File.WriteAllText(Path.Combine(explicitDir, "model_config.json"), baseNode.ToJsonString());
+        using (var explicitPredictor = OnnxPitchAccentPredictor.CreateOrDisabled(new NullLogger(), explicitDir))
+        {
+            Assert.True(explicitPredictor.IsAvailable);
+            Assert.Equal(0.70f, explicitPredictor.GroupCompoundConfidenceThreshold);
+        }
+
+        // 3. Out-of-range values (<= 0 or > 1) -> fail closed.
+        foreach (var badValue in new[] { 0.0, -0.2, 1.5 })
+        {
+            var badDir = Path.Combine(tempRoot, $"group-bad-{badValue}");
+            CopyModelFiles(sourceModelDir, badDir);
+            baseNode["group_compound_confidence_threshold"] = badValue;
+            File.WriteAllText(Path.Combine(badDir, "model_config.json"), baseNode.ToJsonString());
+            using var bad = OnnxPitchAccentPredictor.CreateOrDisabled(new NullLogger(), badDir);
+            Assert.False(bad.IsAvailable);
+        }
+    }
+
+    private static void CopyModelFiles(string sourceDir, string destinationDir)
+    {
+        Directory.CreateDirectory(destinationDir);
+        File.Copy(Path.Combine(sourceDir, "pitch-accent.onnx"), Path.Combine(destinationDir, "pitch-accent.onnx"));
+        File.Copy(Path.Combine(sourceDir, "vocab.json"), Path.Combine(destinationDir, "vocab.json"));
     }
 
     [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline | TestAssetRequirement.PitchAccentModel)]

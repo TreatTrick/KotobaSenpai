@@ -482,9 +482,12 @@ internal static class MorphologicalPitchRules
                 return 0;
 
             case FunctionKind.F6:
-                return m1 == 0
-                    ? n1 + rule.Primary
-                    : (rule.Secondary == -1 ? m1 : n1 + rule.Secondary);
+            {
+                var target = m1 == 0 ? n1 + rule.Primary : n1 + rule.Secondary;
+                if (target > 1 && target <= n1 && PitchAccent.IsSpecialMora(moraeBuffer[target - 1]))
+                    target--;
+                return target;
+            }
 
             default:
                 return -1;
@@ -495,7 +498,7 @@ internal static class MorphologicalPitchRules
         CompoundKind kind, IReadOnlyList<string> prefixMorae, int n1, int m1, Token suffix)
         => kind switch
         {
-            CompoundKind.C1 => suffix.PitchAccentPosition is int m2 and > 0 ? n1 + m2 : null,
+            CompoundKind.C1 => suffix.PitchAccentPosition is int m2 ? (m2 == 0 ? 0 : n1 + m2) : null,
             CompoundKind.C2 => n1 + 1,
             CompoundKind.C3 => n1 > 1 && PitchAccent.IsSpecialMora(prefixMorae[n1 - 1]) ? n1 - 1 : n1,
             CompoundKind.C4 => 0,

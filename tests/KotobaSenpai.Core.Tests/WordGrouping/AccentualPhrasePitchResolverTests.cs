@@ -863,6 +863,141 @@ public sealed class AccentualPhrasePitchResolverTests
         Assert.All(ikanaidesu, w => Assert.Equal(3, w.PhrasePitch!.PhraseAccentPosition));
     }
 
+    [Fact]
+    public void ResolvesMergedAndSplitTeImasuChainsConsistently()
+    {
+        // Merged: 食べて[1] + います[2] -> 6-mora [1] AP (た＼べています).
+        var tabeteMerged = new[]
+        {
+            VerbTeSpan("食べ", "タベ", "2", "M4@1", "て", "テ", "たべて", 1, 0, "s0-0"),
+            ImasuSpan(3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(tabeteMerged);
+        Assert.All(tabeteMerged, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(6, w.PhrasePitch.PhraseMoraCount);
+        });
+
+        // Split: 食べ + て + い + ます -> 6-mora [1] AP (た＼べています).
+        var tabeteSplit = new[]
+        {
+            new GroupedWord(
+                new Token("食べ", "食べる", "食べる", "タベ", "タベル", "タベ",
+                    new("動詞", "一般", "", ""), "下一段-バ行", "連用形-一般", "2", 0, "C1", "M4@1"),
+                new ScreenRect(0, 0, 40, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new Token("て", "て", "て", "テ", "テ", "テ",
+                    new("助詞", "接続助詞", "", ""), "*", "*", "*", 2, "動詞%F1,形容詞%F2@-1", "*"),
+                new ScreenRect(40, 0, 20, 20)).WithSegmentId("s0-0"),
+            Iru("い", "イ", "0", 3, "s0-0"),
+            Aux("ます", "マス", "助動詞-マス", "動詞%F4@1", 4, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(tabeteSplit);
+        Assert.All(tabeteSplit, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(6, w.PhrasePitch.PhraseMoraCount);
+        });
+
+        // Split: 読んで[1] + い[0] + ます -> 6-mora [1] AP (よ＼んでいます).
+        var yondeSplit = new[]
+        {
+            VerbTeSpan("読ん", "ヨン", "1", "*", "で", "デ", "よんで", 1, 0, "s0-0"),
+            Iru("い", "イ", "0", 3, "s0-0"),
+            Aux("ます", "マス", "助動詞-マス", "動詞%F4@1", 4, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(yondeSplit);
+        Assert.All(yondeSplit, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(6, w.PhrasePitch.PhraseMoraCount);
+        });
+
+        // Split: 見て[1] + い[0] + ます -> 5-mora [1] AP (み＼ています).
+        var miteSplit = new[]
+        {
+            VerbTeSpan("見", "ミ", "1", "M4@1", "て", "テ", "みて", 1, 0, "s0-0"),
+            Iru("い", "イ", "0", 2, "s0-0"),
+            Aux("ます", "マス", "助動詞-マス", "動詞%F4@1", 3, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(miteSplit);
+        Assert.All(miteSplit, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(5, w.PhrasePitch.PhraseMoraCount);
+        });
+
+        // Split heiban verb: 呼んで[0] + い[0] + ます -> 6-mora [5] AP (よんでいま＼す).
+        var heibanYondeSplit = new[]
+        {
+            VerbTeSpan("呼ん", "ヨン", "0", "*", "で", "デ", "よんで", 0, 0, "s0-0"),
+            Iru("い", "イ", "0", 3, "s0-0"),
+            Aux("ます", "マス", "助動詞-マス", "動詞%F4@1", 4, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(heibanYondeSplit);
+        Assert.All(heibanYondeSplit, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(5, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(6, w.PhrasePitch.PhraseMoraCount);
+        });
+
+        // Split negative polite: 食べて[1] + い[0] + ませ + ん -> 7-mora [1] AP (た＼べていません).
+        var tabeteImasenSplit = new[]
+        {
+            VerbTeSpan("食べ", "タベ", "2", "M4@1", "て", "テ", "たべて", 1, 0, "s0-0"),
+            Iru("い", "イ", "0", 3, "s0-0"),
+            Aux("ませ", "マセ", "助動詞-マス", "動詞%F4@1", 4, "s0-0"),
+            Aux("ん", "ン", "助動詞-ヌ", "動詞%F4@0", 6, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(tabeteImasenSplit);
+        Assert.All(tabeteImasenSplit, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(1, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(7, w.PhrasePitch.PhraseMoraCount);
+        });
+    }
+
+    private static GroupedWord VerbTeSpan(
+        string stemSurface, string stemReading, string stemAType, string stemAModType,
+        string teSurface, string teReading, string spanReading, int spanAccent, int offset, string segmentId)
+        => new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token(stemSurface, stemSurface, stemSurface, stemReading, stemReading, stemReading,
+                        new("動詞", "一般", "", ""), "下一段", "連用形-一般", stemAType, offset, "C1", stemAModType),
+                    new Token(teSurface, "て", "て", teReading, "テ", teReading,
+                        new("助詞", "接続助詞", "", ""), "*", "*", "*", offset + stemSurface.Length, "動詞%F1,形容詞%F2@-1", "*"),
+                ],
+                stemSurface + teSurface,
+                []),
+            new ScreenRect(offset * 20, 0, (stemSurface.Length + teSurface.Length) * 20, 20))
+        {
+            SpanPitch = new(spanReading, [spanAccent], SpanPitchSource.MorphologicalRule),
+        }.WithSegmentId(segmentId);
+
+    private static GroupedWord ImasuSpan(int offset, string segmentId)
+        => new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("い", "居る", "居る", "イ", "イル", "イ",
+                        new("動詞", "非自立可能", "", ""), "上一段-ア行", "連用形-一般", "0", offset, "C4", "*"),
+                    new Token("ます", "ます", "ます", "マス", "マス", "マス",
+                        new("助動詞", "*", "", ""), "助動詞-マス", "終止形-一般", "*", offset + 1, "動詞%F4@1", "*"),
+                ],
+                "います",
+                []),
+            new ScreenRect(offset * 20, 0, 60, 20))
+        {
+            SpanPitch = new("います", [2], SpanPitchSource.MorphologicalRule),
+        }.WithSegmentId(segmentId);
+
     private static GroupedWord SahenNoun(string surface, string reading, string aType, int offset, string segmentId)
         => new GroupedWord(
             new Token(surface, surface, surface, reading, reading, reading,

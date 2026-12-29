@@ -48,8 +48,32 @@ public sealed class SpanPitchResolverTests
     [InlineData("12歳", "じゅうにさい", 3, SpanPitchSource.CounterRule)]
     [InlineData("二十歳", "はたち", 1, SpanPitchSource.CounterRule)]
     [InlineData("四階", "よんかい", 0, SpanPitchSource.CounterRule)]
-    [InlineData("12階", "じゅうにかい", 0, SpanPitchSource.CounterRule)]
+    [InlineData("11階", "じゅういっかい", 5, SpanPitchSource.CounterRule)]
+    [InlineData("12階", "じゅうにかい", 4, SpanPitchSource.CounterRule)]
     [InlineData("何階", "なんがい", 1, SpanPitchSource.CounterRule)]
+    [InlineData("1円", "いちえん", 0, SpanPitchSource.CounterRule)]
+    [InlineData("10円", "じゅうえん", 0, SpanPitchSource.CounterRule)]
+    [InlineData("100円", "ひゃくえん", 0, SpanPitchSource.CounterRule)]
+    [InlineData("1000円", "せんえん", 0, SpanPitchSource.CounterRule)]
+    [InlineData("200円", "にひゃくえん", 3, SpanPitchSource.CounterRule)]
+    [InlineData("1日", "いちにち", 4, SpanPitchSource.CounterRule)]
+    [InlineData("14人", "じゅうよにん", 3, SpanPitchSource.CounterRule)]
+    [InlineData("24人", "にじゅうよにん", 4, SpanPitchSource.CounterRule)]
+    [InlineData("何週間", "なんしゅうかん", 1, SpanPitchSource.CounterRule)]
+    [InlineData("何年生", "なんねんせい", 0, SpanPitchSource.CounterRule)]
+    [InlineData("100回", "ひゃっかい", 3, SpanPitchSource.CounterRule)]
+    [InlineData("300本", "さんびゃっぽん", 3, SpanPitchSource.CounterRule)]
+    [InlineData("1000本", "せんぼん", 1, SpanPitchSource.CounterRule)]
+    [InlineData("10秒", "じゅうびょう", 1, SpanPitchSource.CounterRule)]
+    [InlineData("30秒", "さんじゅうびょう", 3, SpanPitchSource.CounterRule)]
+    [InlineData("4時", "よじ", 1, SpanPitchSource.CounterRule)]
+    [InlineData("12時", "じゅうにじ", 3, SpanPitchSource.CounterRule)]
+    [InlineData("3台", "さんだい", 1, SpanPitchSource.CounterRule)]
+    [InlineData("1件", "いっけん", 1, SpanPitchSource.CounterRule)]
+    [InlineData("3杯", "さんばい", 1, SpanPitchSource.CounterRule)]
+    [InlineData("3番", "さんばん", 0, SpanPitchSource.CounterRule)]
+    [InlineData("2番", "にばん", 1, SpanPitchSource.CounterRule)]
+    [InlineData("18番", "じゅうはちばん", 4, SpanPitchSource.CounterRule)]
     public void ResolvesDictionaryBeforeCounterRules(string surface, string reading, int position, SpanPitchSource source)
     {
         var dictionary = new AccentDictionary
@@ -460,6 +484,18 @@ public sealed class SpanPitchResolverTests
         Assert.Equal("はたち", WhitelistedCounterPitchRules.DeriveReading("二十歳"));
         Assert.Equal("さんがい", WhitelistedCounterPitchRules.DeriveReading("三階"));
         Assert.Equal("なんがい", WhitelistedCounterPitchRules.DeriveReading("何階"));
+        Assert.Equal("ひゃくえん", WhitelistedCounterPitchRules.DeriveReading("100円"));
+        Assert.Equal("せんえん", WhitelistedCounterPitchRules.DeriveReading("1000円"));
+        Assert.Equal("さんびゃっぽん", WhitelistedCounterPitchRules.DeriveReading("300本"));
+        Assert.Equal("ひゃっかい", WhitelistedCounterPitchRules.DeriveReading("100回"));
+        Assert.Equal("ひゃくさつ", WhitelistedCounterPitchRules.DeriveReading("100冊"));
+        Assert.Equal("ひゃくさい", WhitelistedCounterPitchRules.DeriveReading("100歳"));
+        Assert.Equal("せんぼん", WhitelistedCounterPitchRules.DeriveReading("1000本"));
+        Assert.Equal("よじ", WhitelistedCounterPitchRules.DeriveReading("4時"));
+        Assert.Equal("さんばい", WhitelistedCounterPitchRules.DeriveReading("3杯"));
+        Assert.Equal("いっけん", WhitelistedCounterPitchRules.DeriveReading("1件"));
+        Assert.Equal("なんしゅうかん", WhitelistedCounterPitchRules.DeriveReading("何週間"));
+        Assert.Equal("なんばい", WhitelistedCounterPitchRules.DeriveReading("何杯"));
         Assert.Null(WhitelistedCounterPitchRules.DeriveReading("三軒"));
     }
 

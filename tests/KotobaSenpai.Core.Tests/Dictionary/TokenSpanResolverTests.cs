@@ -276,11 +276,26 @@ public sealed class TokenSpanResolverTests
     {
         var resolver = new TokenBoundarySpanResolver(new FakeLookup());
         Assert.Equal(2, resolver.Resolve([Token("三", 0, ""), Token("軒", 1, "")]).Count);
-        Assert.Equal(2, resolver.Resolve([Token("100", 0, ""), Token("週間", 3, "")]).Count);
-        Assert.Equal(3, resolver.Resolve([Token("10", 0, ""), Token("1", 2, ""), Token("週間", 3, "")]).Count);
-        Assert.Equal(3, resolver.Resolve([Token("百", 0, ""), Token("三", 1, ""), Token("週間", 2, "")]).Count);
+        Assert.Equal(2, resolver.Resolve([Token("10000", 0, ""), Token("週間", 5, "")]).Count);
+        Assert.Equal(2, resolver.Resolve([Token("0", 0, ""), Token("週間", 1, "")]).Count);
+        Assert.Equal(3, resolver.Resolve([Token("1000", 0, ""), Token("1", 4, ""), Token("週間", 5, "")]).Count);
+        Assert.Equal(3, resolver.Resolve([Token("万", 0, ""), Token("三", 1, ""), Token("週間", 2, "")]).Count);
         Assert.Equal(3, resolver.Resolve([Token("1", 0, ""), Token(".", 1, ""), Token("5", 2, ""), Token("週間", 3, "")]).Count);
         Assert.Equal(2, resolver.Resolve([Token("三", 0, ""), Token("週間", 2, "")]).Count);
+    }
+
+    [Fact]
+    public void MergesHundredsAndMultiTokenKanjiNumeralsWithWhitelistedCounters()
+    {
+        var resolver = new TokenBoundarySpanResolver(new FakeLookup());
+
+        var arabic = Assert.Single(resolver.Resolve([Token("100", 0, ""), Token("週間", 3, "")]));
+        Assert.Equal("100週間", arabic.Surface);
+        Assert.Equal("ひゃくしゅうかん", arabic.Reading);
+
+        var kanji = Assert.Single(resolver.Resolve([Token("百", 0, ""), Token("三", 1, ""), Token("週間", 2, "")]));
+        Assert.Equal("百三週間", kanji.Surface);
+        Assert.Equal("ひゃくさんしゅうかん", kanji.Reading);
     }
 
     [Theory]

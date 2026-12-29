@@ -82,6 +82,11 @@ internal static partial class AccentualPhrasePitchResolver
         ref bool hasAttachedFunctionWord)
     {
         var attachedTokens = new List<Token>();
+        int? verbalOriginMoraOffset = null;
+        var verbalHostAccent = 0;
+        List<string>? verbalBaseMorae = null;
+        var verbalBaseAccent = 0;
+        string? verbalBaseCategory = null;
         var j = startNextIndex;
         while (j < words.Length)
         {
@@ -96,13 +101,30 @@ internal static partial class AccentualPhrasePitchResolver
                 candidateTokens.AddRange(attachedTokens);
                 candidateTokens.AddRange(words[j].SourceTokens);
 
-                if (MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(
-                        baseMorae, phraseBaseAccent, phraseCategory, candidateTokens) is int resolvedAccent
-                    && resolvedAccent >= 0
-                    && resolvedAccent <= bestTotalMorae + memberMoraCount)
+                int? resolvedAccent;
+                if (verbalOriginMoraOffset is int vOffset && verbalBaseMorae is not null && verbalBaseCategory is not null)
+                {
+                    // Evaluate trailing auxiliaries (e.g. ます after split い) against the attached verbal tail,
+                    // keeping any accented host contour intact.
+                    resolvedAccent = MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(
+                        verbalBaseMorae, verbalBaseAccent, verbalBaseCategory, candidateTokens) is int vResolved
+                        && vResolved >= 0
+                        && vOffset + vResolved <= bestTotalMorae + memberMoraCount
+                        ? (verbalHostAccent > 0 ? verbalHostAccent : (vResolved == 0 ? 0 : vOffset + vResolved))
+                        : null;
+                }
+                else
+                {
+                    resolvedAccent = MorphologicalPitchRules.ResolveAttachedAffixAndFunctionPosition(
+                        baseMorae, phraseBaseAccent, phraseCategory, candidateTokens);
+                }
+
+                if (resolvedAccent is int accent
+                    && accent >= 0
+                    && accent <= bestTotalMorae + memberMoraCount)
                 {
                     attachedTokens = candidateTokens;
-                    bestAccent = resolvedAccent;
+                    bestAccent = accent;
                     bestTotalMorae += memberMoraCount;
                     memberSlices.Add((j, memberReading, memberMoraCount));
                     hasAttachedFunctionWord = endsWithFunctionWord;
@@ -119,6 +141,11 @@ internal static partial class AccentualPhrasePitchResolver
                 var n1 = baseMorae.Count;
                 var m1 = phraseBaseAccent;
                 var combinedAccent = m1 > 0 ? m1 : (verbalAccent == 0 ? 0 : n1 + verbalAccent);
+                verbalOriginMoraOffset = n1;
+                verbalHostAccent = m1;
+                verbalBaseMorae = new List<string>(verbalMorae);
+                verbalBaseAccent = verbalAccent;
+                verbalBaseCategory = verbalCategory;
                 baseMorae.AddRange(verbalMorae);
                 phraseBaseAccent = combinedAccent;
                 phraseCategory = verbalCategory;
@@ -307,7 +334,7 @@ internal static partial class AccentualPhrasePitchResolver
         }
         else if ((!requireUnoverriddenTokenPitch || !word.HasOverriddenReading)
             && word.SourceTokens.Count == 1
-            && word.Token.PitchAccentPosition is int tokenAccent)
+            && (MorphologicalPitchRules.ResolvePosition(word.SourceTokens) ?? word.Token.PitchAccentPosition) is int tokenAccent)
         {
             candidateReading = Kana.ToHiragana(word.Reading);
             candidateAccent = tokenAccent;

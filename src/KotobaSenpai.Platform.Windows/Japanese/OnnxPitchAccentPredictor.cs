@@ -24,6 +24,8 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
 
     private const int MaxSentenceMorae = 512;
     private const int MaxCompoundMorae = 64;
+    // Legacy v1 model_config.json bundles omit group_compound_confidence_threshold; use the calibrated 85%-precision point.
+    private const double DefaultLegacyGroupCompoundConfidenceThreshold = 0.50;
 
     private readonly InferenceSession? _session;
     private readonly OnnxPitchFeatureEncoder? _encoder;
@@ -43,7 +45,8 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
         double nucleusTemperature,
         double boundaryThreshold,
         float phraseConfidenceThreshold,
-        float compoundConfidenceThreshold)
+        float compoundConfidenceThreshold,
+        float groupCompoundConfidenceThreshold)
     {
         _session = session;
         _encoder = encoder;
@@ -53,6 +56,7 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
         _boundaryThreshold = boundaryThreshold;
         PhraseConfidenceThreshold = phraseConfidenceThreshold;
         CompoundConfidenceThreshold = compoundConfidenceThreshold;
+        GroupCompoundConfidenceThreshold = groupCompoundConfidenceThreshold;
     }
 
     public bool IsAvailable => _session is not null && _encoder is not null && !_disposed;
@@ -60,6 +64,8 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
     public float PhraseConfidenceThreshold { get; }
 
     public float CompoundConfidenceThreshold { get; }
+
+    public float GroupCompoundConfidenceThreshold { get; }
 
     internal double BoundaryTemperature => _boundaryTemperature;
 
@@ -103,12 +109,13 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
             session = new InferenceSession(modelPath, options);
 
             logger?.LogInformation(
-                "Neural pitch fallback enabled from '{0}' (T_b={1:F4}, T_n={2:F4}, phrase_th={3:F2}, comp_th={4:F2}).",
+                "Neural pitch fallback enabled from '{0}' (T_b={1:F4}, T_n={2:F4}, phrase_th={3:F2}, comp_th={4:F2}, group_th={5:F2}).",
                 resolvedDir,
                 config.BoundaryTemperature,
                 config.NucleusTemperature,
                 config.PhraseConfidenceThreshold,
-                config.CompoundConfidenceThreshold);
+                config.CompoundConfidenceThreshold,
+                config.GroupCompoundConfidenceThreshold);
 
             return new OnnxPitchAccentPredictor(
                 session,
@@ -118,7 +125,8 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
                 config.NucleusTemperature,
                 config.BoundaryThreshold,
                 (float)config.PhraseConfidenceThreshold,
-                (float)config.CompoundConfidenceThreshold);
+                (float)config.CompoundConfidenceThreshold,
+                (float)config.GroupCompoundConfidenceThreshold);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -252,7 +260,7 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
     }
 
     private static OnnxPitchAccentPredictor CreateDisabled(ILogger? logger)
-        => new(null, null, logger, 1.0, 1.0, 0.5, 1.0f, 1.0f);
+        => new(null, null, logger, 1.0, 1.0, 0.5, 1.0f, 1.0f, 1.0f);
 
     private static string ResolveModelDirectory(string? explicitDirectory)
     {
@@ -273,7 +281,8 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
         double NucleusTemperature,
         double BoundaryThreshold,
         double PhraseConfidenceThreshold,
-        double CompoundConfidenceThreshold);
+        double CompoundConfidenceThreshold,
+        double GroupCompoundConfidenceThreshold);
 
     private static ModelConfigPayload LoadAndValidateConfig(string configPath)
     {
@@ -304,6 +313,9 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
         var boundaryThreshold = root.GetProperty("boundary_threshold").GetDouble();
         var phraseThreshold = root.GetProperty("phrase_confidence_threshold").GetDouble();
         var compoundThreshold = root.GetProperty("compound_confidence_threshold").GetDouble();
+        var groupCompoundThreshold = root.TryGetProperty("group_compound_confidence_threshold", out var groupThresholdEl)
+            ? groupThresholdEl.GetDouble()
+            : Math.Min(compoundThreshold, DefaultLegacyGroupCompoundConfidenceThreshold);
 
         if (!double.IsFinite(boundaryTemp) || boundaryTemp <= 0.0)
             throw new InvalidDataException($"Invalid boundary_temperature: {boundaryTemp}.");
@@ -315,6 +327,8 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
             throw new InvalidDataException($"Invalid phrase_confidence_threshold: {phraseThreshold}.");
         if (!double.IsFinite(compoundThreshold) || compoundThreshold <= 0.0 || compoundThreshold > 1.0)
             throw new InvalidDataException($"Invalid compound_confidence_threshold: {compoundThreshold}.");
+        if (!double.IsFinite(groupCompoundThreshold) || groupCompoundThreshold <= 0.0 || groupCompoundThreshold > 1.0)
+            throw new InvalidDataException($"Invalid group_compound_confidence_threshold: {groupCompoundThreshold}.");
 
         return new ModelConfigPayload(
             onnxSha,
@@ -323,7 +337,8 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
             nucleusTemp,
             boundaryThreshold,
             phraseThreshold,
-            compoundThreshold);
+            compoundThreshold,
+            groupCompoundThreshold);
     }
 
     private static bool ContainsPathSeparator(string? fileName)

@@ -289,6 +289,46 @@ public sealed class NeuralPitchFallbackTests
         Assert.Equal([0], resolved[1].SpanPitch!.Positions);
     }
 
+    [Fact]
+    public void Llm_phrase_group_resolver_uses_predictor_group_compound_confidence_threshold()
+    {
+        var part1 = new Token("テスト", "テスト", "テスト", "テスト", "テスト", "テスト",
+            new("名詞", "固有名詞", "", ""), "*", "*", "*", 0, "C1", "*");
+        var part2 = new Token("子", "子", "子", "コ", "コ", "コ",
+            new("名詞", "固有名詞", "", ""), "*", "*", "*", 3, "C4", "*");
+        var words = new[] { Word([part1], 0), Word([part2], 1) };
+        var hint = new ProsodyPhraseGroupHint("s0-0", 0, 1);
+
+        var belowThreshold = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            groupCompoundThreshold: 0.70f,
+            compoundHandler: _ => new NeuralCompoundPrediction(1, 0.50f));
+        var rejectedResolver = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), belowThreshold);
+        var rejected = rejectedResolver.ResolveWithReadingOverrides(
+            words,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [hint]);
+        Assert.Null(rejected[0].PhrasePitch);
+        Assert.Null(rejected[1].PhrasePitch);
+
+        var aboveThreshold = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            groupCompoundThreshold: 0.70f,
+            compoundHandler: _ => new NeuralCompoundPrediction(1, 0.72f));
+        var acceptedResolver = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), aboveThreshold);
+        var accepted = acceptedResolver.ResolveWithReadingOverrides(
+            words,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [hint]);
+        Assert.NotNull(accepted[0].PhrasePitch);
+        Assert.Equal(1, accepted[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(1, accepted[1].PhrasePitch!.PhraseAccentPosition);
+    }
+
     private static GroupedWord Word(IReadOnlyList<Token> tokens, int spanIndex, string segmentId = "s0-0")
         => new GroupedWord(
             new LookupSpan(tokens, string.Concat(tokens.Select(t => t.Surface)), []),
@@ -299,11 +339,13 @@ public sealed class NeuralPitchFallbackTests
         float phraseThreshold,
         float compoundThreshold,
         Func<IReadOnlyList<Token>, NeuralSentencePrediction?>? sentenceHandler = null,
-        Func<IReadOnlyList<Token>, NeuralCompoundPrediction?>? compoundHandler = null) : INeuralPitchPredictor
+        Func<IReadOnlyList<Token>, NeuralCompoundPrediction?>? compoundHandler = null,
+        float? groupCompoundThreshold = null) : INeuralPitchPredictor
     {
         public bool IsAvailable => isAvailable;
         public float PhraseConfidenceThreshold => phraseThreshold;
         public float CompoundConfidenceThreshold => compoundThreshold;
+        public float GroupCompoundConfidenceThreshold => groupCompoundThreshold ?? compoundThreshold;
         public int SentenceCallCount { get; private set; }
         public int CompoundCallCount { get; private set; }
 

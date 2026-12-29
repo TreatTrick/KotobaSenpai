@@ -390,6 +390,32 @@ public sealed class MorphologicalPitchRulesTests
         Assert.Equal(4, MorphologicalPitchRules.ResolvePosition([tabe, rare, nai, desu]));
     }
 
+    [Fact]
+    public void F6AndHeibanC1RulesFollowUniDicSemanticsAndFailClosedOnOutOfRange()
+    {
+        var tari = Particle("たり", "タリ", "動詞%F6@1,-1,形容詞%F2@-2");
+        var sura = Particle("すら", "スラ", "名詞%F2@1,動詞%F2@0,形容詞%F6@0,-2");
+        var heibanC1 = Suffix("さん", "サン", "名詞的", "0", "C1");
+        var missingC1 = Suffix("さん", "サン", "名詞的", "*", "C1");
+
+        // F6@l1,l2 uses n1 + l2 (not raw m1) when host is accented:
+        // 見[1](n1=1) + たり -> 1 + (-1) = 0; 守っ[2](n1=3) + たり -> 3 - 1 = 2; 横たわっ[4](n1=5) + たり -> 5 - 1 = 4.
+        Assert.Equal(0, MorphologicalPitchRules.ResolvePosition([Verb("見", "ミ", "1", aModType: "M4@1"), tari]));
+        Assert.Equal(2, MorphologicalPitchRules.ResolvePosition([Verb("守っ", "マモッ", "2"), tari]));
+        Assert.Equal(4, MorphologicalPitchRules.ResolvePosition([Verb("横たわっ", "ヨコタワッ", "4"), tari]));
+
+        // 高い[2](n1=3) + すら -> 3 - 2 = 1; 赤い[0](n1=3) + すら -> 3 + 0 = 3.
+        Assert.Equal(1, MorphologicalPitchRules.ResolvePosition([Adj("高い", "タカイ", "2"), sura]));
+        Assert.Equal(3, MorphologicalPitchRules.ResolvePosition([Adj("赤い", "アカイ", "0"), sura]));
+
+        // F6 target going negative must fail closed.
+        Assert.Null(MorphologicalPitchRules.ResolvePosition([Adj("い", "イ", "1"), sura]));
+
+        // Heiban C1 suffix (aType = 0) flattens to 0 while missing aType (*) still fails closed.
+        Assert.Equal(0, MorphologicalPitchRules.ResolvePosition([Noun("山田", "ヤマダ", "0", "C1"), heibanC1]));
+        Assert.Null(MorphologicalPitchRules.ResolvePosition([Noun("山田", "ヤマダ", "0", "C1"), missingC1]));
+    }
+
     private static Token Verb(string surface, string reading, string aType, string aConType = "C1", string aModType = "*")
         => new(surface, surface, surface, reading, reading, reading,
             new("動詞", "一般", "", ""), "下一段", "連用形", aType, 0, aConType, aModType);
