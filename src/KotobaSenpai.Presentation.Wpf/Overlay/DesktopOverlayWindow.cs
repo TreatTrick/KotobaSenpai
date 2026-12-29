@@ -10,6 +10,8 @@ namespace KotobaSenpai.Presentation.Wpf.Overlay;
 public class DesktopOverlayWindow : Window
 {
     private readonly IOverlayWindowRegistry? _windowRegistry;
+    private HwndSource? _hwndSource;
+    private bool _positionPending;
 
     public DesktopOverlayWindow(IOverlayWindowRegistry? windowRegistry = null)
     {
@@ -46,9 +48,35 @@ public class DesktopOverlayWindow : Window
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
         OverlayWindowNativeHost.ConfigureInput(handle, clickThrough: true);
+        _hwndSource = HwndSource.FromHwnd(handle);
+        _hwndSource?.AddHook(OnWindowMessage);
         _windowRegistry?.Register(handle);
-        Closed += (_, _) => _windowRegistry?.Unregister(handle);
-        DpiChanged += (_, _) => Dispatcher.BeginInvoke(PositionOverDesktop);
+        Closed += (_, _) =>
+        {
+            _hwndSource?.RemoveHook(OnWindowMessage);
+            _hwndSource = null;
+            _windowRegistry?.Unregister(handle);
+        };
+        DpiChanged += (_, _) => SchedulePositionOverDesktop();
+    }
+
+    private nint OnWindowMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+    {
+        if (msg == OverlayWindow.WmDpiChanged)
+            SchedulePositionOverDesktop();
+        return nint.Zero;
+    }
+
+    private void SchedulePositionOverDesktop()
+    {
+        if (_positionPending)
+            return;
+        _positionPending = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            _positionPending = false;
+            PositionOverDesktop();
+        });
     }
 
     private void PositionOverDesktop()

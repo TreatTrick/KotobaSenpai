@@ -17,11 +17,26 @@ internal sealed class WindowOcclusionEvaluator(ILogger? logger, IOverlayWindowRe
 
     public void Reset() => _lastDiagnosticState = null;
 
+    internal readonly record struct OcclusionCandidate(
+        nint Handle,
+        ScreenRect Bounds,
+        long ExtendedStyle,
+        bool IsAuxiliary,
+        int CloakResult,
+        uint CloakedFlags);
+
+    internal readonly record struct EvaluatedCandidate(
+        nint Handle,
+        ScreenRect Bounds,
+        long ExtendedStyle,
+        string Exclusion,
+        int CloakResult,
+        uint CloakedFlags);
+
     public bool IsOccluded(ScreenRect targetBounds, nint targetHandle)
     {
         var auxiliaryWindowHandles = _windowRegistry?.Snapshot();
-        var occluders = new List<ScreenRect>();
-        var candidates = new List<(nint Handle, ScreenRect Bounds, int ExtendedStyle, string Exclusion)>();
+        var rawCandidates = new List<OcclusionCandidate>();
         for (var above = WindowNativeMethods.GetWindow(targetHandle, GwHwndPrev);
              above != nint.Zero;
              above = WindowNativeMethods.GetWindow(above, GwHwndPrev))
@@ -36,21 +51,46 @@ internal sealed class WindowOcclusionEvaluator(ILogger? logger, IOverlayWindowRe
             var occluderBounds = new ScreenRect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
             if (!HasPositiveAreaIntersection(targetBounds, occluderBounds))
                 continue;
-            var extendedStyle = WindowNativeMethods.GetWindowLong(above, GwlExStyle);
-            var exclusion = auxiliaryWindowHandles?.Contains(above) == true ? "auxiliary"
-                : !CanOcclude(extendedStyle) ? "layered-click-through" : "none";
-            candidates.Add((above, occluderBounds, extendedStyle, exclusion));
-            if (exclusion == "none")
-                occluders.Add(occluderBounds);
+            var extendedStyle = WindowNativeMethods.GetWindowLongPtr(above, GwlExStyle).ToInt64();
+            var isAuxiliary = auxiliaryWindowHandles?.Contains(above) == true;
+            var cloakResult = WindowNativeMethods.DwmGetWindowAttribute(above, DwmwaCloaked, out var cloaked, sizeof(uint));
+            rawCandidates.Add(new OcclusionCandidate(above, occluderBounds, extendedStyle, isAuxiliary, cloakResult, cloaked));
         }
 
-        var occluded = ExceedsOcclusionThreshold(targetBounds, occluders, out var occlusionRatio);
-        LogOcclusionEvaluation(targetHandle, targetBounds, candidates, occluders.Count, occlusionRatio, occluded);
+        var (occluded, occlusionRatio, evaluated, occluderCount) = EvaluateCandidates(targetBounds, rawCandidates);
+        LogOcclusionEvaluation(targetHandle, targetBounds, evaluated, occluderCount, occlusionRatio, occluded);
         return occluded;
     }
 
+    internal static (bool Occluded, double Ratio, List<EvaluatedCandidate> Evaluated, int OccluderCount) EvaluateCandidates(
+        ScreenRect targetBounds,
+        IReadOnlyList<OcclusionCandidate> rawCandidates)
+    {
+        var occluders = new List<ScreenRect>();
+        var evaluated = new List<EvaluatedCandidate>(rawCandidates.Count);
+        foreach (var candidate in rawCandidates)
+        {
+            var exclusion = ClassifyExclusion(
+                candidate.IsAuxiliary,
+                candidate.ExtendedStyle,
+                IsCloaked(candidate.CloakResult, candidate.CloakedFlags));
+            evaluated.Add(new EvaluatedCandidate(
+                candidate.Handle,
+                candidate.Bounds,
+                candidate.ExtendedStyle,
+                exclusion,
+                candidate.CloakResult,
+                candidate.CloakedFlags));
+            if (exclusion == "none")
+                occluders.Add(candidate.Bounds);
+        }
+
+        var occluded = ExceedsOcclusionThreshold(targetBounds, occluders, out var ratio);
+        return (occluded, ratio, evaluated, occluders.Count);
+    }
+
     private void LogOcclusionEvaluation(nint targetHandle, ScreenRect targetBounds,
-        IReadOnlyList<(nint Handle, ScreenRect Bounds, int ExtendedStyle, string Exclusion)> candidates,
+        IReadOnlyList<EvaluatedCandidate> candidates,
         int occluderCount, double ratio, bool occluded)
     {
         if (_logger is null)
@@ -66,12 +106,20 @@ internal sealed class WindowOcclusionEvaluator(ILogger? logger, IOverlayWindowRe
             var className = new StringBuilder(256);
             WindowNativeMethods.GetClassName(window.Handle, className, className.Capacity);
             WindowNativeMethods.GetWindowThreadProcessId(window.Handle, out var processId);
-            var cloakResult = WindowNativeMethods.DwmGetWindowAttribute(window.Handle, 14, out var cloaked, sizeof(uint));
             _logger.Log(LogLevel.Trace, null, "[OVERLAY] Occlusion candidate: hwnd={0}, processId={1}, className={2}, exStyle=0x{3:X}, bounds={4}, clientIntersection={5}, exclusion={6}, cloaked={7}.",
                 window.Handle, processId, className.ToString(), window.ExtendedStyle, window.Bounds,
-                window.Bounds.ClampTo(targetBounds), window.Exclusion, cloakResult >= 0 ? cloaked.ToString() : "unknown");
+                window.Bounds.ClampTo(targetBounds), window.Exclusion, window.CloakResult >= 0 ? window.CloakedFlags.ToString() : "unknown");
         }
     }
+
+    internal static bool IsCloaked(int dwmResult, uint cloakedFlags)
+        => dwmResult >= 0 && cloakedFlags != 0;
+
+    internal static string ClassifyExclusion(bool isAuxiliary, long extendedStyle, bool isCloaked)
+        => isAuxiliary ? "auxiliary"
+            : isCloaked ? "cloaked"
+            : !CanOcclude(extendedStyle) ? "layered-click-through"
+            : "none";
 
     internal static bool CanOcclude(long extendedStyle)
     {

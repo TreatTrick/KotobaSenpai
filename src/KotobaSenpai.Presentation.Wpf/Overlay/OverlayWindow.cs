@@ -14,6 +14,7 @@ namespace KotobaSenpai.Presentation.Wpf.Overlay;
 /// <summary>Coordinates target-relative overlay presentation and the lifetime of its annotation and hover modules.</summary>
 internal sealed class OverlayWindow : Window
 {
+    internal const int WmDpiChanged = 0x02E0;
     private readonly OverlayAnnotationLayer _annotations = new();
     private Canvas _canvas => _annotations.Canvas;
     private readonly OverlayDiagnostics _diagnostics;
@@ -28,8 +29,12 @@ internal sealed class OverlayWindow : Window
     private bool _presentationSuspended;
     private bool IsPresentationSuppressed => _presentationSuspended || _regionSelector?.IsSelecting == true;
     private TargetWindowSnapshot? _renderedSnapshot;
+    private HwndSource? _hwndSource;
     private nint _ownerHandle;
     private double _fontScale;
+    private double _renderedDpiScale = 1d;
+    private double _pendingDpiScale;
+    private bool _dpiRefreshPending;
     private int _edgePaddingPixels = 1;
 
     public OverlayWindow(
@@ -75,8 +80,15 @@ internal sealed class OverlayWindow : Window
             SetOwnerHandle();
             SetClickThrough();
             var handle = new WindowInteropHelper(this).Handle;
+            _hwndSource = HwndSource.FromHwnd(handle);
+            _hwndSource?.AddHook(OnWindowMessage);
             _windowRegistry?.Register(handle);
-            Closed += (_, _) => _windowRegistry?.Unregister(handle);
+            Closed += (_, _) =>
+            {
+                _hwndSource?.RemoveHook(OnWindowMessage);
+                _hwndSource = null;
+                _windowRegistry?.Unregister(handle);
+            };
         };
         IsVisibleChanged += (_, _) => _diagnostics.LogWindowState(this, _ownerHandle, _session, "visibility-changed");
         StateChanged += (_, _) => _diagnostics.LogWindowState(this, _ownerHandle, _session, "window-state-changed");
@@ -281,16 +293,25 @@ internal sealed class OverlayWindow : Window
 
         _session = session;
         var handle = new WindowInteropHelper(this).Handle;
-        var scale = OverlayWindowNativeHost.ReadDpiScale(handle);
-        _edgePaddingPixels = (int)Math.Ceiling(OverlayAppearanceSettings.MaximumOutlineThickness * scale);
+        var initialScale = ResolveRenderDpiScale(ReadTargetDpiScale(session.Target.Handle), OverlayWindowNativeHost.ReadDpiScale(handle));
+        _edgePaddingPixels = (int)Math.Ceiling(OverlayAppearanceSettings.MaximumOutlineThickness * initialScale);
+        // Move onto the target monitor before final DPI read and annotation layout to prevent cross-DPI lag.
+        PositionAboveTarget(session.Target);
+        var scale = ResolveRenderDpiScale(ReadTargetDpiScale(session.Target.Handle), OverlayWindowNativeHost.ReadDpiScale(handle));
+        var updatedPaddingPixels = (int)Math.Ceiling(OverlayAppearanceSettings.MaximumOutlineThickness * scale);
+        if (updatedPaddingPixels != _edgePaddingPixels)
+        {
+            _edgePaddingPixels = updatedPaddingPixels;
+            PositionAboveTarget(session.Target);
+        }
         var edgePaddingDip = _edgePaddingPixels / scale;
         _canvas.Margin = new Thickness(edgePaddingDip);
         Width = session.Target.Bounds.Width / scale + edgePaddingDip * 2;
         Height = session.Target.Bounds.Height / scale + edgePaddingDip * 2;
-        PositionAboveTarget(session.Target);
         _annotations.Render(session, scale, fontScale);
         _renderedSnapshot = _tracker?.Current;
         _renderedSession = session;
+        _renderedDpiScale = scale;
         if (preserveHover)
             _hover.UpdateSession(session);
         else
@@ -315,6 +336,97 @@ internal sealed class OverlayWindow : Window
 
     private void PositionAboveTarget(WindowTarget target)
         => OverlayWindowNativeHost.PositionAboveTarget(new WindowInteropHelper(this).Handle, target, _edgePaddingPixels, _logger);
+
+    private double? ReadTargetDpiScale(nint targetHandle)
+    {
+        if (OverlayWindowNativeHost.TryReadDpiScale(targetHandle, out var targetDpi))
+            return targetDpi;
+        var snapshot = _tracker?.Current;
+        return snapshot is not null && snapshot.Handle == targetHandle && snapshot.DpiScale > 0
+            ? snapshot.DpiScale
+            : null;
+    }
+
+    private nint OnWindowMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+    {
+        if (TryParseDpiChangedScale(msg, wParam, out var newScale))
+        {
+            _logger?.Log(LogLevel.Trace, null,
+                "[OVERLAY] WM_DPICHANGED received: hwnd={0}, newScale={1:0.###}, renderedScale={2:0.###}.",
+                hwnd, newScale, _renderedDpiScale);
+            ScheduleDpiRefresh(newScale);
+        }
+        return nint.Zero;
+    }
+
+    private void ScheduleDpiRefresh(double incomingScale)
+    {
+        _pendingDpiScale = incomingScale;
+        if (_dpiRefreshPending)
+            return;
+        _dpiRefreshPending = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
+        {
+            _dpiRefreshPending = false;
+            if (_session is null || !IsVisible || IsPresentationSuppressed)
+                return;
+
+            var sessionToRender = _session;
+            var snapshot = _tracker?.Current;
+            var geometryChanged = false;
+            if (snapshot is not null && snapshot.Handle == _session.Target.Handle)
+            {
+                if (!snapshot.IsValid)
+                {
+                    ClearSession();
+                    Hide();
+                    return;
+                }
+                if (!snapshot.IsRenderable)
+                {
+                    StopHover();
+                    Hide();
+                    return;
+                }
+                geometryChanged = RequiresGeometryRender(_renderedSnapshot, snapshot, IsVisible);
+                sessionToRender = _session.Reproject(snapshot.Target);
+            }
+
+            var handle = new WindowInteropHelper(this).Handle;
+            var effectiveScale = ResolveRenderDpiScale(ReadTargetDpiScale(sessionToRender.Target.Handle),
+                OverlayWindowNativeHost.ReadDpiScale(handle));
+            if (!geometryChanged
+                && !ShouldRefreshForDpiChange(_renderedDpiScale, effectiveScale)
+                && !ShouldRefreshForDpiChange(_renderedDpiScale, _pendingDpiScale))
+                return;
+
+            RenderCurrent(sessionToRender, _fontScale);
+        });
+    }
+
+    internal static double ResolveRenderDpiScale(double? targetDpiScale, double overlayDpiScale)
+        => targetDpiScale is > 0 ? targetDpiScale.Value : (overlayDpiScale > 0 ? overlayDpiScale : 1d);
+
+    internal static bool TryParseDpiChangedScale(int msg, nint wParam, out double scale)
+    {
+        if (msg == WmDpiChanged)
+        {
+            var raw = (ulong)wParam.ToInt64();
+            var dpiX = (uint)(raw & 0xFFFF);
+            var dpiY = (uint)((raw >> 16) & 0xFFFF);
+            var dpi = dpiX > 0 ? dpiX : dpiY;
+            if (dpi > 0)
+            {
+                scale = dpi / 96d;
+                return true;
+            }
+        }
+        scale = 1d;
+        return false;
+    }
+
+    internal static bool ShouldRefreshForDpiChange(double renderedDpiScale, double incomingDpiScale)
+        => incomingDpiScale > 0 && Math.Abs(renderedDpiScale - incomingDpiScale) > 1e-4;
 
     public void ClearSession()
     {
