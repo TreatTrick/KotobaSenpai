@@ -97,7 +97,7 @@ internal sealed class PpOcrV5LineRecognizer : IDisposable
                 return null;
             }
 
-            var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
+            using var options = MeikiOcrInferenceSession.CreateSessionOptions();
             session = new InferenceSession(modelPath, options);
             var recognizer = new PpOcrV5LineRecognizer(session, dictionary, logger);
             logger?.LogInformation(
