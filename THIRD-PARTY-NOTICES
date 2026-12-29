@@ -35,7 +35,7 @@ SOFTWARE.
 ## meikiocr（移植代码）
 
 - 来源：https://github.com/rtr46/meikiocr
-- 许可：Apache License 2.0
+- 许可：Apache License 2.0（全文见 `Assets/Licenses/Apache-2.0.txt`）
 - 说明：`MeikiOcrEngine` 是对该仓库 `meikiocr/ocr.py` 的忠实 C# 移植（文本检测 + 识别管线，含逐字符 NMS、标点因子、交换错对修正）。本文件以 Apache-2.0 许可再分发，保留原作者 rtr46 的版权声明。
 
 ## meiki 模型权重
@@ -45,7 +45,7 @@ SOFTWARE.
     - SHA-256：`40B6A016667745CAE7D3055929AE3B8B1E7716AAC795F5904CD3C2C7C3B8404B`
   - 横排识别模型：https://huggingface.co/rtr46/meiki.txt.recognition.v0 ，固定 revision `a28cf5874dc2438ebb1c86336be26bcec51e3375`，文件 `meiki.text.rec.v0.960x32.onnx`
     - SHA-256：`3E96BC772FBEE9717E536A6353032BB944C3382DD2F6960EF4890DECDA43B000`
-- 许可：GNU Lesser General Public License v3.0 (LGPL-3.0)
+- 许可：GNU Lesser General Public License v3.0 (LGPL-3.0)（全文见 `Assets/Licenses/LGPL-3.0.txt`）
 - 说明：模型文件仅随发布打包，不纳入源码仓库，由 `scripts/Prepare-MeikiOcr.ps1` 按上述固定 URL 与 SHA-256 下载校验。原权重、模型卡与修订历史见上述 URL。
 
 ## PP-OCRv5 模型权重（可选兜底识别）
@@ -57,7 +57,7 @@ SOFTWARE.
     - SHA-256：`5DFEB2777F6D0DB8177D8128A8ACFCF6E6276DC4AC73EA3BF0DC06D6A5E85D8E`
   - 字符表：https://github.com/PaddlePaddle/PaddleOCR ，固定 commit `5cf92330404ea5860077b488557bdce2268e980e`，文件 `ppocr/utils/dict/ppocrv5_dict.txt`
     - SHA-256：`D1979E9F794C464C0D2E0B70A7FE14DD978E9DC644C0E71F14158CDF8342AF1B`（18383 条，与模型 `inference.yml` 的 `character_dict` 逐项一致）
-- 许可：Apache License 2.0（上游模型与 PaddleOCR 仓库）
+- 许可：Apache License 2.0（上游模型与 PaddleOCR 仓库；全文见 `Assets/Licenses/Apache-2.0.txt`）
 - 说明：`ppocrv5_mobile_rec.onnx`（16.5MB）与字符表 `ppocrv5_dict.txt` 为**可选**运行时资产，仅随发布打包，不纳入源码仓库，由 `scripts/Prepare-PpOcrV5.ps1` 按上述固定 URL 与 SHA-256 下载校验（字符表会与模型 `inference.yml` 逐项比对，版本不配套时直接失败）。两者需同时位于模型目录（`KOTOBA_MEIKIOCR_MODEL_DIR` 或程序目录 `Models/`）才会启用兜底识别；缺失时引擎仅记录一条信息日志并跳过，不影响 meikiocr 主识别管线与无模型 CI。
 - 打包说明：`scripts/Build-Installer.ps1` 在打包前调用 `Prepare-PpOcrV5.ps1`，发布包默认包含这两个资产；若发布目录中仍缺失，脚本会输出警告（兜底会在运行时被禁用）。
 
@@ -65,14 +65,14 @@ SOFTWARE.
 
 - 来源：https://github.com/microsoft/onnxruntime
 - 许可：MIT License
-- 说明：通过 `Microsoft.ML.OnnxRuntime.DirectML` 包使用。
+- 说明：通过 `Microsoft.ML.OnnxRuntime` (`1.20.1`, CPU execution provider) 包使用。未使用 DirectML。
 
 ## LibNMeCab
 
 - 来源：https://github.com/komutan/NMeCab；NuGet 包 `LibNMeCab` 0.10.2
 - 包 SHA-256：`46ef1e1dab007f8fb350fe730c1dfac8ede090ed7e812245cd271ccdb112a500`
 - 许可：`GPL-2.0-or-later OR LGPL-2.1-or-later`（双许可，MeCab 由 Taku Kudo / NTT 开发）
-- 说明：日语形态素分析库（MeCab 移植）。本项目作为 NuGet 二进制引用使用，选择 **LGPL-2.1-or-later** 合规路径：以独立程序集分发、不静态链接、保留用户替换/重新链接该程序集的能力。single-file 裁剪/AOT/程序集嵌入场景下的可替换性验证尚未完成，**在验证完成前不得宣称“可安全商用”**。许可证文本随包分发（NuGet 包内 LICENSE）。
+- 说明：日语形态素分析库（MeCab 移植）。本项目作为 NuGet 二进制引用使用，选择 **LGPL-2.1-or-later** 合规路径：以独立程序集分发、不静态链接、保留用户替换/重新链接该程序集的能力。single-file 裁剪/AOT/程序集嵌入场景下的可替换性验证尚未完成，**在验证完成前不得宣称“可安全商用”**。许可证全文随包分发（`Assets/Licenses/LGPL-2.1.txt` 与 `Assets/Licenses/GPL-2.0.txt`）。
 
 ## UniDic 词典数据
 
@@ -80,7 +80,7 @@ SOFTWARE.
   - https://cotonoha-dic.s3-ap-northeast-1.amazonaws.com/unidic-3.1.0.zip
 - 构建：Doki 兼容的 `unidic-py` 构建 `3.1.0+2021-08-31`（对齐参考实现 DokiDokiDict）
 - 压缩包 SHA-256：`638718c4c63625ab300de4c92c67925d54c0e9e3830009eaa992f29819d59c43`（与 `src/KotobaSenpai.Core/Japanese/UniDicAssets.cs` 的 `Sha256` 常量一致，单一事实来源）
-- 许可：BSD 3-Clause（NINJAL 多许可分发，BSD 是否可商用）
+- 许可：BSD 3-Clause（NINJAL 多许可分发，按 BSD 3-Clause 路径再分发；全文见 `Assets/Licenses/BSD-3-Clause-UniDic.txt`）
 - Distribution: the original pinned archive is bundled with the complete offline installer. First run verifies SHA-256 and installs it into the user cache without network access. All upstream license files are retained in the archive and installed dictionary directory.
 
 ## JMdict English dictionary data
@@ -111,7 +111,14 @@ Kanjium pitch accents (CC BY-SA 4.0)
 - `WPF-UI` (`4.3.0`, https://github.com/lepoco/wpfui): MIT License.
 - `CommunityToolkit.Mvvm` (`8.4.0`, https://github.com/CommunityToolkit/dotnet): MIT License.
 - `Microsoft.Data.Sqlite` (`10.0.10`, https://github.com/dotnet/efcore): MIT License.
-- `SQLitePCLRaw.bundle_e_sqlite3` (`2.1.12`, https://github.com/ericsink/SQLitePCL.raw): Apache-2.0 License.
+- `SQLitePCLRaw.bundle_e_sqlite3` (`2.1.12`, https://github.com/ericsink/SQLitePCL.raw): Apache-2.0 License (`Assets/Licenses/Apache-2.0.txt`).
 - `Microsoft.Extensions.DependencyInjection` (`10.0.0`, https://github.com/dotnet/runtime): MIT License.
 - `System.Drawing.Common` (`10.0.0`, https://github.com/dotnet/winforms): MIT License.
 - `FluentIcons` (Microsoft Fluent UI System Icons, pinned commit `463d58b8186f874ab2f51cf0a08b4ff5097c912f`): MIT License; license text is included in `Assets/FluentIcons/LICENSE.txt`.
+
+## Website (`website/`)
+
+The following dependencies are used exclusively by the static marketing site under `website/` and are not bundled with the Windows desktop application:
+
+- `gsap` (`^3.15.1`, https://gsap.com/): GreenSock Standard "No Charge" License (https://gsap.com/licensing/). Not MIT-licensed; redistributed only as part of the static website.
+- `@fontsource-variable/manrope` (`^5.3.0`): SIL Open Font License 1.1 for the Manrope font (`website/static/manrope-OFL.txt`) and MIT License for the package wrapper.
