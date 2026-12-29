@@ -149,17 +149,19 @@ jobs:
         env:
           AUTHENTICODE_PFX_PASSWORD: ${{ secrets.AUTHENTICODE_PFX_PASSWORD }}
         run: |
-          $argsList = @('-Version', '${{ steps.version.outputs.version }}')
+          $installerArgs = @{
+            Version = '${{ steps.version.outputs.version }}'
+          }
           if ($env:STAGED_SIGNING_KEY_PATH) {
-            $argsList += @('-SigningKeyPath', $env:STAGED_SIGNING_KEY_PATH)
+            $installerArgs.SigningKeyPath = $env:STAGED_SIGNING_KEY_PATH
           }
           if ($env:STAGED_AUTHENTICODE_PFX_PATH) {
-            $argsList += @('-AuthenticodeCertificatePath', $env:STAGED_AUTHENTICODE_PFX_PATH)
+            $installerArgs.AuthenticodeCertificatePath = $env:STAGED_AUTHENTICODE_PFX_PATH
             if ($env:AUTHENTICODE_PFX_PASSWORD) {
-              $argsList += @('-AuthenticodeCertificatePassword', $env:AUTHENTICODE_PFX_PASSWORD)
+              $installerArgs.AuthenticodeCertificatePassword = $env:AUTHENTICODE_PFX_PASSWORD
             }
           }
-          ./scripts/Build-Installer.ps1 @argsList
+          ./scripts/Build-Installer.ps1 @installerArgs
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh
