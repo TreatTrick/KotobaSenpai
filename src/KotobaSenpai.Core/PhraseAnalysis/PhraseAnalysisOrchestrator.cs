@@ -94,7 +94,7 @@ public sealed class PhraseAnalysisOrchestrator
             for (int i = 0; i < requests.Count; i++)
             {
                 var request = requests[i];
-                _logger?.Log(LogLevel.Debug, null,
+                _logger?.Log(LogLevel.Trace, null,
                     "[PHRASE] Recognition {0:N}: segment={1}, cached={2}, tokens={3}, source='{4}', normalized='{5}'.",
                     recognitionId, request.SegmentId, cached.ContainsKey(i), request.Tokens.Count,
                     request.SegmentText, OcrTextNormalizer.NormalizeSegmentText(request.AnalysisText));

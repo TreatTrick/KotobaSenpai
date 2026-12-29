@@ -176,11 +176,11 @@ public sealed class PhrasePromptBuilderTests
         Assert.Contains("for chunks with no kanji, omit `reading`", system);
         Assert.Contains("Omit `pos` when the token's UniDic `pos1` from the token table already matches context", system);
         Assert.Contains("l0:t0|表|表|?|pos1|cType|cForm\n", user);
-        Assert.Contains("表|?|l0:t0|candidates:おもて,ひょう\n", user);
-        Assert.Contains("に|に|l0:t1\n", user);
+        Assert.Contains("0|表|?|l0:t0|candidates:おもて,ひょう\n", user);
+        Assert.Contains("1|に|に|l0:t1\n", user);
 
         var strictSystem = _builder.Build(request, LlmPromptProfile.OpenAiResponses).SystemPrompt;
-        Assert.Contains("`headword`, `pos`, `meaning`, `grammar`, and `reading` in that order", strictSystem);
+        Assert.Contains("`spanIndex`, `headword`, `pos`, `meaning`, `grammar`, and `reading` in that order", strictSystem);
         Assert.Contains("Set `pos` to the empty string \"\"", strictSystem);
         Assert.Contains("for chunks with no kanji, set `reading` to the empty string \"\"", strictSystem);
 
@@ -190,9 +190,9 @@ public sealed class PhrasePromptBuilderTests
             .Select(node => node!.GetValue<string>()).ToArray();
         var strictRequired = PhraseGroupSchema.ForRequest(includeSentenceTranslation: false, strictRequired: true)["properties"]!["words"]!["items"]!["required"]!.AsArray()
             .Select(node => node!.GetValue<string>()).ToArray();
-        Assert.Equal(["headword", "pos", "meaning", "grammar", "reading"], wordProps);
+        Assert.Equal(["spanIndex", "headword", "pos", "meaning", "grammar", "reading"], wordProps);
         Assert.Equal(["headword", "meaning", "grammar"], compactRequired);
-        Assert.Equal(["headword", "pos", "meaning", "grammar", "reading"], strictRequired);
+        Assert.Equal(["spanIndex", "headword", "pos", "meaning", "grammar", "reading"], strictRequired);
     }
 
     private static SentenceTokenReference Ref(Token? token = null)
@@ -351,11 +351,37 @@ public sealed class PhraseResponseParserTests
     }
 
     [Fact]
-    public void Skips_parts_with_non_string_token_id()
+    public void Skips_parts_with_non_string_token_id_and_logs_warning_without_throwing()
     {
-        var groups = _parser.ParseGroups(Groups(
-            """[{"modelGroupId":"g1","type":"grammar","parts":[[1]],"label":"x","meaning":"y","grammar":"z"}]"""));
-        Assert.Empty(Assert.Single(groups).PartTokenIds[0]);
+        var warnings = new List<string>();
+        var parser = new PhraseResponseParser(new WarningLogger(warnings));
+        var groups = parser.ParseGroups(Groups(
+            """[{"modelGroupId":"g1","type":"grammar","parts":[[123,true,null,{},"l0:t0"]],"label":"x","meaning":"y","grammar":"z"}]"""));
+        Assert.Equal([SentenceTokenId.Parse("l0:t0")], Assert.Single(groups).PartTokenIds[0]);
+        Assert.Equal(4, warnings.Count);
+        Assert.Contains(warnings, message => message.Contains("123", StringComparison.Ordinal));
+        Assert.Contains(warnings, message => message.Contains("true", StringComparison.Ordinal));
+        Assert.Contains(warnings, message => message.Contains("null", StringComparison.Ordinal));
+        Assert.Contains(warnings, message => message.Contains("{}", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData(",\"spanIndex\":2", 2)]
+    [InlineData(",\"spanIndex\":\"3\"", 3)]
+    [InlineData(",\"spanIndex\":null", null)]
+    [InlineData(",\"spanIndex\":\"bad\"", null)]
+    public void Reads_optional_span_index_from_integer_or_string(string field, int? expected)
+    {
+        using var json = JsonDocument.Parse("""[{"headword":"人","meaning":"person","grammar":"noun" """ + field + "}]");
+        var word = Assert.Single(_parser.ParseWords(json.RootElement));
+        Assert.Equal(expected, word.SpanIndex);
+    }
+
+    private sealed class WarningLogger(List<string> messages) : KotobaSenpai.Core.Logging.ILogger
+    {
+        public void Log(KotobaSenpai.Core.Logging.LogLevel level, Exception? exception, string message, params object[] args)
+            => messages.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, message, args));
     }
 
     [Fact]
@@ -798,7 +824,7 @@ public sealed class LlmPhraseAnalyzerTests
         var settings = new FakeSettings(apiKey: "secret");
         settings.SetValue(LlmSettingsKeys.Endpoint, "https://example.com/chat/completions");
         var requests = new List<(string Path, string? Authorization, string? ApiKey)>();
-        var handler = new StubHandler(HttpStatusCode.InternalServerError, "", captureRequest: request =>
+        var handler = new StubHandler(HttpStatusCode.Unauthorized, "", captureRequest: request =>
             requests.Add((request.RequestUri!.AbsolutePath,
                 request.Headers.Authorization?.ToString(),
                 request.Headers.TryGetValues("x-api-key", out var values) ? values.Single() : null)));

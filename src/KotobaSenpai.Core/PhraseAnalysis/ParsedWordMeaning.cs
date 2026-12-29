@@ -19,7 +19,8 @@ public sealed record ParsedWordMeaning
         string pos,
         string meaning,
         string grammar,
-        string? reading = null)
+        string? reading = null,
+        int? spanIndex = null)
     {
         ArgumentNullException.ThrowIfNull(headword);
         ArgumentNullException.ThrowIfNull(pos);
@@ -31,7 +32,11 @@ public sealed record ParsedWordMeaning
         Meaning = meaning;
         Grammar = grammar;
         Reading = reading;
+        SpanIndex = spanIndex;
     }
+
+    /// <summary>Optional zero-based span index copied from the request's local-chunk table to disambiguate repeated surfaces.</summary>
+    public int? SpanIndex { get; }
 
     /// <summary>The merged surface the model copied from the request's local-chunk table (the local span it annotates).</summary>
     public string Headword { get; }

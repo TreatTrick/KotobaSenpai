@@ -107,7 +107,9 @@ public sealed class OcrLineAuthenticityFilter(
             }
             else
             {
-                logger?.LogInformation(
+                logger?.Log(
+                    LogLevel.Trace,
+                    null,
                     "[OCR] Authenticity filter rejected line '{0}' (meanConf={1:F2}, oov={2}/{3}, dictHits={4}, score={5:F2}).",
                     Truncate(line.Text), line.MeanConfidence, oovCount, tokenCount, dictHits, score);
             }

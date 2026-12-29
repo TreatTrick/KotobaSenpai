@@ -26,16 +26,35 @@ public static class WordMeaningValidator
         // A skipped basic particle/auxiliary is served by the local glossary, so the request never asked for it. Only the
         // requested (non-skipped) spans may consume a returned annotation; otherwise a skipped で in 学校で元気でいる would
         // swallow the meaning the model returned for the following copula で.
-        var bySurface = localSpans
-            .Where(span => !skipLocallyExplainedWords || !span.SkipLlmWordMeaning)
-            .GroupBy(span => span.Surface, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => new Queue<LocalSpanSummary>(group), StringComparer.Ordinal);
+        var requestedByIndex = new Dictionary<int, LocalSpanSummary>();
+        var skippedByIndex = skipLocallyExplainedWords ? new Dictionary<int, LocalSpanSummary>() : null;
+        var bySurface = new Dictionary<string, Queue<(int EffectiveIndex, LocalSpanSummary Span)>>(StringComparer.Ordinal);
         // Models occasionally echo entries for locally explained words anyway; absorb one per skipped occurrence, silently.
         var silentEchoRemaining = skipLocallyExplainedWords
-            ? localSpans.Where(span => span.SkipLlmWordMeaning)
-                .GroupBy(span => span.Surface, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal)
+            ? new Dictionary<string, int>(StringComparer.Ordinal)
             : null;
+        var consumedIndices = new HashSet<int>();
+
+        for (var i = 0; i < localSpans.Count; i++)
+        {
+            var localSpan = localSpans[i];
+            var effectiveIndex = localSpan.SpanIndex ?? i;
+            if (skipLocallyExplainedWords && localSpan.SkipLlmWordMeaning)
+            {
+                skippedByIndex![effectiveIndex] = localSpan;
+                silentEchoRemaining![localSpan.Surface] = silentEchoRemaining.GetValueOrDefault(localSpan.Surface) + 1;
+                continue;
+            }
+
+            requestedByIndex[effectiveIndex] = localSpan;
+            if (!bySurface.TryGetValue(localSpan.Surface, out var queue))
+            {
+                queue = new Queue<(int EffectiveIndex, LocalSpanSummary Span)>();
+                bySurface[localSpan.Surface] = queue;
+            }
+            queue.Enqueue((effectiveIndex, localSpan));
+        }
+
         var valid = new List<WordMeaningView>();
         var warnings = new List<string>();
         var dropped = 0;
@@ -48,13 +67,41 @@ public static class WordMeaningValidator
                 dropped++;
                 continue;
             }
-            // Consume a matching occurrence even if its annotation is invalid, so later annotations stay aligned. The
-            // dequeue must be part of the test: when the requested occurrences of a surface are already used up, an
-            // echoed locally-explained entry still has to reach the silent-echo branch below.
+
             LocalSpanSummary? span = null;
-            var boundToRequestedOccurrence = bySurface.TryGetValue(parsed.Headword, out var occurrences)
-                && occurrences.TryDequeue(out span);
-            if (!boundToRequestedOccurrence
+            if (parsed.SpanIndex is int targetIndex && !consumedIndices.Contains(targetIndex))
+            {
+                if (requestedByIndex.TryGetValue(targetIndex, out var indexedSpan)
+                    && string.Equals(indexedSpan.Surface, parsed.Headword, StringComparison.Ordinal))
+                {
+                    span = indexedSpan;
+                    consumedIndices.Add(targetIndex);
+                }
+                else if (skippedByIndex is not null
+                    && skippedByIndex.TryGetValue(targetIndex, out var skippedSpan)
+                    && string.Equals(skippedSpan.Surface, parsed.Headword, StringComparison.Ordinal))
+                {
+                    consumedIndices.Add(targetIndex);
+                    if (silentEchoRemaining!.TryGetValue(skippedSpan.Surface, out var skippedBudget) && skippedBudget > 0)
+                        silentEchoRemaining[skippedSpan.Surface] = skippedBudget - 1;
+                    continue;
+                }
+            }
+
+            // Fallback to exact-surface FIFO order when spanIndex is omitted or does not match an unconsumed span.
+            if (span is null && bySurface.TryGetValue(parsed.Headword, out var occurrences))
+            {
+                while (occurrences.TryDequeue(out var candidate))
+                {
+                    if (consumedIndices.Add(candidate.EffectiveIndex))
+                    {
+                        span = candidate.Span;
+                        break;
+                    }
+                }
+            }
+
+            if (span is null
                 && silentEchoRemaining is not null
                 && silentEchoRemaining.TryGetValue(parsed.Headword, out var remaining) && remaining > 0)
             {

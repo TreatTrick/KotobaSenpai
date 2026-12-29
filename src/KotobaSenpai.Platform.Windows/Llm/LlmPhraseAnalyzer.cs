@@ -68,5 +68,11 @@ public sealed class LlmPhraseAnalyzer : ILlmPhraseAnalyzer
         PhraseAnalysisRequest request,
         LlmConfiguration configuration,
         CancellationToken cancellationToken = default)
-        => _executor.ExecuteAsync(request, configuration, _fixedProtocol, bypassRouteCache: true, cancellationToken);
+        => _executor.ExecuteAsync(
+            request,
+            configuration,
+            _fixedProtocol,
+            bypassRouteCache: true,
+            cancellationToken,
+            allowBadRequestDowngrade: false);
 }

@@ -117,6 +117,48 @@ public sealed class LlmConnectionDetectorTests
         Assert.Equal("none", doc.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
     }
 
+    [Fact]
+    public async Task DetectAsync_downgrades_tuning_on_http_400_without_reusing_cached_route()
+    {
+        var payload = JsonSerializer.Serialize(new
+        {
+            groups = Array.Empty<object>(),
+            words = new[] { new { spanIndex = 0, headword = "日本語", pos = "名詞", meaning = "Japanese", grammar = "Noun" } },
+        });
+        var responsesEnvelope = JsonSerializer.Serialize(new
+        {
+            output = new[] { new { type = "message", content = new[] { new { type = "output_text", text = payload } } } },
+        });
+        var requests = new List<(Uri Uri, string Body)>();
+        using var httpClient = new HttpClient(new CallbackHandler(async request =>
+        {
+            var body = await request.Content!.ReadAsStringAsync();
+            requests.Add((request.RequestUri!, body));
+            if (body.Contains("\"none\"", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"unsupported reasoning.effort"}}""", Encoding.UTF8, "application/json"),
+                };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(responsesEnvelope, Encoding.UTF8, "application/json"),
+            };
+        }));
+        var registry = new LlmProtocolRegistry();
+        var dispatcher = new LlmRequestDispatcher(httpClient, registry);
+        var detector = new LlmConnectionDetector(dispatcher, registry);
+
+        var result = await detector.DetectAsync(new LlmConfiguration(
+            LlmProtocolIds.OpenAiResponses, "https://provider.example/v1/responses", "test-key", "test-model"));
+
+        Assert.True(result.Succeeded, result.ErrorDetail);
+        Assert.Equal(2, requests.Count);
+        using var firstBody = JsonDocument.Parse(requests[0].Body);
+        using var secondBody = JsonDocument.Parse(requests[1].Body);
+        Assert.Equal("none", firstBody.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+        Assert.NotEqual("none", secondBody.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+    }
+
     private sealed class StaticLlmSettings(string protocol, string endpoint) : KotobaSenpai.TestSupport.SettingsStub
     {
         public override string? GetValue(string key) => key switch
