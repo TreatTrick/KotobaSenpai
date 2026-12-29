@@ -9,5 +9,7 @@
   <Project Path="tests/KotobaSenpai.Presentation.Wpf.Tests/KotobaSenpai.Presentation.Wpf.Tests.csproj" />
   <Project Path="tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj" />
   <Project Path="tests/KotobaSenpai.Architecture.Tests/KotobaSenpai.Architecture.Tests.csproj" />
+  <Project Path="tools/JmdictIndexBuilder/JmdictIndexBuilder.csproj" />
   <Project Path="tools/PitchAccentIndexBuilder/PitchAccentIndexBuilder.csproj" />
+  <Project Path="tools/WgcCaptureProbe/WgcCaptureProbe.csproj" />
 </Solution>

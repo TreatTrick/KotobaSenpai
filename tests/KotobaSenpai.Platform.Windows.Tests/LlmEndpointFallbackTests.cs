@@ -9,7 +9,6 @@ using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.WordGrouping;
 using KotobaSenpai.Platform.Windows.Llm;
-using LlmSettingsKeys = KotobaSenpai.Core.Llm.LlmSettingsKeys;
 
 namespace KotobaSenpai.Platform.Windows.Tests;
 

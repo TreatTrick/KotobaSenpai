@@ -7,7 +7,6 @@ using KotobaSenpai.Platform.Windows.Settings;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Platform.Windows.Llm;
-using LlmSettingsKeys = KotobaSenpai.Core.Llm.LlmSettingsKeys;
 
 namespace KotobaSenpai.App.Tests;
 

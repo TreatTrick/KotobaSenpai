@@ -75,7 +75,7 @@ Plain token-by-token lookup often gets pitch accents wrong on compounds, counter
 
 When paired with a capable AI model, KotobaSenpai resolves context-dependent Japanese homographs and re-matches their pitch accents with high accuracy—even with thinking minimized (`0` thinking tokens on **`gemini-3.8-flash`** at `thinking_level: low`), cleanly distinguishing pairs such as `一時` (`いちじ`/`いっとき`), `人気` (`にんき`/`ひとけ`), `生物` (`せいぶつ`/`なまもの`), `下手` (`へた`/`しもて`), `心中` (`しんじゅう`/`しんちゅう`), `表` (`おもて`/`ひょう`), `頭を垂れた` (`こうべをたれた`), and `踵を返して` (`きびすをかえして`) across 19 test sentences:
 
-<img src="docs/assets/multi-pronuciation.png" width="760" alt="Contextual homograph furigana and pitch-accent annotations produced with gemini-3.8-flash across 19 Japanese test sentences">
+<img src="docs/assets/multi-pronunciation.png" width="760" alt="Contextual homograph furigana and pitch-accent annotations produced with gemini-3.8-flash across 19 Japanese test sentences">
 
 | Metric | **`gemini-3.8-flash` (`low`, latest)** | `gemini-4-hydrogen` (`low`, latest) | `gemini-4-hydrogen` (`high`, Dec 10) | DeepSeek (`OpenAiResponses`, Dec 9) |
 |---|---:|---:|---:|---:|

@@ -87,7 +87,7 @@ internal static class Program
             }
             cover.Hide();
             targetWindow.Hide();
-            var game = new Win32WindowCatalog().ListVisibleWindows().FirstOrDefault(window => window.Title == gameTitle);
+            var game = FindVisibleWindowByTitle(gameTitle);
             if (game is not null)
             {
                 var before = await capture.CaptureAsync(game);
@@ -129,10 +129,36 @@ internal static class Program
         return new WindowTarget(hwnd, "Probe target", new ScreenRect(origin.X, origin.Y, rect.Right, rect.Bottom));
     }
 
+    private static WindowTarget? FindVisibleWindowByTitle(string title)
+    {
+        WindowTarget? match = null;
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd) || IsIconic(hwnd))
+                return true;
+            var length = GetWindowTextLength(hwnd);
+            if (length <= 0)
+                return true;
+            var buffer = new System.Text.StringBuilder(length + 1);
+            GetWindowText(hwnd, buffer, buffer.Capacity);
+            if (buffer.ToString() != title)
+                return true;
+            match = ReadTarget(hwnd);
+            return false;
+        }, nint.Zero);
+        return match;
+    }
+
+    private delegate bool EnumWindowsProc(nint hwnd, nint lParam);
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)]
     private struct Point { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, nint lParam);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(nint hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint hwnd, System.Text.StringBuilder text, int maxCount);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd, ref Point point);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);

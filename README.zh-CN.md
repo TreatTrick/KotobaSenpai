@@ -75,7 +75,7 @@
 
 在搭配能力更强的模型时，KotobaSenpai 对日语同形多音词的语境发音辨别与重查音调极为准确——即使本地关闭/最小化思考（以 **`gemini-3.8-flash`** 实测，`thinking_level: low`、`total_thought_tokens = 0`），也能在同屏 19 句测试文本中一次性准确分辨 `一時`（`いちじ`/`いっとき`）、`人気`（`にんき`/`ひとけ`）、`生物`（`せいぶつ`/`なまもの`）、`下手`（`へた`/`しもて`）、`心中`（`しんじゅう`/`しんちゅう`）、`表`（`おもて`/`ひょう`）、`頭を垂れた`（`こうべをたれた`）、`踵を返して`（`きびすをかえして`）等读音差异，并自动匹配对应的高低音调：
 
-<img src="docs/assets/multi-pronuciation.png" width="760" alt="使用 gemini-3.8-flash 在 19 句多音词与惯用语测试文本上的振假名和音调标注效果">
+<img src="docs/assets/multi-pronunciation.png" width="760" alt="使用 gemini-3.8-flash 在 19 句多音词与惯用语测试文本上的振假名和音调标注效果">
 
 | 指标 | **`gemini-3.8-flash`（`low`，最新）** | `gemini-4-hydrogen`（`low`，最新） | `gemini-4-hydrogen`（`high`，12/10） | DeepSeek（`OpenAiResponses`，12/09） |
 |---|---:|---:|---:|---:|
