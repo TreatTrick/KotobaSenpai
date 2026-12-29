@@ -200,7 +200,7 @@ if ($PitchAccentModelDirectory) {
     $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccentModel.ps1") -SourceDirectory $PitchAccentModelDirectory
 }
 else {
-    $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccentModel.ps1") -Optional
+    $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccentModel.ps1")
 }
 $installerName = "KotobaSenpai-$Version-win-x64-Setup.exe"
 $tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())

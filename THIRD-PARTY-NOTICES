@@ -97,13 +97,15 @@ Kanjium pitch accents (CC BY-SA 4.0)
 
 ## Optional neural pitch-accent fallback model (CC BY-SA 4.0)
 
-- Optional runtime assets placed under `Models/pitch-accent/` (not committed to git; staged via `scripts/Prepare-PitchAccentModel.ps1`).
+- Optional runtime assets placed under `Models/pitch-accent/` (not committed to git; staged automatically via `scripts/Prepare-PitchAccentModel.ps1`).
+- Pinned release source: https://github.com/TreatTrick/KotobaSenpai/releases/tag/pitch-accent-model-v1 (dedicated prerelease asset tag; excluded from `/releases/latest` app updates).
 - Trained strictly from:
   - `sarulab-speech/jsut-label` (commit `1978271ca6212e1ea742da8f149160f5679e8971`, CC BY-SA 4.0): `text_kana/basic5000.yaml` and `text_kana/hiragana.yaml`.
   - `mifunetoshiro/kanjium` (revision `9ebca4589565c696e7c39e089e2e928ad65f678c`, CC BY-SA 4.0) multi-token compound subset derived from `pitch-accent.db`.
 - Pinned artifacts (`schema_version = 1`):
   - `pitch-accent.onnx` SHA-256: `D97B9C9E8EFFBE60BDC2710563B822001BEE3C2D63FA70A4464F13B9F45146E0`
   - `vocab.json` SHA-256: `A58722381B2892F64ABF1F13D787C8BD549CB2C1FF3DD5C249D603949A8E8A0A`
+  - `model_config.json` SHA-256: `40ECE6591B69FE0FBCC4707E5C6335693E40BCB79AB81909C16EF7FCF32E5A01`
 - Note: `shukumeiteki/Narcissu_Steam` is used strictly as an offline unlabeled evaluation-only dialogue corpus (unlabeled acceptance-rate/coverage diagnostics only, not labeled accuracy) and is never trained on or redistributed with the application or model.
 
 ## Additional NuGet Packages & UI Assets
