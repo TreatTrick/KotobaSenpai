@@ -13,21 +13,21 @@ namespace KotobaSenpai.Platform.Windows.Tests;
 public sealed class PpOcrV5LineRecognizerTests
 {
     [Fact]
-    public void Ctc_decoder_skips_vocabulary_entries_outside_the_bmp()
+    public void Ctc_decoder_preserves_non_bmp_vocabulary_entries_and_skips_lone_surrogates()
     {
-        // The pinned PP-OCRv5 character table contains CJK extension B entries (surrogate pairs). Meiki boxes are
-        // UTF-16 char based, so such an entry must be dropped instead of emitting two lone surrogate halves.
-        string[] dictionary = ["あ", "𬉼", "い"];
-        var probabilities = new float[3 * 4];
-        SetRow(probabilities, 0, 4, [0.02f, 0.90f, 0.02f, 0.02f]); // あ
-        SetRow(probabilities, 1, 4, [0.02f, 0.02f, 0.90f, 0.02f]); // supplementary entry -> dropped
-        SetRow(probabilities, 2, 4, [0.02f, 0.02f, 0.02f, 0.80f]); // い
+        // Valid supplementary-plane CJK extension entries must be preserved as single Unicode scalar values,
+        // while malformed lone surrogates remain filtered out.
+        string[] dictionary = ["あ", "𬉼", "\uD842", "い"];
+        var probabilities = new float[4 * 5];
+        SetRow(probabilities, 0, 5, [0.02f, 0.90f, 0.02f, 0.02f, 0.02f]); // あ
+        SetRow(probabilities, 1, 5, [0.02f, 0.02f, 0.90f, 0.02f, 0.02f]); // 𬉼 -> preserved
+        SetRow(probabilities, 2, 5, [0.02f, 0.02f, 0.02f, 0.90f, 0.02f]); // lone surrogate -> dropped
+        SetRow(probabilities, 3, 5, [0.02f, 0.02f, 0.02f, 0.02f, 0.80f]); // い
 
-        var result = PpOcrV5LineRecognizer.DecodeCtc(probabilities, 3, 4, dictionary);
+        var result = PpOcrV5LineRecognizer.DecodeCtc(probabilities, 4, 5, dictionary);
 
-        Assert.Equal("あい", result.Text);
-        Assert.Equal(2, result.Chars.Count);
-        Assert.DoesNotContain(result.Chars, character => char.IsSurrogate(character.Char));
+        Assert.Equal("あ𬉼い", result.Text);
+        Assert.Equal(["あ", "𬉼", "い"], result.Chars.Select(character => character.Text));
     }
 
     [RequiresAssetsFact(TestAssetRequirement.PpOcrV5)]
@@ -51,7 +51,7 @@ public sealed class PpOcrV5LineRecognizerTests
         Assert.True(first.MeanConfidence > 0.9f, $"expected a confident result, got {first.MeanConfidence}");
         Assert.NotNull(second);
         Assert.Equal("頭を垂れる", second!.Text);
-        Assert.DoesNotContain(first.Chars, character => char.IsSurrogate(character.Char));
+        Assert.All(first.Chars, character => Assert.True(System.Text.Rune.TryGetRuneAt(character.Text, 0, out _)));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class PpOcrV5LineRecognizerTests
     {
         var withSpaces = new PpOcrV5LineResult(
             "あ い",
-            [new PpOcrV5Char('あ', 0.90f), new PpOcrV5Char(' ', 0.90f), new PpOcrV5Char('い', 0.80f)],
+            [new PpOcrV5Char("あ", 0.90f), new PpOcrV5Char(" ", 0.90f), new PpOcrV5Char("い", 0.80f)],
             0.90f);
 
         var cleaned = PpOcrV5LineRecognizer.WithoutWhitespace(withSpaces);
@@ -164,9 +164,9 @@ public sealed class PpOcrV5LineRecognizerTests
 
         Assert.Equal("あい", result.Text);
         Assert.Equal(2, result.Chars.Count);
-        Assert.Equal('あ', result.Chars[0].Char);
+        Assert.Equal("あ", result.Chars[0].Text);
         Assert.Equal(0.90f, result.Chars[0].Conf, 3);
-        Assert.Equal('い', result.Chars[1].Char);
+        Assert.Equal("い", result.Chars[1].Text);
         Assert.Equal(0.70f, result.Chars[1].Conf, 3);
         Assert.Equal(0.80f, result.MeanConfidence, 3);
     }
@@ -201,7 +201,7 @@ public sealed class PpOcrV5LineRecognizerTests
         var result = PpOcrV5LineRecognizer.DecodeCtc(probabilities, 2, 5, dictionary);
 
         Assert.Equal("あ ", result.Text);
-        Assert.Equal(' ', result.Chars[1].Char);
+        Assert.Equal(" ", result.Chars[1].Text);
         Assert.Equal(0.92f, result.Chars[1].Conf, 3);
     }
 

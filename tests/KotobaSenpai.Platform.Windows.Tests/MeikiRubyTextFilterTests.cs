@@ -9,12 +9,12 @@ public sealed class MeikiRubyTextFilterTests
     {
         var line = new MeikiLine("きのう昨日は", new[]
         {
-            new MeikiChar('き', 10, 15, 20, 25, 1f),
-            new MeikiChar('の', 20, 15, 30, 25, 1f),
-            new MeikiChar('う', 30, 15, 40, 25, 1f),
-            new MeikiChar('昨', 10, 40, 30, 80, 1f),
-            new MeikiChar('日', 30, 40, 50, 80, 1f),
-            new MeikiChar('は', 50, 40, 70, 80, 1f),
+            new MeikiChar("き", 10, 15, 20, 25, 1f),
+            new MeikiChar("の", 20, 15, 30, 25, 1f),
+            new MeikiChar("う", 30, 15, 40, 25, 1f),
+            new MeikiChar("昨", 10, 40, 30, 80, 1f),
+            new MeikiChar("日", 30, 40, 50, 80, 1f),
+            new MeikiChar("は", 50, 40, 70, 80, 1f),
         });
 
         var (lines, removedCharacterCount) = MeikiRubyTextFilter.RemoveRubyAnnotations([line]);
@@ -28,17 +28,17 @@ public sealed class MeikiRubyTextFilterTests
     {
         var rubyLine = new MeikiLine("きのう", new[]
         {
-            new MeikiChar('き', 10, 15, 20, 25, 1f),
-            new MeikiChar('の', 20, 15, 30, 25, 1f),
-            new MeikiChar('う', 30, 15, 40, 25, 1f),
+            new MeikiChar("き", 10, 15, 20, 25, 1f),
+            new MeikiChar("の", 20, 15, 30, 25, 1f),
+            new MeikiChar("う", 30, 15, 40, 25, 1f),
         });
         var bodyLine = new MeikiLine("今日は晴れ", new[]
         {
-            new MeikiChar('今', 10, 40, 30, 80, 1f),
-            new MeikiChar('日', 30, 40, 50, 80, 1f),
-            new MeikiChar('は', 50, 40, 70, 80, 1f),
-            new MeikiChar('晴', 70, 40, 90, 80, 1f),
-            new MeikiChar('れ', 90, 40, 110, 80, 1f),
+            new MeikiChar("今", 10, 40, 30, 80, 1f),
+            new MeikiChar("日", 30, 40, 50, 80, 1f),
+            new MeikiChar("は", 50, 40, 70, 80, 1f),
+            new MeikiChar("晴", 70, 40, 90, 80, 1f),
+            new MeikiChar("れ", 90, 40, 110, 80, 1f),
         });
 
         var (lines, removedCharacterCount) = MeikiRubyTextFilter.RemoveRubyAnnotations([rubyLine, bodyLine]);

@@ -8,8 +8,8 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 
-/// <summary>One character decoded from the PP-OCRv5 CTC output, with its step probability.</summary>
-internal readonly record struct PpOcrV5Char(char Char, float Conf);
+/// <summary>One character (one Unicode scalar value) decoded from the PP-OCRv5 CTC output, with its step probability.</summary>
+internal readonly record struct PpOcrV5Char(string Text, float Conf);
 
 /// <summary>Result of one PP-OCRv5 line recognition.</summary>
 internal sealed record PpOcrV5LineResult(string Text, IReadOnlyList<PpOcrV5Char> Chars, float MeanConfidence);
@@ -278,7 +278,7 @@ internal sealed class PpOcrV5LineRecognizer : IDisposable
             sum += character.Conf;
 
         return new PpOcrV5LineResult(
-            new string(characters.Select(character => character.Char).ToArray()),
+            string.Concat(characters.Select(character => character.Text)),
             characters.ToArray(),
             sum / characters.Count);
     }
@@ -356,7 +356,7 @@ internal sealed class PpOcrV5LineRecognizer : IDisposable
         var kept = new List<PpOcrV5Char>(result.Chars.Count);
         foreach (var character in result.Chars)
         {
-            if (!char.IsWhiteSpace(character.Char))
+            if (!string.IsNullOrWhiteSpace(character.Text))
                 kept.Add(character);
         }
 
@@ -367,7 +367,7 @@ internal sealed class PpOcrV5LineRecognizer : IDisposable
         foreach (var character in kept)
             sum += character.Conf;
         return new PpOcrV5LineResult(
-            new string(kept.Select(character => character.Char).ToArray()),
+            string.Concat(kept.Select(character => character.Text)),
             kept.ToArray(),
             kept.Count == 0 ? 0f : sum / kept.Count);
     }
@@ -385,20 +385,25 @@ internal sealed class PpOcrV5LineRecognizer : IDisposable
         if (dictionaryIndex >= 0 && dictionaryIndex < dictionary.Count)
         {
             var entry = dictionary[dictionaryIndex];
-            // Meiki character boxes are UTF-16 char based, so a vocabulary entry outside the BMP (stored as a surrogate
-            // pair, e.g. CJK extension B kanji) cannot be projected onto one box: drop it rather than emitting two lone
-            // surrogate halves into the OCR output.
-            if (entry.Length == 0 || entry.Any(char.IsSurrogate))
+            if (entry.Length == 0)
                 return;
 
-            foreach (var character in entry)
-                characters.Add(new PpOcrV5Char(character, confidence));
+            // Emit one PpOcrV5Char per valid Unicode scalar value (preserving BMP and non-BMP CJK extension kanji)
+            // while skipping any lone/malformed UTF-16 surrogates.
+            var remaining = entry.AsSpan();
+            while (!remaining.IsEmpty)
+            {
+                var status = Rune.DecodeFromUtf16(remaining, out var rune, out var consumed);
+                if (status == System.Buffers.OperationStatus.Done)
+                    characters.Add(new PpOcrV5Char(rune.ToString(), confidence));
+                remaining = remaining[Math.Max(1, consumed)..];
+            }
             return;
         }
 
         // Some conversions append one extra trailing space class after the dictionary entries.
         if (classes == dictionary.Count + 2 && index == dictionary.Count + 1)
-            characters.Add(new PpOcrV5Char(' ', confidence));
+            characters.Add(new PpOcrV5Char(" ", confidence));
     }
 
     private static bool LooksLikeProbabilities(ReadOnlySpan<float> output, int classes)

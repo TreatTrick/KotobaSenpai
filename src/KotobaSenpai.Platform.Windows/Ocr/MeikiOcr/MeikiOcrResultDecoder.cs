@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
@@ -60,7 +61,9 @@ internal static class MeikiOcrResultDecoder
                     if (score < recognitionThreshold)
                         continue;
 
-                    char character = (char)labels[i, j];
+                    if (!Rune.TryCreate(labels[i, j], out var rune))
+                        continue;
+                    var character = rune.ToString();
                     float rx1 = boxes[i, j, 0], ry1 = boxes[i, j, 1], rx2 = boxes[i, j, 2], ry2 = boxes[i, j, 3];
 
                     // Horizontal mapping (corresponding to the non-vertical branch in ocr.py).
@@ -91,7 +94,7 @@ internal static class MeikiOcrResultDecoder
         {
             if (punctuationConfFactor != 1.0f)
                 foreach (var candidate in candidates)
-                    if (IsPunctuation(candidate.Char))
+                    if (IsPunctuation(candidate.Text))
                         candidate.NmsScore *= punctuationConfFactor;
 
             candidates.Sort((a, b) => b.NmsScore.CompareTo(a.NmsScore));
@@ -126,44 +129,63 @@ internal static class MeikiOcrResultDecoder
             }
 
             accepted.Sort((a, b) => a.Interval.Start.CompareTo(b.Interval.Start));
-            var text = FixSwappedPairs(new string(accepted.Select(c => c.Char).ToArray()), accepted);
+            var text = FixSwappedPairs(string.Concat(accepted.Select(c => c.Text)), accepted);
             results[originalIndex] = new MeikiLine(text,
-                accepted.Select(c => new MeikiChar(c.Char, c.X1, c.Y1, c.X2, c.Y2, c.RawConf)).ToArray());
+                accepted.Select(c => new MeikiChar(c.Text, c.X1, c.Y1, c.X2, c.Y2, c.RawConf)).ToArray());
         }
 
         return results.Where(line => line is not null).Cast<MeikiLine>().ToArray();
     }
 
-    // Corresponds to _fix_swapped_pairs in ocr.py.
+    // Corresponds to _fix_swapped_pairs in ocr.py. Maps UTF-16 offsets to candidate indices so non-BMP characters
+    // earlier in the line never shift swapped-pair boxes.
     private static string FixSwappedPairs(string text, List<Candidate> characters)
     {
         foreach (var (wrong, correct) in SwappedPairs)
         {
-            int index = text.IndexOf(wrong, StringComparison.Ordinal);
-            if (index != -1 && index + 1 < characters.Count)
+            var utf16Index = text.IndexOf(wrong, StringComparison.Ordinal);
+            if (utf16Index == -1)
+                continue;
+            var candidateIndex = FindCandidateIndexAtUtf16Offset(characters, utf16Index);
+            if (candidateIndex >= 0 && candidateIndex + 1 < characters.Count)
             {
-                text = text[..index] + correct + text[(index + 2)..];
-                (characters[index], characters[index + 1]) = (characters[index + 1], characters[index]);
+                text = text[..utf16Index] + correct + text[(utf16Index + wrong.Length)..];
+                (characters[candidateIndex], characters[candidateIndex + 1]) = (characters[candidateIndex + 1], characters[candidateIndex]);
             }
         }
         return text;
     }
 
-    internal static bool IsPunctuation(char character)
-        => char.GetUnicodeCategory(character) switch
+    private static int FindCandidateIndexAtUtf16Offset(List<Candidate> characters, int utf16Offset)
+    {
+        var cursor = 0;
+        for (var i = 0; i < characters.Count; i++)
         {
-            UnicodeCategory.ConnectorPunctuation or UnicodeCategory.DashPunctuation
-                or UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation
-                or UnicodeCategory.InitialQuotePunctuation or UnicodeCategory.FinalQuotePunctuation
-                or UnicodeCategory.OtherPunctuation => true,
-            _ => false,
-        };
+            if (cursor == utf16Offset)
+                return i;
+            cursor += characters[i].Text.Length;
+            if (cursor > utf16Offset)
+                return -1;
+        }
+        return -1;
+    }
+
+    internal static bool IsPunctuation(string text)
+        => Rune.DecodeFromUtf16(text, out var rune, out _) == System.Buffers.OperationStatus.Done
+            && Rune.GetUnicodeCategory(rune) switch
+            {
+                UnicodeCategory.ConnectorPunctuation or UnicodeCategory.DashPunctuation
+                    or UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation
+                    or UnicodeCategory.InitialQuotePunctuation or UnicodeCategory.FinalQuotePunctuation
+                    or UnicodeCategory.OtherPunctuation => true,
+                _ => false,
+            };
 
     private sealed class Candidate
     {
-        public Candidate(char character, int x1, int y1, int x2, int y2, float conf, (int Start, int End) interval)
+        public Candidate(string text, int x1, int y1, int x2, int y2, float conf, (int Start, int End) interval)
         {
-            Char = character;
+            Text = text;
             X1 = x1;
             Y1 = y1;
             X2 = x2;
@@ -173,7 +195,7 @@ internal static class MeikiOcrResultDecoder
             Interval = interval;
         }
 
-        public char Char { get; set; }
+        public string Text { get; set; }
         public int X1 { get; }
         public int Y1 { get; }
         public int X2 { get; }

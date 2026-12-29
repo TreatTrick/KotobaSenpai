@@ -162,10 +162,10 @@ public sealed class MeikiLineEnhancementRetryTests
         for (var index = 0; index < characters.Length; index++)
         {
             var x = 10 + index * 20;
-            chars.Add(new MeikiChar(characters[index].Text[0], x, 10, x + 20, 30, characters[index].Conf));
+            chars.Add(new MeikiChar(characters[index].Text, x, 10, x + 20, 30, characters[index].Conf));
         }
 
-        return new MeikiLine(new string(chars.Select(character => character.Char).ToArray()), chars);
+        return new MeikiLine(string.Concat(chars.Select(character => character.Text)), chars);
     }
 
     private static (byte[] Pixels, int Width, int Height) CreateGradient(int width, int height)

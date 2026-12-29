@@ -43,7 +43,7 @@ internal static class OcrCharacterBoxAligner
             {
                 var x1 = Math.Min(bounds.X2 - 1, bounds.X1 + index * slotWidth);
                 synthesized.Add(new MeikiChar(
-                    replacementChars[index].Char,
+                    replacementChars[index].Text,
                     x1,
                     bounds.Y1,
                     Math.Max(x1 + 1, Math.Min(bounds.X2, x1 + slotWidth)),
@@ -61,7 +61,7 @@ internal static class OcrCharacterBoxAligner
         foreach (var (character, box) in slots)
         {
             var resolved = box ?? new MeikiBox(bounds.X1, bounds.Y1, Math.Min(bounds.X2, bounds.X1 + width), bounds.Y2);
-            aligned.Add(new MeikiChar(character.Char, resolved.X1, resolved.Y1, resolved.X2, resolved.Y2, character.Conf));
+            aligned.Add(new MeikiChar(character.Text, resolved.X1, resolved.Y1, resolved.X2, resolved.Y2, character.Conf));
         }
 
         return aligned;
@@ -88,7 +88,7 @@ internal static class OcrCharacterBoxAligner
             for (var right = 1; right <= replacementCount; right++)
             {
                 var substitution = cost[left - 1, right - 1]
-                    + (originalChars[left - 1].Char == replacementChars[right - 1].Char ? 0 : 1);
+                    + (string.Equals(originalChars[left - 1].Text, replacementChars[right - 1].Text, StringComparison.Ordinal) ? 0 : 1);
                 var deletion = cost[left - 1, right] + 1;
                 var insertion = cost[left, right - 1] + 1;
                 cost[left, right] = Math.Min(substitution, Math.Min(deletion, insertion));
@@ -103,7 +103,7 @@ internal static class OcrCharacterBoxAligner
             if (row > 0 && column > 0)
             {
                 var substitution = cost[row - 1, column - 1]
-                    + (originalChars[row - 1].Char == replacementChars[column - 1].Char ? 0 : 1);
+                    + (string.Equals(originalChars[row - 1].Text, replacementChars[column - 1].Text, StringComparison.Ordinal) ? 0 : 1);
                 if (cost[row, column] == substitution)
                 {
                     steps.Add(new Step(StepKind.Match, row - 1, column - 1));

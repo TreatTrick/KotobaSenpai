@@ -330,7 +330,7 @@ public sealed class OcrFrameCacheTests
     }
 
     private static IReadOnlyList<MeikiLine> Lines(string text)
-        => [new MeikiLine(text, [new MeikiChar(text[0], 0, 0, 1, 1, 0.9f)])];
+        => [new MeikiLine(text, [new MeikiChar(text[0].ToString(), 0, 0, 1, 1, 0.9f)])];
 
     /// <summary>Deterministic single-threaded clock so the 2-second reuse window is exact.</summary>
     private sealed class ManualClock : TimeProvider

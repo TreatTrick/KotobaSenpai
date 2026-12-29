@@ -1,3 +1,6 @@
+using System.Text;
+using KotobaSenpai.Core.Japanese;
+
 namespace KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 
 /// <summary>
@@ -22,10 +25,10 @@ internal static class MeikiLineConfidenceGate
 
     internal static Thresholds DefaultThresholds { get; } = new();
 
-    private static readonly HashSet<char> AspectExemptGlyphs =
-    [
-        '一', 'ー', '―', '－', '…', '‥', '|', '｜', '「', '」', '『', '』', '(', ')', '（', '）',
-    ];
+    private static readonly HashSet<string> AspectExemptGlyphs = new(StringComparer.Ordinal)
+    {
+        "一", "ー", "―", "－", "…", "‥", "|", "｜", "「", "」", "『", "』", "(", ")", "（", "）",
+    };
 
     internal static (IReadOnlyList<MeikiLine> Lines, int RejectedLineCount, int RejectedMalformedCharCount) Filter(
         IReadOnlyList<MeikiLine> lines,
@@ -77,7 +80,7 @@ internal static class MeikiLineConfidenceGate
 
             if (filteredChars.Count <= 2)
             {
-                var hasJapaneseOrAlphanumeric = filteredChars.Any(c => IsJapaneseOrAlphanumeric(c.Char));
+                var hasJapaneseOrAlphanumeric = filteredChars.Any(c => IsJapaneseOrAlphanumeric(c.Text));
                 if (!hasJapaneseOrAlphanumeric || meanConf < t.MinShortFragmentConfidence)
                 {
                     rejectedLines++;
@@ -87,7 +90,7 @@ internal static class MeikiLineConfidenceGate
 
             if (strippedCount > 0)
             {
-                var text = new string(filteredChars.Select(c => c.Char).ToArray());
+                var text = string.Concat(filteredChars.Select(c => c.Text));
                 accepted.Add(new MeikiLine(text, filteredChars));
             }
             else
@@ -101,7 +104,7 @@ internal static class MeikiLineConfidenceGate
 
     private static bool IsLowConfidenceMalformedBox(MeikiChar c, Thresholds t)
     {
-        if (c.Conf >= t.MinMalformedAspectConfidence || AspectExemptGlyphs.Contains(c.Char))
+        if (c.Conf >= t.MinMalformedAspectConfidence || AspectExemptGlyphs.Contains(c.Text))
             return false;
 
         var width = Math.Max(1, c.X2 - c.X1);
@@ -119,7 +122,7 @@ internal static class MeikiLineConfidenceGate
 
         foreach (var c in chars)
         {
-            if (MeikiOcrResultDecoder.IsPunctuation(c.Char))
+            if (MeikiOcrResultDecoder.IsPunctuation(c.Text))
                 continue;
 
             sum += c.Conf;
@@ -142,15 +145,14 @@ internal static class MeikiLineConfidenceGate
         return count == 0 ? (0f, 0f) : (sum / count, max);
     }
 
-    private static bool IsJapaneseOrAlphanumeric(char ch)
-        => ch is (>= '\u3041' and <= '\u3096')
-            or (>= '\u309D' and <= '\u309F')
-            or (>= '\u30A1' and <= '\u30FA')
-            or (>= '\u30FD' and <= '\u30FF')
-            or (>= '\u31F0' and <= '\u31FF')
-            or (>= '\uFF66' and <= '\uFF9D')
-            or (>= '\u3400' and <= '\u4DBF')
-            or (>= '\u4E00' and <= '\u9FFF')
-            or (>= '\uF900' and <= '\uFAFF')
-            || char.IsAsciiLetterOrDigit(ch);
+    private static bool IsJapaneseOrAlphanumeric(string text)
+        => Rune.DecodeFromUtf16(text, out var rune, out _) == System.Buffers.OperationStatus.Done
+            && (JapaneseText.IsKanji(rune)
+                || rune.Value is (>= 0x3041 and <= 0x3096)
+                    or (>= 0x309D and <= 0x309F)
+                    or (>= 0x30A1 and <= 0x30FA)
+                    or (>= 0x30FD and <= 0x30FF)
+                    or (>= 0x31F0 and <= 0x31FF)
+                    or (>= 0xFF66 and <= 0xFF9D)
+                || Rune.IsLetterOrDigit(rune) && rune.IsAscii);
 }

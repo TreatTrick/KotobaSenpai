@@ -9,6 +9,8 @@ public class FuriganaSettingsTests
 {
     [Theory]
     [InlineData("日本語", true)]
+    [InlineData("𠮷野", true)]
+    [InlineData("𠮟", true)]
     [InlineData("あります", false)]
     [InlineData("カタカナ", false)]
     [InlineData("hello", false)]
@@ -94,5 +96,19 @@ public class FuriganaSettingsTests
                 new FuriganaSegment(1, 1, "", true),
             ],
             FuriganaSettings.GetFuriganaSegments("養う", "やしなう"));
+    }
+
+    [Fact]
+    public void Aligns_non_bmp_kanji_using_utf16_surface_ranges()
+    {
+        Assert.Equal(
+            [
+                new FuriganaSegment(0, 2, "しか", false),
+                new FuriganaSegment(2, 1, "", true),
+            ],
+            FuriganaSettings.GetFuriganaSegments("𠮟る", "しかる"));
+        Assert.Equal(
+            [new FuriganaSegment(0, 3, "よしの", false)],
+            FuriganaSettings.GetFuriganaSegments("𠮷野", "よしの"));
     }
 }

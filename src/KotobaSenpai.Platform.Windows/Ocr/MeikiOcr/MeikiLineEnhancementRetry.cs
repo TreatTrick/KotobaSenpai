@@ -203,7 +203,7 @@ internal static class MeikiLineEnhancementRetry
 
         foreach (var character in chars)
         {
-            if (MeikiOcrResultDecoder.IsPunctuation(character.Char))
+            if (MeikiOcrResultDecoder.IsPunctuation(character.Text))
             {
                 punctuationSum += character.Conf;
                 punctuationMin = Math.Min(punctuationMin, character.Conf);

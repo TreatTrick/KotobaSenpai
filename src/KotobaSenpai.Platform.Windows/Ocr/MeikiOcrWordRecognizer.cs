@@ -116,9 +116,9 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
             .Select(meikiLine => new OcrLine(
                 meikiLine.Chars
                     // The model may output non-word characters for blank/whitespace fallbacks; OcrWord rejects empty text, so filter before constructing.
-                    .Where(charBox => !char.IsWhiteSpace(charBox.Char) && charBox.Char != '\0')
+                    .Where(charBox => !string.IsNullOrWhiteSpace(charBox.Text) && charBox.Text != "\0")
                     .Select(charBox => new CoreOcrWord(
-                        charBox.Char.ToString(),
+                        charBox.Text,
                         ToValidRect(charBox, frameWidth, frameHeight, offsetX, offsetY),
                         Math.Clamp(charBox.Conf, 0f, 1f)))
                     .ToArray()))

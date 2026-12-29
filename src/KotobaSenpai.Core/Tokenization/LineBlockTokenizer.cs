@@ -31,10 +31,22 @@ public static class LineBlockTokenizer
         // start offset so a token's merged-text offset can be split back across lines.
         var merged = new StringBuilder();
         var lineStarts = new int[lines.Count + 1];
+        var lineWordRanges = new (int Start, int End, ScreenRect Bounds)[lines.Count][];
         for (int i = 0; i < lines.Count; i++)
         {
             lineStarts[i] = merged.Length;
             merged.Append(lines[i].Text);
+
+            var words = lines[i].Words;
+            var ranges = new (int Start, int End, ScreenRect Bounds)[words.Count];
+            var utf16Offset = 0;
+            for (int w = 0; w < words.Count; w++)
+            {
+                var nextOffset = utf16Offset + words[w].Text.Length;
+                ranges[w] = (utf16Offset, nextOffset, words[w].FrameBounds);
+                utf16Offset = nextOffset;
+            }
+            lineWordRanges[i] = ranges;
         }
         lineStarts[lines.Count] = merged.Length;
 
@@ -49,9 +61,17 @@ public static class LineBlockTokenizer
                 int localEnd = Math.Min(end, lineStarts[li + 1]) - lineStarts[li];
                 if (localStart >= localEnd)
                     continue;
-                var boxes = lines[li].Words.Skip(localStart).Take(localEnd - localStart)
-                    .Select(word => word.FrameBounds).ToArray();
-                if (boxes.Length > 0)
+                // Match by UTF-16 span so non-BMP surrogate pairs (length 2) never shift later word boxes.
+                var boxes = new List<ScreenRect>();
+                foreach (var wordRange in lineWordRanges[li])
+                {
+                    if (wordRange.End <= localStart)
+                        continue;
+                    if (wordRange.Start >= localEnd)
+                        break;
+                    boxes.Add(wordRange.Bounds);
+                }
+                if (boxes.Count > 0)
                 {
                     var surfaceOffset = Math.Max(start, lineStarts[li]) - token.StartOffset;
                     segments.Add(new LineSegment(li, boxes)

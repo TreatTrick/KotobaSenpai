@@ -1,3 +1,6 @@
+using System.Text;
+using KotobaSenpai.Core.Japanese;
+
 namespace KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 
 /// <summary>Removes OCR lines that consist mostly of small kana positioned above kanji text.</summary>
@@ -8,7 +11,7 @@ internal static class MeikiRubyTextFilter
     private const double MaxRubyBottomRatio = 0.45;
     private const double MinRubyTopRatio = -0.75;
     private const double MinimumHorizontalOverlapRatio = 0.25;
-    private static readonly HashSet<char> DialogueQuotes = ['「', '」', '『', '』', '“', '”', '"'];
+    private static readonly HashSet<string> DialogueQuotes = new(StringComparer.Ordinal) { "「", "」", "『", "』", "“", "”", "\"" };
 
     public static (IReadOnlyList<MeikiLine> Lines, int RemovedCharacterCount) RemoveRubyAnnotations(
         IReadOnlyList<MeikiLine> lines)
@@ -17,7 +20,7 @@ internal static class MeikiRubyTextFilter
         if (lines.Count == 0)
             return (lines, 0);
 
-        var allKanji = lines.SelectMany(line => line.Chars).Where(character => IsKanji(character.Char)).ToArray();
+        var allKanji = lines.SelectMany(line => line.Chars).Where(character => IsKanji(character.Text)).ToArray();
         if (allKanji.Length == 0)
             return (lines, 0);
 
@@ -25,7 +28,7 @@ internal static class MeikiRubyTextFilter
         var filtered = new List<MeikiLine>(lines.Count);
         foreach (var line in lines)
         {
-            var kana = line.Chars.Where(character => IsKana(character.Char)).ToArray();
+            var kana = line.Chars.Where(character => IsKana(character.Text)).ToArray();
             if (kana.Length < MinimumRubyKanaCount || kana.Length * 2 < line.Chars.Count)
             {
                 filtered.Add(line);
@@ -42,11 +45,11 @@ internal static class MeikiRubyTextFilter
             var rubyKanaSet = rubyKana.ToHashSet();
             var remainingCharacters = line.Chars.Where(character =>
                 !rubyKanaSet.Contains(character)
-                && (!char.IsPunctuation(character.Char) || DialogueQuotes.Contains(character.Char)))
+                && (!IsPunctuation(character.Text) || DialogueQuotes.Contains(character.Text)))
                 .ToArray();
             removedCharacterCount += line.Chars.Count - remainingCharacters.Length;
             if (remainingCharacters.Length > 0)
-                filtered.Add(new MeikiLine(new string(remainingCharacters.Select(character => character.Char).ToArray()), remainingCharacters));
+                filtered.Add(new MeikiLine(string.Concat(remainingCharacters.Select(character => character.Text)), remainingCharacters));
         }
 
         return removedCharacterCount == 0 ? (lines, 0) : (filtered, removedCharacterCount);
@@ -72,16 +75,20 @@ internal static class MeikiRubyTextFilter
         return overlap >= candidateWidth * MinimumHorizontalOverlapRatio;
     }
 
-    private static bool IsKana(char character)
-        => character is >= '\u3041' and <= '\u3096'
-            or >= '\u309D' and <= '\u309F'
-            or >= '\u30A1' and <= '\u30FA'
-            or >= '\u30FD' and <= '\u30FF'
-            or >= '\u31F0' and <= '\u31FF'
-            or >= '\uFF66' and <= '\uFF9D';
+    private static bool IsKana(string text)
+        => Rune.DecodeFromUtf16(text, out var rune, out _) == System.Buffers.OperationStatus.Done
+            && rune.Value is >= 0x3041 and <= 0x3096
+                or >= 0x309D and <= 0x309F
+                or >= 0x30A1 and <= 0x30FA
+                or >= 0x30FD and <= 0x30FF
+                or >= 0x31F0 and <= 0x31FF
+                or >= 0xFF66 and <= 0xFF9D;
 
-    private static bool IsKanji(char character)
-        => character is >= '\u3400' and <= '\u4DBF'
-            or >= '\u4E00' and <= '\u9FFF'
-            or >= '\uF900' and <= '\uFAFF';
+    private static bool IsKanji(string text)
+        => Rune.DecodeFromUtf16(text, out var rune, out _) == System.Buffers.OperationStatus.Done
+            && JapaneseText.IsKanji(rune);
+
+    private static bool IsPunctuation(string text)
+        => Rune.DecodeFromUtf16(text, out var rune, out _) == System.Buffers.OperationStatus.Done
+            && Rune.IsPunctuation(rune);
 }

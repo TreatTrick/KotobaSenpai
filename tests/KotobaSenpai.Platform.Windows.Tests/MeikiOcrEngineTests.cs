@@ -62,7 +62,7 @@ public sealed class MeikiOcrEngineTests
             var frame = new CapturedFrame(1, 1, new byte[] { 0, 0, 0, 255 });
             var lines = new[]
             {
-                new MeikiLine("日", [new MeikiChar('日', 0, 0, 1, 1, 1f)]),
+                new MeikiLine("日", [new MeikiChar("日", 0, 0, 1, 1, 1f)]),
             };
             var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 1, 1));
 
@@ -185,9 +185,9 @@ public sealed class MeikiOcrEngineTests
     {
         var confident = new MeikiLine("あいう",
         [
-            new MeikiChar('あ', 0, 0, 20, 20, 0.92f),
-            new MeikiChar('い', 20, 0, 40, 20, 0.90f),
-            new MeikiChar('う', 40, 0, 60, 20, 0.88f),
+            new MeikiChar("あ", 0, 0, 20, 20, 0.92f),
+            new MeikiChar("い", 20, 0, 40, 20, 0.90f),
+            new MeikiChar("う", 40, 0, 60, 20, 0.88f),
         ]);
 
         Assert.False(PpOcrV5LineRecognizer.NeedsFallback(confident));
@@ -199,9 +199,9 @@ public sealed class MeikiOcrEngineTests
     {
         var uncertain = new MeikiLine("あいう",
         [
-            new MeikiChar('あ', 0, 0, 20, 20, 0.78f),
-            new MeikiChar('い', 20, 0, 40, 20, 0.60f),
-            new MeikiChar('う', 40, 0, 60, 20, 0.90f),
+            new MeikiChar("あ", 0, 0, 20, 20, 0.78f),
+            new MeikiChar("い", 20, 0, 40, 20, 0.60f),
+            new MeikiChar("う", 40, 0, 60, 20, 0.90f),
         ]);
 
         Assert.True(PpOcrV5LineRecognizer.NeedsFallback(uncertain));
@@ -221,10 +221,10 @@ public sealed class MeikiOcrEngineTests
         // is still worth taking.
         var uneven = new MeikiLine("あいうえ",
         [
-            new MeikiChar('あ', 0, 0, 20, 20, 0.90f),
-            new MeikiChar('い', 20, 0, 40, 20, 0.90f),
-            new MeikiChar('う', 40, 0, 60, 20, 0.90f),
-            new MeikiChar('え', 60, 0, 80, 20, 0.60f),
+            new MeikiChar("あ", 0, 0, 20, 20, 0.90f),
+            new MeikiChar("い", 20, 0, 40, 20, 0.90f),
+            new MeikiChar("う", 40, 0, 60, 20, 0.90f),
+            new MeikiChar("え", 60, 0, 80, 20, 0.60f),
         ]);
         Assert.Equal(0.825f, MeikiLineEnhancementRetry.ComputeLineConfidence(uneven.Chars).Mean, 3);
         Assert.True(PpOcrV5LineRecognizer.AcceptsFallback(uneven, CreateFallbackResult("あいうえ", 0.82f)));
@@ -260,7 +260,7 @@ public sealed class MeikiOcrEngineTests
         var lines = engine.RunOcr(bgra, width, height);
 
         Assert.Equal(["金額", "頭を垂れる", "踵を返す", "目の当たり", "一週間"], lines.Select(line => line.Text));
-        Assert.Equal('一', lines[^1].Chars[0].Char);
+        Assert.Equal("一", lines[^1].Chars[0].Text);
         Assert.InRange(lines[^1].Chars[0].X1, 0, 25);
     }
 
@@ -294,7 +294,7 @@ public sealed class MeikiOcrEngineTests
         => lines.Select(line => string.Join(
             '|',
             line.Text,
-            string.Join(';', line.Chars.Select(c => $"{c.Char}:{c.X1},{c.Y1},{c.X2},{c.Y2}"))))
+            string.Join(';', line.Chars.Select(c => $"{c.Text}:{c.X1},{c.Y1},{c.X2},{c.Y2}"))))
             .ToArray();
 
     private static string ResolveRequiredModelDirectory()
@@ -328,14 +328,57 @@ public sealed class MeikiOcrEngineTests
         for (var index = 0; index < text.Length; index++)
         {
             var x = index * 20;
-            chars.Add(new MeikiChar(text[index], x, 0, x + 20, 20, confidence));
+            chars.Add(new MeikiChar(text[index].ToString(), x, 0, x + 20, 20, confidence));
         }
 
         return new MeikiLine(text, chars);
     }
 
     private static PpOcrV5LineResult CreateFallbackResult(string text, float confidence)
-        => new(text, text.Select(character => new PpOcrV5Char(character, confidence)).ToArray(), confidence);
+        => new(text, text.EnumerateRunes().Select(rune => new PpOcrV5Char(rune.ToString(), confidence)).ToArray(), confidence);
+
+    [Fact]
+    public void Decoder_preserves_non_bmp_kanji_and_swapped_pair_boxes_after_it()
+    {
+        var labels = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<int>([1, 3]);
+        var boxes = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>([1, 3, 4]);
+        var scores = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>([1, 3]);
+        labels[0, 0] = 0x20BB7; // 𠮷 (CJK Extension B)
+        labels[0, 1] = '談';
+        labels[0, 2] = '冗';
+        for (var i = 0; i < 3; i++)
+        {
+            boxes[0, i, 0] = i * 10;
+            boxes[0, i, 1] = 0;
+            boxes[0, i, 2] = i * 10 + 10;
+            boxes[0, i, 3] = 32;
+            scores[0, i] = 0.95f;
+        }
+        var meta = new CropMeta(0, 0, 30, 32, 30, 32);
+
+        var decoded = MeikiOcrResultDecoder.Decode([labels], [boxes], [scores], [0], [meta], 1, 0.2f, 0.2f);
+
+        var line = Assert.Single(decoded);
+        Assert.Equal("𠮷冗談", line.Text);
+        Assert.Equal(["𠮷", "冗", "談"], line.Chars.Select(c => c.Text));
+        Assert.Equal(0, line.Chars[0].X1);
+        Assert.Equal(20, line.Chars[1].X1);
+        Assert.Equal(10, line.Chars[2].X1);
+    }
+
+    [Fact]
+    public void Confidence_gate_and_ruby_filter_recognize_non_bmp_kanji()
+    {
+        var line = new MeikiLine("𠮷", [new MeikiChar("𠮷", 0, 10, 20, 30, 0.90f)]);
+        var (accepted, rejected, _) = MeikiLineConfidenceGate.Filter([line]);
+        Assert.Equal(0, rejected);
+        Assert.Single(accepted);
+
+        var ruby = new MeikiLine("よし", [new MeikiChar("よ", 0, 0, 10, 10, 0.95f), new MeikiChar("し", 10, 0, 20, 10, 0.95f)]);
+        var (withoutRuby, removed) = MeikiRubyTextFilter.RemoveRubyAnnotations([ruby, line]);
+        Assert.Equal(2, removed);
+        Assert.Equal(["𠮷"], withoutRuby.Select(item => item.Text));
+    }
 
     private static (ReadOnlyMemory<byte> Bgra, int Width, int Height) LoadBgra(string path)
     {

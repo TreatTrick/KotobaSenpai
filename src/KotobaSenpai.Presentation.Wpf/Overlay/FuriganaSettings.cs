@@ -1,5 +1,4 @@
 using KotobaSenpai.Core.Japanese;
-using System.Text.RegularExpressions;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -9,10 +8,8 @@ public sealed record FuriganaSegment(int SurfaceStart, int SurfaceLength, string
 /// <summary>Pure furigana segmentation and kanji detection rules.</summary>
 public static class FuriganaSettings
 {
-    private static readonly Regex CJKIdeograph = new(@"\p{IsCJKUnifiedIdeographs}", RegexOptions.Compiled);
-
-    /// <summary>True when the surface text contains at least one CJK ideograph (kanji); pure kana/katakana/other scripts are skipped.</summary>
-    public static bool ContainsKanji(string text) => CJKIdeograph.IsMatch(text);
+    /// <summary>True when the surface text contains at least one CJK ideograph (including extensions A–G).</summary>
+    public static bool ContainsKanji(string text) => JapaneseText.ContainsKanji(text);
 
     /// <summary>
     /// Distributes a reading over alternating kana and non-kana surface runs. Kana runs that match the reading are
@@ -30,10 +27,11 @@ public static class FuriganaSettings
         var groups = new List<(string Text, bool IsKana)>();
         for (var i = 0; i < surface.Length;)
         {
-            var isKana = IsKana(surface[i]);
-            var start = i++;
-            while (i < surface.Length && IsKana(surface[i]) == isKana)
-                i++;
+            var isKana = IsKana(surface, i);
+            var start = i;
+            i += char.IsSurrogatePair(surface, i) ? 2 : 1;
+            while (i < surface.Length && IsKana(surface, i) == isKana)
+                i += char.IsSurrogatePair(surface, i) ? 2 : 1;
             groups.Add((surface[start..i], isKana));
         }
 
@@ -84,7 +82,8 @@ public static class FuriganaSettings
         }
 
         IReadOnlyList<(string Text, string Reading, bool IsKana)>? result = null;
-        for (var i = normalizedReading.Length; i >= group.Text.Length; i--)
+        var minLength = group.Text.EnumerateRunes().Count();
+        for (var i = normalizedReading.Length; i >= minLength; i--)
         {
             var next = Distribute(
                 normalizedReading[i..],
@@ -101,6 +100,9 @@ public static class FuriganaSettings
         }
         return result;
     }
+
+    private static bool IsKana(string text, int index)
+        => !char.IsSurrogatePair(text, index) && IsKana(text[index]);
 
     private static bool IsKana(char character)
         => (character >= '\u3040' && character <= '\u30ff')

@@ -2,9 +2,9 @@ using System.Text;
 
 namespace KotobaSenpai.Core.Japanese;
 
-internal static class JapaneseText
+public static class JapaneseText
 {
-    internal static bool ContainsKanji(string text)
+    public static bool ContainsKanji(string text)
         => text.EnumerateRunes().Any(IsKanji);
 
     internal static bool ContainsJapanese(string text)
@@ -13,7 +13,7 @@ internal static class JapaneseText
     internal static bool IsHiraganaReading(string reading)
         => Kana.IsHiraganaReading(reading);
 
-    internal static bool IsKanji(Rune rune)
+    public static bool IsKanji(Rune rune)
         => rune.Value is >= 0x3400 and <= 0x4DBF
             or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF
             or >= 0x20000 and <= 0x2FA1F or >= 0x30000 and <= 0x323AF;

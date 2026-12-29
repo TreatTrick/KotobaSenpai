@@ -64,15 +64,15 @@ public sealed class MeikiLineConfidenceGateTests
     {
         var lowMeanLine = new MeikiLine("あいう",
         [
-            new MeikiChar('あ', 0, 0, 20, 20, 0.72f),
-            new MeikiChar('い', 20, 0, 40, 20, 0.30f),
-            new MeikiChar('う', 40, 0, 60, 20, 0.35f),
+            new MeikiChar("あ", 0, 0, 20, 20, 0.72f),
+            new MeikiChar("い", 20, 0, 40, 20, 0.30f),
+            new MeikiChar("う", 40, 0, 60, 20, 0.35f),
         ]);
         var lowMaxLine = new MeikiLine("えおか",
         [
-            new MeikiChar('え', 0, 30, 20, 50, 0.60f),
-            new MeikiChar('お', 20, 30, 40, 50, 0.62f),
-            new MeikiChar('か', 40, 30, 60, 50, 0.65f),
+            new MeikiChar("え", 0, 30, 20, 50, 0.60f),
+            new MeikiChar("お", 20, 30, 40, 50, 0.62f),
+            new MeikiChar("か", 40, 30, 60, 50, 0.65f),
         ]);
 
         var (surviving, rejectedLines, _) = MeikiLineConfidenceGate.Filter([lowMeanLine, lowMaxLine]);
@@ -84,22 +84,22 @@ public sealed class MeikiLineConfidenceGateTests
     [Fact]
     public void Line_gate_rejects_low_confidence_short_fragments_and_punctuation_only_fragments()
     {
-        var lowShortFragment = new MeikiLine("あ", [new MeikiChar('あ', 0, 0, 20, 20, 0.70f)]);
+        var lowShortFragment = new MeikiLine("あ", [new MeikiChar("あ", 0, 0, 20, 20, 0.70f)]);
         var punctuationOnlyFragment = new MeikiLine("、。",
         [
-            new MeikiChar('、', 0, 0, 10, 20, 0.90f),
-            new MeikiChar('。', 10, 0, 20, 20, 0.90f),
+            new MeikiChar("、", 0, 0, 10, 20, 0.90f),
+            new MeikiChar("。", 10, 0, 20, 20, 0.90f),
         ]);
         var validShortWord = new MeikiLine("金額",
         [
-            new MeikiChar('金', 0, 30, 20, 50, 0.85f),
-            new MeikiChar('額', 20, 30, 40, 50, 0.88f),
+            new MeikiChar("金", 0, 30, 20, 50, 0.85f),
+            new MeikiChar("額", 20, 30, 40, 50, 0.88f),
         ]);
         var validQuotedSingle = new MeikiLine("「あ」",
         [
-            new MeikiChar('「', 0, 60, 10, 80, 0.85f),
-            new MeikiChar('あ', 10, 60, 30, 80, 0.85f),
-            new MeikiChar('」', 30, 60, 40, 80, 0.85f),
+            new MeikiChar("「", 0, 60, 10, 80, 0.85f),
+            new MeikiChar("あ", 10, 60, 30, 80, 0.85f),
+            new MeikiChar("」", 30, 60, 40, 80, 0.85f),
         ]);
 
         var (surviving, rejectedLines, _) = MeikiLineConfidenceGate.Filter(
@@ -114,22 +114,22 @@ public sealed class MeikiLineConfidenceGateTests
     {
         var lineWithMalformedNoise = new MeikiLine("あ亜",
         [
-            new MeikiChar('あ', 0, 0, 20, 20, 0.90f),
+            new MeikiChar("あ", 0, 0, 20, 20, 0.90f),
             // Aspect ratio 120 / 10 = 12.0 > 4.5 with low confidence 0.50 -> stripped.
-            new MeikiChar('亜', 20, 0, 140, 10, 0.50f),
+            new MeikiChar("亜", 20, 0, 140, 10, 0.50f),
         ]);
         var lineWithExemptWideGlyph = new MeikiLine("一ー…",
         [
-            new MeikiChar('一', 0, 30, 60, 10, 0.65f),
-            new MeikiChar('ー', 65, 30, 125, 10, 0.65f),
-            new MeikiChar('…', 130, 30, 190, 10, 0.65f),
+            new MeikiChar("一", 0, 30, 60, 10, 0.65f),
+            new MeikiChar("ー", 65, 30, 125, 10, 0.65f),
+            new MeikiChar("…", 130, 30, 190, 10, 0.65f),
         ]);
         // Wait: lineWithExemptWideGlyph meanConf is 0.65 (non-punct) and maxConf is 0.65 (< 0.68), so boost one glyph to 0.72.
         lineWithExemptWideGlyph = new MeikiLine("一ー…",
         [
-            new MeikiChar('一', 0, 30, 60, 38, 0.72f),
-            new MeikiChar('ー', 65, 30, 125, 38, 0.64f),
-            new MeikiChar('…', 130, 30, 190, 38, 0.64f),
+            new MeikiChar("一", 0, 30, 60, 38, 0.72f),
+            new MeikiChar("ー", 65, 30, 125, 38, 0.64f),
+            new MeikiChar("…", 130, 30, 190, 38, 0.64f),
         ]);
 
         var (surviving, rejectedLines, rejectedMalformed) = MeikiLineConfidenceGate.Filter(

@@ -267,7 +267,7 @@ public sealed class MeikiOcrEngine : IDisposable
             if (aligned.Count == 0)
                 continue;
 
-            var corrected = new MeikiLine(new string(aligned.Select(character => character.Char).ToArray()), aligned);
+            var corrected = new MeikiLine(string.Concat(aligned.Select(character => character.Text)), aligned);
             result[index] = corrected;
             applied++;
             _logger?.Log(LogLevel.Trace, null, "MeikiOcr: PP-OCRv5 corrected '{0}' to '{1}'", original.Text, corrected.Text);
