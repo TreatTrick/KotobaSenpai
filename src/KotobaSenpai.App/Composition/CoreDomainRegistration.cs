@@ -38,7 +38,16 @@ internal static class CoreDomainRegistration
                 sp.GetRequiredService<ILogger>(),
                 () => LlmConfiguration.Read(settings).Fingerprint());
         });
-        services.AddScoped<PhraseAnalysisOrchestrator>();
+        services.AddScoped(sp => new PhraseAnalysisOrchestrator(
+            sp.GetRequiredService<ILlmPhraseAnalyzer>(),
+            sp.GetRequiredService<SentenceSegmenter>(),
+            sp.GetRequiredService<SentenceTokenBuilder>(),
+            sp.GetRequiredService<IExplanationLanguagePreferences>(),
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<SentenceTranslationPreferences>(),
+            sp.GetRequiredService<SessionEpoch>(),
+            sp.GetRequiredService<ParticleGlossaryService>(),
+            sp.GetRequiredService<ISettingsService>()));
 
         services.AddSingleton<IOcrLineAuthenticityFilter, OcrLineAuthenticityFilter>();
         services.AddScoped(sp => new WordOverlayApplicationService(

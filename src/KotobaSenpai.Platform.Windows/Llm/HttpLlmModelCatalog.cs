@@ -25,9 +25,9 @@ public sealed class HttpLlmModelCatalog : ILlmModelCatalog
         if (string.IsNullOrWhiteSpace(request.ApiKey))
             return LlmModelCatalogResult.Failed(LlmModelCatalogFailure.MissingApiKey);
 
-        if (!Uri.TryCreate(request.Endpoint.Trim(), UriKind.Absolute, out var endpointUri)
-            || (endpointUri.Scheme != Uri.UriSchemeHttp && endpointUri.Scheme != Uri.UriSchemeHttps))
-            return LlmModelCatalogResult.Failed(LlmModelCatalogFailure.Transport);
+        if (!LlmEndpointPolicy.TryValidateEndpoint(request.Endpoint, out var endpointUri, out var rejectionReason)
+            || endpointUri is null)
+            return LlmModelCatalogResult.Failed(LlmModelCatalogFailure.Transport, rejectionReason);
 
         var normalizedProtocol = LlmProtocolIds.Normalize(request.Protocol);
         var protocol = _registry.Resolve(normalizedProtocol);

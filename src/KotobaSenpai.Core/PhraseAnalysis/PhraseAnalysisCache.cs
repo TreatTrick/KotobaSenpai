@@ -9,19 +9,21 @@ namespace KotobaSenpai.Core.PhraseAnalysis;
 /// <summary>Owns bounded sentence caching, reset epochs, shared requests and provider concurrency.</summary>
 internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRunAssembler assembler, SessionEpoch sessionEpoch)
 {
+    private readonly record struct CacheKey(string SegmentText, string Language, bool Translation);
+
     // ponytail: four provider slots cover typical dialogue without encouraging rate-limit failures.
     private const int MaxConcurrency = 4;
-    // ponytail: fifty sentences with FIFO eviction bound session memory without a cache dependency.
+    // ponytail: fifty sentences with LRU eviction bound session memory without a cache dependency.
     private const int MaxCacheSize = 50;
     private readonly ILlmPhraseAnalyzer _analyzer = analyzer;
     private readonly PhraseRunAssembler _assembler = assembler;
     private readonly SessionEpoch _sessionEpoch = sessionEpoch;
     private readonly object _cacheGate = new();
     private readonly SemaphoreSlim _providerSlots = new(MaxConcurrency);
-    private readonly Dictionary<(string SegmentText, string Language, bool Translation), PendingAnalysis> _inFlight = new();
+    private readonly Dictionary<CacheKey, PendingAnalysis> _inFlight = new();
     private IReadOnlyList<PhraseAnalysisRequest> _completedBlocks = [];
-    private readonly Dictionary<(string SegmentText, string Language, bool Translation), CachedAnalysis> _cache = new();
-    private readonly LinkedList<(string SegmentText, string Language, bool Translation)> _cacheOrder = new();
+    private readonly Dictionary<CacheKey, (CachedAnalysis Analysis, LinkedListNode<CacheKey> Node)> _cache = new();
+    private readonly LinkedList<CacheKey> _cacheOrder = new();
 
     public bool IsCurrent(long epoch) => _sessionEpoch.IsCurrent(epoch);
 
@@ -128,9 +130,10 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
         lock (_cacheGate)
         {
             if (!_sessionEpoch.IsCurrent(epoch)) return;
-            if (_cache.ContainsKey(key))
+            if (_cache.TryGetValue(key, out var existing))
             {
-                _cache[key] = cached;
+                _cache[key] = (cached, existing.Node);
+                Promote(existing.Node);
                 return;
             }
 
@@ -139,10 +142,10 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
                 var oldest = _cacheOrder.First!;
                 _cache.Remove(oldest.Value);
                 _cacheOrder.RemoveFirst();
-                _assembler.ForgetSentence(oldest.Value);
+                _assembler.ForgetSentence((oldest.Value.SegmentText, oldest.Value.Language, oldest.Value.Translation));
             }
-            _cache[key] = cached;
-            _cacheOrder.AddLast(key);
+            var node = _cacheOrder.AddLast(key);
+            _cache[key] = (cached, node);
         }
     }
 
@@ -162,20 +165,28 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
 
     private bool TryGetCached(PhraseAnalysisRequest request, out PhraseAnalysisResult result)
     {
-        CachedAnalysis? cached;
+        CachedAnalysis? cached = null;
         var key = GetCacheKey(request);
         lock (_cacheGate)
         {
-            _cache.TryGetValue(key, out cached);
-            if (cached is null)
+            if (_cache.TryGetValue(key, out var exact))
+            {
+                cached = exact.Analysis;
+                Promote(exact.Node);
+            }
+            else
             {
                 var candidates = _cache
                     .Where(entry => entry.Key.Language == key.Language && entry.Key.Translation == key.Translation)
                     .Select(entry => entry.Value)
-                    .Where(entry => TryBuildTokenMap(entry.Tokens, request.Tokens, out _, allowSmallVariant: false))
+                    .Where(entry => TryBuildTokenMap(entry.Analysis.Tokens, request.Tokens, out _, allowSmallVariant: false))
                     .Take(2)
                     .ToArray();
-                if (candidates.Length == 1) cached = candidates[0];
+                if (candidates.Length == 1)
+                {
+                    cached = candidates[0].Analysis;
+                    Promote(candidates[0].Node);
+                }
             }
         }
 
@@ -187,8 +198,16 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
         return true;
     }
 
-    private static (string SegmentText, string Language, bool Translation) GetCacheKey(PhraseAnalysisRequest request)
-        => (NormalizeSegmentText(request.AnalysisText), request.ExplanationLanguage, request.IncludeSentenceTranslation);
+    private void Promote(LinkedListNode<CacheKey> node)
+    {
+        if (ReferenceEquals(_cacheOrder.Last, node))
+            return;
+        _cacheOrder.Remove(node);
+        _cacheOrder.AddLast(node);
+    }
+
+    private static CacheKey GetCacheKey(PhraseAnalysisRequest request)
+        => new(NormalizeSegmentText(request.AnalysisText), request.ExplanationLanguage, request.IncludeSentenceTranslation);
 
     internal sealed record CacheableRequest(PhraseAnalysisRequest Request, int OriginalIndex);
 

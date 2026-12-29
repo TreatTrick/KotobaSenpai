@@ -123,7 +123,7 @@ Copy KotobaSenpai's setup prompt into a local coding Agent such as Codex, Claude
 
 ### 7. 💸 Low token use, low cost
 
-One real-use reference: about **US$0.075** for **30 minutes** of 魔法使いの夜 (_Witch on the Holy Night_) with **DeepSeek V4.1 Flash**. Actual cost varies with provider pricing, model, and token usage; this is an example, not a fixed rate.
+One real-use reference: about **US$0.075** for **30 minutes** of 魔法使いの夜 (_Witch on the Holy Night_) with **DeepSeek V4.1 Flash**. Actual cost varies with provider pricing, model, and token usage; this is an example, not a fixed rate. See [cost estimate notes](docs/research/cost-estimate-2026-12.md) for the assumptions and disclaimer.
 
 ### 8. 🧭 A guided first run, without a maze of settings
 

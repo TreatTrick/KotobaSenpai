@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Logging;
@@ -21,6 +22,9 @@ public sealed class PhraseAnalysisOrchestrator
     private readonly IExplanationLanguagePreferences? _explanationLanguage;
     private readonly ILogger? _logger;
     private readonly SentenceTranslationPreferences? _sentenceTranslation;
+    private readonly ISettingsService? _settings;
+    private readonly object _providerFingerprintGate = new();
+    private (string Protocol, string Endpoint, string Model)? _lastProviderFingerprint;
     private readonly SessionEpoch _sessionEpoch;
 
     public PhraseAnalysisOrchestrator(
@@ -31,7 +35,8 @@ public sealed class PhraseAnalysisOrchestrator
         ILogger? logger = null,
         SentenceTranslationPreferences? sentenceTranslation = null,
         SessionEpoch? sessionEpoch = null,
-        ParticleGlossaryService? particleGlossary = null)
+        ParticleGlossaryService? particleGlossary = null,
+        ISettingsService? settings = null)
     {
         ArgumentNullException.ThrowIfNull(analyzer);
         _layout = new SentenceBlockLayout(segmenter ?? new SentenceSegmenter(),
@@ -43,6 +48,8 @@ public sealed class PhraseAnalysisOrchestrator
         _explanationLanguage = explanationLanguage;
         _logger = logger;
         _sentenceTranslation = sentenceTranslation;
+        _settings = settings;
+        _lastProviderFingerprint = ReadProviderFingerprint();
     }
 
     public SessionEpoch SessionEpoch => _sessionEpoch;
@@ -54,6 +61,7 @@ public sealed class PhraseAnalysisOrchestrator
     public PhraseAnalysisRun GetCachedAnalysis(PhraseAnalysisPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        EnsureProviderConfigurationCurrent();
         if (!_cache.IsCurrent(plan.Epoch))
             return new PhraseAnalysisRun(PhraseAnalysisOutcome.Success, [], null);
         var requests = plan.Requests;
@@ -80,6 +88,7 @@ public sealed class PhraseAnalysisOrchestrator
         Action<PhraseAnalysisRun>? onProgress = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        EnsureProviderConfigurationCurrent();
         if (!_cache.IsCurrent(plan.Epoch))
             return Cancelled("The prepared analysis was superseded by a cache reset.");
         var recognitionId = plan.RecognitionId;
@@ -197,6 +206,7 @@ public sealed class PhraseAnalysisOrchestrator
         if (recognitionId == Guid.Empty)
             throw new ArgumentException("Recognition id must not be empty.", nameof(recognitionId));
         ArgumentNullException.ThrowIfNull(lines);
+        EnsureProviderConfigurationCurrent();
 
         var language = _explanationLanguage?.EffectiveLanguage ?? "English";
         var translation = _sentenceTranslation?.Enabled ?? true;
@@ -207,6 +217,27 @@ public sealed class PhraseAnalysisOrchestrator
     public void ClearCache() => _cache.ClearCache();
 
     internal SessionEpochSnapshot ClearCacheAndCaptureEpoch() => _cache.ClearCache();
+
+    private void EnsureProviderConfigurationCurrent()
+    {
+        if (_settings is null)
+            return;
+        var current = ReadProviderFingerprint();
+        lock (_providerFingerprintGate)
+        {
+            if (_lastProviderFingerprint == current)
+                return;
+            _lastProviderFingerprint = current;
+            _cache.ClearCache();
+        }
+    }
+
+    private (string Protocol, string Endpoint, string Model)? ReadProviderFingerprint()
+        => _settings is null
+            ? null
+            : (LlmProtocolIds.Normalize(_settings.GetValue(LlmSettingsKeys.Protocol)),
+                _settings.GetValue(LlmSettingsKeys.Endpoint)?.Trim() ?? string.Empty,
+                _settings.GetValue(LlmSettingsKeys.Model)?.Trim() ?? string.Empty);
 
     private static PhraseAnalysisRun Cancelled(string warning)
         => new(PhraseAnalysisOutcome.Cancelled, [], warning);

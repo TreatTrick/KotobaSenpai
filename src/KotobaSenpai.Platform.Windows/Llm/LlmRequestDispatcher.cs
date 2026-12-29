@@ -100,9 +100,13 @@ public sealed class LlmRequestDispatcher
         var (protocolId, endpoint, apiKey, model) = configuration;
         if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(endpoint) || string.IsNullOrWhiteSpace(model))
             return new Outcome(Status.InvalidConfiguration, null, null, null, LlmProtocolTuning.Default, null, 0);
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri)
-            || (endpointUri.Scheme != Uri.UriSchemeHttp && endpointUri.Scheme != Uri.UriSchemeHttps))
-            return new Outcome(Status.InvalidConfiguration, null, null, null, LlmProtocolTuning.Default, null, 0);
+        if (!LlmEndpointPolicy.TryValidateEndpoint(endpoint, out var endpointUri, out var endpointError)
+            || endpointUri is null)
+        {
+            _logger?.LogWarning("Rejected LLM endpoint '{0}': {1}", endpoint, endpointError ?? "invalid URL");
+            return new Outcome(Status.InvalidConfiguration, null, null, null, LlmProtocolTuning.Default, null, 0,
+                TransportMessage: endpointError);
+        }
 
         var protocol = fixedProtocol ?? _protocolRegistry.Resolve(protocolId);
         var template = buildRequest(protocol.PromptProfile);

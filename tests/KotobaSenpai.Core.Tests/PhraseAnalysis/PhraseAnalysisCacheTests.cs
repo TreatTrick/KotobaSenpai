@@ -730,6 +730,61 @@ public sealed class PhraseAnalysisCacheTests
     }
 
     [Fact]
+    public async Task Cache_evicts_least_recently_used_entry_after_hit_promotes_oldest_entry()
+    {
+        var analyzer = new CountingAnalyzer();
+        var orchestrator = Create(analyzer);
+
+        for (var i = 0; i < 50; i++)
+            await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line($"句{i}。")]);
+        Assert.Equal(50, analyzer.CallCount);
+
+        // Promote entry 0 to most-recently-used so entry 1 becomes the eviction victim.
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("句0。")]);
+        Assert.Equal(50, analyzer.CallCount);
+
+        // Insert entry 50 (evicts entry 1).
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("句50。")]);
+        Assert.Equal(51, analyzer.CallCount);
+
+        // Entry 0 must still be cached.
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("句0。")]);
+        Assert.Equal(51, analyzer.CallCount);
+
+        // Entry 1 was evicted and must re-query the provider.
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("句1。")]);
+        Assert.Equal(52, analyzer.CallCount);
+    }
+
+    [Theory]
+    [InlineData(KotobaSenpai.Core.Llm.LlmSettingsKeys.Model, "model-b")]
+    [InlineData(KotobaSenpai.Core.Llm.LlmSettingsKeys.Endpoint, "https://other.example/v1/responses")]
+    [InlineData(KotobaSenpai.Core.Llm.LlmSettingsKeys.Protocol, KotobaSenpai.Core.Llm.LlmProtocolIds.Anthropic)]
+    public async Task Changing_provider_configuration_invalidates_cached_results(string key, string updatedValue)
+    {
+        var settings = new TranslationSettings();
+        settings.SetValue(KotobaSenpai.Core.Llm.LlmSettingsKeys.Protocol, KotobaSenpai.Core.Llm.LlmProtocolIds.OpenAiResponses);
+        settings.SetValue(KotobaSenpai.Core.Llm.LlmSettingsKeys.Endpoint, "https://provider.example/v1/responses");
+        settings.SetValue(KotobaSenpai.Core.Llm.LlmSettingsKeys.Model, "model-a");
+
+        var analyzer = new CountingAnalyzer();
+        var orchestrator = new PhraseAnalysisOrchestrator(
+            analyzer,
+            tokenBuilder: new SentenceTokenBuilder(new CharTokenizer()),
+            settings: settings);
+
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("設定変更。")]);
+        Assert.Equal(1, analyzer.CallCount);
+
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("設定変更。")]);
+        Assert.Equal(1, analyzer.CallCount);
+
+        settings.SetValue(key, updatedValue);
+        await orchestrator.AnalyzeAsync(Guid.NewGuid(), [Line("設定変更。")]);
+        Assert.Equal(2, analyzer.CallCount);
+    }
+
+    [Fact]
     public async Task Reused_groups_keep_their_session_identity()
     {
         var analyzer = new GroupAnalyzer();

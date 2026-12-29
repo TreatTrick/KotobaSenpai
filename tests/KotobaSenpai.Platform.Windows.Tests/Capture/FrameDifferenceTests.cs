@@ -34,6 +34,24 @@ public sealed class FrameDifferenceTests
         Assert.True(FrameDifference.Exceeds(previous, current, 1));
     }
 
+    [Fact]
+    public void Ignores_per_channel_jitter_within_the_default_tolerance()
+    {
+        var previous = new CapturedFrame(2, 1, new byte[8]);
+        var jitterBytes = new byte[8];
+        jitterBytes[0] = FrameDifference.DefaultChannelTolerance;
+        jitterBytes[5] = FrameDifference.DefaultChannelTolerance;
+        var jitter = new CapturedFrame(2, 1, jitterBytes);
+
+        Assert.False(FrameDifference.Exceeds(previous, jitter, 0.01));
+
+        var realChangeBytes = new byte[8];
+        realChangeBytes[0] = FrameDifference.DefaultChannelTolerance + 1;
+        var realChange = new CapturedFrame(2, 1, realChangeBytes);
+
+        Assert.True(FrameDifference.Exceeds(previous, realChange, 0.5));
+    }
+
     [Theory]
     [InlineData(null, 300)]
     [InlineData("500", 500)]
