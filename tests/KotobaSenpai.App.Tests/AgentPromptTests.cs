@@ -26,6 +26,10 @@ public sealed class AgentPromptTests
         Assert.Contains(optionalInstruction, prompt);
         Assert.Contains(bootstrapInstruction, prompt);
         Assert.Contains(language == "en" ? "Please fill in the <...> placeholders" : "请填写〈〉内的内容", prompt);
+        Assert.Contains("Gemini Interactions", prompt);
+        Assert.Contains("Gemini", prompt);
+        Assert.Contains("$env:KOTOBA_API_KEY", prompt);
+        Assert.Contains(language == "en" ? "Settings" : "设置页", prompt);
     }
 
     [Theory]

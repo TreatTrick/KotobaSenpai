@@ -147,6 +147,18 @@ Open **About** to check GitHub for the latest stable release. Download the updat
 
 > **Troubleshooting elevated games:** If Steam or your game is running as Administrator, Windows blocks normal-privilege apps from picking or overlaying it. Point at the window during picking to see the Administrator warning, then click **Restart as Administrator** in KotobaSenpai (or launch KotobaSenpai as Administrator).
 
+## 🛠️ Build from source
+
+Prerequisites: **Windows 10/11 x64** and the **.NET 10 SDK** (pinned by `global.json`).
+
+```powershell
+dotnet restore KotobaSenpai.slnx
+dotnet build KotobaSenpai.slnx -c Release
+dotnet test KotobaSenpai.slnx -c Release
+```
+
+See [docs/ci.md](docs/ci.md) for offline dictionary/model staging scripts and installer build instructions.
+
 ## License
 
 KotobaSenpai's original code is licensed under the [MIT License](LICENSE).

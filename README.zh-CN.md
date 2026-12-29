@@ -147,6 +147,18 @@ KotobaSenpai 是基于 **.NET 10** 和 **WPF** 开发的 Windows 桌面软件。
 
 > **无法选中管理员权限的游戏窗口？** 如果 Steam 或游戏本身以管理员身份运行，Windows 会因权限隔离阻止普通权限软件点击选中或在上方显示叠加层。用选窗器指向该窗口后会看到提示，点击界面上的**以管理员身份重启**（或右键以管理员身份运行 KotobaSenpai）即可解决。
 
+## 🛠️ 从源码构建
+
+前置环境：**Windows 10/11 x64** 与 **.NET 10 SDK**（版本由 `global.json` 固定）。
+
+```powershell
+dotnet restore KotobaSenpai.slnx
+dotnet build KotobaSenpai.slnx -c Release
+dotnet test KotobaSenpai.slnx -c Release
+```
+
+离线词典/模型准备脚本与安装包构建说明见 [docs/ci.md](docs/ci.md)。
+
 ## 许可证
 
 KotobaSenpai 的原创代码采用 [MIT 许可证](LICENSE)。第三方代码和资源适用各自的许可证，详见[第三方许可声明](THIRD-PARTY-NOTICES)。

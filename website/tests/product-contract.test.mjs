@@ -30,3 +30,15 @@ test('English and Simplified Chinese routes exist and are prerendered', () => {
   const layout = readText('src/routes/+layout.ts');
   assert.match(layout, /export\s+const\s+prerender\s*=\s*true\b/);
 });
+
+test('setup tags include Gemini protocols and onboarding copy reflects bundled dictionaries', () => {
+  const content = readText('src/lib/content.ts');
+  const tagLines = content.match(/setupTags:\s*\[[^\]]+\]/g) ?? [];
+  assert.equal(tagLines.length, 2);
+  for (const line of tagLines) {
+    assert.match(line, /'Gemini Interactions'/);
+    assert.match(line, /'Gemini'/);
+  }
+  assert.doesNotMatch(content, /download and prepare the Japanese dictionary/i);
+  assert.doesNotMatch(content, /下载并准备阅读需要的日语词典/);
+});
