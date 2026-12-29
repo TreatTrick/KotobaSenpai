@@ -61,7 +61,8 @@ public sealed class OcrLineAuthenticityFilterTests
 
         var kept = Assert.Single(result);
         Assert.Equal("今日はいい天気ですね。", kept.Text);
-        Assert.Contains(logger.Messages, m => m.Contains("Authenticity filter rejected line", StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Trace && e.Message.Contains("Authenticity filter rejected line", StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e => e.Level >= LogLevel.Information && e.Message.Contains("䶮爩", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -166,8 +167,8 @@ public sealed class OcrLineAuthenticityFilterTests
 
     private sealed class RecordingLogger : ILogger
     {
-        public List<string> Messages { get; } = [];
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
         public void Log(LogLevel level, Exception? exception, string message, params object[] args)
-            => Messages.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, message, args));
+            => Entries.Add((level, string.Format(System.Globalization.CultureInfo.InvariantCulture, message, args)));
     }
 }

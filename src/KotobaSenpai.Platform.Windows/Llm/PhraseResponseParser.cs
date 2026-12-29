@@ -1,5 +1,6 @@
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Tokenization;
+using System.Globalization;
 using System.Text.Json;
 using KotobaSenpai.Core.Logging;
 
@@ -59,7 +60,16 @@ public sealed class PhraseResponseParser
             var grammar = Str(element, "grammar");
             var reading = element.TryGetProperty("reading", out var value) && value.ValueKind == JsonValueKind.String
                 ? value.GetString() : null;
-            result.Add(new ParsedWordMeaning(headword, pos, meaning, grammar, reading));
+            int? spanIndex = null;
+            if (element.TryGetProperty("spanIndex", out var spanIndexValue))
+            {
+                if (spanIndexValue.ValueKind == JsonValueKind.Number && spanIndexValue.TryGetInt32(out var parsedIndex))
+                    spanIndex = parsedIndex;
+                else if (spanIndexValue.ValueKind == JsonValueKind.String
+                    && int.TryParse(spanIndexValue.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedStringIndex))
+                    spanIndex = parsedStringIndex;
+            }
+            result.Add(new ParsedWordMeaning(headword, pos, meaning, grammar, reading, spanIndex));
         }
         return result;
     }
@@ -91,7 +101,7 @@ public sealed class PhraseResponseParser
                 {
                     _logger?.LogWarning(
                         "Group '{0}' part {1} token id '{2}' is invalid; must be a valid 'l{{line}}:t{{token}}' string. Skipping it.",
-                        modelGroupId, partIndex, id.GetString() ?? id.ToString());
+                        modelGroupId, partIndex, (id.ValueKind == JsonValueKind.String ? id.GetString() : id.GetRawText()) ?? string.Empty);
                     continue;
                 }
                 ids.Add(tokenId);

@@ -16,7 +16,7 @@ public static class PhraseGroupSchema
         if (strictRequired)
         {
             schema["properties"]!["words"]!["items"]!["required"] =
-                new JsonArray("headword", "pos", "meaning", "grammar", "reading");
+                new JsonArray("spanIndex", "headword", "pos", "meaning", "grammar", "reading");
         }
         if (includeSentenceTranslation)
         {
@@ -67,6 +67,7 @@ public static class PhraseGroupSchema
                     ["type"] = "object",
                     ["properties"] = new JsonObject
                     {
+                        ["spanIndex"] = new JsonObject { ["type"] = "integer" },
                         ["headword"] = new JsonObject { ["type"] = "string" },
                         ["pos"] = new JsonObject { ["type"] = "string" },
                         ["meaning"] = new JsonObject { ["type"] = "string" },

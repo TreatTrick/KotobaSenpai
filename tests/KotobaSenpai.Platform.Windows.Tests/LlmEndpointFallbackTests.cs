@@ -201,14 +201,14 @@ public sealed class LlmEndpointFallbackTests
         var handler = new RecordingHandler((attempt, _) => attempt switch
         {
             1 => Response(HttpStatusCode.NotFound, ""),
-            2 => Response(HttpStatusCode.OK, "not JSON"),
+            2 or 3 => Response(HttpStatusCode.OK, "not JSON"),
             _ => Response(HttpStatusCode.OK, Envelope(LlmProtocolIds.OpenAiResponses)),
         });
         var analyzer = CreateAnalyzer("https://provider.example", LlmProtocolIds.OpenAiResponses, handler);
 
         Assert.Equal(PhraseAnalysisOutcome.MalformedJson, (await analyzer.AnalyzeAsync(Request())).Outcome);
         Assert.True((await analyzer.AnalyzeAsync(Request())).Succeeded);
-        Assert.Equal(["/", "/v1/responses", "/"], handler.Requests.Select(request => request.Uri.AbsolutePath));
+        Assert.Equal(["/", "/v1/responses", "/v1/responses", "/"], handler.Requests.Select(request => request.Uri.AbsolutePath));
     }
 
     [Theory]
@@ -240,7 +240,8 @@ public sealed class LlmEndpointFallbackTests
             .AnalyzeAsync(Request());
 
         Assert.Equal(PhraseAnalysisOutcome.MalformedJson, result.Outcome);
-        Assert.Single(handler.Requests);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Single(handler.Requests.Select(request => request.Uri).Distinct());
     }
 
     [Fact]
@@ -261,9 +262,9 @@ public sealed class LlmEndpointFallbackTests
     }
 
     [Theory]
-    [InlineData(true, PhraseAnalysisOutcome.Timeout)]
-    [InlineData(false, PhraseAnalysisOutcome.TransportError)]
-    public async Task Does_not_try_another_address_after_transport_failure(bool timeout, PhraseAnalysisOutcome expected)
+    [InlineData(true, PhraseAnalysisOutcome.Timeout, 3)]
+    [InlineData(false, PhraseAnalysisOutcome.TransportError, 1)]
+    public async Task Does_not_try_another_address_after_transport_failure(bool timeout, PhraseAnalysisOutcome expected, int expectedAttempts)
     {
         var handler = new RecordingHandler((_, _) => timeout
             ? throw new TaskCanceledException("Request timed out.")
@@ -273,7 +274,8 @@ public sealed class LlmEndpointFallbackTests
             .AnalyzeAsync(Request());
 
         Assert.Equal(expected, result.Outcome);
-        Assert.Single(handler.Requests);
+        Assert.Equal(expectedAttempts, handler.Requests.Count);
+        Assert.Single(handler.Requests.Select(request => request.Uri).Distinct());
     }
 
     [Fact]
@@ -396,7 +398,8 @@ public sealed class LlmEndpointFallbackTests
         var result = await CreateAnalyzer("https://provider.example", LlmProtocolIds.OpenAiChat, handler).AnalyzeAsync(Request());
 
         Assert.Equal(PhraseAnalysisOutcome.MalformedJson, result.Outcome);
-        Assert.Single(handler.Requests);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Single(handler.Requests.Select(request => request.Uri).Distinct());
     }
 
     [Fact]
@@ -497,9 +500,112 @@ public sealed class LlmEndpointFallbackTests
         _ => JsonSerializer.Serialize(new { choices = new[] { new { message = new { content } } } }),
     };
 
+    [Fact]
+    public async Task Retries_http_429_respecting_retry_after_header_and_succeeds()
+    {
+        var delays = new List<TimeSpan>();
+        var handler = new RecordingHandler((attempt, _) =>
+        {
+            if (attempt == 1)
+            {
+                var limited = Response(HttpStatusCode.TooManyRequests, """{"error":"rate limited"}""");
+                limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(2));
+                return limited;
+            }
+            return Response(HttpStatusCode.OK, Envelope(LlmProtocolIds.OpenAiChat));
+        });
+        var analyzer = CreateAnalyzer("https://provider.example", LlmProtocolIds.OpenAiChat, handler,
+            delayAsync: (delay, _) => { delays.Add(delay); return Task.CompletedTask; });
+
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal([TimeSpan.FromSeconds(2)], delays);
+    }
+
+    [Fact]
+    public async Task Retries_http_503_up_to_limit_with_exponential_backoff_and_succeeds()
+    {
+        var delays = new List<TimeSpan>();
+        var handler = new RecordingHandler((attempt, _) => attempt <= 2
+            ? Response(HttpStatusCode.ServiceUnavailable, """{"error":"overloaded"}""")
+            : Response(HttpStatusCode.OK, Envelope(LlmProtocolIds.OpenAiChat)));
+        var analyzer = CreateAnalyzer("https://provider.example", LlmProtocolIds.OpenAiChat, handler,
+            delayAsync: (delay, _) => { delays.Add(delay); return Task.CompletedTask; },
+            nextJitter: () => 0.0);
+
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.Equal([TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(1000)], delays);
+    }
+
+    [Fact]
+    public async Task Retries_transient_timeout_and_succeeds_on_later_attempt()
+    {
+        var delays = new List<TimeSpan>();
+        var handler = new RecordingHandler((attempt, _) => attempt == 1
+            ? throw new TaskCanceledException("Timed out.")
+            : Response(HttpStatusCode.OK, Envelope(LlmProtocolIds.OpenAiChat)));
+        var analyzer = CreateAnalyzer("https://provider.example", LlmProtocolIds.OpenAiChat, handler,
+            delayAsync: (delay, _) => { delays.Add(delay); return Task.CompletedTask; },
+            nextJitter: () => 0.0);
+
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal([TimeSpan.FromMilliseconds(500)], delays);
+    }
+
+    [Fact]
+    public async Task Retries_malformed_json_once_and_succeeds_on_second_attempt()
+    {
+        var handler = new RecordingHandler((attempt, _) => attempt == 1
+            ? Response(HttpStatusCode.OK, "not JSON")
+            : Response(HttpStatusCode.OK, Envelope(LlmProtocolIds.OpenAiChat)));
+        var analyzer = CreateAnalyzer("https://provider.example", LlmProtocolIds.OpenAiChat, handler);
+
+        var result = await analyzer.AnalyzeAsync(Request());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Stops_retrying_immediately_when_cancelled_during_backoff_delay()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var handler = new RecordingHandler((_, _) => Response(HttpStatusCode.TooManyRequests, ""));
+        var analyzer = CreateAnalyzer("https://provider.example", LlmProtocolIds.OpenAiChat, handler,
+            delayAsync: (_, token) =>
+            {
+                cancellation.Cancel();
+                token.ThrowIfCancellationRequested();
+                return Task.CompletedTask;
+            });
+
+        var result = await analyzer.AnalyzeAsync(Request(), cancellation.Token);
+
+        Assert.Equal(PhraseAnalysisOutcome.Cancelled, result.Outcome);
+        Assert.Single(handler.Requests);
+    }
+
     private static LlmPhraseAnalyzer CreateAnalyzer(string endpoint, string protocol, RecordingHandler handler,
-        IDiagnosticReporter? reporter = null, ILogger? logger = null)
-        => new(new Settings(endpoint, protocol), new HttpClient(handler), diagnostics: reporter, logger: logger);
+        IDiagnosticReporter? reporter = null, ILogger? logger = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        Func<double>? nextJitter = null)
+    {
+        var dispatcher = new LlmRequestDispatcher(
+            new HttpClient(handler),
+            new LlmProtocolRegistry(),
+            logger,
+            delayAsync ?? ((_, _) => Task.CompletedTask),
+            nextJitter ?? (() => 0.0));
+        return new LlmPhraseAnalyzer(new Settings(endpoint, protocol), dispatcher, diagnostics: reporter, logger: logger);
+    }
 
     private static PhraseAnalysisRequest Request()
         => new(Guid.NewGuid(), "s0", "Sample text.", [], []);

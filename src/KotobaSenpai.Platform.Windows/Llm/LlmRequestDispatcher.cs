@@ -10,18 +10,49 @@ namespace KotobaSenpai.Platform.Windows.Llm;
 
 /// <summary>
 /// Shared stateful transport gateway for structured provider requests: validates configuration, resolves the protocol,
-/// shares learned preferred endpoints and HTTP-400 compatibility downgrades across callers, applies authentication, and
-/// falls back across candidate addresses only on routing errors (HTTP 404/405).
+/// shares learned preferred endpoints and HTTP-400 compatibility downgrades across callers, applies authentication,
+/// retries transient HTTP 429/5xx/timeouts with bounded exponential backoff, and falls back across candidate addresses
+/// only on routing errors (HTTP 404/405).
 /// </summary>
-public sealed class LlmRequestDispatcher(
-    HttpClient http,
-    LlmProtocolRegistry protocolRegistry,
-    ILogger? logger = null)
+public sealed class LlmRequestDispatcher
 {
-    private readonly HttpClient _http = http ?? throw new ArgumentNullException(nameof(http));
-    private readonly LlmProtocolRegistry _protocolRegistry = protocolRegistry ?? throw new ArgumentNullException(nameof(protocolRegistry));
+    private const int MaxTransientRetries = 2;
+    private static readonly TimeSpan BaseRetryDelay = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan MaxJitter = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(10);
+
+    private readonly HttpClient _http;
+    private readonly LlmProtocolRegistry _protocolRegistry;
+    private readonly ILogger? _logger;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
+    private readonly Func<double> _nextJitter;
+    private readonly Func<DateTimeOffset> _utcNow;
     private readonly ConcurrentDictionary<(string ProtocolId, string ConfiguredEndpoint, string Model), Uri> _preferredEndpoints = new();
     private readonly ConcurrentDictionary<(string ProtocolId, string ConfiguredEndpoint, string Model), LlmProtocolTuning> _acceptedTuning = new();
+
+    public LlmRequestDispatcher(
+        HttpClient http,
+        LlmProtocolRegistry protocolRegistry,
+        ILogger? logger = null)
+        : this(http, protocolRegistry, logger, delayAsync: null, nextJitter: null, utcNow: null)
+    {
+    }
+
+    internal LlmRequestDispatcher(
+        HttpClient http,
+        LlmProtocolRegistry protocolRegistry,
+        ILogger? logger,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        Func<double>? nextJitter = null,
+        Func<DateTimeOffset>? utcNow = null)
+    {
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        _protocolRegistry = protocolRegistry ?? throw new ArgumentNullException(nameof(protocolRegistry));
+        _logger = logger;
+        _delayAsync = delayAsync ?? Task.Delay;
+        _nextJitter = nextJitter ?? (() => Random.Shared.NextDouble());
+        _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+    }
 
     internal enum Status
     {
@@ -60,7 +91,8 @@ public sealed class LlmRequestDispatcher(
         Func<LlmPromptProfile, LlmRequestOptions?> buildRequest,
         bool bypassRouteCache,
         RejectedAttemptHandler? onRejected,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowBadRequestDowngrade = true)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(buildRequest);
@@ -104,6 +136,7 @@ public sealed class LlmRequestDispatcher(
             // A downgrade learned from one address must not leak into the next: a different gateway may accept the
             // original low-latency shape again.
             var tuning = initialTuning;
+            var transientRetries = 0;
             while (true)
             {
                 var options = template with { Endpoint = candidate, Tuning = tuning };
@@ -138,7 +171,7 @@ public sealed class LlmRequestDispatcher(
                         break;
                     }
 
-                    logger?.LogWarning("LLM request returned {0} from {1} in {2} ms.",
+                    _logger?.LogWarning("LLM request returned {0} from {1} in {2} ms.",
                         (int)response.StatusCode, candidate.GetLeftPart(UriPartial.Path), elapsed);
                     onRejected?.Invoke(candidate, body,
                         responseBody.Replace(apiKey, "[REDACTED]", StringComparison.Ordinal),
@@ -148,12 +181,32 @@ public sealed class LlmRequestDispatcher(
                         && response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
                         _preferredEndpoints.TryRemove(new(route, candidate));
 
-                    if (!bypassRouteCache
+                    if (allowBadRequestDowngrade
                         && response.StatusCode == HttpStatusCode.BadRequest
                         && protocol.DowngradeTuning(options) is { } downgraded
                         && downgraded != tuning)
                     {
                         tuning = downgraded;
+                        continue;
+                    }
+
+                    if (!bypassRouteCache
+                        && IsTransientStatusCode(response.StatusCode)
+                        && transientRetries < MaxTransientRetries)
+                    {
+                        var delay = ComputeRetryDelay(response, transientRetries);
+                        transientRetries++;
+                        _logger?.LogWarning("LLM request returned {0} from {1}; retrying attempt {2}/{3} after {4} ms.",
+                            (int)response.StatusCode, candidate.GetLeftPart(UriPartial.Path),
+                            transientRetries, MaxTransientRetries, (int)delay.TotalMilliseconds);
+                        try
+                        {
+                            await _delayAsync(delay, cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            return new Outcome(Status.Cancelled, protocol, null, candidate, tuning, null, index + 1);
+                        }
                         continue;
                     }
 
@@ -166,6 +219,23 @@ public sealed class LlmRequestDispatcher(
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
+                    if (!bypassRouteCache && transientRetries < MaxTransientRetries)
+                    {
+                        var delay = ComputeBackoffDelay(transientRetries);
+                        transientRetries++;
+                        _logger?.LogWarning("LLM request to {0} timed out; retrying attempt {1}/{2} after {3} ms.",
+                            candidate.GetLeftPart(UriPartial.Path),
+                            transientRetries, MaxTransientRetries, (int)delay.TotalMilliseconds);
+                        try
+                        {
+                            await _delayAsync(delay, cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            return new Outcome(Status.Cancelled, protocol, null, candidate, tuning, null, index + 1);
+                        }
+                        continue;
+                    }
                     return new Outcome(Status.Timeout, protocol, null, candidate, tuning, null, index + 1);
                 }
                 catch (OperationCanceledException)
@@ -194,6 +264,32 @@ public sealed class LlmRequestDispatcher(
             _preferredEndpoints[route] = acceptedEndpoint;
         _acceptedTuning[route] = acceptedTuning;
     }
+
+    private static bool IsTransientStatusCode(HttpStatusCode statusCode)
+        => statusCode == HttpStatusCode.TooManyRequests
+            || (int)statusCode is >= 500 and <= 599;
+
+    private TimeSpan ComputeRetryDelay(HttpResponseMessage response, int retryIndex)
+    {
+        if (response.Headers.RetryAfter is { } retryAfter)
+        {
+            if (retryAfter.Delta is { } delta)
+                return ClampDelay(delta);
+            if (retryAfter.Date is { } date)
+                return ClampDelay(date - _utcNow());
+        }
+        return ComputeBackoffDelay(retryIndex);
+    }
+
+    private TimeSpan ComputeBackoffDelay(int retryIndex)
+    {
+        var exponential = BaseRetryDelay.TotalMilliseconds * (1 << retryIndex);
+        var jitter = MaxJitter.TotalMilliseconds * Math.Clamp(_nextJitter(), 0d, 1d);
+        return ClampDelay(TimeSpan.FromMilliseconds(exponential + jitter));
+    }
+
+    private static TimeSpan ClampDelay(TimeSpan delay)
+        => delay < TimeSpan.Zero ? TimeSpan.Zero : delay > MaxRetryDelay ? MaxRetryDelay : delay;
 
     private static (string ProtocolId, string ConfiguredEndpoint, string Model) CreateRouteKey(LlmConfiguration configuration)
         => (LlmProtocolIds.Normalize(configuration.Protocol), configuration.Endpoint, configuration.Model);

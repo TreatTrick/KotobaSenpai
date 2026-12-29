@@ -54,9 +54,9 @@ public sealed class SettingsPageViewModelTests
     }
 
     [Theory]
-    [InlineData(null, LogLevel.Debug)]
-    [InlineData("invalid", LogLevel.Debug)]
-    [InlineData("999", LogLevel.Debug)]
+    [InlineData(null, LogLevel.Information)]
+    [InlineData("invalid", LogLevel.Information)]
+    [InlineData("999", LogLevel.Information)]
     [InlineData("trace", LogLevel.Trace)]
     [InlineData("Debug", LogLevel.Debug)]
     [InlineData("Information", LogLevel.Information)]
@@ -108,7 +108,7 @@ public sealed class SettingsPageViewModelTests
 
         viewModel.SelectedLogLevel = LogLevel.Trace;
 
-        Assert.Equal(LogLevel.Debug, viewModel.SelectedLogLevel);
+        Assert.Equal(LogLevel.Information, viewModel.SelectedLogLevel);
         Assert.Null(settings.GetValue("MinimumLogLevel"));
         Assert.NotEmpty(viewModel.LogLevelError);
 

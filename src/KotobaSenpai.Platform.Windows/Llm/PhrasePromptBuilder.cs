@@ -56,15 +56,15 @@ public sealed class PhrasePromptBuilder
         """;
 
     private const string StrictWordsRules = """
-        Each entry must contain only `headword`, `pos`, `meaning`, `grammar`, and `reading` in that order.
-        Copy `headword` exactly from the chunk's surface. Keep entries for repeated headwords in the same order as their occurrences in the table.
+        Each entry must contain only `spanIndex`, `headword`, `pos`, `meaning`, `grammar`, and `reading` in that order.
+        Copy `spanIndex` (integer) and `headword` exactly from the chunk table row. Keep entries for repeated headwords in the same order as their occurrences in the table.
         First determine `pos`, `meaning` (full contextual meaning), and `grammar` (clear, complete contextual grammar explanation) from the sentence context; both explanation fields must use the target explanation language. Set `pos` to the empty string "" when the token's UniDic `pos1` from the token table already matches context; otherwise write concise Japanese POS notation (such as 自動・五段 or 形状詞).
         Then set `reading` to match that contextual meaning: for every chunk containing kanji, ALWAYS write its exact full hiragana reading (including any okurigana) — never leave `reading` empty for a kanji chunk (when `?` is shown instead of a local reading or `candidates:` lists multiple readings, select the reading matching the sentence context, or supply another valid reading if context requires one); for chunks with no kanji, set `reading` to the empty string "".
         Do not omit chunks or add entries for anything not in the table.
         """;
 
     private const string CompactWordsRules = """
-        Each entry must contain `headword`, `meaning`, and `grammar`, plus `pos` and `reading` only when needed.
+        Each entry must contain `headword`, `meaning`, and `grammar`, plus `spanIndex` (recommended, copied as an integer from the chunk table row), and `pos` and `reading` only when needed.
         Copy `headword` exactly from the chunk's surface. Keep entries for repeated headwords in the same order as their occurrences in the table.
         First determine `pos`, `meaning` (full contextual meaning), and `grammar` (clear, complete contextual grammar explanation) from the sentence context; both explanation fields must use the target explanation language. Omit `pos` when the token's UniDic `pos1` from the token table already matches context; include `pos` (in concise Japanese POS notation such as 自動・五段 or 形状詞) only when refining or correcting it.
         Then set `reading` to match that contextual meaning: for every chunk containing kanji, ALWAYS include `reading` with its exact full hiragana reading (including any okurigana) — never omit `reading` or leave it empty for a kanji chunk (when `?` is shown instead of a local reading or `candidates:` lists multiple readings, select the reading matching the sentence context, or supply another valid reading if context requires one); for chunks with no kanji, omit `reading` (or set it to "").
@@ -133,13 +133,15 @@ public sealed class PhrasePromptBuilder
                 .Append(token.Token.PartsOfSpeech.Pos1).Append('|')
                 .Append(token.Token.ConjugationType).Append('|').Append(token.Token.ConjugationForm).Append('\n');
         }
-        userContent.Append("Locally recognized contiguous word chunks:").Append('\n');
-        foreach (var span in request.LocalSpans)
+        userContent.Append("Locally recognized contiguous word chunks (spanIndex|surface|reading|tokenIds):").Append('\n');
+        for (var i = 0; i < request.LocalSpans.Count; i++)
         {
+            var span = request.LocalSpans[i];
             if (skipBasicFunctionalWords && span.SkipLlmWordMeaning)
                 continue;
             var localReading = span.CandidateReadings.Count >= 2 ? "?" : Kana.ToHiragana(span.Reading);
-            userContent.Append(span.Surface).Append('|')
+            userContent.Append(span.SpanIndex ?? i).Append('|')
+                .Append(span.Surface).Append('|')
                 .Append(localReading).Append('|')
                 .Append(string.Join(",", span.TokenIds));
             if (span.CandidateReadings.Count >= 2)

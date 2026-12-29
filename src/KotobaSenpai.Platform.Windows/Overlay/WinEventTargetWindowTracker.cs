@@ -50,7 +50,7 @@ public sealed class WinEventTargetWindowTracker : ITargetWindowTracker
     {
         ArgumentNullException.ThrowIfNull(target);
         _logger?.Log(
-            LogLevel.Debug,
+            LogLevel.Trace,
             null,
             "[DEBUG-TRACKER] Attach requested: handle={0}, title='{1}', bounds={2}",
             target.Handle,

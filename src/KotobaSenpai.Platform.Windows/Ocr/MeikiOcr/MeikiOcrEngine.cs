@@ -116,7 +116,7 @@ public sealed class MeikiOcrEngine : IDisposable
                 _logger?.LogInformation("MeikiOcr: recognized {0} lines, {1} chars", lines.Count, lines.Sum(line => line.Chars.Count));
                 // Diagnostics: print the text actually recognized on each line, to tell a misrecognized character from a mapping offset.
                 foreach (var line in lines.Where(line => line.Text.Length > 0))
-                    _logger?.LogInformation("MeikiOcr: line '{0}' ({1} chars)", line.Text, line.Chars.Count);
+                    _logger?.Log(LogLevel.Trace, null, "MeikiOcr: line '{0}' ({1} chars)", line.Text, line.Chars.Count);
                 cancellationToken.ThrowIfCancellationRequested();
                 return lines;
             });
@@ -270,7 +270,7 @@ public sealed class MeikiOcrEngine : IDisposable
             var corrected = new MeikiLine(new string(aligned.Select(character => character.Char).ToArray()), aligned);
             result[index] = corrected;
             applied++;
-            _logger?.LogInformation("MeikiOcr: PP-OCRv5 corrected '{0}' to '{1}'", original.Text, corrected.Text);
+            _logger?.Log(LogLevel.Trace, null, "MeikiOcr: PP-OCRv5 corrected '{0}' to '{1}'", original.Text, corrected.Text);
         }
 
         if (applied == 0)

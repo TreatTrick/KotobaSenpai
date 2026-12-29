@@ -108,18 +108,78 @@ public sealed class SentenceTokenBuilder
 
     private static IReadOnlyList<string> ExtractCandidateReadings(LookupSpan span)
     {
-        if (!JapaneseText.ContainsKanji(span.Surface)
-            || !string.Equals(span.Surface, span.LookupKey, StringComparison.Ordinal))
+        if (!JapaneseText.ContainsKanji(span.Surface))
             return Array.Empty<string>();
 
-        var readings = span.Entries
+        var dictReadings = span.Entries
             .SelectMany(entry => entry.Readings)
             .Where(reading => !string.IsNullOrWhiteSpace(reading))
             .Select(Kana.ToHiragana)
             .Where(JapaneseText.IsHiraganaReading)
             .Distinct(StringComparer.Ordinal)
-            .Take(6)
             .ToArray();
-        return readings.Length >= 2 ? readings : Array.Empty<string>();
+        if (dictReadings.Length < 2)
+            return Array.Empty<string>();
+
+        if (string.Equals(span.Surface, span.LookupKey, StringComparison.Ordinal))
+            return dictReadings.Take(6).ToArray();
+
+        // Reject stem-mutating irregulars (such as 来る) where suffix replacement cannot reliably derive candidates.
+        if (span.Tokens.Any(token => string.Equals(token.ConjugationType, "カ行変格", StringComparison.Ordinal)))
+            return Array.Empty<string>();
+
+        var lastKanjiEnd = FindLastKanjiEndOffset(span.LookupKey);
+        if (lastKanjiEnd <= 0
+            || span.Surface.Length < lastKanjiEnd
+            || !span.Surface.AsSpan(0, lastKanjiEnd).SequenceEqual(span.LookupKey.AsSpan(0, lastKanjiEnd)))
+            return Array.Empty<string>();
+
+        var lemmaSuffix = Kana.ToHiragana(span.LookupKey[lastKanjiEnd..]);
+        var surfaceSuffix = Kana.ToHiragana(span.Surface[lastKanjiEnd..]);
+        if ((lemmaSuffix.Length > 0 && !JapaneseText.IsHiraganaReading(lemmaSuffix))
+            || (surfaceSuffix.Length > 0 && !JapaneseText.IsHiraganaReading(surfaceSuffix)))
+            return Array.Empty<string>();
+
+        var derived = new List<string>(dictReadings.Length);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var dictReading in dictReadings)
+        {
+            string candidate;
+            if (lemmaSuffix.Length == 0)
+            {
+                candidate = dictReading + surfaceSuffix;
+            }
+            else if (dictReading.Length > lemmaSuffix.Length
+                && dictReading.EndsWith(lemmaSuffix, StringComparison.Ordinal))
+            {
+                candidate = dictReading[..^lemmaSuffix.Length] + surfaceSuffix;
+            }
+            else
+            {
+                continue;
+            }
+
+            if (JapaneseText.IsHiraganaReading(candidate) && seen.Add(candidate))
+                derived.Add(candidate);
+        }
+
+        var localReading = Kana.ToHiragana(span.Reading);
+        if (derived.Count < 2 || !seen.Contains(localReading))
+            return Array.Empty<string>();
+
+        return derived.Take(6).ToArray();
+    }
+
+    private static int FindLastKanjiEndOffset(string text)
+    {
+        var lastEnd = -1;
+        var offset = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            offset += rune.Utf16SequenceLength;
+            if (JapaneseText.IsKanji(rune))
+                lastEnd = offset;
+        }
+        return lastEnd;
     }
 }

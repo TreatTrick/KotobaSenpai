@@ -7,7 +7,7 @@ namespace KotobaSenpai.Platform.Windows.Llm;
 /// <summary>OpenAI Chat Completions protocol with JSON object output and a prompt-level output example.</summary>
 public sealed class OpenAiChatCompletionsProtocol : ILlmProtocol
 {
-    private const string OutputExample = """{"groups":[{"modelGroupId":"g1","type":"grammar","parts":[["l0:t0","l0:t1"]],"label":"example","meaning":"example","grammar":"example"}],"words":[{"headword":"example","pos":"example","meaning":"example","grammar":"example","reading":""}]}""";
+    private const string OutputExample = """{"groups":[{"modelGroupId":"g1","type":"grammar","parts":[["l0:t0","l0:t1"]],"label":"example","meaning":"example","grammar":"example"}],"words":[{"spanIndex":0,"headword":"example","pos":"example","meaning":"example","grammar":"example","reading":""}]}""";
 
     /// <summary>Hosts that disable hidden thinking through a <c>thinking</c> object.</summary>
     private static readonly string[] ThinkingDisabledHosts = ["deepseek.com", "volces.com", "bigmodel.cn"];
