@@ -6,7 +6,7 @@ Stages and verifies the optional UniDic 3.1.0 neural pitch-accent fallback model
 Copies pitch-accent.onnx, vocab.json, and model_config.json from -SourceDirectory (defaults to
 tools/PitchAccentModelTrainer/artifacts/export, falling back to already-staged assets in
 src/KotobaSenpai.Platform.Windows/Models/pitch-accent, or downloading the pinned release assets
-from the dedicated prerelease tag pitch-accent-model-v1), then validates schema_version == 1 and
+from Hugging Face at an immutable commit revision), then validates schema_version == 1 and
 all SHA-256 digests against the pinned release hashes unless -AllowUnpinned is specified.
 
 Pass -Optional to warn instead of failing when no source export, staged directory, or download is available.
@@ -26,8 +26,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$releaseTag = "pitch-accent-model-v1"
-$baseUrl = "https://github.com/TreatTrick/KotobaSenpai/releases/download/$releaseTag"
+$huggingFaceRepo = "I-AM-RICH/kotobasenpai-pitch-accent-v1"
+$huggingFaceRevision = "a05485ab58cfec261715b2e5d34a235219a72c2d"
+$baseUrl = "https://huggingface.co/$huggingFaceRepo/resolve/$huggingFaceRevision"
 $expectedOnnxSha256 = "D97B9C9E8EFFBE60BDC2710563B822001BEE3C2D63FA70A4464F13B9F45146E0"
 $expectedVocabSha256 = "A58722381B2892F64ABF1F13D787C8BD549CB2C1FF3DD5C249D603949A8E8A0A"
 $expectedConfigSha256 = "40ECE6591B69FE0FBCC4707E5C6335693E40BCB79AB81909C16EF7FCF32E5A01"
@@ -142,7 +143,7 @@ if ($shouldDownload) {
     }
     try {
         $ProgressPreference = "SilentlyContinue"
-        Write-Host "Downloading pinned pitch-accent model assets from release '$releaseTag'..."
+        Write-Host "Downloading pinned pitch-accent model assets from Hugging Face '$huggingFaceRepo@$huggingFaceRevision'..."
         foreach ($fileName in $requiredFiles) {
             $url = "$baseUrl/$fileName"
             $tempPath = $temporaryPaths[$fileName]

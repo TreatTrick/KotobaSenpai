@@ -98,7 +98,7 @@ Kanjium pitch accents (CC BY-SA 4.0)
 ## Optional neural pitch-accent fallback model (CC BY-SA 4.0)
 
 - Optional runtime assets placed under `Models/pitch-accent/` (not committed to git; staged automatically via `scripts/Prepare-PitchAccentModel.ps1`).
-- Pinned release source: https://github.com/TreatTrick/KotobaSenpai/releases/tag/pitch-accent-model-v1 (dedicated prerelease asset tag; excluded from `/releases/latest` app updates).
+- Pinned release source: https://huggingface.co/I-AM-RICH/kotobasenpai-pitch-accent-v1 , immutable revision `a05485ab58cfec261715b2e5d34a235219a72c2d`.
 - Trained strictly from:
   - `sarulab-speech/jsut-label` (commit `1978271ca6212e1ea742da8f149160f5679e8971`, CC BY-SA 4.0): `text_kana/basic5000.yaml` and `text_kana/hiragana.yaml`.
   - `mifunetoshiro/kanjium` (revision `9ebca4589565c696e7c39e089e2e928ad65f678c`, CC BY-SA 4.0) multi-token compound subset derived from `pitch-accent.db`.
