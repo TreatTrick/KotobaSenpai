@@ -244,20 +244,15 @@ try {
     else {
         Write-Warning ("PP-OCRv5 fallback assets are incomplete in the published application ({0}); the fallback recognizer stays disabled at runtime. Expected both: {1}." -f ($bundledOptionalModels -join ", "), ($optionalModels -join ", "))
     }
-    $optionalPitchFiles = @("pitch-accent.onnx", "vocab.json", "model_config.json")
+    $requiredPitchFiles = @("pitch-accent.onnx", "vocab.json", "model_config.json")
     $publishedPitchDir = Join-Path (Join-Path $publishDirectory "Models") "pitch-accent"
-    $bundledPitchFiles = @($optionalPitchFiles | Where-Object {
-        Test-Path -LiteralPath (Join-Path $publishedPitchDir $_) -PathType Leaf
+    $missingPitchFiles = @($requiredPitchFiles | Where-Object {
+        -not (Test-Path -LiteralPath (Join-Path $publishedPitchDir $_) -PathType Leaf)
     })
-    if ($bundledPitchFiles.Count -eq $optionalPitchFiles.Count) {
-        Write-Host "Bundled optional neural pitch-accent fallback assets."
+    if ($missingPitchFiles.Count -gt 0) {
+        throw ("Required neural pitch-accent fallback assets are missing from the published application ({0}). Run scripts/Prepare-PitchAccentModel.ps1 before building the installer." -f ($missingPitchFiles -join ", "))
     }
-    elseif ($bundledPitchFiles.Count -eq 0) {
-        Write-Warning "Optional neural pitch-accent fallback assets are missing from the published application; Layer 5 fallback stays disabled at runtime. Run scripts/Prepare-PitchAccentModel.ps1 to stage them."
-    }
-    else {
-        Write-Warning ("Optional neural pitch-accent fallback assets are incomplete ({0}); Layer 5 fallback stays disabled at runtime. Expected all three: {1}." -f ($bundledPitchFiles -join ", "), ($optionalPitchFiles -join ", "))
-    }
+    Write-Host "Bundled pinned neural pitch-accent fallback assets."
     $publishedArchive = Join-Path $publishDirectory ("Assets\UniDic\" + [System.IO.Path]::GetFileName($bundledArchive))
     if (-not (Test-Path -LiteralPath $publishedArchive -PathType Leaf)) {
         throw "Required offline UniDic archive is missing from the published application: $publishedArchive"
