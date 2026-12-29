@@ -96,7 +96,8 @@ public sealed class AutoRecognitionControllerTests
         var changes = 0;
         controller.Start(target, _ => { changes++; return Task.CompletedTask; });
         await controller.PollOnceAsync();
-        if (change == "region") settings.Region = "0,0,0.5,1";
+        if (change == "region")
+            WindowRecognitionRegions.SaveForWindow(settings, target.Title, new RecognitionRegion(0, 0, 0.5, 1));
         if (change == "size") tracker.Target = new WindowTarget(target.Handle, target.Title, new ScreenRect(0, 0, 4, 1));
         if (change == "unavailable")
         {
@@ -112,6 +113,27 @@ public sealed class AutoRecognitionControllerTests
         await controller.PollOnceAsync();
         await controller.PollOnceAsync();
         Assert.Equal(0, changes);
+    }
+
+    [Fact]
+    public async Task Region_saved_for_another_window_does_not_invalidate_baseline_or_crop_target()
+    {
+        var target = new WindowTarget((nint)42, "Target Window", new ScreenRect(0, 0, 2, 1));
+        var tracker = new FakeTracker(target);
+        var settings = new FakeSettings();
+        var capture = new SequencedCapture(
+            new CapturedFrame(2, 1, new byte[8]),
+            new CapturedFrame(2, 1, new byte[] { 255, 0, 0, 255, 0, 0, 0, 255 }));
+        using var controller = new AutoRecognitionController(capture, tracker, settings, new InlineUiThread());
+        var changes = 0;
+        controller.Start(target, _ => { changes++; return Task.CompletedTask; });
+
+        await controller.PollOnceAsync();
+        WindowRecognitionRegions.SaveForWindow(settings, "Other Window", new RecognitionRegion(0.5, 0, 0.5, 1));
+        await controller.PollOnceAsync();
+
+        // Only the left pixel changed, which would be ignored if "Other Window"'s right-half region leaked in.
+        Assert.Equal(1, changes);
     }
 
     [Fact]
@@ -446,9 +468,10 @@ public sealed class AutoRecognitionControllerTests
 
     private sealed class FakeSettings : KotobaSenpai.TestSupport.SettingsStub
     {
-        public string? Region { get; set; }
-        public override string? GetValue(string key) => key == RecognitionRegion.SettingsKey ? Region : null;
+        private readonly Dictionary<string, string?> _values = new(StringComparer.Ordinal);
 
-        public override void SetValue(string key, string? value) { }
+        public override string? GetValue(string key) => _values.TryGetValue(key, out var value) ? value : null;
+
+        public override void SetValue(string key, string? value) => _values[key] = value;
     }
 }

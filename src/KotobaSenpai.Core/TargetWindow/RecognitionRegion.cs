@@ -13,8 +13,6 @@ public sealed record RecognitionRegion
     /// <summary>Minimum region extent as a fraction of the window (guards against a collapsed/degenerate region).</summary>
     public const double MinFraction = 0.05;
 
-    public const string SettingsKey = "RecognitionRegion";
-
     public RecognitionRegion(double x, double y, double width, double height)
     {
         if (x < 0 || x > 1 || y < 0 || y > 1 || width <= 0 || height <= 0 || x + width > 1 || y + height > 1)

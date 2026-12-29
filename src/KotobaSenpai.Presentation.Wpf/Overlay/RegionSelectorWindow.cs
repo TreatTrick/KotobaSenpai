@@ -352,7 +352,7 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
             return;
         var normalized = RecognitionRegion.FromPixelRect(
             _region, _target.Bounds.Width, _target.Bounds.Height);
-        _settings.SetValue(RecognitionRegion.SettingsKey, normalized.Serialize());
+        WindowRecognitionRegions.SaveForWindow(_settings, _target.Title, normalized);
         ClearSelection();
         Hide();
     }

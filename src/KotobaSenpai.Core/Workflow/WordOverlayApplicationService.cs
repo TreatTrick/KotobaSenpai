@@ -421,16 +421,10 @@ public sealed class WordOverlayApplicationService : IDisposable
     private static string GetRecognizedText(IReadOnlyList<OcrLine> lines)
         => string.Concat(lines.Select(line => line.Text));
 
-    /// <summary>Reads the saved recognition region and converts it to a window/frame pixel rect; null when unset or invalid (=> full window).</summary>
+    /// <summary>Reads the saved recognition region for <paramref name="target"/> and converts it to a window/frame pixel rect; null when unset or invalid (=> full window).</summary>
     private ScreenRect? ReadRegionPixels(WindowTarget target)
-    {
-        if (_settings is null)
-            return null;
-        var raw = _settings.GetValue(RecognitionRegion.SettingsKey);
-        return RecognitionRegion.TryParse(raw, out var region)
-            ? region.ToPixelRect(target.Bounds.Width, target.Bounds.Height)
-            : null;
-    }
+        => WindowRecognitionRegions.GetForWindow(_settings, target.Title)
+            ?.ToPixelRect(target.Bounds.Width, target.Bounds.Height);
 }
 
 /// <summary>A confirmed local snapshot and its tracked publication; false completion means it was superseded.</summary>

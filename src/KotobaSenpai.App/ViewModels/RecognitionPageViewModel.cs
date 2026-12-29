@@ -174,8 +174,8 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         _support.RecordRecognition(DateTime.Now);
         if (!completion.IsAutomatic && !completion.Result.Lines.Any(line => line.Words.Count > 0))
         {
-            var saved = RecognitionRegion.TryParse(_settings.GetValue(RecognitionRegion.SettingsKey), out var parsed) ? parsed : null;
-            if (Selection.SelectedWindow is { } target) _region.Flash(target, saved);
+            if (Selection.SelectedWindow is { } target)
+                _region.Flash(target, WindowRecognitionRegions.GetForWindow(_settings, target.Title));
         }
         else if (completion.Result.Lines.Any(line => line.Words.Count > 0)) _region.StopFlashing();
     }

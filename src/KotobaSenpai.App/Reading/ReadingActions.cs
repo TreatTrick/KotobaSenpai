@@ -92,7 +92,7 @@ public sealed class ReadingActions(
                         Notice?.Invoke(this, "WindowPicker_Unavailable");
                         return;
                     }
-                    var saved = RecognitionRegion.TryParse(settings.GetValue(RecognitionRegion.SettingsKey), out var parsed) ? parsed : null;
+                    var saved = WindowRecognitionRegions.GetForWindow(settings, target.Title);
                     region.Show(target, saved);
                     Notice?.Invoke(this, "Status_RegionSelecting");
                 }

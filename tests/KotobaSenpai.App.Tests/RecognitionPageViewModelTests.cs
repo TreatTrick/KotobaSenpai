@@ -359,6 +359,30 @@ public sealed class RecognitionPageViewModelTests
         Assert.Equal(2, selector.FlashCount);
     }
 
+    [Fact]
+    public async Task Saved_region_for_another_window_does_not_leak_into_selection_or_flash()
+    {
+        var settings = new FakeSettings();
+        WindowRecognitionRegions.SaveForWindow(settings, "Window A", new RecognitionRegion(0.1, 0.6, 0.8, 0.3));
+        var targetB = new WindowTarget((nint)3, "Window B", new ScreenRect(0, 0, 200, 100));
+        var recognizer = new DeferredRecognizer();
+        recognizer.Completion.SetResult(new WordRecognitionResult(200, 100, []));
+        var selector = new FakeRegionSelector();
+        var (vm, _, _, _) = CreateVm(new FakeWindowPicker(targetB), recognizer: recognizer,
+            regionSelector: selector, settings: settings);
+        vm.Selection.SelectedWindow = targetB;
+
+        await vm.RecognizeCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, selector.FlashCount);
+        Assert.Null(selector.LastFlashRegion);
+
+        FakeRegionSelector.LastInitial = new RecognitionRegion(0.5, 0.5, 0.2, 0.2);
+        vm.SetRecognitionRegionCommand.Execute(null);
+
+        Assert.Null(FakeRegionSelector.LastInitial);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -941,6 +965,7 @@ public sealed class RecognitionPageViewModelTests
         public bool IsSelecting { get; private set; }
         public event EventHandler? SelectionStateChanged;
         public static WindowTarget? LastTarget;
+        public static RecognitionRegion? LastInitial;
         public static int ShowCount;
         public int FlashCount { get; private set; }
         public int StopFlashingCount { get; private set; }
@@ -949,6 +974,7 @@ public sealed class RecognitionPageViewModelTests
         public void Show(WindowTarget target, RecognitionRegion? initial = null)
         {
             LastTarget = target;
+            LastInitial = initial;
             ShowCount++;
             IsSelecting = true;
             SelectionStateChanged?.Invoke(this, EventArgs.Empty);
@@ -968,10 +994,18 @@ public sealed class RecognitionPageViewModelTests
         public void Cancel() => CompleteSelection();
     }
 
-    private sealed class FakeSettings(string? region = null) : KotobaSenpai.TestSupport.SettingsStub
+    private sealed class FakeSettings : KotobaSenpai.TestSupport.SettingsStub
     {
-        public override string? GetValue(string key) => key == RecognitionRegion.SettingsKey ? region : null;
-        public override void SetValue(string key, string? value) { }
+        private readonly Dictionary<string, string?> _values = new(StringComparer.Ordinal);
+
+        public FakeSettings(string? region = null, string windowTitle = "Target")
+        {
+            if (RecognitionRegion.TryParse(region, out var parsed))
+                WindowRecognitionRegions.SaveForWindow(this, windowTitle, parsed);
+        }
+
+        public override string? GetValue(string key) => _values.TryGetValue(key, out var value) ? value : null;
+        public override void SetValue(string key, string? value) => _values[key] = value;
     }
 
     private sealed class SequenceRecognizer(params WordRecognitionResult[] results) : IWindowWordRecognizer

@@ -251,12 +251,8 @@ public sealed class AutoRecognitionController : IAutoRecognitionController
     }
 
     private ScreenRect? ReadRegionPixels(WindowTarget target)
-    {
-        var raw = _settings.GetValue(RecognitionRegion.SettingsKey);
-        return RecognitionRegion.TryParse(raw, out var region)
-            ? region.ToPixelRect(target.Bounds.Width, target.Bounds.Height)
-            : null;
-    }
+        => WindowRecognitionRegions.GetForWindow(_settings, target.Title)
+            ?.ToPixelRect(target.Bounds.Width, target.Bounds.Height);
 
     private void StopCore()
     {

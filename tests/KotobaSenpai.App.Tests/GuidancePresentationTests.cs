@@ -188,7 +188,7 @@ public sealed class GuidancePresentationTests
             var confirm = Assert.Single(canvas.Children.OfType<Button>());
             confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(selector.IsVisible);
-            Assert.Null(settings.GetValue(RecognitionRegion.SettingsKey));
+            Assert.Null(WindowRecognitionRegions.GetForWindow(settings, target.Title));
             guidance.Region.Advance();
             tracker.Publish(tracker.Current! with { IsValid = false });
             Assert.Null(guidance.Region.Current);
@@ -210,10 +210,11 @@ public sealed class GuidancePresentationTests
             Assert.Empty(canvas.Children.OfType<Canvas>());
             Assert.True(selector.IsVisible);
             Assert.Equal(ContextualGuidance.CompletedValue, settings.GetValue(ContextualGuidance.RegionCompletionKey));
-            Assert.Null(settings.GetValue(RecognitionRegion.SettingsKey));
+            Assert.Null(WindowRecognitionRegions.GetForWindow(settings, target.Title));
             confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.False(selector.IsVisible);
-            Assert.NotNull(settings.GetValue(RecognitionRegion.SettingsKey));
+            Assert.NotNull(WindowRecognitionRegions.GetForWindow(settings, target.Title));
+            Assert.Null(WindowRecognitionRegions.GetForWindow(settings, "Other Window"));
             selector.Show(target);
             Assert.Empty(canvas.Children.OfType<Canvas>());
         }
