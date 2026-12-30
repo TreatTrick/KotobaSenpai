@@ -46,10 +46,12 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         ILanguagePreferences language, LlmSettingsViewModel llm, IStringLocalizer localizer,
         IExplanationLanguagePreferences explanationLanguage, OverlayAppearanceViewModel overlayAppearance,
         CaptureBorderPreferences captureBorder, SentenceTranslationPreferences sentenceTranslation,
-        ShortcutSettingsViewModel shortcuts, IDiagnosticBundleExporter diagnosticBundleExporter, ILogger logger)
+        ShortcutSettingsViewModel shortcuts, SpeechSettingsViewModel speech,
+        IDiagnosticBundleExporter diagnosticBundleExporter, ILogger logger)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         Shortcuts = shortcuts ?? throw new ArgumentNullException(nameof(shortcuts));
+        Speech = speech ?? throw new ArgumentNullException(nameof(speech));
         _localizer = localizer;
         _explanationPreferences = explanationLanguage;
         _captureBorder = captureBorder ?? throw new ArgumentNullException(nameof(captureBorder));
@@ -73,6 +75,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     public LlmSettingsViewModel Llm { get; }
     public OverlayAppearanceViewModel OverlayAppearance { get; }
     public ShortcutSettingsViewModel Shortcuts { get; }
+    public SpeechSettingsViewModel Speech { get; }
 
     public bool SentenceTranslationEnabled
     {
@@ -301,6 +304,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     {
         RefreshThemeNames();
         OverlayAppearance.RefreshLanguage();
+        Speech.RefreshLanguage();
         OnPropertyChanged(nameof(EffectiveExplanationLanguage));
         OnPropertyChanged(nameof(ExplanationLanguageStatus));
         OnPropertyChanged(nameof(CaptureBorderError));
@@ -316,6 +320,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         _disposed = true;
         _localizer.CultureChanged -= OnCultureChanged;
         _explanationPreferences.EffectiveLanguageChanged -= OnExplanationLanguageChanged;
+        Speech.Dispose();
         Llm.Dispose();
     }
 }

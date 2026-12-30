@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using KotobaSenpai.Core.Overlay;
 
@@ -10,14 +11,14 @@ namespace KotobaSenpai.Presentation.Wpf.Overlay;
 public sealed partial class PhrasePopup
 {
     private IDisposable? _mouseInputHook;
-    private bool _translationMouseDown;
+    private ButtonBase? _pressedButton;
     private int _translationVersion;
     private int _pressedTranslationVersion;
 
     private void UpdateMouseInputHook()
     {
         // Keep a swallowed press paired with its release, even if the popup is hidden meanwhile.
-        if (!IsVisible && !_translationMouseDown)
+        if (!IsVisible && _pressedButton is null)
         {
             ReleaseMouseInputHook();
             return;
@@ -35,9 +36,8 @@ public sealed partial class PhrasePopup
     private bool InterceptMouseEvent(PopupMouseEvent mouseEvent)
     {
         var overPopup = IsVisible && mouseEvent.WindowHandleAtPoint == new WindowInteropHelper(this).Handle;
-        var overTranslation = overPopup && TranslationButton.IsVisible
-            && TranslationButton.InputHitTest(TranslationButton.PointFromScreen(new Point(mouseEvent.ScreenX, mouseEvent.ScreenY))) is not null;
-        return HandleMouseInput(mouseEvent.Kind, overPopup, overTranslation, mouseEvent.WheelDelta);
+        var hitButton = overPopup ? FindHitButtonBase(PointFromScreen(new Point(mouseEvent.ScreenX, mouseEvent.ScreenY))) : null;
+        return HandleButtonMouseInput(mouseEvent.Kind, overPopup, hitButton, mouseEvent.WheelDelta);
     }
 
     internal bool HandleMouseInput(int message, bool isOverPopup, bool isOverTranslation, int wheelDelta = 0)
@@ -53,32 +53,36 @@ public sealed partial class PhrasePopup
     }
 
     internal bool HandleMouseInput(PopupMouseEventKind kind, bool isOverPopup, bool isOverTranslation, int wheelDelta = 0)
+        => HandleButtonMouseInput(kind, isOverPopup, isOverTranslation ? TranslationButton : null, wheelDelta);
+
+    internal bool HandleButtonMouseInput(PopupMouseEventKind kind, bool isOverPopup, ButtonBase? hitButton, int wheelDelta = 0)
     {
-        if (kind == PopupMouseEventKind.LeftButtonUp && _translationMouseDown)
+        if (kind == PopupMouseEventKind.LeftButtonUp && _pressedButton is { } pressed)
         {
-            _translationMouseDown = false;
-            TranslationButton.Opacity = 1;
+            _pressedButton = null;
+            pressed.Opacity = 1;
             var version = _pressedTranslationVersion;
-            if (IsVisible && isOverPopup && isOverTranslation && version == _translationVersion)
+            if (IsVisible && isOverPopup && ReferenceEquals(hitButton, pressed) && version == _translationVersion)
             {
                 // The physical click is suppressed before raw input and async button state reach the game.
                 // Dispatch the local action instead of injecting another system mouse event.
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
                 {
-                    if (!IsVisible || !TranslationButton.IsVisible || version != _translationVersion) return;
-                    TranslationButton.IsChecked = TranslationButton.IsChecked != true;
-                    TranslationButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    if (!IsVisible || !pressed.IsVisible || !pressed.IsEnabled || version != _translationVersion) return;
+                    if (pressed is ToggleButton toggle)
+                        toggle.IsChecked = toggle.IsChecked != true;
+                    pressed.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 }));
             }
             UpdateMouseInputHook();
             return true;
         }
         if (!IsVisible || !isOverPopup) return false;
-        if (kind == PopupMouseEventKind.LeftButtonDown && isOverTranslation && TranslationButton.IsVisible && TranslationButton.IsEnabled)
+        if (kind == PopupMouseEventKind.LeftButtonDown && hitButton is not null && hitButton.IsVisible && hitButton.IsEnabled)
         {
-            _translationMouseDown = true;
+            _pressedButton = hitButton;
             _pressedTranslationVersion = _translationVersion;
-            TranslationButton.Opacity = 0.6;
+            hitButton.Opacity = 0.6;
             return true;
         }
         if (kind != PopupMouseEventKind.MouseWheel) return false;
@@ -88,6 +92,18 @@ public sealed partial class PhrasePopup
             if (IsVisible && wheelVersion == _translationVersion) ScrollPopup(wheelDelta);
         }));
         return true;
+    }
+
+    private ButtonBase? FindHitButtonBase(Point popupPoint)
+    {
+        var hit = VisualTreeHelper.HitTest(PopupLayout, popupPoint)?.VisualHit;
+        while (hit is not null)
+        {
+            if (hit is ButtonBase button)
+                return button;
+            hit = VisualTreeHelper.GetParent(hit);
+        }
+        return null;
     }
 
     private void ScrollPopup(int delta)

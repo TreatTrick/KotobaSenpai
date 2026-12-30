@@ -8,6 +8,7 @@ using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Session;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.TextAnalysis;
 using KotobaSenpai.Core.Tokenization;
@@ -75,6 +76,8 @@ internal static class CoreDomainRegistration
 
         services.AddSingleton<CaptureBorderPreferences>();
         services.AddSingleton<SentenceTranslationPreferences>();
+        services.AddSingleton<SpeechPreferences>();
+        services.AddSingleton<SpeechPlaybackCoordinator>();
         return services;
     }
 }

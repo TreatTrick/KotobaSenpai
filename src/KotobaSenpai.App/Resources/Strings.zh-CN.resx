@@ -797,4 +797,31 @@ API Key：YOUR_API_KEY
   <data name="AppUpdateInstallUnavailable" xml:space="preserve"><value>当前运行版本不支持自动安装，请打开发布页手动安装。</value></data>
   <data name="AppUpdateInstallElevated" xml:space="preserve"><value>以管理员身份运行时已禁用自动静默更新。请以普通权限重新启动 KotobaSenpai，或打开发布页手动安装。</value></data>
   <data name="AppUpdateTimedOut" xml:space="preserve"><value>更新请求超时，请重试。</value></data>
+  <data name="Speech_SectionTitle" xml:space="preserve"><value>语音朗读</value></data>
+  <data name="Speech_VoiceLabel" xml:space="preserve"><value>音色</value></data>
+  <data name="Speech_VoiceDescription" xml:space="preserve"><value>基于 VOICEVOX Nemo 的离线日语朗读，严格遵循 KotobaSenpai 的读音与声调标注。</value></data>
+  <data name="Speech_Preview" xml:space="preserve"><value>试听</value></data>
+  <data name="Speech_SpeakTooltip" xml:space="preserve"><value>朗读发音</value></data>
+  <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>请先在「设置 → 语音朗读」下载并安装语音包后再使用。</value></data>
+  <data name="Speech_VoicePackTitle" xml:space="preserve"><value>语音包</value></data>
+  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>包含全部 9 个 VOICEVOX Nemo 音色与离线运行时，默认已随安装包打包。</value></data>
+  <data name="Speech_VoicePackReady" xml:space="preserve"><value>已就绪（离线可用）</value></data>
+  <data name="Speech_VoicePackMissing" xml:space="preserve"><value>未检测到语音包文件，请下载并安装以启用发音功能。</value></data>
+  <data name="Speech_Install" xml:space="preserve"><value>下载并安装</value></data>
+  <data name="Speech_Downloading" xml:space="preserve"><value>正在下载语音包…</value></data>
+  <data name="Speech_Verifying" xml:space="preserve"><value>正在校验文件…</value></data>
+  <data name="Speech_Extracting" xml:space="preserve"><value>正在解压文件…</value></data>
+  <data name="Speech_InstallFailed" xml:space="preserve"><value>语音包安装失败，请检查网络连接后重试。</value></data>
+  <data name="Speech_InstallCancelled" xml:space="preserve"><value>已取消安装。</value></data>
+  <data name="Speech_GenderFemale" xml:space="preserve"><value>女声</value></data>
+  <data name="Speech_GenderMale" xml:space="preserve"><value>男声</value></data>
+  <data name="Speech_Voice_Female1" xml:space="preserve"><value>女声 1</value></data>
+  <data name="Speech_Voice_Female2" xml:space="preserve"><value>女声 2</value></data>
+  <data name="Speech_Voice_Female3" xml:space="preserve"><value>女声 3</value></data>
+  <data name="Speech_Voice_Female4" xml:space="preserve"><value>女声 4</value></data>
+  <data name="Speech_Voice_Female5" xml:space="preserve"><value>女声 5</value></data>
+  <data name="Speech_Voice_Female6" xml:space="preserve"><value>女声 6</value></data>
+  <data name="Speech_Voice_Male1" xml:space="preserve"><value>男声 1</value></data>
+  <data name="Speech_Voice_Male2" xml:space="preserve"><value>男声 2</value></data>
+  <data name="Speech_Voice_Male3" xml:space="preserve"><value>男声 3</value></data>
 </root>

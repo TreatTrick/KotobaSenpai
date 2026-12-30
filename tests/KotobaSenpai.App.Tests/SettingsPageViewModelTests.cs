@@ -573,6 +573,7 @@ public sealed class SettingsPageViewModelTests
         using var llm = ViewModelDependencies.Llm(settings, new EmptyCatalog(), localizer);
         using var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
+            ViewModelDependencies.Speech(settings, localizer),
             ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
         var choice = viewModel.ThemeModes.Single(option => option.Mode == AppThemeMode.Dark);
         var originalName = choice.Name;
@@ -597,6 +598,7 @@ public sealed class SettingsPageViewModelTests
             settings, () => new CultureInfo("en"), _ => { });
         var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
+            ViewModelDependencies.Speech(settings, localizer),
             ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
         Assert.Equal(2, localizer.SubscriberCount);
 
@@ -614,6 +616,7 @@ public sealed class SettingsPageViewModelTests
         return new SettingsPageViewModel(settings, language,
             ViewModelDependencies.Llm(settings, new EmptyCatalog(), localizer), localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
+            ViewModelDependencies.Speech(settings, localizer),
             ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
     }
 

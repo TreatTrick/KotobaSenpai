@@ -35,6 +35,10 @@ param(
     [string]$PpOcrV5Model,
     [string]$PpOcrV5Dictionary,
     [string]$PitchAccentModelDirectory,
+    [string]$VoicevoxCoreArchive,
+    [string]$VoicevoxOnnxRuntimeArchive,
+    [string]$OpenJtalkDicArchive,
+    [string]$NemoVvmPath,
     [string]$SigningKeyPath,
     [string]$AuthenticodeCertificatePath,
     [string]$AuthenticodeCertificatePassword,
@@ -202,6 +206,12 @@ if ($PitchAccentModelDirectory) {
 else {
     $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccentModel.ps1")
 }
+$ttsArguments = @{}
+if ($VoicevoxCoreArchive) { $ttsArguments.VoicevoxCoreArchive = $VoicevoxCoreArchive }
+if ($VoicevoxOnnxRuntimeArchive) { $ttsArguments.VoicevoxOnnxRuntimeArchive = $VoicevoxOnnxRuntimeArchive }
+if ($OpenJtalkDicArchive) { $ttsArguments.OpenJtalkDicArchive = $OpenJtalkDicArchive }
+if ($NemoVvmPath) { $ttsArguments.NemoVvmPath = $NemoVvmPath }
+$null = & (Join-Path $PSScriptRoot "Prepare-VoicevoxNemo.ps1") @ttsArguments
 $installerName = "KotobaSenpai-$Version-win-x64-Setup.exe"
 $tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
 $workDirectory = Join-Path $tempRoot ("KotobaSenpai-installer-" + [guid]::NewGuid().ToString("N"))
@@ -253,6 +263,20 @@ try {
         throw ("Required neural pitch-accent fallback assets are missing from the published application ({0}). Run scripts/Prepare-PitchAccentModel.ps1 before building the installer." -f ($missingPitchFiles -join ", "))
     }
     Write-Host "Bundled pinned neural pitch-accent fallback assets."
+    $publishedTtsDir = Join-Path (Join-Path $publishDirectory "Models") "tts"
+    $requiredTtsFiles = @(
+        "voicevox_core.dll",
+        "voicevox_onnxruntime.dll",
+        "n0.vvm",
+        "open_jtalk_dic_utf_8-1.11\sys.dic"
+    )
+    $missingTtsFiles = @($requiredTtsFiles | Where-Object {
+        -not (Test-Path -LiteralPath (Join-Path $publishedTtsDir $_) -PathType Leaf)
+    })
+    if ($missingTtsFiles.Count -gt 0) {
+        throw ("Required VOICEVOX Nemo TTS assets are missing from the published application ({0}). Run scripts/Prepare-VoicevoxNemo.ps1 before building the installer." -f ($missingTtsFiles -join ", "))
+    }
+    Write-Host "Bundled pinned VOICEVOX Nemo TTS assets."
     $publishedArchive = Join-Path $publishDirectory ("Assets\UniDic\" + [System.IO.Path]::GetFileName($bundledArchive))
     if (-not (Test-Path -LiteralPath $publishedArchive -PathType Leaf)) {
         throw "Required offline UniDic archive is missing from the published application: $publishedArchive"

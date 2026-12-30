@@ -30,6 +30,7 @@ internal static class ViewModelRegistration
 
         services.AddScoped<LlmSettingsViewModel>();
         services.AddScoped<OverlayAppearanceViewModel>();
+        services.AddScoped<SpeechSettingsViewModel>();
         services.AddScoped<SettingsPageViewModel>();
         services.AddScoped(sp => new AboutPageViewModel(
             sp.GetRequiredService<IAppUpdateSource>(),
