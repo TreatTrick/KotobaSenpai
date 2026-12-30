@@ -126,9 +126,6 @@ internal static class LlmPhraseGroupPitchResolver
 
     private static bool IsAlreadyUnifiedPhrase(GroupedWord[] words, int startIdx, int endIdx)
     {
-        if (words[startIdx].PhrasePitch is null)
-            return false;
-
         for (var i = startIdx + 1; i <= endIdx; i++)
         {
             if (!AccentualPhrasePitchResolver.AreContiguousPhraseSlices(words[i - 1], words[i]))
@@ -147,6 +144,8 @@ internal static class LlmPhraseGroupPitchResolver
                 if (pos.Pos1 is "補助記号" or "記号")
                     return true;
                 if (pos.Pos1 == "助詞" && pos.Pos2 is "格助詞" or "係助詞" or "副助詞")
+                    return true;
+                if (pos.Pos1 == "助詞" && pos.Pos2 == "接続助詞" && token.Surface is not ("て" or "で"))
                     return true;
             }
         }

@@ -241,6 +241,166 @@ public sealed class WordPitchResolverTests
         Assert.Null(idiomAfter[2].PhrasePitch);
     }
 
+    [Fact]
+    public void Llm_group_hints_protect_cross_span_phrase_segments_and_non_te_conjunctive_particles()
+    {
+        // [可決, されつつある] is already bridged locally via PhraseSegments and must not call PredictCompound.
+        var kaketsu = new GroupedWord(
+            new Token("可決", "可決", "可決", "カケツ", "カケツ", "カケツ",
+                new("名詞", "普通名詞", "サ変可能", ""), "*", "*", "0", 0, "C2", "*"),
+            new ScreenRect(0, 0, 40, 20)).WithSegment("s0-0", 0);
+        var saretsutsuaru = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("さ", "為る", "する", "サ", "スル", "サ",
+                        new("動詞", "非自立可能", "", ""), "サ行変格", "未然形-サ", "0", 2, "C5", "*"),
+                    new Token("れ", "れる", "れる", "レ", "レル", "レ",
+                        new("助動詞", "*", "", ""), "助動詞-レル", "連用形-一般", "*", 3, "動詞%F3@1", "M4@1"),
+                    new Token("つつ", "つつ", "つつ", "ツツ", "ツツ", "ツツ",
+                        new("助詞", "接続助詞", "", ""), "*", "*", "*", 4, "動詞%F4@1", "*"),
+                    new Token("ある", "有る", "ある", "アル", "アル", "アル",
+                        new("動詞", "非自立可能", "", ""), "五段-ラ行", "連体形-一般", "1", 6, "C3", "*"),
+                ],
+                "されつつある",
+                []),
+            new ScreenRect(40, 0, 120, 20)).WithSegment("s0-0", 1);
+
+        var neural = new StubNeuralPredictor(accentPosition: 6, confidence: 0.99f);
+        var resolver = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), neural);
+
+        var local = resolver.Resolve([kaketsu, saretsutsuaru]);
+        var afterHint = resolver.ResolveWithReadingOverrides(
+            local,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s0-0", 0, 1)]);
+
+        Assert.Equal(0, neural.CompoundCalls);
+        Assert.Equal(6, afterHint[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, afterHint[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Collection(afterHint[1].PhraseSegments,
+            sa => Assert.Equal([true], sa.Pitch!.HighMorae),
+            re => Assert.Equal([true], re.Pitch!.HighMorae),
+            tsutsu => Assert.Equal([true, false], tsutsu.Pitch!.HighMorae),
+            aru =>
+            {
+                Assert.Equal(1, aru.Pitch!.PhraseAccentPosition);
+                Assert.Equal([true, false], aru.Pitch.HighMorae);
+            });
+
+        // Split-span [可決, され, つつ, あった] must be rejected because つつ is a non-て/で 接続助詞.
+        var splitKaketsu = new GroupedWord(
+            new Token("可決", "可決", "可決", "カケツ", "カケツ", "カケツ",
+                new("名詞", "普通名詞", "サ変可能", ""), "*", "*", "0", 0, "C2", "*"),
+            new ScreenRect(0, 0, 40, 20)).WithSegment("s1-0", 0);
+        var splitSare = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("さ", "為る", "する", "サ", "スル", "サ",
+                        new("動詞", "非自立可能", "", ""), "サ行変格", "未然形-サ", "0", 2, "C5", "*"),
+                    new Token("れ", "れる", "れる", "レ", "レル", "レ",
+                        new("助動詞", "*", "", ""), "助動詞-レル", "連用形-一般", "*", 3, "動詞%F3@1", "M4@1"),
+                ],
+                "され",
+                []),
+            new ScreenRect(40, 0, 40, 20)).WithSegment("s1-0", 1);
+        var splitTsutsu = new GroupedWord(
+            new Token("つつ", "つつ", "つつ", "ツツ", "ツツ", "ツツ",
+                new("助詞", "接続助詞", "", ""), "*", "*", "*", 4, "動詞%F4@1", "*"),
+            new ScreenRect(80, 0, 40, 20)).WithSegment("s1-0", 2);
+        var splitAtta = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("あっ", "有る", "ある", "アッ", "アル", "アッ",
+                        new("動詞", "非自立可能", "", ""), "五段-ラ行", "連用形-促音便", "1", 6, "C3", "*"),
+                    new Token("た", "た", "た", "タ", "タ", "タ",
+                        new("助動詞", "*", "", ""), "助動詞-タ", "終止形-一般", "*", 8, "動詞%F2@1,形容詞%F4@-2", "*"),
+                ],
+                "あった",
+                []),
+            new ScreenRect(120, 0, 60, 20)).WithSegment("s1-0", 3);
+
+        var splitLocal = resolver.Resolve([splitKaketsu, splitSare, splitTsutsu, splitAtta]);
+        var splitAfter = resolver.ResolveWithReadingOverrides(
+            splitLocal,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s1-0", 0, 3)]);
+
+        Assert.Equal(0, neural.CompoundCalls);
+        Assert.Equal(6, splitAfter[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, splitAfter[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(6, splitAfter[1].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, splitAfter[2].PhrasePitch!.PhraseAccentPosition);
+        Assert.Null(splitAfter[3].PhrasePitch);
+        Assert.NotNull(splitAfter[3].SpanPitch);
+        Assert.Equal(1, splitAfter[3].SpanPitch!.Positions[0]);
+    }
+
+    [Fact]
+    public void Llm_group_hint_clears_stale_phrase_segments_and_reattaches_leading_particle_prefix()
+    {
+        var ao = new GroupedWord(
+            new Token("青", "青", "青", "アオ", "アオ", "アオ",
+                new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C1", "*"),
+            new ScreenRect(0, 0, 20, 20)).WithSegment("s0-0", 0);
+        var ko = new GroupedWord(
+            new Token("子", "子", "子", "コ", "コ", "コ",
+                new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 1, "C4", "*"),
+            new ScreenRect(20, 0, 20, 20)).WithSegment("s0-0", 1);
+        var shikanai = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("しか", "しか", "しか", "シカ", "シカ", "シカ",
+                        new("助詞", "副助詞", "", ""), "*", "*", "*", 2, "動詞%F2@0,名詞%F2@1", "*"),
+                    new Token("ない", "無い", "ない", "ナイ", "ナイ", "ナイ",
+                        new("形容詞", "非自立可能", "", ""), "形容詞", "終止形-一般", "1", 4, "C3", "*"),
+                ],
+                "しかない",
+                []),
+            new ScreenRect(40, 0, 80, 20)).WithSegment("s0-0", 2);
+
+        var neural = new StubNeuralPredictor(accentPosition: 1, confidence: 0.70f);
+        var resolver = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), neural);
+
+        // Local phase attaches 子[0] + しか (F2@1 -> 2) across the left edge of しかない.
+        var local = resolver.Resolve([ao, ko, shikanai]);
+        Assert.Null(local[0].PhrasePitch);
+        Assert.Equal(2, local[1].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, local[1].PhrasePitch!.PhraseMoraCount);
+        Assert.Collection(local[2].PhraseSegments,
+            shika => Assert.Equal([true, false], shika.Pitch!.HighMorae),
+            nai => Assert.Equal([true, false], nai.Pitch!.HighMorae));
+
+        // Applying LLM group [青, 子] clears stale 子↔しか, unifies 青子[1], and re-attaches しか -> [1] across 5 morae.
+        var updated = resolver.ResolveWithReadingOverrides(
+            local,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s0-0", 0, 1)]);
+
+        Assert.Equal(1, neural.CompoundCalls);
+        Assert.Equal(1, updated[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, updated[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([true, false], updated[0].PhrasePitch!.HighMorae);
+        Assert.Equal(1, updated[1].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, updated[1].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false], updated[1].PhrasePitch!.HighMorae);
+        Assert.Null(updated[2].PhrasePitch);
+        Assert.Collection(updated[2].PhraseSegments,
+            shika =>
+            {
+                Assert.Equal(1, shika.Pitch!.PhraseAccentPosition);
+                Assert.Equal(3, shika.Pitch.PhraseMoraOffset);
+                Assert.Equal(5, shika.Pitch.PhraseMoraCount);
+                Assert.Equal([false, false], shika.Pitch.HighMorae);
+            },
+            nai =>
+            {
+                Assert.Equal(1, nai.Pitch!.PhraseAccentPosition);
+                Assert.Equal(0, nai.Pitch.PhraseMoraOffset);
+                Assert.Equal(2, nai.Pitch.PhraseMoraCount);
+                Assert.Equal([true, false], nai.Pitch.HighMorae);
+            });
+    }
+
     private sealed class StubNeuralPredictor(int accentPosition, float confidence) : INeuralPitchPredictor
     {
         public int CompoundCalls { get; private set; }

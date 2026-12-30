@@ -1072,6 +1072,175 @@ public sealed class PitchAccentEndToEndIntegrationTests
             Assert.False(sonotaWord.HasOverriddenReading);
     }
 
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline | TestAssetRequirement.PitchAccentModel)]
+    [Trait("Category", "RequiresAssets")]
+    [Trait("AssetScope", "LocalTrainer")]
+    public void Multi_token_partially_attachable_spans_resolve_cross_span_prosody_and_protect_llm_groups_end_to_end()
+    {
+        using var pipeline = CreatePipeline();
+        Assert.True(pipeline.HasNeuralPredictor,
+            "Expected neural pitch-accent fallback model. Run scripts/Prepare-PitchAccentModel.ps1.");
+
+        // Reported screenshot sentence (local 0 ms preview).
+        var screenshotLocal = pipeline.Analyze("なんて魔のルールが可決されつつある事を、青子たちはまだ知らない。");
+        var kaketsu = FindWord(screenshotLocal, "可決");
+        var saretsutsuaru = FindWord(screenshotLocal, "されつつある");
+        Assert.NotNull(kaketsu.PhrasePitch);
+        Assert.Equal(6, kaketsu.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, kaketsu.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([false, true, true], kaketsu.PhrasePitch.HighMorae);
+        Assert.False(kaketsu.PhrasePitch.EndsHeibanPhrase);
+        Assert.Null(saretsutsuaru.PhrasePitch);
+        Assert.Collection(saretsutsuaru.PhraseSegments,
+            sa =>
+            {
+                Assert.Equal("さ", sa.Surface);
+                Assert.Equal([true], sa.Pitch!.HighMorae);
+                Assert.Equal(6, sa.Pitch.PhraseAccentPosition);
+            },
+            re =>
+            {
+                Assert.Equal("れ", re.Surface);
+                Assert.Equal([true], re.Pitch!.HighMorae);
+                Assert.Equal(6, re.Pitch.PhraseAccentPosition);
+            },
+            tsutsu =>
+            {
+                Assert.Equal("つつ", tsutsu.Surface);
+                Assert.Equal([true, false], tsutsu.Pitch!.HighMorae);
+                Assert.Equal(6, tsutsu.Pitch.PhraseAccentPosition);
+            },
+            aru =>
+            {
+                Assert.Equal("ある", aru.Surface);
+                Assert.Equal([true, false], aru.Pitch!.HighMorae);
+                Assert.Equal(1, aru.Pitch.PhraseAccentPosition);
+            });
+
+        // Passing LLM group hints [可決, されつつある] + [青, 子たち] must protect 可決+されつつ | ある
+        // while still unifying 青子たちは into a single 6-mora accentual phrase.
+        var screenshotAfterLlm = pipeline.ResolveWithLlmAnnotations(
+            screenshotLocal,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [
+                FindGroupHint(screenshotLocal, "可決", "されつつある"),
+                FindGroupHint(screenshotLocal, "青", "子たち"),
+            ]);
+        var kaketsuAfter = FindWord(screenshotAfterLlm, "可決");
+        var saretsutsuaruAfter = FindWord(screenshotAfterLlm, "されつつある");
+        Assert.Equal(6, kaketsuAfter.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, kaketsuAfter.PhrasePitch.PhraseMoraCount);
+        Assert.Equal([false, true, true], kaketsuAfter.PhrasePitch.HighMorae);
+        Assert.Collection(saretsutsuaruAfter.PhraseSegments,
+            sa => Assert.Equal([true], sa.Pitch!.HighMorae),
+            re => Assert.Equal([true], re.Pitch!.HighMorae),
+            tsutsu => Assert.Equal([true, false], tsutsu.Pitch!.HighMorae),
+            aru =>
+            {
+                Assert.Equal(1, aru.Pitch!.PhraseAccentPosition);
+                Assert.Equal([true, false], aru.Pitch.HighMorae);
+            });
+        var aoAfter = FindWord(screenshotAfterLlm, "青");
+        var kotachiAfter = FindWord(screenshotAfterLlm, "子たち");
+        var waAfter = FindWord(screenshotAfterLlm, "は");
+        Assert.Equal(6, aoAfter.PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(aoAfter.PhrasePitch.PhraseAccentPosition, kotachiAfter.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(aoAfter.PhrasePitch.PhraseAccentPosition, waAfter.PhrasePitch!.PhraseAccentPosition);
+
+        // 計画が実行されつつある。 -> 実行 + されつつ [7], ある [1].
+        var jikkou = pipeline.Analyze("計画が実行されつつある。");
+        Assert.Equal(7, FindWord(jikkou, "実行").PhrasePitch!.PhraseAccentPosition);
+        Assert.Collection(FindWord(jikkou, "されつつある").PhraseSegments,
+            sa => Assert.Equal([true], sa.Pitch!.HighMorae),
+            re => Assert.Equal([true], re.Pitch!.HighMorae),
+            tsutsu => Assert.Equal([true, false], tsutsu.Pitch!.HighMorae),
+            aru => Assert.Equal(1, aru.Pitch!.PhraseAccentPosition));
+
+        // 事件が減少しつつある。 -> 減少 + しつつ [6], ある [1].
+        var genshou = pipeline.Analyze("事件が減少しつつある。");
+        Assert.Equal(6, FindWord(genshou, "減少").PhrasePitch!.PhraseAccentPosition);
+        Assert.Collection(FindWord(genshou, "しつつある").PhraseSegments,
+            shi => Assert.Equal([true], shi.Pitch!.HighMorae),
+            tsutsu => Assert.Equal([true, false], tsutsu.Pitch!.HighMorae),
+            aru => Assert.Equal(1, aru.Pitch!.PhraseAccentPosition));
+
+        // 状況が変化しつつある。 -> verbalHostAccent (1) wins over F4@1; ある stays [1].
+        var henka = pipeline.Analyze("状況が変化しつつある。");
+        Assert.Equal(1, FindWord(henka, "変化").PhrasePitch!.PhraseAccentPosition);
+        Assert.Collection(FindWord(henka, "しつつある").PhraseSegments,
+            shi => Assert.Equal([false], shi.Pitch!.HighMorae),
+            tsutsu => Assert.Equal([false, false], tsutsu.Pitch!.HighMorae),
+            aru => Assert.Equal(1, aru.Pitch!.PhraseAccentPosition));
+
+        // 消えつつある。 / 変わりつつある。 / 忘れられつつある。
+        var kie = pipeline.Analyze("消えつつある。");
+        Assert.Equal(3, FindWord(kie, "消え").PhrasePitch!.PhraseAccentPosition);
+        Assert.Collection(FindWord(kie, "つつある").PhraseSegments,
+            tsutsu => Assert.Equal([true, false], tsutsu.Pitch!.HighMorae),
+            aru => Assert.Equal(1, aru.Pitch!.PhraseAccentPosition));
+
+        var kawari = pipeline.Analyze("変わりつつある。");
+        Assert.Equal(4, FindWord(kawari, "変わり").PhrasePitch!.PhraseAccentPosition);
+        Assert.Collection(FindWord(kawari, "つつある").PhraseSegments,
+            tsutsu => Assert.Equal([true, false], tsutsu.Pitch!.HighMorae),
+            aru => Assert.Equal(1, aru.Pitch!.PhraseAccentPosition));
+
+        var wasurerare = pipeline.Analyze("忘れられつつある。");
+        Assert.Equal(6, FindWord(wasurerare, "忘れられ").PhrasePitch!.PhraseAccentPosition);
+        Assert.Collection(FindWord(wasurerare, "つつある").PhraseSegments,
+            tsutsu => Assert.Equal([true, false], tsutsu.Pitch!.HighMorae),
+            aru => Assert.Equal(1, aru.Pitch!.PhraseAccentPosition));
+
+        // 行くしかない。 / 説明するしかない。
+        var iku = pipeline.Analyze("行くしかない。");
+        Assert.Equal(2, FindWord(iku, "行く").PhrasePitch!.PhraseAccentPosition);
+        Assert.Collection(FindWord(iku, "しかない").PhraseSegments,
+            shika => Assert.Equal([false, false], shika.Pitch!.HighMorae),
+            nai => Assert.Equal(1, nai.Pitch!.PhraseAccentPosition));
+
+        var setsumei = pipeline.Analyze("説明するしかない。");
+        Assert.Equal(6, FindWord(setsumei, "説明").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, FindWord(setsumei, "する").PhrasePitch!.PhraseAccentPosition);
+        Assert.Collection(FindWord(setsumei, "しかない").PhraseSegments,
+            shika => Assert.Equal([false, false], shika.Pitch!.HighMorae),
+            nai => Assert.Equal(1, nai.Pitch!.PhraseAccentPosition));
+
+        // 仕事をしている。 (dual-edge cross-span attachment across をして).
+        var shigoto = pipeline.Analyze("仕事をしている。");
+        Assert.Equal(0, FindWord(shigoto, "仕事").PhrasePitch!.PhraseAccentPosition);
+        Assert.Collection(FindWord(shigoto, "をして").PhraseSegments,
+            wo =>
+            {
+                Assert.Equal(0, wo.Pitch!.PhraseAccentPosition);
+                Assert.Equal([true], wo.Pitch.HighMorae);
+                Assert.True(wo.Pitch.EndsHeibanPhrase);
+            },
+            shi => Assert.Equal([false], shi.Pitch!.HighMorae),
+            te => Assert.Equal([true], te.Pitch!.HighMorae));
+        Assert.Equal(0, FindWord(shigoto, "いる").PhrasePitch!.PhraseAccentPosition);
+        Assert.True(FindWord(shigoto, "いる").PhrasePitch!.EndsHeibanPhrase);
+
+        // Split-span 可決されつつあった。 (both local and with LLM group hint [可決, され, つつ, あった]).
+        var attaLocal = pipeline.Analyze("可決されつつあった。");
+        Assert.Equal(6, FindWord(attaLocal, "可決").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, FindWord(attaLocal, "可決").PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(6, FindWord(attaLocal, "され").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, FindWord(attaLocal, "つつ").PhrasePitch!.PhraseAccentPosition);
+        Assert.Null(FindWord(attaLocal, "あった").PhrasePitch);
+        Assert.Equal(1, FindWord(attaLocal, "あった").SpanPitch!.Positions[0]);
+
+        var attaAfterLlm = pipeline.ResolveWithLlmAnnotations(
+            attaLocal,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [FindGroupHint(attaLocal, "可決", "あった")]);
+        Assert.Equal(6, FindWord(attaAfterLlm, "可決").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, FindWord(attaAfterLlm, "可決").PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(6, FindWord(attaAfterLlm, "され").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, FindWord(attaAfterLlm, "つつ").PhrasePitch!.PhraseAccentPosition);
+        Assert.Null(FindWord(attaAfterLlm, "あった").PhrasePitch);
+        Assert.Equal(1, FindWord(attaAfterLlm, "あった").SpanPitch!.Positions[0]);
+    }
+
     private static ProsodyPhraseGroupHint FindGroupHint(IReadOnlyList<GroupedWord> words, string startSurface, string endSurface)
     {
         var start = FindWord(words, startSurface);

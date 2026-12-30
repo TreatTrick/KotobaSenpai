@@ -964,6 +964,313 @@ public sealed class AccentualPhrasePitchResolverTests
         });
     }
 
+    [Fact]
+    public void Connects_prefix_and_dual_edge_atoms_across_unoverridden_multi_token_spans()
+    {
+        // 可決[0] + されつつある(さ+れ+つつ+ある) -> 可決 gets PhrasePitch 6@0/7 [LHH],
+        // されつつある splits cleanly into [さ(H), れ(H), つつ(HL), ある(HL)].
+        var kaketsu = new[]
+        {
+            SahenNoun("可決", "カケツ", "0", 0, "s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("さ", "為る", "する", "サ", "スル", "サ",
+                            new("動詞", "非自立可能", "", ""), "サ行変格", "未然形-サ", "0", 2, "C5", "*"),
+                        new Token("れ", "れる", "れる", "レ", "レル", "レ",
+                            new("助動詞", "*", "", ""), "助動詞-レル", "連用形-一般", "*", 3, "動詞%F3@1", "M4@1"),
+                        new Token("つつ", "つつ", "つつ", "ツツ", "ツツ", "ツツ",
+                            new("助詞", "接続助詞", "", ""), "*", "*", "*", 4, "動詞%F4@1", "*"),
+                        new Token("ある", "有る", "ある", "アル", "アル", "アル",
+                            new("動詞", "非自立可能", "", ""), "五段-ラ行", "連体形-一般", "1", 6, "C3", "*"),
+                    ],
+                    "されつつある",
+                    []),
+                new ScreenRect(40, 0, 120, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(kaketsu);
+        Assert.NotNull(kaketsu[0].PhrasePitch);
+        Assert.Equal(6, kaketsu[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(0, kaketsu[0].PhrasePitch!.PhraseMoraOffset);
+        Assert.Equal(7, kaketsu[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true, true], kaketsu[0].PhrasePitch!.HighMorae);
+        Assert.False(kaketsu[0].PhrasePitch!.EndsHeibanPhrase);
+        Assert.Null(kaketsu[1].PhrasePitch);
+        Assert.Collection(kaketsu[1].PhraseSegments,
+            sa =>
+            {
+                Assert.Equal("さ", sa.Surface);
+                Assert.Equal(6, sa.Pitch!.PhraseAccentPosition);
+                Assert.Equal(3, sa.Pitch.PhraseMoraOffset);
+                Assert.Equal(7, sa.Pitch.PhraseMoraCount);
+                Assert.Equal([true], sa.Pitch.HighMorae);
+            },
+            re =>
+            {
+                Assert.Equal("れ", re.Surface);
+                Assert.Equal(6, re.Pitch!.PhraseAccentPosition);
+                Assert.Equal(4, re.Pitch.PhraseMoraOffset);
+                Assert.Equal([true], re.Pitch.HighMorae);
+            },
+            tsutsu =>
+            {
+                Assert.Equal("つつ", tsutsu.Surface);
+                Assert.Equal(6, tsutsu.Pitch!.PhraseAccentPosition);
+                Assert.Equal(5, tsutsu.Pitch.PhraseMoraOffset);
+                Assert.Equal([true, false], tsutsu.Pitch.HighMorae);
+            },
+            aru =>
+            {
+                Assert.Equal("ある", aru.Surface);
+                Assert.Equal(1, aru.Pitch!.PhraseAccentPosition);
+                Assert.Equal(0, aru.Pitch.PhraseMoraOffset);
+                Assert.Equal(2, aru.Pitch.PhraseMoraCount);
+                Assert.Equal([true, false], aru.Pitch.HighMorae);
+            });
+
+        // 減少[0] + しつつある(し+つつ+ある) -> 減少 gets 6@0/7 [LHHH], しつつある gets [し(H), つつ(HL), ある(HL)].
+        var genshou = new[]
+        {
+            SahenNoun("減少", "ゲンショウ", "0", 0, "s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("し", "為る", "する", "シ", "スル", "シ",
+                            new("動詞", "非自立可能", "", ""), "サ行変格", "連用形-一般", "0", 2, "C5", "*"),
+                        new Token("つつ", "つつ", "つつ", "ツツ", "ツツ", "ツツ",
+                            new("助詞", "接続助詞", "", ""), "*", "*", "*", 3, "動詞%F4@1", "*"),
+                        new Token("ある", "有る", "ある", "アル", "アル", "アル",
+                            new("動詞", "非自立可能", "", ""), "五段-ラ行", "連体形-一般", "1", 5, "C3", "*"),
+                    ],
+                    "しつつある",
+                    []),
+                new ScreenRect(40, 0, 100, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(genshou);
+        Assert.Equal(6, genshou[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, genshou[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true, true, true], genshou[0].PhrasePitch!.HighMorae);
+        Assert.Collection(genshou[1].PhraseSegments,
+            shi => Assert.Equal([true], shi.Pitch!.HighMorae),
+            tsutsu => Assert.Equal([true, false], tsutsu.Pitch!.HighMorae),
+            aru =>
+            {
+                Assert.Equal(1, aru.Pitch!.PhraseAccentPosition);
+                Assert.Equal([true, false], aru.Pitch.HighMorae);
+            });
+
+        // 変化[1] + しつつある(し+つつ+ある) -> verbalHostAccent (1) takes priority over つつ (F4@1).
+        var henka = new[]
+        {
+            SahenNoun("変化", "ヘンカ", "1", 0, "s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("し", "為る", "する", "シ", "スル", "シ",
+                            new("動詞", "非自立可能", "", ""), "サ行変格", "連用形-一般", "0", 2, "C5", "*"),
+                        new Token("つつ", "つつ", "つつ", "ツツ", "ツツ", "ツツ",
+                            new("助詞", "接続助詞", "", ""), "*", "*", "*", 3, "動詞%F4@1", "*"),
+                        new Token("ある", "有る", "ある", "アル", "アル", "アル",
+                            new("動詞", "非自立可能", "", ""), "五段-ラ行", "連体形-一般", "1", 5, "C3", "*"),
+                    ],
+                    "しつつある",
+                    []),
+                new ScreenRect(40, 0, 100, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(henka);
+        Assert.Equal(1, henka[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(6, henka[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([true, false, false], henka[0].PhrasePitch!.HighMorae);
+        Assert.Collection(henka[1].PhraseSegments,
+            shi =>
+            {
+                Assert.Equal(1, shi.Pitch!.PhraseAccentPosition);
+                Assert.Equal(3, shi.Pitch.PhraseMoraOffset);
+                Assert.Equal([false], shi.Pitch.HighMorae);
+            },
+            tsutsu =>
+            {
+                Assert.Equal(1, tsutsu.Pitch!.PhraseAccentPosition);
+                Assert.Equal(4, tsutsu.Pitch.PhraseMoraOffset);
+                Assert.Equal([false, false], tsutsu.Pitch.HighMorae);
+            },
+            aru =>
+            {
+                Assert.Equal(1, aru.Pitch!.PhraseAccentPosition);
+                Assert.Equal([true, false], aru.Pitch.HighMorae);
+            });
+
+        // 消え[0] + つつある(つつ+ある) -> 消え gets 3@0/4 [LH], つつある gets [つつ(HL), ある(HL)].
+        var kie = new[]
+        {
+            new GroupedWord(
+                new Token("消え", "消える", "消える", "キエ", "キエル", "キエ",
+                    new("動詞", "一般", "", ""), "下一段-ア行", "連用形-一般", "0", 0, "C2", "M4@1"),
+                new ScreenRect(0, 0, 40, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("つつ", "つつ", "つつ", "ツツ", "ツツ", "ツツ",
+                            new("助詞", "接続助詞", "", ""), "*", "*", "*", 2, "動詞%F4@1", "*"),
+                        new Token("ある", "有る", "ある", "アル", "アル", "アル",
+                            new("動詞", "非自立可能", "", ""), "五段-ラ行", "連体形-一般", "1", 4, "C3", "*"),
+                    ],
+                    "つつある",
+                    []),
+                new ScreenRect(40, 0, 80, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(kie);
+        Assert.Equal(3, kie[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, kie[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true], kie[0].PhrasePitch!.HighMorae);
+        Assert.Collection(kie[1].PhraseSegments,
+            tsutsu =>
+            {
+                Assert.Equal(3, tsutsu.Pitch!.PhraseAccentPosition);
+                Assert.Equal(2, tsutsu.Pitch.PhraseMoraOffset);
+                Assert.Equal([true, false], tsutsu.Pitch.HighMorae);
+            },
+            aru =>
+            {
+                Assert.Equal(1, aru.Pitch!.PhraseAccentPosition);
+                Assert.Equal([true, false], aru.Pitch.HighMorae);
+            });
+
+        // 行く[0] + しかない(しか+ない) -> 行く gets 2@0/4 [LH], しかない gets [しか(LL), ない(HL)].
+        var iku = new[]
+        {
+            new GroupedWord(
+                new Token("行く", "行く", "行く", "イク", "イク", "イク",
+                    new("動詞", "非自立可能", "", ""), "五段-カ行", "終止形-一般", "0", 0, "C2", "*"),
+                new ScreenRect(0, 0, 40, 20)).WithSegmentId("s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("しか", "しか", "しか", "シカ", "シカ", "シカ",
+                            new("助詞", "副助詞", "", ""), "*", "*", "*", 2, "動詞%F2@0,名詞%F2@1", "*"),
+                        new Token("ない", "無い", "ない", "ナイ", "ナイ", "ナイ",
+                            new("形容詞", "非自立可能", "", ""), "形容詞", "終止形-一般", "1", 4, "C3", "*"),
+                    ],
+                    "しかない",
+                    []),
+                new ScreenRect(40, 0, 80, 20)).WithSegmentId("s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(iku);
+        Assert.Equal(2, iku[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, iku[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true], iku[0].PhrasePitch!.HighMorae);
+        Assert.Collection(iku[1].PhraseSegments,
+            shika =>
+            {
+                Assert.Equal(2, shika.Pitch!.PhraseAccentPosition);
+                Assert.Equal(2, shika.Pitch.PhraseMoraOffset);
+                Assert.Equal([false, false], shika.Pitch.HighMorae);
+            },
+            nai =>
+            {
+                Assert.Equal(1, nai.Pitch!.PhraseAccentPosition);
+                Assert.Equal([true, false], nai.Pitch.HighMorae);
+            });
+
+        // Dual-edge cross-span attachment: 仕事[0] + をして(を+し+て) + いる[0].
+        var shigoto = new[]
+        {
+            SahenNoun("仕事", "シゴト", "0", 0, "s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("を", "を", "を", "ヲ", "ヲ", "オ",
+                            new("助詞", "格助詞", "", ""), "*", "*", "*", 2, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*"),
+                        new Token("し", "為る", "する", "シ", "スル", "シ",
+                            new("動詞", "非自立可能", "", ""), "サ行変格", "連用形-一般", "0", 3, "C5", "*"),
+                        new Token("て", "て", "て", "テ", "テ", "テ",
+                            new("助詞", "接続助詞", "", ""), "*", "*", "*", 4, "動詞%F1,形容詞%F2@-1", "*"),
+                    ],
+                    "をして",
+                    []),
+                new ScreenRect(40, 0, 60, 20)).WithSegmentId("s0-0"),
+            Iru("いる", "イル", "0", 5, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(shigoto);
+        Assert.Equal(0, shigoto[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, shigoto[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true, true], shigoto[0].PhrasePitch!.HighMorae);
+        Assert.Collection(shigoto[1].PhraseSegments,
+            wo =>
+            {
+                Assert.Equal(0, wo.Pitch!.PhraseAccentPosition);
+                Assert.Equal(3, wo.Pitch.PhraseMoraOffset);
+                Assert.Equal(4, wo.Pitch.PhraseMoraCount);
+                Assert.Equal([true], wo.Pitch.HighMorae);
+                Assert.True(wo.Pitch.EndsHeibanPhrase);
+            },
+            shi =>
+            {
+                Assert.Equal(0, shi.Pitch!.PhraseAccentPosition);
+                Assert.Equal(0, shi.Pitch.PhraseMoraOffset);
+                Assert.Equal(4, shi.Pitch.PhraseMoraCount);
+                Assert.Equal([false], shi.Pitch.HighMorae);
+            },
+            te =>
+            {
+                Assert.Equal(0, te.Pitch!.PhraseAccentPosition);
+                Assert.Equal(1, te.Pitch.PhraseMoraOffset);
+                Assert.Equal(4, te.Pitch.PhraseMoraCount);
+                Assert.Equal([true], te.Pitch.HighMorae);
+            });
+        Assert.Equal(0, shigoto[2].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(2, shigoto[2].PhrasePitch!.PhraseMoraOffset);
+        Assert.Equal(4, shigoto[2].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([true, true], shigoto[2].PhrasePitch!.HighMorae);
+        Assert.True(shigoto[2].PhrasePitch!.EndsHeibanPhrase);
+
+        // Dual-edge cross-span attachment with accented noun: 準備[1] + をして(を+し+て) + いる[0].
+        var junbiWoShite = new[]
+        {
+            SahenNoun("準備", "ジュンビ", "1", 0, "s0-0"),
+            new GroupedWord(
+                new LookupSpan(
+                    [
+                        new Token("を", "を", "を", "ヲ", "ヲ", "オ",
+                            new("助詞", "格助詞", "", ""), "*", "*", "*", 2, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*"),
+                        new Token("し", "為る", "する", "シ", "スル", "シ",
+                            new("動詞", "非自立可能", "", ""), "サ行変格", "連用形-一般", "0", 3, "C5", "*"),
+                        new Token("て", "て", "て", "テ", "テ", "テ",
+                            new("助詞", "接続助詞", "", ""), "*", "*", "*", 4, "動詞%F1,形容詞%F2@-1", "*"),
+                    ],
+                    "をして",
+                    []),
+                new ScreenRect(40, 0, 60, 20)).WithSegmentId("s0-0"),
+            Iru("いる", "イル", "0", 5, "s0-0"),
+        };
+        AccentualPhrasePitchResolver.ApplyTo(junbiWoShite);
+        Assert.Equal(1, junbiWoShite[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, junbiWoShite[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([true, false, false], junbiWoShite[0].PhrasePitch!.HighMorae);
+        Assert.Collection(junbiWoShite[1].PhraseSegments,
+            wo =>
+            {
+                Assert.Equal(1, wo.Pitch!.PhraseAccentPosition);
+                Assert.Equal(3, wo.Pitch.PhraseMoraOffset);
+                Assert.Equal([false], wo.Pitch.HighMorae);
+                Assert.False(wo.Pitch.EndsHeibanPhrase);
+            },
+            shi =>
+            {
+                Assert.Equal(0, shi.Pitch!.PhraseAccentPosition);
+                Assert.Equal(0, shi.Pitch.PhraseMoraOffset);
+                Assert.Equal([false], shi.Pitch.HighMorae);
+            },
+            te =>
+            {
+                Assert.Equal(0, te.Pitch!.PhraseAccentPosition);
+                Assert.Equal(1, te.Pitch.PhraseMoraOffset);
+                Assert.Equal([true], te.Pitch.HighMorae);
+            });
+        Assert.Equal(0, junbiWoShite[2].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal([true, true], junbiWoShite[2].PhrasePitch!.HighMorae);
+    }
+
     private static GroupedWord VerbTeSpan(
         string stemSurface, string stemReading, string stemAType, string stemAModType,
         string teSurface, string teReading, string spanReading, int spanAccent, int offset, string segmentId)
