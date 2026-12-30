@@ -14,6 +14,7 @@ using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Shortcuts;
+using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Threading;
 using KotobaSenpai.Core.Tokenization;
@@ -31,6 +32,7 @@ using KotobaSenpai.Platform.Windows.Ocr;
 using KotobaSenpai.Platform.Windows.Overlay;
 using KotobaSenpai.Platform.Windows.Settings;
 using KotobaSenpai.Platform.Windows.Shortcuts;
+using KotobaSenpai.Platform.Windows.Speech;
 using KotobaSenpai.Platform.Windows.Updates;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -134,6 +136,13 @@ internal static class PlatformAdapterRegistration
         services.AddSingleton<ILogger>(sp => sp.GetRequiredService<FileLogger>());
 
         services.AddSingleton<AppUpdateHttpClient>();
+        services.AddSingleton<VoicevoxNemoSynthesizer>(sp => new VoicevoxNemoSynthesizer(sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<ISpeechSynthesizer>(sp => sp.GetRequiredService<VoicevoxNemoSynthesizer>());
+        services.AddSingleton<IAudioPlayer, WaveOutAudioPlayer>();
+        services.AddSingleton<IVoicePackInstaller>(sp => new VoicevoxVoicePackInstaller(
+            sp.GetRequiredService<AppUpdateHttpClient>().Client,
+            sp.GetRequiredService<VoicevoxNemoSynthesizer>(),
+            sp.GetRequiredService<ILogger>()));
         services.AddScoped<IAppUpdateSource>(sp => new GitHubAppUpdateSource(
             sp.GetRequiredService<AppUpdateHttpClient>().Client,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KotobaSenpai", "updates"),

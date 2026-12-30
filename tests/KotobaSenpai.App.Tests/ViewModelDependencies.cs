@@ -11,6 +11,7 @@ using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Shortcuts;
+using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Threading;
 using KotobaSenpai.Core.Updates;
@@ -32,6 +33,14 @@ internal static class ViewModelDependencies
     }
     public static ShortcutSettingsViewModel Shortcuts()
         => new(new ReadingShortcutCoordinator(Settings(), new Registrar()), Localizer());
+    public static SpeechSettingsViewModel Speech(ISettingsService? settings = null, IStringLocalizer? localizer = null)
+    {
+        var effectiveSettings = settings ?? Settings();
+        var effectiveLocalizer = localizer ?? Localizer();
+        var prefs = new SpeechPreferences(effectiveSettings);
+        var coordinator = new SpeechPlaybackCoordinator(new UnavailableSpeechSynthesizer(), new NullAudioPlayer(), prefs, Logger);
+        return new(prefs, coordinator, new NullVoicePackInstaller(), effectiveLocalizer, UiThread(), Logger);
+    }
     public static LlmConfigurationService Configuration(ISettingsService settings, ILlmModelCatalog catalog)
         => new(settings, new Detector(), catalog);
     public static LlmSettingsViewModel Llm(ISettingsService settings, ILlmModelCatalog catalog, IStringLocalizer localizer)
@@ -114,5 +123,23 @@ internal static class ViewModelDependencies
     {
         public IReadOnlyList<DiagnosticBundleFile> Collect() => [];
         public void Create(IReadOnlyList<DiagnosticBundleFile> files, string destinationPath) { }
+    }
+    private sealed class UnavailableSpeechSynthesizer : ISpeechSynthesizer
+    {
+        public bool IsAvailable => false;
+        public event EventHandler? AvailabilityChanged { add { } remove { } }
+        public Task<byte[]> SynthesizeWavAsync(SpeechUtterance utterance, int styleId, CancellationToken cancellationToken = default)
+            => Task.FromResult<byte[]>([]);
+    }
+    private sealed class NullAudioPlayer : IAudioPlayer
+    {
+        public Task PlayWavAsync(byte[] wavBytes, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Stop() { }
+    }
+    private sealed class NullVoicePackInstaller : IVoicePackInstaller
+    {
+        public bool IsInstalled => false;
+        public Task InstallAsync(IProgress<VoicePackInstallProgress>? progress, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 }

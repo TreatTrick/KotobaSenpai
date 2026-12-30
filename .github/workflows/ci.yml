@@ -111,8 +111,9 @@ jobs:
             src/KotobaSenpai.Platform.Windows/Models/ppocrv5_mobile_rec.onnx
             src/KotobaSenpai.Platform.Windows/Models/ppocrv5_dict.txt
             src/KotobaSenpai.Platform.Windows/Models/pitch-accent
+            src/KotobaSenpai.Platform.Windows/Models/tts
             artifacts/ci-unidic-dicdir
-          key: offline-assets-v2-${{ hashFiles('src/KotobaSenpai.Core/Japanese/UniDicAssets.cs', 'tools/JmdictIndexBuilder/Program.cs', 'tools/PitchAccentIndexBuilder/Program.cs', 'scripts/Prepare-MeikiOcr.ps1', 'scripts/Prepare-PpOcrV5.ps1', 'scripts/Prepare-PitchAccentModel.ps1') }}
+          key: offline-assets-v3-${{ hashFiles('src/KotobaSenpai.Core/Japanese/UniDicAssets.cs', 'tools/JmdictIndexBuilder/Program.cs', 'tools/PitchAccentIndexBuilder/Program.cs', 'scripts/Prepare-MeikiOcr.ps1', 'scripts/Prepare-PpOcrV5.ps1', 'scripts/Prepare-PitchAccentModel.ps1', 'scripts/Prepare-VoicevoxNemo.ps1') }}
       - name: Prepare pinned offline assets
         shell: pwsh
         run: |
@@ -122,6 +123,7 @@ jobs:
           ./scripts/Prepare-MeikiOcr.ps1
           ./scripts/Prepare-PpOcrV5.ps1
           ./scripts/Prepare-PitchAccentModel.ps1
+          ./scripts/Prepare-VoicevoxNemo.ps1
           $extractRoot = Join-Path $PWD 'artifacts/ci-unidic-dicdir'
           $dicrc = Get-ChildItem -LiteralPath $extractRoot -Filter 'dicrc' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $dicrc) {

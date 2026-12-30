@@ -1,5 +1,6 @@
 using System.IO;
 using KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
+using KotobaSenpai.Platform.Windows.Speech;
 
 namespace KotobaSenpai.Platform.Windows.Tests;
 
@@ -15,6 +16,7 @@ internal enum TestAssetRequirement
     PitchAccentModel = 1 << 5,
     PitchTrainerParityFixtures = 1 << 6,
     PitchTrainerGalgameEval = 1 << 7,
+    VoicevoxNemo = 1 << 8,
 
     DictionaryPipeline = UniDic | Jmdict | PitchAccent,
 }
@@ -89,6 +91,15 @@ internal static class TestAssetLocator
         return HasPitchAccentModelFiles(repoDir) ? repoDir : null;
     }
 
+    internal static string? TryResolveVoicevoxNemoDir()
+    {
+        if (VoicevoxAssetPaths.TryResolveAvailableDirectory(null, out var resolved))
+            return resolved;
+
+        var repoDir = TryFindRepoRelativeDirectory("src", "KotobaSenpai.Platform.Windows", "Models", "tts");
+        return VoicevoxAssetPaths.HasRequiredAssets(repoDir) ? repoDir : null;
+    }
+
     internal static string? TryFindRepoRelativeFile(params string[] segments)
     {
         var root = FindRepositoryRoot();
@@ -131,6 +142,8 @@ internal static class TestAssetLocator
         if (required.HasFlag(TestAssetRequirement.PitchTrainerGalgameEval)
             && TryFindRepoRelativeFile("tools", "PitchAccentModelTrainer", "data", "processed", "galgame_eval_150.jsonl") is null)
             missing.Add("PitchTrainerGalgameEval");
+        if (required.HasFlag(TestAssetRequirement.VoicevoxNemo) && TryResolveVoicevoxNemoDir() is null)
+            missing.Add("VoicevoxNemo");
 
         if (missing.Count == 0)
             return null;

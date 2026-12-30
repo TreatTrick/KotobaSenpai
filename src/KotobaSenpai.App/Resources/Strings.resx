@@ -799,4 +799,31 @@ Meet your next word.</value>
   <data name="AppUpdateInstallUnavailable" xml:space="preserve"><value>Automatic installation is unavailable for this copy. Open the release page to install manually.</value></data>
   <data name="AppUpdateInstallElevated" xml:space="preserve"><value>Automatic updates are disabled while running as administrator. Restart KotobaSenpai normally or open the release page to install manually.</value></data>
   <data name="AppUpdateTimedOut" xml:space="preserve"><value>The update request timed out. Please try again.</value></data>
+  <data name="Speech_SectionTitle" xml:space="preserve"><value>Speech (TTS)</value></data>
+  <data name="Speech_VoiceLabel" xml:space="preserve"><value>Voice</value></data>
+  <data name="Speech_VoiceDescription" xml:space="preserve"><value>Offline Japanese voice powered by VOICEVOX Nemo using KotobaSenpai's pitch accents.</value></data>
+  <data name="Speech_Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="Speech_SpeakTooltip" xml:space="preserve"><value>Play pronunciation</value></data>
+  <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>Download and install the voice pack in Settings → Speech (TTS) to enable pronunciation.</value></data>
+  <data name="Speech_VoicePackTitle" xml:space="preserve"><value>Voice pack</value></data>
+  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>Includes all 9 VOICEVOX Nemo voices and the offline runtime. Bundled with the installer.</value></data>
+  <data name="Speech_VoicePackReady" xml:space="preserve"><value>Ready (offline)</value></data>
+  <data name="Speech_VoicePackMissing" xml:space="preserve"><value>Voice pack files are missing. Download and install to enable pronunciation.</value></data>
+  <data name="Speech_Install" xml:space="preserve"><value>Download &amp; install</value></data>
+  <data name="Speech_Downloading" xml:space="preserve"><value>Downloading voice pack…</value></data>
+  <data name="Speech_Verifying" xml:space="preserve"><value>Verifying files…</value></data>
+  <data name="Speech_Extracting" xml:space="preserve"><value>Extracting files…</value></data>
+  <data name="Speech_InstallFailed" xml:space="preserve"><value>Could not install the voice pack. Check your connection and try again.</value></data>
+  <data name="Speech_InstallCancelled" xml:space="preserve"><value>Installation cancelled.</value></data>
+  <data name="Speech_GenderFemale" xml:space="preserve"><value>Female</value></data>
+  <data name="Speech_GenderMale" xml:space="preserve"><value>Male</value></data>
+  <data name="Speech_Voice_Female1" xml:space="preserve"><value>Female 1</value></data>
+  <data name="Speech_Voice_Female2" xml:space="preserve"><value>Female 2</value></data>
+  <data name="Speech_Voice_Female3" xml:space="preserve"><value>Female 3</value></data>
+  <data name="Speech_Voice_Female4" xml:space="preserve"><value>Female 4</value></data>
+  <data name="Speech_Voice_Female5" xml:space="preserve"><value>Female 5</value></data>
+  <data name="Speech_Voice_Female6" xml:space="preserve"><value>Female 6</value></data>
+  <data name="Speech_Voice_Male1" xml:space="preserve"><value>Male 1</value></data>
+  <data name="Speech_Voice_Male2" xml:space="preserve"><value>Male 2</value></data>
+  <data name="Speech_Voice_Male3" xml:space="preserve"><value>Male 3</value></data>
 </root>

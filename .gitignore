@@ -20,7 +20,7 @@ tmp/
 *.suo
 
 # OpenSpec local state
-openspec/.cache/
+openspec/
 
 # meikiocr ONNX 模型（仅随发布打包，不入 git）
 src/KotobaSenpai.Platform.Windows/Models/*.onnx
@@ -32,6 +32,10 @@ src/KotobaSenpai.Platform.Windows/Models/*.partial
 src/KotobaSenpai.Platform.Windows/Models/pitch-accent/*.onnx
 src/KotobaSenpai.Platform.Windows/Models/pitch-accent/*.json
 src/KotobaSenpai.Platform.Windows/Models/pitch-accent/*.partial
+
+# VOICEVOX Nemo TTS bundled assets (prepared locally and bundled with installers, not committed)
+src/KotobaSenpai.Platform.Windows/Models/tts/*
+!src/KotobaSenpai.Platform.Windows/Models/tts/README.md
 
 # UniDic release asset (prepared locally and bundled with installers)
 src/KotobaSenpai.App/Assets/UniDic/*.zip

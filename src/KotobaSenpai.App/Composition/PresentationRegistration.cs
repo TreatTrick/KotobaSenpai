@@ -9,6 +9,7 @@ using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Threading;
 using KotobaSenpai.Presentation.Wpf.Capture;
@@ -30,7 +31,18 @@ internal static class PresentationRegistration
             sp.GetRequiredService<IWindowPickerNativeHost>(),
             sp.GetRequiredService<IOverlayNativeHost>(),
             sp.GetRequiredService<IOverlayWindowRegistry>()));
-        services.AddScoped<WpfOverlayRenderer>();
+        services.AddScoped<WpfOverlayRenderer>(sp => new WpfOverlayRenderer(
+            sp.GetRequiredService<IUiThread>(),
+            sp.GetRequiredService<IStringLocalizer>(),
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<ITargetWindowTracker>(),
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<SentenceTranslationPreferences>(),
+            sp.GetRequiredService<IRegionSelector>(),
+            sp.GetRequiredService<IOverlayWindowRegistry>(),
+            sp.GetRequiredService<IPopupMouseHook>(),
+            sp.GetRequiredService<IOverlayNativeHost>(),
+            sp.GetRequiredService<SpeechPlaybackCoordinator>()));
         services.AddScoped<IOverlayRenderer>(sp => sp.GetRequiredService<WpfOverlayRenderer>());
         services.AddScoped<ContextualGuidance>();
         services.AddScoped<IRegionSelector>(sp => new RegionSelectorWindow(

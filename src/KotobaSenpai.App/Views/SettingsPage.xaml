@@ -7,12 +7,54 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:views="clr-namespace:KotobaSenpai.App.Views"
              xmlns:controls="clr-namespace:KotobaSenpai.App.Controls">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+  </UserControl.Resources>
   <ScrollViewer x:Name="SettingsScrollViewer" Style="{StaticResource SettingsPageScrollViewer}">
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_Settings}" Style="{StaticResource PageTitle}" />
       <TextBlock Text="{loc:Loc Key=Page_SettingsDescription}" Style="{StaticResource PageDescription}" />
       <TextBlock Text="{loc:Loc Key=Label_LlmSettings}" Style="{StaticResource SectionTitle}" />
       <views:ModelSettingsView x:Name="ModelSettings" />
+      <TextBlock Text="{loc:Loc Key=Speech_SectionTitle}" Style="{StaticResource SectionTitle}" />
+      <controls:SettingsCard x:Name="SpeechVoiceCard" Header="{loc:Loc Key=Speech_VoiceLabel}"
+                             Description="{loc:Loc Key=Speech_VoiceDescription}"
+                             Icon="{ui:SymbolIcon Speaker224}">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <ComboBox x:Name="SpeechVoiceComboBox" Style="{StaticResource SettingInput}"
+                    ItemsSource="{Binding Speech.Voices}" DisplayMemberPath="DisplayLabel"
+                    SelectedValuePath="StyleId" SelectedValue="{Binding Speech.SelectedStyleId, Mode=TwoWay}"
+                    AutomationProperties.Name="{loc:Loc Key=Speech_VoiceLabel}" />
+          <ui:Button x:Name="SpeechPreviewButton" Margin="8,0,0,0"
+                     Content="{loc:Loc Key=Speech_Preview}" Icon="{ui:SymbolIcon Play24}"
+                     Command="{Binding Speech.PreviewVoiceCommand}"
+                     IsEnabled="{Binding Speech.IsVoicePackAvailable}"
+                     ToolTipService.ShowOnDisabled="True"
+                     ToolTip="{Binding Speech.PreviewTooltip}"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{loc:Loc Key=Speech_Preview}" />
+        </StackPanel>
+      </controls:SettingsCard>
+      <controls:SettingsCard x:Name="SpeechVoicePackCard" Header="{loc:Loc Key=Speech_VoicePackTitle}"
+                             Description="{loc:Loc Key=Speech_VoicePackDescription}"
+                             Icon="{ui:SymbolIcon ArrowDownload24}">
+        <controls:SettingsCard.DescriptionContent>
+          <StackPanel>
+            <TextBlock x:Name="SpeechVoicePackStatusText" Text="{Binding Speech.VoicePackStatus}"
+                       Style="{StaticResource ModelStatus}" AutomationProperties.LiveSetting="Polite" />
+            <ProgressBar Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
+                         Value="{Binding Speech.InstallProgress, Mode=OneWay}"
+                         IsIndeterminate="{Binding Speech.IsInstallIndeterminate}"
+                         Visibility="{Binding Speech.IsInstalling, Converter={StaticResource BoolToVisibility}}" />
+          </StackPanel>
+        </controls:SettingsCard.DescriptionContent>
+        <ui:Button x:Name="SpeechInstallButton" Content="{loc:Loc Key=Speech_Install}"
+                   Icon="{ui:SymbolIcon ArrowDownload24}"
+                   Command="{Binding Speech.InstallVoicePackCommand}"
+                   Visibility="{Binding Speech.ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
+                   Style="{StaticResource SettingsButton}"
+                   AutomationProperties.Name="{loc:Loc Key=Speech_Install}" />
+      </controls:SettingsCard>
       <TextBlock Text="{loc:Loc Key=Shortcut_Title}" Style="{StaticResource SectionTitle}" />
       <TextBlock Text="{loc:Loc Key=Shortcut_Description}" Style="{StaticResource Description}" />
       <ItemsControl x:Name="KeyboardShortcutsList" ItemsSource="{Binding Shortcuts.Items}">

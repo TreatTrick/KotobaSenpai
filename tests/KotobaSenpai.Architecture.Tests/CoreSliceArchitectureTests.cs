@@ -33,6 +33,7 @@ public sealed class CoreSliceArchitectureTests
         ["PhraseAnalysis", 6],
         ["Diagnostics", 7],
         ["Overlay", 7],
+        ["Speech", 7],
         ["Workflow", 8],
     ];
 

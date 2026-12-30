@@ -1,6 +1,7 @@
 using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.PhraseAnalysis;
+using KotobaSenpai.Core.Speech;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -11,6 +12,15 @@ internal sealed class PhrasePopupViewModel
     private IStringLocalizer? Localizer { get; init; }
 
     public SentenceTranslation? Sentence { get; private init; }
+    public SpeechUtterance? SentenceUtterance { get; private init; }
+    public SpeechUtterance? HeadingUtterance { get; private init; }
+    public bool IsSpeechAvailable { get; private init; }
+    public string SpeakTooltip => IsSpeechAvailable
+        ? Localizer?.Get("Speech_SpeakTooltip") ?? "Play pronunciation"
+        : Localizer?.Get("Speech_UnavailableTooltip") ?? "Download and install the voice pack in Settings → Speech to enable pronunciation.";
+    public bool CanSpeakSentence => IsSpeechAvailable && SentenceUtterance is { HasContent: true };
+    public bool CanSpeakHeading => IsSpeechAvailable && HeadingUtterance is { HasContent: true };
+
     public string OriginalText => Sentence?.SourceText ?? "";
     public string TranslationText => Sentence?.Translation ?? (Sentence is { Requested: false }
         ? Localizer?.Get("SentenceTranslation_NextRecognition") ?? "A sentence translation will be generated on the next recognition."
@@ -38,13 +48,35 @@ internal sealed class PhrasePopupViewModel
     public static PhrasePopupViewModel ForPhrase(
         string label, string meaning, string grammar,
         IReadOnlyList<WordMeaningView>? memberMeanings = null, IStringLocalizer? localizer = null, string reading = "",
-        SentenceTranslation? sentence = null)
+        SentenceTranslation? sentence = null,
+        SpeechUtterance? headingUtterance = null,
+        SpeechUtterance? sentenceUtterance = null,
+        IReadOnlyList<SpeechUtterance?>? memberUtterances = null,
+        bool isSpeechAvailable = false)
     {
         var hiragana = Kana.ToHiragana(reading);
+        var speakTooltip = BuildSpeakTooltip(localizer, isSpeechAvailable);
+        var members = memberMeanings ?? Array.Empty<WordMeaningView>();
+        var wordModels = new PhrasePopupWordViewModel[members.Count];
+        for (var i = 0; i < members.Count; i++)
+        {
+            var utterance = memberUtterances is not null && i < memberUtterances.Count && memberUtterances[i] is { HasContent: true } supplied
+                ? supplied
+                : SpeechProsodyBuilder.FromWordMeaning(members[i]);
+            wordModels[i] = CreateWord(members[i], localizer, utterance, isSpeechAvailable, speakTooltip);
+        }
+
+        var resolvedHeadingUtterance = headingUtterance is { HasContent: true }
+            ? headingUtterance
+            : SpeechProsodyBuilder.FromPhrase([], memberMeanings, reading, label);
+
         return new()
         {
             Heading = label,
             Sentence = sentence,
+            SentenceUtterance = sentenceUtterance,
+            HeadingUtterance = resolvedHeadingUtterance,
+            IsSpeechAvailable = isSpeechAvailable,
             Localizer = localizer,
             Reading = hiragana,
             Romanization = Kana.ToRomaji(hiragana),
@@ -53,22 +85,31 @@ internal sealed class PhrasePopupViewModel
             MeaningLabel = localizer?.Get("Llm.WordMeaningLabel") ?? "Meaning",
             GrammarLabel = localizer?.Get("Llm.GrammarLabel") ?? "Grammar",
             WordsLabel = localizer?.Get("Llm.WordsLabel") ?? "Words",
-            Words = Array.AsReadOnly((memberMeanings ?? Array.Empty<WordMeaningView>())
-                .Select(word => CreateWord(word, localizer)).ToArray()),
+            Words = Array.AsReadOnly(wordModels),
         };
     }
 
     public static PhrasePopupViewModel ForWord(
-        WordMeaningView word, IStringLocalizer? localizer = null, bool showMeaning = true, SentenceTranslation? sentence = null)
+        WordMeaningView word, IStringLocalizer? localizer = null, bool showMeaning = true, SentenceTranslation? sentence = null,
+        SpeechUtterance? headingUtterance = null,
+        SpeechUtterance? sentenceUtterance = null,
+        bool isSpeechAvailable = false)
     {
-        var memberWords = BuildCorrectedMemberWords(word, localizer);
+        var speakTooltip = BuildSpeakTooltip(localizer, isSpeechAvailable);
+        var memberWords = BuildCorrectedMemberWords(word, localizer, isSpeechAvailable, speakTooltip);
         var showAsComponentWords = memberWords.Length > 1
             || (memberWords.Length == 1 && !string.Equals(memberWords[0].Headword, word.Headword, StringComparison.Ordinal));
-        var entry = CreateWord(word, localizer);
+        var resolvedHeadingUtterance = headingUtterance is { HasContent: true }
+            ? headingUtterance
+            : SpeechProsodyBuilder.FromWordMeaning(word);
+        var entry = CreateWord(word, localizer, resolvedHeadingUtterance, isSpeechAvailable, speakTooltip);
         return new()
         {
             Heading = entry.Headword,
             Sentence = sentence,
+            SentenceUtterance = sentenceUtterance,
+            HeadingUtterance = resolvedHeadingUtterance,
+            IsSpeechAvailable = isSpeechAvailable,
             Localizer = localizer,
             Reading = entry.Reading,
             Romanization = entry.Romanization,
@@ -85,15 +126,61 @@ internal sealed class PhrasePopupViewModel
         };
     }
 
+    public PhrasePopupViewModel WithSpeechAvailability(bool isAvailable)
+    {
+        if (IsSpeechAvailable == isAvailable)
+            return this;
+
+        var speakTooltip = BuildSpeakTooltip(Localizer, isAvailable);
+        return new()
+        {
+            Localizer = Localizer,
+            Sentence = Sentence,
+            SentenceUtterance = SentenceUtterance,
+            HeadingUtterance = HeadingUtterance,
+            IsSpeechAvailable = isAvailable,
+            Heading = Heading,
+            Reading = Reading,
+            Romanization = Romanization,
+            PitchMarker = PitchMarker,
+            Pos = Pos,
+            Pitch = Pitch,
+            Meaning = Meaning,
+            Grammar = Grammar,
+            NoMeaningHint = NoMeaningHint,
+            MeaningLabel = MeaningLabel,
+            GrammarLabel = GrammarLabel,
+            WordsLabel = WordsLabel,
+            Words = Array.AsReadOnly(Words
+                .Select(word => word with
+                {
+                    CanSpeak = isAvailable && word.Utterance is { HasContent: true },
+                    SpeakTooltip = speakTooltip,
+                })
+                .ToArray()),
+        };
+    }
+
     internal static string PronunciationText(string reading, string romanization)
         => string.IsNullOrEmpty(reading) || reading.Equals(romanization, StringComparison.Ordinal)
             ? reading : $"{reading}  |  {romanization}";
 
-    private static PhrasePopupWordViewModel CreateWord(WordMeaningView word, IStringLocalizer? localizer)
+    private static string BuildSpeakTooltip(IStringLocalizer? localizer, bool isSpeechAvailable)
+        => isSpeechAvailable
+            ? localizer?.Get("Speech_SpeakTooltip") ?? "Play pronunciation"
+            : localizer?.Get("Speech_UnavailableTooltip") ?? "Download and install the voice pack in Settings → Speech to enable pronunciation.";
+
+    private static PhrasePopupWordViewModel CreateWord(
+        WordMeaningView word,
+        IStringLocalizer? localizer,
+        SpeechUtterance? utterance,
+        bool isSpeechAvailable,
+        string speakTooltip)
     {
         var reading = Kana.ToHiragana(word.Reading);
         var pitchLabel = localizer?.Get("Llm.WordPitchLabel") ?? "Pitch";
         var lexicalPitch = word.EffectiveLexicalPitch;
+        var canSpeak = isSpeechAvailable && utterance is { HasContent: true };
         if (lexicalPitch.IsEmpty)
         {
             return new(
@@ -103,7 +190,10 @@ internal sealed class PhrasePopupViewModel
                 string.Empty,
                 localizer?.Get("Llm.WordPitchUnknown") ?? "pitch unknown",
                 word.Pos,
-                word.Meaning);
+                word.Meaning,
+                utterance,
+                canSpeak,
+                speakTooltip);
         }
 
         var markers = new List<string>(lexicalPitch.Entries.Count);
@@ -120,10 +210,24 @@ internal sealed class PhrasePopupViewModel
         var pitchText = contours.Count == 0
             ? localizer?.Get("Llm.WordPitchUnknown") ?? "pitch unknown"
             : $"{pitchLabel} {string.Join(" | ", contours)}";
-        return new(word.Headword, reading, Kana.ToRomaji(reading), string.Concat(markers), pitchText, word.Pos, word.Meaning);
+        return new(
+            word.Headword,
+            reading,
+            Kana.ToRomaji(reading),
+            string.Concat(markers),
+            pitchText,
+            word.Pos,
+            word.Meaning,
+            utterance,
+            canSpeak,
+            speakTooltip);
     }
 
-    private static PhrasePopupWordViewModel[] BuildCorrectedMemberWords(WordMeaningView word, IStringLocalizer? localizer)
+    private static PhrasePopupWordViewModel[] BuildCorrectedMemberWords(
+        WordMeaningView word,
+        IStringLocalizer? localizer,
+        bool isSpeechAvailable,
+        string speakTooltip)
     {
         var lexicalPitch = word.EffectiveLexicalPitch;
         if (!lexicalPitch.ShowComponentsWhenDistinct || lexicalPitch.IsEmpty)
@@ -137,6 +241,11 @@ internal sealed class PhrasePopupViewModel
             if (patterns.Count == 0)
                 continue;
             var entryReading = Kana.ToHiragana(entry.Reading);
+            var memberMeaning = new WordMeaningView(entry.Surface, entryReading, "", "", "")
+            {
+                LexicalPitch = new LexicalPitch([entry]),
+            };
+            var memberUtterance = SpeechProsodyBuilder.FromWordMeaning(memberMeaning);
             members.Add(new PhrasePopupWordViewModel(
                 entry.Surface,
                 entryReading,
@@ -144,7 +253,10 @@ internal sealed class PhrasePopupViewModel
                 CircledNumber(patterns[0].AccentPosition),
                 $"{pitchLabel} {string.Join(" / ", patterns.Select(ContourText))}",
                 "",
-                ""));
+                "",
+                memberUtterance,
+                isSpeechAvailable && memberUtterance.HasContent,
+                speakTooltip));
         }
         return members.ToArray();
     }
@@ -163,7 +275,16 @@ internal sealed class PhrasePopupViewModel
 }
 
 internal sealed record PhrasePopupWordViewModel(
-    string Headword, string Reading, string Romanization, string PitchMarker, string Pitch, string Pos, string Meaning)
+    string Headword,
+    string Reading,
+    string Romanization,
+    string PitchMarker,
+    string Pitch,
+    string Pos,
+    string Meaning,
+    SpeechUtterance? Utterance = null,
+    bool CanSpeak = false,
+    string SpeakTooltip = "")
 {
     public string Pronunciation => PhrasePopupViewModel.PronunciationText(Reading, Romanization);
 }

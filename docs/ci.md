@@ -42,6 +42,14 @@ neural pitch-accent fallback model (`pitch-accent.onnx`, `vocab.json`, and
 is not specified so incomplete/corrupt staged files fail loudly while absent
 optional assets emit a warning.
 
+`scripts/Prepare-VoicevoxNemo.ps1` downloads or imports the pinned offline
+VOICEVOX Nemo TTS assets (`voicevox_core.dll` `0.17.2`,
+`voicevox_onnxruntime.dll` `1.23.2`, `open_jtalk_dic_utf_8-1.11`, and `n0.vvm`
+`0.18.0`) under `src/KotobaSenpai.Platform.Windows/Models/tts/` and verifies
+their SHA-256 digests. Git ignores all binary files in that directory (keeping
+`README.md`). `Build-Installer.ps1` bundles them directly into the installer and
+verifies they exist in the published application.
+
 All preparation scripts accept existing local assets:
 
 ```powershell
@@ -51,6 +59,7 @@ All preparation scripts accept existing local assets:
 ./scripts/Prepare-MeikiOcr.ps1 -DetectModelPath C:\Assets\meiki.text.detect.v0.1.960x544.onnx -RecognitionModelPath C:\Assets\meiki.text.rec.v0.960x32.onnx
 ./scripts/Prepare-PpOcrV5.ps1 -ModelPath C:\Assets\ppocrv5_mobile_rec.onnx -DictionaryPath C:\Assets\ppocrv5_dict.txt
 ./scripts/Prepare-PitchAccentModel.ps1 -SourceDirectory C:\Assets\pitch-accent
+./scripts/Prepare-VoicevoxNemo.ps1 -VoicevoxCoreArchive C:\Assets\voicevox_core.zip -VoicevoxOnnxRuntimeArchive C:\Assets\voicevox_onnxruntime.tgz -OpenJtalkDicArchive C:\Assets\open_jtalk_dic.tar.gz -NemoVvmPath C:\Assets\n0.vvm
 ```
 
 The self-contained Windows installer includes the offline dictionary assets, the OCR models,

@@ -2,6 +2,7 @@ using System.Windows.Threading;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.PhraseAnalysis;
+using KotobaSenpai.Core.Speech;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -67,8 +68,14 @@ internal sealed class OverlayHoverController
             _annotations.SetHighlight(_hoveredGroupLines, true);
             var reading = string.Join(" ", group.Parts.Select(part => part.Reading)
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
+            var coveredWords = session.GetCoveredWordIndices(group).Select(index => session.Words[index]).ToArray();
+            var memberMeanings = coveredWords.Select(session.GetMeaningOrDefault).ToArray();
+            var memberUtterances = coveredWords.Select(word => (SpeechUtterance?)SpeechProsodyBuilder.FromWord(word)).ToArray();
+            var phraseUtterance = SpeechProsodyBuilder.FromPhrase(coveredWords, memberMeanings, reading, group.Label);
+            var sentence = session.GetSentenceTranslation(group.SegmentId);
+            var sentenceUtterance = BuildSentenceUtterance(session, group.SegmentId, sentence?.SourceText);
             _phrasePopup.RefreshGroupContent(group.Label, group.Meaning, group.Grammar,
-                session.GetCoveredWordMeanings(group), reading, session.GetSentenceTranslation(group.SegmentId));
+                memberMeanings, reading, sentence, phraseUtterance, sentenceUtterance, memberUtterances);
             return;
         }
 
@@ -77,11 +84,13 @@ internal sealed class OverlayHoverController
 
         _annotations.SetHighlight(WordLineIndices(_hoverIndex), true);
         var word = session.Words[_hoverIndex];
-        var sentence = session.GetSentenceTranslation(word.SegmentId);
+        var sentenceForWord = session.GetSentenceTranslation(word.SegmentId);
+        var wordUtterance = SpeechProsodyBuilder.FromWord(word);
+        var wordSentenceUtterance = BuildSentenceUtterance(session, word.SegmentId, sentenceForWord?.SourceText);
         if (session.TryGetMeaning(word) is { } meaning)
-            _phrasePopup.RefreshWordContent(meaning, sentence, hasMeaning: true);
+            _phrasePopup.RefreshWordContent(meaning, sentenceForWord, hasMeaning: true, wordUtterance, wordSentenceUtterance);
         else
-            _phrasePopup.RefreshWordContent(session.GetMeaningOrDefault(word), sentence, hasMeaning: false);
+            _phrasePopup.RefreshWordContent(session.GetMeaningOrDefault(word), sentenceForWord, hasMeaning: false, wordUtterance, wordSentenceUtterance);
     }
 
     private static int IndexOfGroup(WordOverlaySession session, Guid sessionGroupId)
@@ -213,12 +222,21 @@ internal sealed class OverlayHoverController
             return;
         }
         var session = _session;
+        var coveredWords = session is null
+            ? []
+            : session.GetCoveredWordIndices(group).Select(index => session.Words[index]).ToArray();
         var memberMeanings = session is null
             ? Array.Empty<WordMeaningView>()
-            : session.GetCoveredWordMeanings(group);
+            : coveredWords.Select(session.GetMeaningOrDefault).ToArray();
+        var memberUtterances = coveredWords
+            .Select(word => (SpeechUtterance?)SpeechProsodyBuilder.FromWord(word))
+            .ToArray();
         var reading = string.Join(" ", group.Parts.Select(part => part.Reading).Where(value => !string.IsNullOrWhiteSpace(value)));
+        var sentence = session?.GetSentenceTranslation(group.SegmentId);
+        var phraseUtterance = SpeechProsodyBuilder.FromPhrase(coveredWords, memberMeanings, reading, group.Label);
+        var sentenceUtterance = session is null ? null : BuildSentenceUtterance(session, group.SegmentId, sentence?.SourceText);
         _phrasePopup.ShowResult(group.Label, group.Meaning, group.Grammar, anchor, memberMeanings, reading,
-            session?.GetSentenceTranslation(group.SegmentId));
+            sentence, phraseUtterance, sentenceUtterance, memberUtterances);
     }
 
     /// <summary>Shows the hovered word's LLM meaning popup, or headword + reading + "no meaning" when the provider returned none.</summary>
@@ -234,9 +252,22 @@ internal sealed class OverlayHoverController
         var word = session.Words[hit];
         var anchor = word.Rects.First(rect => Contains(rect, cursorX, cursorY));
         var sentence = session.GetSentenceTranslation(word.SegmentId);
+        var wordUtterance = SpeechProsodyBuilder.FromWord(word);
+        var sentenceUtterance = BuildSentenceUtterance(session, word.SegmentId, sentence?.SourceText);
         if (session.TryGetMeaning(word) is { } meaning)
-            _phrasePopup.ShowWordMeaning(meaning, anchor, sentence);
+            _phrasePopup.ShowWordMeaning(meaning, anchor, sentence, wordUtterance, sentenceUtterance);
         else
-            _phrasePopup.ShowWordWithoutMeaning(session.GetMeaningOrDefault(word), anchor, sentence);
+            _phrasePopup.ShowWordWithoutMeaning(session.GetMeaningOrDefault(word), anchor, sentence, wordUtterance, sentenceUtterance);
+    }
+
+    private static SpeechUtterance? BuildSentenceUtterance(WordOverlaySession session, string? segmentId, string? fallbackRawText)
+    {
+        if (string.IsNullOrEmpty(segmentId))
+            return null;
+
+        var sentenceWords = session.Words
+            .Where(word => string.Equals(word.SegmentId, segmentId, StringComparison.Ordinal))
+            .ToArray();
+        return sentenceWords.Length == 0 ? null : SpeechProsodyBuilder.FromSentence(sentenceWords, fallbackRawText);
     }
 }

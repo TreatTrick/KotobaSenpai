@@ -1,0 +1,253 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using KotobaSenpai.App.Resources;
+using KotobaSenpai.Core.Localization;
+using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.Speech;
+using KotobaSenpai.Core.Threading;
+
+namespace KotobaSenpai.App.ViewModels;
+
+public sealed partial class SpeechVoiceChoice(SpeechVoice voice, string displayLabel) : ObservableObject
+{
+    public SpeechVoice Voice { get; } = voice;
+
+    public int StyleId => Voice.StyleId;
+
+    public string Attribution => Voice.Attribution;
+
+    [ObservableProperty]
+    private string _displayLabel = displayLabel;
+}
+
+/// <summary>Owns Settings → Speech state: voice selection (all 9 VOICEVOX Nemo voices), preview playback, and fallback install.</summary>
+public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposable
+{
+    private readonly SpeechPreferences _preferences;
+    private readonly SpeechPlaybackCoordinator _speech;
+    private readonly IVoicePackInstaller _installer;
+    private readonly IStringLocalizer _localizer;
+    private readonly IUiThread _uiThread;
+    private readonly ILogger _logger;
+    private CancellationTokenSource? _installCts;
+    private VoicePackInstallStage? _installStage;
+    private string? _statusKey;
+    private bool _disposed;
+
+    public SpeechSettingsViewModel(
+        SpeechPreferences preferences,
+        SpeechPlaybackCoordinator speech,
+        IVoicePackInstaller installer,
+        IStringLocalizer localizer,
+        IUiThread uiThread,
+        ILogger logger)
+    {
+        _preferences = preferences ?? throw new ArgumentNullException(nameof(preferences));
+        _speech = speech ?? throw new ArgumentNullException(nameof(speech));
+        _installer = installer ?? throw new ArgumentNullException(nameof(installer));
+        _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+        _uiThread = uiThread ?? throw new ArgumentNullException(nameof(uiThread));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+        Voices = SpeechVoiceCatalog.All
+            .Select(voice => new SpeechVoiceChoice(voice, FormatVoiceLabel(voice)))
+            .ToArray();
+        _speech.AvailabilityChanged += OnAvailabilityChanged;
+        _preferences.Changed += OnPreferenceChanged;
+    }
+
+    public IReadOnlyList<SpeechVoiceChoice> Voices { get; }
+
+    public int SelectedStyleId
+    {
+        get => _preferences.SelectedStyleId;
+        set
+        {
+            if (value == SelectedStyleId)
+                return;
+            _preferences.SelectedStyleId = value;
+            OnPropertyChanged(nameof(SelectedStyleId));
+        }
+    }
+
+    public bool IsVoicePackAvailable => _speech.IsAvailable;
+
+    public bool ShowInstallButton => !IsVoicePackAvailable && !IsInstalling;
+
+    public bool IsInstalling { get; private set; }
+
+    public double InstallProgress { get; private set; }
+
+    public bool IsInstallIndeterminate { get; private set; }
+
+    public string PreviewTooltip => _localizer.Get(IsVoicePackAvailable
+        ? ResourceKeys.Speech_SpeakTooltip
+        : ResourceKeys.Speech_UnavailableTooltip);
+
+    public string VoicePackStatus
+    {
+        get
+        {
+            if (IsInstalling)
+            {
+                return _localizer.Get(_installStage switch
+                {
+                    VoicePackInstallStage.Verifying => ResourceKeys.Speech_Verifying,
+                    VoicePackInstallStage.Extracting => ResourceKeys.Speech_Extracting,
+                    _ => ResourceKeys.Speech_Downloading,
+                });
+            }
+            if (_statusKey is not null)
+                return _localizer.Get(_statusKey);
+            return _localizer.Get(IsVoicePackAvailable
+                ? ResourceKeys.Speech_VoicePackReady
+                : ResourceKeys.Speech_VoicePackMissing);
+        }
+    }
+
+    [RelayCommand]
+    private async Task PreviewVoiceAsync()
+    {
+        if (!IsVoicePackAvailable)
+            return;
+        await _speech.SpeakAsync(SpeechProsodyBuilder.FromPreviewSample(), SelectedStyleId);
+    }
+
+    [RelayCommand]
+    private async Task InstallVoicePackAsync()
+    {
+        if (IsInstalling || IsVoicePackAvailable)
+            return;
+
+        _installCts?.Cancel();
+        _installCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _installCts = cts;
+
+        IsInstalling = true;
+        _statusKey = null;
+        _installStage = VoicePackInstallStage.Downloading;
+        InstallProgress = 0;
+        IsInstallIndeterminate = true;
+        NotifyInstallState();
+
+        var progress = new Progress<VoicePackInstallProgress>(update =>
+        {
+            _uiThread.Post(() =>
+            {
+                if (_disposed || !IsInstalling)
+                    return;
+                _installStage = update.Stage;
+                if (update.ProgressPercent is double pct)
+                {
+                    IsInstallIndeterminate = false;
+                    InstallProgress = Math.Clamp(pct, 0, 100);
+                }
+                else
+                {
+                    IsInstallIndeterminate = true;
+                }
+                OnPropertyChanged(nameof(InstallProgress));
+                OnPropertyChanged(nameof(IsInstallIndeterminate));
+                OnPropertyChanged(nameof(VoicePackStatus));
+            });
+        });
+
+        try
+        {
+            await _installer.InstallAsync(progress, cts.Token);
+            _statusKey = null;
+        }
+        catch (OperationCanceledException)
+        {
+            _statusKey = ResourceKeys.Speech_InstallCancelled;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Failed to install VOICEVOX Nemo voice pack: {0}", ex.Message);
+            _statusKey = ResourceKeys.Speech_InstallFailed;
+        }
+        finally
+        {
+            if (ReferenceEquals(_installCts, cts))
+                _installCts = null;
+            cts.Dispose();
+            IsInstalling = false;
+            _installStage = null;
+            IsInstallIndeterminate = false;
+            InstallProgress = 0;
+            NotifyInstallState();
+        }
+    }
+
+    public void RefreshLanguage()
+    {
+        foreach (var choice in Voices)
+            choice.DisplayLabel = FormatVoiceLabel(choice.Voice);
+        OnPropertyChanged(nameof(PreviewTooltip));
+        OnPropertyChanged(nameof(VoicePackStatus));
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _speech.AvailabilityChanged -= OnAvailabilityChanged;
+        _preferences.Changed -= OnPreferenceChanged;
+        _installCts?.Cancel();
+        _installCts?.Dispose();
+        _installCts = null;
+    }
+
+    private void OnAvailabilityChanged(object? sender, EventArgs e)
+    {
+        _uiThread.Post(() =>
+        {
+            if (_disposed)
+                return;
+            if (_speech.IsAvailable)
+                _statusKey = null;
+            NotifyInstallState();
+        });
+    }
+
+    private void OnPreferenceChanged(object? sender, EventArgs e)
+    {
+        _uiThread.Post(() =>
+        {
+            if (!_disposed)
+                OnPropertyChanged(nameof(SelectedStyleId));
+        });
+    }
+
+    private void NotifyInstallState()
+    {
+        OnPropertyChanged(nameof(IsVoicePackAvailable));
+        OnPropertyChanged(nameof(ShowInstallButton));
+        OnPropertyChanged(nameof(IsInstalling));
+        OnPropertyChanged(nameof(InstallProgress));
+        OnPropertyChanged(nameof(IsInstallIndeterminate));
+        OnPropertyChanged(nameof(PreviewTooltip));
+        OnPropertyChanged(nameof(VoicePackStatus));
+    }
+
+    private string FormatVoiceLabel(SpeechVoice voice)
+    {
+        var nameKey = voice.Code switch
+        {
+            "female1" => ResourceKeys.Speech_Voice_Female1,
+            "female2" => ResourceKeys.Speech_Voice_Female2,
+            "female3" => ResourceKeys.Speech_Voice_Female3,
+            "female4" => ResourceKeys.Speech_Voice_Female4,
+            "female5" => ResourceKeys.Speech_Voice_Female5,
+            "female6" => ResourceKeys.Speech_Voice_Female6,
+            "male1" => ResourceKeys.Speech_Voice_Male1,
+            "male2" => ResourceKeys.Speech_Voice_Male2,
+            "male3" => ResourceKeys.Speech_Voice_Male3,
+            _ => voice.SpeakerName,
+        };
+        var localizedName = _localizer.Get(nameKey);
+        return $"{localizedName} ({voice.Attribution})";
+    }
+}

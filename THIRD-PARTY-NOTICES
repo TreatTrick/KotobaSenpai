@@ -118,6 +118,20 @@ Kanjium pitch accents (CC BY-SA 4.0)
 - `System.Drawing.Common` (`10.0.0`, https://github.com/dotnet/winforms): MIT License.
 - `FluentIcons` (Microsoft Fluent UI System Icons, pinned commit `463d58b8186f874ab2f51cf0a08b4ff5097c912f`): MIT License; license text is included in `Assets/FluentIcons/LICENSE.txt`.
 
+## Offline Speech Synthesis (VOICEVOX Nemo)
+
+The following pinned assets are staged under `Models/tts/` (not committed to git; prepared via `scripts/Prepare-VoicevoxNemo.ps1` and bundled with installers):
+
+- `VOICEVOX Core` (`0.17.2`, https://github.com/VOICEVOX/voicevox_core): MIT License.
+  - Archive: `voicevox_core-windows-x64-0.17.2.zip`, SHA-256: `FE33B890777470B367584E80A6D65D227FA94ADCD7FCCFD8AFDC2966AD24BC14`.
+- `VOICEVOX ONNX Runtime` (`voicevox_onnxruntime-1.23.2`, https://github.com/VOICEVOX/onnxruntime-builder): VOICEVOX ONNX Runtime Terms (`Models/tts/VOICEVOX-ONNXRUNTIME-TERMS.txt`). Credit: VOICEVOX.
+  - Archive: `voicevox_onnxruntime-win-x64-1.23.2.tgz`, SHA-256: `1BF9635D1C0FFD4E7345E0F628CECBABDE65782C73C5051D52A52E7EDF7CE11C`.
+- `Open JTalk Dictionary` (`open_jtalk_dic_utf_8-1.11`, https://github.com/r9y9/open_jtalk): Modified BSD License (`Models/tts/open_jtalk_dic_utf_8-1.11/COPYING`).
+  - Archive: `open_jtalk_dic_utf_8-1.11.tar.gz`, SHA-256: `FE6BA0E43542CEF98339ABDFFD903E062008EA170B04E7E2A35DA805902F382A`.
+- `VOICEVOX Nemo` (`0.18.0`, `n0.vvm`, https://github.com/VOICEVOX/voicevox_vvm): Synthesized audio requires credit in the form `"VOICEVOX Nemo:<voice name>"`.
+  - File SHA-256: `F9793559A0ECAD1622C15E68674860D7D00CE2736CF02B3F46B083E989C74EC7`.
+  - Included voices: `VOICEVOX Nemo:亜咲比 凛` (女声1, `10005`), `VOICEVOX Nemo:透川ナナ` (女声2, `10007`), `VOICEVOX Nemo:ゆう` (女声3, `10004`), `VOICEVOX Nemo:ぬっぴぃ` (女声4, `10003`), `VOICEVOX Nemo:たけだまり` (女声5, `10008`), `VOICEVOX Nemo:藤田昌代` (女声6, `10006`), `VOICEVOX Nemo:レナード・ジン` (男声1, `10001`), `VOICEVOX Nemo:かちょゴリラ` (男声2, `10000`), `VOICEVOX Nemo:待ち人` (男声3, `10002`).
+
 ## Website (`website/`)
 
 The following dependencies are used exclusively by the static marketing site under `website/` and are not bundled with the Windows desktop application:

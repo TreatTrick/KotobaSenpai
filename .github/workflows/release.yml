@@ -97,6 +97,7 @@ jobs:
           ./scripts/Prepare-MeikiOcr.ps1
           ./scripts/Prepare-PpOcrV5.ps1
           ./scripts/Prepare-PitchAccentModel.ps1
+          ./scripts/Prepare-VoicevoxNemo.ps1
           $extractRoot = Join-Path $env:RUNNER_TEMP 'ci-unidic-dicdir'
           if (Test-Path -LiteralPath $extractRoot) { Remove-Item -LiteralPath $extractRoot -Recurse -Force }
           New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null

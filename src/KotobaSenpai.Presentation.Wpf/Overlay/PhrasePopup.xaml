@@ -169,12 +169,67 @@
         </Setter>
       </Style>
 
+      <Style x:Key="SpeakerButton" TargetType="Button">
+        <Setter Property="Width" Value="26" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="SpeakerFrame" Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                      CornerRadius="4" Padding="{TemplateBinding Padding}">
+                <Viewbox Stretch="Uniform">
+                  <Path Data="M3,9 L7,9 L12,4 L12,20 L7,15 L3,15 Z M15.5,8.5 C16.9,9.9 16.9,14.1 15.5,15.5 M18.5,5.5 C21.5,8.5 21.5,15.5 18.5,18.5"
+                        Stroke="{TemplateBinding Foreground}" StrokeThickness="1.8"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                        Fill="Transparent" Width="24" Height="24" />
+                </Viewbox>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="SpeakerFrame" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                  <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="SpeakerFrame" Property="Opacity" Value="0.6" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.38" />
+                  <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
       <DataTemplate x:Key="MemberWord">
         <Border Style="{StaticResource Card}" Margin="{StaticResource FluentCardGap}">
           <StackPanel>
-            <TextBlock Style="{StaticResource BodyText}" FontSize="{StaticResource FluentEmphasisFontSize}" FontWeight="SemiBold">
-              <Run Text="{Binding Headword, Mode=OneTime}" /><Run Text="{Binding PitchMarker, Mode=OneTime}" Style="{StaticResource PitchAnnotation}" />
-            </TextBlock>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Style="{StaticResource BodyText}" FontSize="{StaticResource FluentEmphasisFontSize}" FontWeight="SemiBold"
+                         VerticalAlignment="Center">
+                <Run Text="{Binding Headword, Mode=OneTime}" /><Run Text="{Binding PitchMarker, Mode=OneTime}" Style="{StaticResource PitchAnnotation}" />
+              </TextBlock>
+              <Button Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource SpeakerButton}"
+                      IsEnabled="{Binding CanSpeak, Mode=OneTime}"
+                      ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
+                      Tag="{Binding Utterance, Mode=OneTime}"
+                      Click="OnSpeakButtonClick"
+                      AutomationProperties.Name="{Binding Headword, Mode=OneTime}" />
+            </Grid>
             <WrapPanel>
               <ContentControl Content="{Binding Pronunciation, Mode=OneTime}" Style="{StaticResource PronunciationMetadata}" />
               <ContentControl Content="{Binding Pitch, Mode=OneTime}" Style="{StaticResource PitchMetadata}" />
@@ -211,18 +266,49 @@
           <ToggleButton x:Name="TranslationButton" Content="{Binding TranslationShowLabel, Mode=OneTime}"
                         Style="{StaticResource TranslationToggle}" Click="OnTranslationToggled" />
           <StackPanel x:Name="SentenceTranslationContent" Visibility="Collapsed" Margin="0,12,0,0">
-            <ContentControl Content="{Binding OriginalText, Mode=OneTime}" Tag="{Binding OriginalLabel, Mode=OneTime}"
-                            Style="{StaticResource Section}" />
+            <StackPanel Margin="{StaticResource FluentSectionGap}">
+              <TextBlock Text="{Binding OriginalLabel, Mode=OneTime}" Style="{StaticResource SectionLabel}" />
+              <Border Style="{StaticResource Card}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding OriginalText, Mode=OneTime}" Style="{StaticResource BodyText}" VerticalAlignment="Center" />
+                  <Button x:Name="SentenceSpeakButton" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top"
+                          Style="{StaticResource SpeakerButton}"
+                          IsEnabled="{Binding CanSpeakSentence, Mode=OneTime}"
+                          ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
+                          Tag="{Binding SentenceUtterance, Mode=OneTime}"
+                          Click="OnSpeakButtonClick"
+                          AutomationProperties.Name="{Binding OriginalLabel, Mode=OneTime}" />
+                </Grid>
+              </Border>
+            </StackPanel>
             <ContentControl Content="{Binding TranslationText, Mode=OneTime}" Tag="{Binding TranslationLabel, Mode=OneTime}"
                             Style="{StaticResource Section}" />
           </StackPanel>
         </StackPanel>
         <StackPanel Margin="0,0,0,24">
-          <TextBlock x:Name="Heading"
-                     Style="{StaticResource BodyText}" FontSize="{StaticResource FluentTitleFontSize}"
-                     LineHeight="{StaticResource FluentTitleLineHeight}" FontWeight="SemiBold">
-            <Run Text="{Binding Heading, Mode=OneTime}" /><Run Text="{Binding PitchMarker, Mode=OneTime}" Style="{StaticResource PitchAnnotation}" />
-          </TextBlock>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Heading"
+                       Style="{StaticResource BodyText}" FontSize="{StaticResource FluentTitleFontSize}"
+                       LineHeight="{StaticResource FluentTitleLineHeight}" FontWeight="SemiBold"
+                       VerticalAlignment="Center">
+              <Run Text="{Binding Heading, Mode=OneTime}" /><Run Text="{Binding PitchMarker, Mode=OneTime}" Style="{StaticResource PitchAnnotation}" />
+            </TextBlock>
+            <Button x:Name="HeadingSpeakButton" Grid.Column="1" Margin="8,0,0,0"
+                    Style="{StaticResource SpeakerButton}"
+                    IsEnabled="{Binding CanSpeakHeading, Mode=OneTime}"
+                    ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
+                    Tag="{Binding HeadingUtterance, Mode=OneTime}"
+                    Click="OnSpeakButtonClick"
+                    AutomationProperties.Name="{Binding Heading, Mode=OneTime}" />
+          </Grid>
           <WrapPanel>
             <ContentControl x:Name="Reading" Content="{Binding Pronunciation, Mode=OneTime}" Style="{StaticResource PronunciationMetadata}" />
             <ContentControl x:Name="PitchSection" Content="{Binding Pitch, Mode=OneTime}"

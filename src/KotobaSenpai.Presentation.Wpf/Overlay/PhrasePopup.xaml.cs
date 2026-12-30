@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using KotobaSenpai.Core.Geometry;
@@ -7,6 +9,7 @@ using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
@@ -29,6 +32,7 @@ public sealed partial class PhrasePopup : Window
     private readonly IOverlayWindowRegistry? _windowRegistry;
     private readonly IPopupMouseHook? _mouseHook;
     private readonly IOverlayNativeHost _nativeHost;
+    private readonly SpeechPlaybackCoordinator? _speech;
     private readonly PhrasePopupHoverTracker _hoverTracker = new();
     private ScreenRect? _anchor;
     private bool _sentenceTranslationEnabled = true;
@@ -38,7 +42,8 @@ public sealed partial class PhrasePopup : Window
         ILogger? logger = null,
         IOverlayWindowRegistry? windowRegistry = null,
         IPopupMouseHook? mouseHook = null,
-        IOverlayNativeHost? nativeHost = null)
+        IOverlayNativeHost? nativeHost = null,
+        SpeechPlaybackCoordinator? speech = null)
     {
         InitializeComponent();
         ApplyAppearance(OverlayAppearanceSettings.Default);
@@ -55,8 +60,16 @@ public sealed partial class PhrasePopup : Window
         _windowRegistry = windowRegistry;
         _mouseHook = mouseHook;
         _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
+        _speech = speech;
+        if (_speech is not null)
+            _speech.AvailabilityChanged += OnSpeechAvailabilityChanged;
         IsVisibleChanged += (_, _) => UpdateMouseInputHook();
-        Closed += (_, _) => ReleaseMouseInputHook();
+        Closed += (_, _) =>
+        {
+            if (_speech is not null)
+                _speech.AvailabilityChanged -= OnSpeechAvailabilityChanged;
+            ReleaseMouseInputHook();
+        };
         SourceInitialized += (_, _) =>
         {
             ConfigureMouseInput();
@@ -70,23 +83,36 @@ public sealed partial class PhrasePopup : Window
 
     public void ShowResult(
         string label, string meaning, string grammar, ScreenRect anchor,
-        IReadOnlyList<WordMeaningView>? memberMeanings = null, string reading = "", SentenceTranslation? sentence = null)
+        IReadOnlyList<WordMeaningView>? memberMeanings = null, string reading = "", SentenceTranslation? sentence = null,
+        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null,
+        IReadOnlyList<SpeechUtterance?>? memberUtterances = null)
     {
-        DataContext = PhrasePopupViewModel.ForPhrase(label, meaning, grammar, memberMeanings, _localizer, reading, sentence);
+        DataContext = PhrasePopupViewModel.ForPhrase(
+            label, meaning, grammar, memberMeanings, _localizer, reading, sentence,
+            headingUtterance, sentenceUtterance, memberUtterances, _speech?.IsAvailable == true);
         ShowAndPosition(anchor);
     }
 
     /// <summary>Shows a single word's LLM meaning: headword + pos + reading + meaning + grammar.</summary>
-    public void ShowWordMeaning(WordMeaningView meaning, ScreenRect anchor, SentenceTranslation? sentence = null)
+    public void ShowWordMeaning(
+        WordMeaningView meaning, ScreenRect anchor, SentenceTranslation? sentence = null,
+        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null)
     {
-        DataContext = PhrasePopupViewModel.ForWord(meaning, _localizer, sentence: sentence);
+        DataContext = PhrasePopupViewModel.ForWord(
+            meaning, _localizer, sentence: sentence,
+            headingUtterance: headingUtterance, sentenceUtterance: sentenceUtterance,
+            isSpeechAvailable: _speech?.IsAvailable == true);
         ShowAndPosition(anchor);
     }
 
     /// <summary>Shows a word that has no LLM meaning: headword + reading + a "no meaning" hint.</summary>
-    public void ShowWordWithoutMeaning(WordMeaningView meaning, ScreenRect anchor, SentenceTranslation? sentence = null)
+    public void ShowWordWithoutMeaning(
+        WordMeaningView meaning, ScreenRect anchor, SentenceTranslation? sentence = null,
+        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null)
     {
-        DataContext = PhrasePopupViewModel.ForWord(meaning, _localizer, showMeaning: false, sentence);
+        DataContext = PhrasePopupViewModel.ForWord(
+            meaning, _localizer, showMeaning: false, sentence,
+            headingUtterance, sentenceUtterance, _speech?.IsAvailable == true);
         ShowAndPosition(anchor);
     }
 
@@ -102,26 +128,71 @@ public sealed partial class PhrasePopup : Window
     /// Refreshes an already open word popup in place with enriched session content instead of hiding and reopening it, so
     /// a progressive publication does not flicker a popup the user is reading. Returns <c>false</c> when it is not open.
     /// </summary>
-    internal bool RefreshWordContent(WordMeaningView meaning, SentenceTranslation? sentence, bool hasMeaning)
+    internal bool RefreshWordContent(
+        WordMeaningView meaning, SentenceTranslation? sentence, bool hasMeaning,
+        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null)
     {
         if (!IsVisible || _anchor is not { } anchor)
             return false;
+        var available = _speech?.IsAvailable == true;
         RefreshContent(anchor, hasMeaning
-            ? PhrasePopupViewModel.ForWord(meaning, _localizer, sentence: sentence)
-            : PhrasePopupViewModel.ForWord(meaning, _localizer, showMeaning: false, sentence));
+            ? PhrasePopupViewModel.ForWord(meaning, _localizer, sentence: sentence,
+                headingUtterance: headingUtterance, sentenceUtterance: sentenceUtterance, isSpeechAvailable: available)
+            : PhrasePopupViewModel.ForWord(meaning, _localizer, showMeaning: false, sentence,
+                headingUtterance, sentenceUtterance, available));
         return true;
     }
 
     /// <summary>Refreshes an already open phrase-group popup in place, preserving its scroll offset and translation state.</summary>
     internal bool RefreshGroupContent(
         string label, string meaning, string grammar,
-        IReadOnlyList<WordMeaningView>? memberMeanings, string reading, SentenceTranslation? sentence)
+        IReadOnlyList<WordMeaningView>? memberMeanings, string reading, SentenceTranslation? sentence,
+        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null,
+        IReadOnlyList<SpeechUtterance?>? memberUtterances = null)
     {
         if (!IsVisible || _anchor is not { } anchor)
             return false;
         RefreshContent(anchor,
-            PhrasePopupViewModel.ForPhrase(label, meaning, grammar, memberMeanings, _localizer, reading, sentence));
+            PhrasePopupViewModel.ForPhrase(
+                label, meaning, grammar, memberMeanings, _localizer, reading, sentence,
+                headingUtterance, sentenceUtterance, memberUtterances, _speech?.IsAvailable == true));
         return true;
+    }
+
+    private void OnSpeechAvailabilityChanged(object? sender, EventArgs e)
+    {
+        void Apply()
+        {
+            if (DataContext is PhrasePopupViewModel current)
+                DataContext = current.WithSpeechAvailability(_speech?.IsAvailable == true);
+        }
+
+        if (Dispatcher.CheckAccess())
+            Apply();
+        else
+            Dispatcher.BeginInvoke(Apply);
+    }
+
+    private void OnSpeakButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (_speech is null || !_speech.IsAvailable)
+            return;
+        if (sender is not ButtonBase { Tag: SpeechUtterance { HasContent: true } utterance })
+            return;
+
+        _ = SpeakSafeAsync(utterance);
+    }
+
+    private async Task SpeakSafeAsync(SpeechUtterance utterance)
+    {
+        try
+        {
+            await _speech!.SpeakAsync(utterance);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning("[OVERLAY] Speech playback failed: {0}", ex.Message);
+        }
     }
 
     private void RefreshContent(ScreenRect anchor, PhrasePopupViewModel model)
@@ -138,6 +209,7 @@ public sealed partial class PhrasePopup : Window
 
     private bool HasSameContent(PhrasePopupViewModel model)
         => DataContext is PhrasePopupViewModel current
+            && current.IsSpeechAvailable == model.IsSpeechAvailable
             && current.Heading == model.Heading
             && current.Reading == model.Reading
             && current.Pos == model.Pos
@@ -222,7 +294,7 @@ public sealed partial class PhrasePopup : Window
         PopupLayout.Measure(new Size(availableWidth, double.PositiveInfinity));
         PopupLayout.UpdateLayout();
         Heading.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var readingWidth = Math.Min(availableWidth, Math.Max(ReadingWidth, Heading.DesiredSize.Width + padding));
+        var readingWidth = Math.Min(availableWidth, Math.Max(ReadingWidth, Heading.DesiredSize.Width + padding + 34));
         PopupLayout.Measure(new Size(readingWidth, double.PositiveInfinity));
         PopupLayout.UpdateLayout();
         PopupLayout.Measure(new Size(readingWidth, double.PositiveInfinity));
