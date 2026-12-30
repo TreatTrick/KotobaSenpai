@@ -190,11 +190,10 @@
           <TextBlock Text="{Binding DiagnosticRecordingError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
         </controls:SettingsCard.DescriptionContent>
-        <ui:Button x:Name="DiagnosticRecordingButton" Content="{Binding DiagnosticRecordingAction}"
-                   Command="{Binding ToggleDiagnosticRecordingCommand}" Style="{StaticResource SettingsButton}"
-                   CornerRadius="4" controls:FluentLight.CornerRadius="4"
-                   AutomationProperties.Name="{Binding DiagnosticRecordingAction}"
-                   AutomationProperties.HelpText="{loc:Loc Key=DiagnosticRecording_Description}" />
+        <ui:ToggleSwitch x:Name="DiagnosticRecordingSwitch" IsChecked="{Binding DiagnosticRecordingEnabled, Mode=TwoWay}"
+                         Style="{StaticResource SettingsToggle}"
+                         AutomationProperties.Name="{loc:Loc Key=DiagnosticRecording_Title}"
+                         AutomationProperties.HelpText="{loc:Loc Key=DiagnosticRecording_Description}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=DiagnosticExport_Title}"
                              Description="{loc:Loc Key=DiagnosticExport_Description}"

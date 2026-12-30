@@ -193,28 +193,28 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
 
     public string LogLevelError => _logLevelErrorKey is null ? string.Empty : _localizer.Get(_logLevelErrorKey);
 
-    public string DiagnosticRecordingAction => _localizer.Get(DiagnosticRecordingSettings.IsEnabled(_settings)
-        ? ResourceKeys.DiagnosticRecording_Disable : ResourceKeys.DiagnosticRecording_Enable);
+    public bool DiagnosticRecordingEnabled
+    {
+        get => DiagnosticRecordingSettings.IsEnabled(_settings);
+        set
+        {
+            if (value == DiagnosticRecordingEnabled) return;
+            try
+            {
+                _settings.SetValue(DiagnosticRecordingSettings.EnabledKey, value ? "true" : "false");
+                _diagnosticRecordingSaveFailed = false;
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                _diagnosticRecordingSaveFailed = true;
+            }
+            OnPropertyChanged(nameof(DiagnosticRecordingEnabled));
+            OnPropertyChanged(nameof(DiagnosticRecordingError));
+        }
+    }
 
     public string DiagnosticRecordingError => _diagnosticRecordingSaveFailed
         ? _localizer.Get(ResourceKeys.DiagnosticRecording_SaveFailed) : string.Empty;
-
-    [RelayCommand]
-    private void ToggleDiagnosticRecording()
-    {
-        var enabled = DiagnosticRecordingSettings.IsEnabled(_settings);
-        try
-        {
-            _settings.SetValue(DiagnosticRecordingSettings.EnabledKey, enabled ? "false" : "true");
-            _diagnosticRecordingSaveFailed = false;
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
-        {
-            _diagnosticRecordingSaveFailed = true;
-        }
-        OnPropertyChanged(nameof(DiagnosticRecordingAction));
-        OnPropertyChanged(nameof(DiagnosticRecordingError));
-    }
 
     public bool IsExportingDiagnosticBundle
     {
@@ -306,7 +306,6 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(CaptureBorderError));
         OnPropertyChanged(nameof(LogLevelError));
         OnPropertyChanged(nameof(SentenceTranslationStatus));
-        OnPropertyChanged(nameof(DiagnosticRecordingAction));
         OnPropertyChanged(nameof(DiagnosticRecordingError));
     }
 

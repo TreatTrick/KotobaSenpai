@@ -102,6 +102,15 @@ public sealed class SettingsPresentationTests
                     }
                     viewModel.SelectedLogLevel = LogLevel.Error;
                     Assert.Equal(LogLevel.Error, logLevel.SelectedItem);
+                    var diagnosticSwitch = Assert.IsType<ToggleSwitch>(page.FindName("DiagnosticRecordingSwitch"));
+                    Assert.Equal(localizer.Get("DiagnosticRecording_Title"), System.Windows.Automation.AutomationProperties.GetName(diagnosticSwitch));
+                    Assert.Equal(viewModel.DiagnosticRecordingEnabled, diagnosticSwitch.IsChecked);
+                    diagnosticSwitch.IsChecked = true;
+                    Assert.True(viewModel.DiagnosticRecordingEnabled);
+                    Assert.Equal("true", settings.GetValue(DiagnosticRecordingSettings.EnabledKey));
+                    diagnosticSwitch.IsChecked = false;
+                    Assert.False(viewModel.DiagnosticRecordingEnabled);
+                    Assert.Equal("false", settings.GetValue(DiagnosticRecordingSettings.EnabledKey));
                     CheckShortcutSettingsLayout(page, frame, shortcuts, culture, theme);
                     CheckOverlayAppearancePresentation(page, frame, viewModel, culture, theme);
                     var content = Assert.IsAssignableFrom<FrameworkElement>(advanced.Content);
