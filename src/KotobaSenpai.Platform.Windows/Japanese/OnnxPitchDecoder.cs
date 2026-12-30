@@ -62,18 +62,38 @@ internal static class OnnxPitchDecoder
         double boundaryTemperature,
         double nucleusTemperature,
         double boundaryThreshold)
+        => DecodeSentence(
+            boundaryLogits,
+            nucleusLogits,
+            prevGaps,
+            boundaryTemperature,
+            nucleusTemperature,
+            boundaryThreshold).Phrases;
+
+    internal static (IReadOnlyList<NeuralAccentPhrase> Phrases, float[] BoundaryProbabilities) DecodeSentence(
+        ReadOnlySpan<float> boundaryLogits,
+        ReadOnlySpan<float> nucleusLogits,
+        IReadOnlyList<bool> prevGaps,
+        double boundaryTemperature,
+        double nucleusTemperature,
+        double boundaryThreshold)
     {
         var seqLen = boundaryLogits.Length;
         if (seqLen == 0)
-            return [];
+            return ([], []);
 
         if (nucleusLogits.Length != seqLen || prevGaps.Count != seqLen)
             throw new ArgumentException($"Length mismatch: boundary={seqLen}, nucleus={nucleusLogits.Length}, prevGaps={prevGaps.Count}.");
 
         var invTb = 1.0 / Math.Max(boundaryTemperature, MinTemperature);
         var boundaryProbs = new double[seqLen];
+        var exportedBoundaryProbs = new float[seqLen];
         for (var t = 0; t < seqLen; t++)
-            boundaryProbs[t] = Sigmoid(boundaryLogits[t] * invTb);
+        {
+            var prob = Sigmoid(boundaryLogits[t] * invTb);
+            boundaryProbs[t] = prob;
+            exportedBoundaryProbs[t] = prevGaps[t] ? 1.0f : (float)prob;
+        }
 
         var starts = new List<int> { 0 };
         for (var t = 1; t < seqLen; t++)
@@ -96,7 +116,7 @@ internal static class OnnxPitchDecoder
                 accentPos,
                 (float)(nucleusConfidence * boundaryConfidence));
         }
-        return phrases;
+        return (phrases, exportedBoundaryProbs);
     }
 
     internal static NeuralCompoundPrediction DecodeForcedSinglePhrase(

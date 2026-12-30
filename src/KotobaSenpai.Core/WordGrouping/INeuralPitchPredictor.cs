@@ -17,10 +17,14 @@ public sealed record NeuralCompoundPrediction(
 /// <summary>
 /// Sentence-level neural pitch prediction. <see cref="MoraTokenIndices"/> maps each extracted mora
 /// <c>0..T-1</c> to its zero-based index in the caller's input token list (not a compressed kept-token index).
+/// When present, <see cref="BoundaryProbabilities"/> has the same length as <see cref="MoraTokenIndices"/> and stores
+/// the calibrated probability of an accentual-phrase boundary before mora <c>t</c> in <c>[0, 1]</c>, clamped to
+/// <c>1.0f</c> on hard <c>prev_gap</c> boundaries.
 /// </summary>
 public sealed record NeuralSentencePrediction(
     IReadOnlyList<int> MoraTokenIndices,
-    IReadOnlyList<NeuralAccentPhrase> Phrases);
+    IReadOnlyList<NeuralAccentPhrase> Phrases,
+    IReadOnlyList<float>? BoundaryProbabilities = null);
 
 /// <summary>
 /// Optional Layer 5 neural pitch-accent fallback port implemented by platform adapters (e.g., ONNX Runtime).
@@ -35,6 +39,8 @@ public interface INeuralPitchPredictor
     float CompoundConfidenceThreshold { get; }
 
     float GroupCompoundConfidenceThreshold => CompoundConfidenceThreshold;
+
+    float NominalCompoundMergeConfidenceThreshold => 0.85f;
 
     NeuralSentencePrediction? PredictSentence(IReadOnlyList<Token> tokens);
 

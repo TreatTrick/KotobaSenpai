@@ -1241,6 +1241,106 @@ public sealed class PitchAccentEndToEndIntegrationTests
         Assert.Equal(1, FindWord(attaAfterLlm, "あった").SpanPitch!.Positions[0]);
     }
 
+    [RequiresAssetsFact(TestAssetRequirement.DictionaryPipeline | TestAssetRequirement.PitchAccentModel)]
+    [Trait("Category", "RequiresAssets")]
+    public void Neural_boundary_gated_c1_c2_nominal_merges_hold_end_to_end()
+    {
+        using var pipeline = CreatePipeline();
+        Assert.True(pipeline.HasNeuralPredictor, "Expected bundled ONNX pitch-accent model to be available.");
+
+        // 五時以後は出入り禁止だ。 -> 五時+以後+は [3] LHHLL (preserving lexical SpanPitch [1] on 五時 and 以後); 出入り+禁止+だ [4].
+        var ban = pipeline.Analyze("五時以後は出入り禁止だ。");
+        var banGoji = FindWord(ban, "五時");
+        var banIgo = FindWord(ban, "以後");
+        var banWa = FindWord(ban, "は");
+        Assert.Equal([1], banGoji.SpanPitch!.Positions);
+        Assert.Equal([1], banIgo.SpanPitch!.Positions);
+        Assert.Equal(3, banGoji.PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, banGoji.PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true], banGoji.PhrasePitch!.HighMorae);
+        Assert.Equal([true, false], banIgo.PhrasePitch!.HighMorae);
+        Assert.Equal([false], banWa.PhrasePitch!.HighMorae);
+
+        var banKinshi = FindWord(ban, "出入り禁止");
+        Assert.Equal(4, banKinshi.PhrasePitch!.PhraseAccentPosition);
+
+        // Fullwidth and ASCII digit variants: ５時以後は忙しい。 / 5時以後は忙しい。
+        foreach (var variant in new[] { ("５時以後は忙しい。", "５時"), ("5時以後は忙しい。", "5時") })
+        {
+            var words = pipeline.Analyze(variant.Item1);
+            var time = FindWord(words, variant.Item2);
+            var igo = FindWord(words, "以後");
+            var wa = FindWord(words, "は");
+            Assert.Equal(3, time.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(5, time.PhrasePitch!.PhraseMoraCount);
+            Assert.Equal([false, true], time.PhrasePitch!.HighMorae);
+            Assert.Equal([true, false], igo.PhrasePitch!.HighMorae);
+            Assert.Equal([false], wa.PhrasePitch!.HighMorae);
+        }
+
+        // Additional positive C1 nominal merges.
+        var ikou = pipeline.Analyze("五時以降。");
+        Assert.Equal(3, FindWord(ikou, "五時").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, FindWord(ikou, "以降").PhrasePitch!.PhraseAccentPosition);
+
+        var igoNi = pipeline.Analyze("五時以後に会おう。");
+        Assert.Equal(3, FindWord(igoNi, "五時").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, FindWord(igoNi, "五時").PhrasePitch!.PhraseMoraCount);
+
+        var sanjiIzen = pipeline.Analyze("三時以前に戻ってきて。");
+        Assert.Equal(4, FindWord(sanjiIzen, "三時").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, FindWord(sanjiIzen, "以前").PhrasePitch!.PhraseAccentPosition);
+
+        var gojihan = pipeline.Analyze("五時半に起きる。");
+        Assert.Equal(3, FindWord(gojihan, "五時").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, FindWord(gojihan, "半").PhrasePitch!.PhraseAccentPosition);
+
+        var gojimae = pipeline.Analyze("五時前に着いた。");
+        Assert.Equal(3, FindWord(gojimae, "五時").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, FindWord(gojimae, "前").PhrasePitch!.PhraseAccentPosition);
+
+        var koreIjou = pipeline.Analyze("これ以上食べられない。");
+        var koreIjouWord = FindWord(koreIjou, "これ以上");
+        Assert.Equal([3], koreIjouWord.SpanPitch!.Positions);
+
+        var tsuyumae = pipeline.Analyze("梅雨前の空。");
+        Assert.Equal(3, FindWord(tsuyumae, "梅雨").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, FindWord(tsuyumae, "前").PhrasePitch!.PhraseAccentPosition);
+
+        // 午後 stays separate from 五時+以後+は ([3] LHHLL).
+        var gogo = pipeline.Analyze("午後五時以後は忙しい。");
+        Assert.Null(FindWord(gogo, "午後").PhrasePitch);
+        Assert.Equal(3, FindWord(gogo, "五時").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, FindWord(gogo, "五時").PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true], FindWord(gogo, "五時").PhrasePitch!.HighMorae);
+        Assert.Equal([true, false], FindWord(gogo, "以後").PhrasePitch!.HighMorae);
+        Assert.Equal([false], FindWord(gogo, "は").PhrasePitch!.HighMorae);
+
+        // Negative non-merges: punctuation gap, separate temporal/nominal words, and standalone usages.
+        var punctuated = pipeline.Analyze("五時、以後は忙しい。");
+        Assert.Null(FindWord(punctuated, "五時").PhrasePitch);
+        Assert.Equal(1, FindWord(punctuated, "以後").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, FindWord(punctuated, "以後").PhrasePitch!.PhraseMoraCount);
+
+        var kinou = pipeline.Analyze("昨日学校で会った。");
+        Assert.Null(FindWord(kinou, "昨日").PhrasePitch);
+        Assert.Equal(0, FindWord(kinou, "学校").PhrasePitch!.PhraseAccentPosition);
+
+        var kyou = pipeline.Analyze("今日五時に会おう。");
+        Assert.Null(FindWord(kyou, "今日").PhrasePitch);
+        Assert.Equal(1, FindWord(kyou, "五時").PhrasePitch!.PhraseAccentPosition);
+
+        var showa = pipeline.Analyze("昭和初期以前は田であった。");
+        Assert.Equal(1, FindWord(showa, "以前").PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(4, FindWord(showa, "以前").PhrasePitch!.PhraseMoraCount);
+
+        var standaloneIjou = pipeline.Analyze("以上です。");
+        Assert.Equal(1, FindWord(standaloneIjou, "以上").PhrasePitch!.PhraseAccentPosition);
+
+        var standaloneIzen = pipeline.Analyze("以前はそうだった。");
+        Assert.Equal(1, FindWord(standaloneIzen, "以前").PhrasePitch!.PhraseAccentPosition);
+    }
+
     private static ProsodyPhraseGroupHint FindGroupHint(IReadOnlyList<GroupedWord> words, string startSurface, string endSurface)
     {
         var start = FindWord(words, startSurface);

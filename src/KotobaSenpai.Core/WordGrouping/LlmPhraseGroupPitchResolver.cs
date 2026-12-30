@@ -279,10 +279,11 @@ internal static class LlmPhraseGroupPitchResolver
             return counterAccent;
         }
 
-        // Layer 3: UniDic morphological pitch rules, skipping all-nominal OOV compounds so common-noun C4 does not clobber proper names.
+        // Layer 3: UniDic morphological pitch rules. For all-nominal compounds, allow only C1/C2 common-noun tails
+        // with no internal C4 so proper names (e.g. 青+子[C4]) are not flattened by C4.
         if (effectiveTokens is not null
             && !hasUnresolvedOverrideMetadata
-            && !IsAllNominalCompound(effectiveTokens)
+            && !ShouldSkipNominalMorphologicalRule(effectiveTokens)
             && MorphologicalPitchRules.ResolvePosition(effectiveTokens) is int morphAccent
             && morphAccent >= 0 && morphAccent <= moraCount)
         {
@@ -309,6 +310,23 @@ internal static class LlmPhraseGroupPitchResolver
 
     private static bool IsAllNominalCompound(IReadOnlyList<Token> tokens)
         => tokens.Count >= 2 && tokens.All(token => token.PartsOfSpeech.Pos1 is "名詞" or "代名詞");
+
+    private static bool ShouldSkipNominalMorphologicalRule(IReadOnlyList<Token> tokens)
+    {
+        if (!IsAllNominalCompound(tokens))
+            return false;
+
+        for (var i = 1; i < tokens.Count; i++)
+        {
+            if (string.Equals(tokens[i].AConType?.Trim(), "C4", StringComparison.Ordinal))
+                return true;
+        }
+
+        var tail = tokens[^1];
+        return !(tail.PartsOfSpeech.Pos1 == "名詞"
+            && tail.PartsOfSpeech.Pos2 == "普通名詞"
+            && tail.AConType?.Trim() is "C1" or "C2");
+    }
 
     private static string DetermineGroupCategory(GroupedWord tailWord)
     {

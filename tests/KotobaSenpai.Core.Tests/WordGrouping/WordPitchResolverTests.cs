@@ -401,6 +401,100 @@ public sealed class WordPitchResolverTests
             });
     }
 
+    [Fact]
+    public void Llm_group_hint_uses_layer3_c1_for_nominal_compound_without_calling_neural_compound_fallback()
+    {
+        var goji = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("五", "五", "五", "ゴ", "ゴ", "ゴ", new("名詞", "数詞", "", ""), "*", "*", "1", 0, "C3", "*"),
+                    new Token("時", "時", "時", "ジ", "ジ", "ジ", new("名詞", "普通名詞", "助数詞可能", ""), "*", "*", "1", 1, "C3", "*"),
+                ],
+                "五時",
+                []),
+            new ScreenRect(0, 0, 40, 20)).WithSegment("s0-0", 0);
+        var igo = new GroupedWord(
+            new Token("以後", "以後", "以後", "イゴ", "イゴ", "イゴ", new("名詞", "普通名詞", "副詞可能", ""), "*", "*", "1", 2, "C1", "*"),
+            new ScreenRect(40, 0, 40, 20)).WithSegment("s0-0", 1);
+        var wa = new GroupedWord(
+            new Token("は", "は", "は", "ワ", "ハ", "ワ", new("助詞", "係助詞", "", ""), "*", "*", "*", 4, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*"),
+            new ScreenRect(80, 0, 20, 20)).WithSegment("s0-0", 2);
+
+        var neural = new StubNeuralPredictor(accentPosition: 0, confidence: 0.99f);
+        var resolver = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), neural);
+
+        var initial = resolver.Resolve([goji, igo, wa]);
+        var updated = resolver.ResolveWithReadingOverrides(
+            initial,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s0-0", 0, 1)]);
+
+        Assert.Equal(0, neural.CompoundCalls);
+        Assert.Equal(3, updated[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, updated[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true], updated[0].PhrasePitch!.HighMorae);
+        Assert.Equal([true, false], updated[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false], updated[2].PhrasePitch!.HighMorae);
+    }
+
+    [Fact]
+    public void Sentence_nominal_merge_does_not_overwrite_already_unified_llm_phrase_group()
+    {
+        var first = new GroupedWord(
+            new Token("テスト", "テスト", "テスト", "テスト", "テスト", "テスト", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C1", "*"),
+            new ScreenRect(0, 0, 60, 20)).WithSegment("s0-0", 0);
+        var second = new GroupedWord(
+            new Token("画面", "画面", "画面", "ガメン", "ガメン", "ガメン", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 3, "C1", "*"),
+            new ScreenRect(60, 0, 40, 20)).WithSegment("s0-0", 1);
+
+        var neural = new CountingSentenceNeuralPredictor(
+            phraseGroupAccent: 4,
+            sentencePrediction: new NeuralSentencePrediction(
+                [0, 0, 0, 1, 1, 1],
+                [],
+                [1.0f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f]));
+
+        // Pre-unified via LLM group hint ([2]) using dictionary entry.
+        var dict = new StubPitchDictionary(new() { [("テスト画面", "てすとがめん")] = [2] });
+        var withDictResolver = new WordPitchResolver(dict, new EmptyWordPitchLookup(), neural);
+        var updated = withDictResolver.ResolveWithReadingOverrides(
+            [first, second],
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s0-0", 0, 1)]);
+
+        // Once the pair is already contiguous, Step A must fast-path out and keep [2] instead of C1 ([4]).
+        Assert.Equal(0, neural.SentenceCalls);
+        Assert.Equal(2, updated[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(2, updated[1].PhrasePitch!.PhraseAccentPosition);
+
+        // Re-running with the same dictionary-backed resolver keeps [2] intact and still skips Step A.
+        var untouched = withDictResolver.ResolveWithReadingOverrides(
+            updated,
+            new Dictionary<(string SegmentId, int SpanIndex), (string Headword, string Reading)>(),
+            [new ProsodyPhraseGroupHint("s0-0", 0, 1)]);
+        Assert.Equal(0, neural.SentenceCalls);
+        Assert.Equal(2, untouched[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(2, untouched[1].PhrasePitch!.PhraseAccentPosition);
+    }
+
+    private sealed class CountingSentenceNeuralPredictor(
+        int phraseGroupAccent,
+        NeuralSentencePrediction sentencePrediction) : INeuralPitchPredictor
+    {
+        public int SentenceCalls { get; private set; }
+        public bool IsAvailable => true;
+        public float PhraseConfidenceThreshold => 0.94f;
+        public float CompoundConfidenceThreshold => 0.90f;
+        public float GroupCompoundConfidenceThreshold => 0.50f;
+        public NeuralSentencePrediction? PredictSentence(IReadOnlyList<Token> tokens)
+        {
+            SentenceCalls++;
+            return sentencePrediction;
+        }
+        public NeuralCompoundPrediction? PredictCompound(IReadOnlyList<Token> tokens)
+            => new(phraseGroupAccent, 0.99f);
+    }
+
     private sealed class StubNeuralPredictor(int accentPosition, float confidence) : INeuralPitchPredictor
     {
         public int CompoundCalls { get; private set; }

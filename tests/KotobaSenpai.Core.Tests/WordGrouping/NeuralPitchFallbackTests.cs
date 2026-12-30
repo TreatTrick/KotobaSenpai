@@ -329,6 +329,387 @@ public sealed class NeuralPitchFallbackTests
         Assert.Equal(1, accepted[1].PhrasePitch!.PhraseAccentPosition);
     }
 
+    [Fact]
+    public void Sentence_fast_path_skips_inference_for_non_c1_c2_nominal_neighbors()
+    {
+        var noun = Word(
+            [new Token("昨日", "昨日", "昨日", "キノウ", "キノウ", "キノー", new("名詞", "普通名詞", "副詞可能", ""), "*", "*", "2", 0, "C1", "*")],
+            0);
+        var verb = Word(
+            [new Token("走る", "走る", "走る", "ハシル", "ハシル", "ハシル", new("動詞", "一般", "", ""), "五段-ラ行", "終止形-一般", "2", 2, "C1", "*")],
+            1);
+        var proper = Word(
+            [new Token("東京", "東京", "東京", "トウキョウ", "トウキョウ", "トーキョー", new("名詞", "固有名詞", "地名", ""), "*", "*", "0", 4, "*", "*")],
+            2);
+        var c3Noun = Word(
+            [new Token("駅", "駅", "駅", "エキ", "エキ", "エキ", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 6, "C3", "*")],
+            3);
+        var c4Noun = Word(
+            [new Token("側", "側", "側", "ガワ", "ガワ", "ガワ", new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 7, "C4", "*")],
+            4);
+
+        var predictor = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: _ => throw new InvalidOperationException("PredictSentence must not be called on fast path."));
+        var resolver = new WordPitchResolver(
+            new StubPitchDictionary(new()
+            {
+                [("昨日", "きのう")] = [2],
+                [("走る", "はしる")] = [2],
+                [("東京", "とうきょう")] = [0],
+                [("駅", "えき")] = [1],
+                [("側", "がわ")] = [0],
+            }),
+            new EmptyWordPitchLookup(),
+            predictor);
+
+        _ = resolver.Resolve([noun, verb, proper, c3Noun, c4Noun]);
+        Assert.Equal(0, predictor.SentenceCallCount);
+    }
+
+    [Fact]
+    public void Single_pass_inference_merges_c1_nominal_compound_and_resolves_unknown_word_together()
+    {
+        // Segment contains both 五時+以後(C1)+は and an unknown word セツミ; PredictSentence must run exactly once.
+        var goji = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("五", "五", "五", "ゴ", "ゴ", "ゴ", new("名詞", "数詞", "", ""), "*", "*", "1", 0, "C3", "*"),
+                    new Token("時", "時", "時", "ジ", "ジ", "ジ", new("名詞", "普通名詞", "助数詞可能", ""), "*", "*", "1", 1, "C3", "*"),
+                ],
+                "五時",
+                []),
+            new ScreenRect(0, 0, 40, 20)).WithSegment("s0-0", 0);
+        var igo = Word(
+            [new Token("以後", "以後", "以後", "イゴ", "イゴ", "イゴ", new("名詞", "普通名詞", "副詞可能", ""), "*", "*", "1", 2, "C1", "*")],
+            1);
+        var wa = Word(
+            [new Token("は", "は", "は", "ワ", "ハ", "ワ", new("助詞", "係助詞", "", ""), "*", "*", "*", 4, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*")],
+            2);
+        var unknown = Word(
+            [new Token("セツミ", "セツミ", "セツミ", "", "", "", new("名詞", "固有名詞", "", ""), "*", "*", "*", 5, isUnknown: true)],
+            3);
+
+        // Mora indices: ご(0), じ(1), い(2), ご(3), は(4), せ(5), つ(6), み(7)
+        var predictor = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: _ => new NeuralSentencePrediction(
+                [0, 1, 2, 2, 3, 4, 4, 4],
+                [
+                    new NeuralAccentPhrase(0, 5, 0, 0.40f),
+                    new NeuralAccentPhrase(5, 3, 1, 0.97f),
+                ],
+                [1.0f, 0.01f, 0.03f, 0.01f, 0.01f, 0.99f, 0.01f, 0.01f]));
+
+        var resolver = new WordPitchResolver(
+            new StubPitchDictionary(new()
+            {
+                [("以後", "いご")] = [1],
+            }),
+            new EmptyWordPitchLookup(),
+            predictor);
+
+        var resolved = resolver.Resolve([goji, igo, wa, unknown]);
+
+        Assert.Equal(1, predictor.SentenceCallCount);
+        // Lexical SpanPitch on 五時 and 以後 stays untouched.
+        Assert.Equal(SpanPitchSource.CounterRule, resolved[0].SpanPitch!.Source);
+        Assert.Equal([1], resolved[0].SpanPitch!.Positions);
+        Assert.Equal(SpanPitchSource.Dictionary, resolved[1].SpanPitch!.Source);
+        Assert.Equal([1], resolved[1].SpanPitch!.Positions);
+
+        // Merged phrase pitch is ごじい↓ごは ([3], LHHLL).
+        Assert.Equal([false, true], resolved[0].PhrasePitch!.HighMorae);
+        Assert.Equal(3, resolved[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, resolved[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([true, false], resolved[1].PhrasePitch!.HighMorae);
+        Assert.Equal(3, resolved[1].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal([false], resolved[2].PhrasePitch!.HighMorae);
+        Assert.Equal(3, resolved[2].PhrasePitch!.PhraseAccentPosition);
+
+        // Unknown word is resolved from the same single PredictSentence call.
+        Assert.NotNull(resolved[3].PhrasePitch);
+        Assert.Equal("せつみ", resolved[3].PhrasePitch!.Reading);
+        Assert.Equal([true, false, false], resolved[3].PhrasePitch!.HighMorae);
+    }
+
+    [Fact]
+    public void Nominal_merge_respects_boundary_threshold_and_handles_skipped_digit_counter_reading()
+    {
+        var igo = Word(
+            [new Token("以後", "以後", "以後", "イゴ", "イゴ", "イゴ", new("名詞", "普通名詞", "副詞可能", ""), "*", "*", "1", 2, "C1", "*")],
+            1);
+        var wa = Word(
+            [new Token("は", "は", "は", "ワ", "ハ", "ワ", new("助詞", "係助詞", "", ""), "*", "*", "*", 4, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*")],
+            2);
+        var dict = new StubPitchDictionary(new() { [("以後", "いご")] = [1] });
+
+        // Below threshold (p_boundary = 0.20 => p_merge = 0.80 < 0.85): remains split (五時 standalone [1], 以後+は [1] HLL).
+        var gojiKanji = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("五", "五", "五", "ゴ", "ゴ", "ゴ", new("名詞", "数詞", "", ""), "*", "*", "1", 0, "C3", "*"),
+                    new Token("時", "時", "時", "ジ", "ジ", "ジ", new("名詞", "普通名詞", "助数詞可能", ""), "*", "*", "1", 1, "C3", "*"),
+                ],
+                "五時",
+                []),
+            new ScreenRect(0, 0, 40, 20)).WithSegment("s0-0", 0);
+        var belowThreshold = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: _ => new NeuralSentencePrediction(
+                [0, 1, 2, 2, 3],
+                [new NeuralAccentPhrase(0, 5, 3, 0.50f)],
+                [1.0f, 0.01f, 0.20f, 0.01f, 0.01f]));
+
+        var split = new WordPitchResolver(dict, new EmptyWordPitchLookup(), belowThreshold).Resolve([gojiKanji, igo, wa]);
+        Assert.Equal(1, belowThreshold.SentenceCallCount);
+        Assert.Null(split[0].PhrasePitch);
+        Assert.Equal(1, split[1].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, split[1].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([true, false, false], [.. split[1].PhrasePitch!.HighMorae, .. split[2].PhrasePitch!.HighMorae]);
+
+        // Skipped digit token in 5時 (empty reading on '5') with counter-derived word.Reading = "ごじ":
+        // MoraTokenIndices omit token 0, so n1 MUST come from word.Reading (2 morae) -> [3] LHHLL.
+        var gojiDigit = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("5", "5", "5", "", "", "", new("名詞", "数詞", "", ""), "*", "*", "*", 0, "", "*", isUnknown: true),
+                    new Token("時", "時", "時", "ジ", "ジ", "ジ", new("名詞", "普通名詞", "助数詞可能", ""), "*", "*", "1", 1, "C3", "*"),
+                ],
+                "5時",
+                [],
+                overriddenReading: "ごじ"),
+            new ScreenRect(0, 0, 40, 20)).WithSegment("s0-0", 0);
+        var aboveThreshold = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: _ => new NeuralSentencePrediction(
+                [1, 2, 2, 3],
+                [new NeuralAccentPhrase(0, 4, 2, 0.50f)],
+                [1.0f, 0.02f, 0.01f, 0.01f]));
+
+        var merged = new WordPitchResolver(dict, new EmptyWordPitchLookup(), aboveThreshold).Resolve([gojiDigit, igo, wa]);
+        Assert.Equal(1, aboveThreshold.SentenceCallCount);
+        Assert.Equal("ごじ", merged[0].PhrasePitch!.Reading);
+        Assert.Equal(3, merged[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(5, merged[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal([false, true], merged[0].PhrasePitch!.HighMorae);
+        Assert.Equal([true, false], merged[1].PhrasePitch!.HighMorae);
+        Assert.Equal([false], merged[2].PhrasePitch!.HighMorae);
+    }
+
+    [Fact]
+    public void Nominal_merge_supports_c2_heiban_c1_chaining_and_leftward_prefix_extension()
+    {
+        // C2: ネロ(2) + 担当(C2) + の -> [3] (2 + 1) across 7 morae.
+        var nero = Word(
+            [new Token("ネロ", "ネロ", "ネロ", "ネロ", "ネロ", "ネロ", new("名詞", "固有名詞", "人名", ""), "*", "*", "1", 0, "*", "*")],
+            0);
+        var tantou = Word(
+            [new Token("担当", "担当", "担当", "タントウ", "タントウ", "タントー", new("名詞", "普通名詞", "サ変可能", ""), "*", "*", "0", 2, "C2", "*")],
+            1);
+        var no = Word(
+            [new Token("の", "の", "の", "ノ", "ノ", "ノ", new("助詞", "格助詞", "", ""), "*", "*", "*", 4, "名詞%F1", "*")],
+            2);
+        var c2Predictor = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: _ => new NeuralSentencePrediction(
+                [0, 0, 1, 1, 1, 1, 2],
+                [],
+                [1.0f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f]));
+        var c2Resolved = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), c2Predictor)
+            .Resolve([nero, tantou, no]);
+        Assert.Equal(3, c2Resolved[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(7, c2Resolved[0].PhrasePitch!.PhraseMoraCount);
+        Assert.Equal(3, c2Resolved[1].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(3, c2Resolved[2].PhrasePitch!.PhraseAccentPosition);
+
+        // C1 with heiban tail (m2 == 0) keeps phrase heiban [0] and EndsHeibanPhrase on trailing は.
+        var prefix = Word(
+            [new Token("テスト", "テスト", "テスト", "テスト", "テスト", "テスト", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C1", "*")],
+            0);
+        var heibanTail = Word(
+            [new Token("画面", "画面", "画面", "ガメン", "ガメン", "ガメン", new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 3, "C1", "*")],
+            1);
+        var wa = Word(
+            [new Token("は", "は", "は", "ワ", "ハ", "ワ", new("助詞", "係助詞", "", ""), "*", "*", "*", 5, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*")],
+            2);
+        var heibanPredictor = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: _ => new NeuralSentencePrediction(
+                [0, 0, 0, 1, 1, 1, 2],
+                [],
+                [1.0f, 0.01f, 0.01f, 0.02f, 0.01f, 0.01f, 0.01f]));
+        var heibanResolved = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), heibanPredictor)
+            .Resolve([prefix, heibanTail, wa]);
+        Assert.Equal(0, heibanResolved[0].PhrasePitch!.PhraseAccentPosition);
+        Assert.Equal(0, heibanResolved[1].PhrasePitch!.PhraseAccentPosition);
+        Assert.True(heibanResolved[2].PhrasePitch!.EndsHeibanPhrase);
+
+        // 3-word nominal chain: 甲(1, C1) + 乙(2, C2 -> 1+1=2) + 丙(2, C1[1] -> 3+1=4) + は.
+        var a = Word(
+            [new Token("甲", "甲", "甲", "ア", "ア", "ア", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C1", "*")],
+            0);
+        var b = Word(
+            [new Token("乙", "乙", "乙", "イイ", "イイ", "イイ", new("名詞", "普通名詞", "一般", ""), "*", "*", "0", 1, "C2", "*")],
+            1);
+        var c = Word(
+            [new Token("丙", "丙", "丙", "ウウ", "ウウ", "ウウ", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 2, "C1", "*")],
+            2);
+        var waChain = Word(
+            [new Token("は", "は", "は", "ワ", "ハ", "ワ", new("助詞", "係助詞", "", ""), "*", "*", "*", 3, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*")],
+            3);
+        var chainPredictor = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: _ => new NeuralSentencePrediction(
+                [0, 1, 1, 2, 2, 3],
+                [],
+                [1.0f, 0.02f, 0.01f, 0.02f, 0.01f, 0.01f]));
+        var chainResolved = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), chainPredictor)
+            .Resolve([a, b, c, waChain]);
+        Assert.All(chainResolved, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(4, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(6, w.PhrasePitch.PhraseMoraCount);
+        });
+
+        // Leftward prefix extension: ご(P2, 1) + 案内(あんない, [3] -> [4]) + 以後(いご, C1[1] -> 5+1=6) + は.
+        var go = Word(
+            [new Token("ご", "御", "御", "ゴ", "ゴ", "ゴ", new("接頭辞", "", "", ""), "*", "*", "*", 0, "P2", "*")],
+            0);
+        var annai = Word(
+            [new Token("案内", "案内", "案内", "アンナイ", "アンナイ", "アンナイ", new("名詞", "普通名詞", "サ変可能", ""), "*", "*", "3", 1, "C2", "*")],
+            1);
+        var igoExt = Word(
+            [new Token("以後", "以後", "以後", "イゴ", "イゴ", "イゴ", new("名詞", "普通名詞", "副詞可能", ""), "*", "*", "1", 3, "C1", "*")],
+            2);
+        var waExt = Word(
+            [new Token("は", "は", "は", "ワ", "ハ", "ワ", new("助詞", "係助詞", "", ""), "*", "*", "*", 5, "動詞%F2@0,名詞%F1,形容詞%F2@-1", "*")],
+            3);
+        var extPredictor = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: _ => new NeuralSentencePrediction(
+                [0, 1, 1, 1, 1, 2, 2, 3],
+                [],
+                [1.0f, 0.01f, 0.01f, 0.01f, 0.01f, 0.02f, 0.01f, 0.01f]));
+        var extResolved = new WordPitchResolver(new StubPitchDictionary([]), new EmptyWordPitchLookup(), extPredictor)
+            .Resolve([go, annai, igoExt, waExt]);
+        Assert.All(extResolved, w =>
+        {
+            Assert.NotNull(w.PhrasePitch);
+            Assert.Equal(6, w.PhrasePitch!.PhraseAccentPosition);
+            Assert.Equal(8, w.PhrasePitch.PhraseMoraCount);
+        });
+    }
+
+    [Fact]
+    public void Nominal_merge_fails_closed_for_gaps_overrides_digits_multitoken_amod_and_bad_boundary_probs()
+    {
+        var baseGoji = Word(
+            [new Token("五時", "五時", "五時", "ゴジ", "ゴジ", "ゴジ", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 0, "C3", "*")],
+            0);
+        var baseIgo = Word(
+            [new Token("以後", "以後", "以後", "イゴ", "イゴ", "イゴ", new("名詞", "普通名詞", "副詞可能", ""), "*", "*", "1", 2, "C1", "*")],
+            1);
+        var alwaysMerge = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: tokens =>
+            {
+                var moraCount = tokens.Sum(t => string.IsNullOrEmpty(t.Reading) ? 0 : PitchAccent.SplitMorae(Kana.ToHiragana(t.Reading)).Count);
+                var indices = new List<int>();
+                for (var i = 0; i < tokens.Count; i++)
+                {
+                    var len = string.IsNullOrEmpty(tokens[i].Reading) ? 0 : PitchAccent.SplitMorae(Kana.ToHiragana(tokens[i].Reading)).Count;
+                    for (var m = 0; m < len; m++)
+                        indices.Add(i);
+                }
+                return new NeuralSentencePrediction(indices, [], Enumerable.Repeat(0.01f, moraCount).ToArray());
+            });
+        var emptyDict = new StubPitchDictionary([]);
+        var emptyLookup = new EmptyWordPitchLookup();
+
+        // Non-contiguous offset gap (simulates punctuation between 五時 and 以後).
+        var gappedIgo = Word(
+            [new Token("以後", "以後", "以後", "イゴ", "イゴ", "イゴ", new("名詞", "普通名詞", "副詞可能", ""), "*", "*", "1", 3, "C1", "*")],
+            1);
+        Assert.Null(new WordPitchResolver(emptyDict, emptyLookup, alwaysMerge).Resolve([baseGoji, gappedIgo])[0].PhrasePitch);
+
+        // Hard prev_gap clamped to 1.0f prevents merge.
+        var hardGapPredictor = new StubNeuralPredictor(
+            isAvailable: true,
+            phraseThreshold: 0.94f,
+            compoundThreshold: 0.90f,
+            sentenceHandler: _ => new NeuralSentencePrediction([0, 0, 1, 1], [], [1.0f, 0.01f, 1.0f, 0.01f]));
+        Assert.Null(new WordPitchResolver(emptyDict, emptyLookup, hardGapPredictor).Resolve([baseGoji, baseIgo])[0].PhrasePitch);
+
+        // Overridden reading on either side is skipped (including dictionary-backed overrides on non-empty source tokens).
+        var dictForGoji = new StubPitchDictionary(new() { [("五時", "ごじ")] = [1] });
+        Assert.Null(new WordPitchResolver(emptyDict, emptyLookup, alwaysMerge)
+            .Resolve([baseGoji.WithOverriddenReading("ごじ"), baseIgo])[0].PhrasePitch);
+        Assert.Null(new WordPitchResolver(dictForGoji, emptyLookup, alwaysMerge)
+            .Resolve([baseGoji.WithOverriddenReading("ごじ"), baseIgo])[0].PhrasePitch);
+        Assert.Null(new WordPitchResolver(emptyDict, emptyLookup, alwaysMerge)
+            .Resolve([baseGoji, baseIgo.WithOverriddenReading("いご")])[0].PhrasePitch);
+
+        // Bare unknown digit (empty reading) + unit noun is skipped.
+        var bareDigit = Word(
+            [new Token("１０", "１０", "１０", "", "", "", new("名詞", "数詞", "", ""), "*", "*", "*", 0, "", "*", isUnknown: true)],
+            0);
+        var cm = Word(
+            [new Token("ｃｍ", "ｃｍ", "ｃｍ", "センチメートル", "センチメートル", "センチメートル", new("名詞", "普通名詞", "助数詞可能", ""), "*", "*", "4", 2, "C1", "*")],
+            1);
+        Assert.Null(new WordPitchResolver(emptyDict, emptyLookup, alwaysMerge).Resolve([bareDigit, cm])[1].PhrasePitch);
+
+        // Multi-token next span is skipped.
+        var multiNext = new GroupedWord(
+            new LookupSpan(
+                [
+                    new Token("以", "以", "以", "イ", "イ", "イ", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 2, "C1", "*"),
+                    new Token("後", "後", "後", "ゴ", "ゴ", "ゴ", new("名詞", "普通名詞", "一般", ""), "*", "*", "1", 3, "C1", "*"),
+                ],
+                "以後",
+                []),
+            new ScreenRect(40, 0, 40, 20)).WithSegment("s0-0", 1);
+        Assert.Null(new WordPitchResolver(emptyDict, emptyLookup, alwaysMerge).Resolve([baseGoji, multiNext])[0].PhrasePitch);
+
+        // Non-empty AModType on next token is skipped.
+        var modifiedNext = Word(
+            [new Token("以後", "以後", "以後", "イゴ", "イゴ", "イゴ", new("名詞", "普通名詞", "副詞可能", ""), "*", "*", "1", 2, "C1", "M1@1")],
+            1);
+        Assert.Null(new WordPitchResolver(emptyDict, emptyLookup, alwaysMerge).Resolve([baseGoji, modifiedNext])[0].PhrasePitch);
+
+        // Null / mismatched-length / NaN boundary probabilities all fail closed.
+        foreach (var badProbs in new IReadOnlyList<float>?[] { null, [1.0f, 0.01f], [1.0f, 0.01f, float.NaN, 0.01f] })
+        {
+            var badPredictor = new StubNeuralPredictor(
+                isAvailable: true,
+                phraseThreshold: 0.94f,
+                compoundThreshold: 0.90f,
+                sentenceHandler: _ => new NeuralSentencePrediction([0, 0, 1, 1], [], badProbs));
+            var result = new WordPitchResolver(emptyDict, emptyLookup, badPredictor).Resolve([baseGoji, baseIgo]);
+            Assert.Null(result[0].PhrasePitch);
+            Assert.Null(result[1].PhrasePitch);
+        }
+    }
+
     private static GroupedWord Word(IReadOnlyList<Token> tokens, int spanIndex, string segmentId = "s0-0")
         => new GroupedWord(
             new LookupSpan(tokens, string.Concat(tokens.Select(t => t.Surface)), []),

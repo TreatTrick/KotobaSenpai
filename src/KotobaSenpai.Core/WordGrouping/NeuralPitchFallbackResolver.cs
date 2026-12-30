@@ -65,17 +65,11 @@ internal static class NeuralPitchFallbackResolver
         int segEnd,
         INeuralPitchPredictor predictor)
     {
-        var anyUnresolved = false;
-        for (var i = segStart; i < segEnd; i++)
-        {
-            if (HasUnresolvedPitch(words[i]))
-            {
-                anyUnresolved = true;
-                break;
-            }
-        }
-        // Zero-overhead fast path: skip ONNX inference completely when Layers 1-4 cover every word.
-        if (!anyUnresolved)
+        var anyUnresolved = HasAnyUnresolved(words, segStart, segEnd);
+        var anyNominalMergeCandidate = HasAnyNominalMergeCandidate(words, segStart, segEnd);
+        // Zero-overhead fast path: skip ONNX inference completely when Layers 1-4 cover every word
+        // and there is no contiguous nominal + common-noun (C1/C2) merge candidate.
+        if (!anyUnresolved && !anyNominalMergeCandidate)
             return;
 
         var segmentCount = segEnd - segStart;
@@ -92,11 +86,31 @@ internal static class NeuralPitchFallbackResolver
         if (segmentTokens.Count == 0)
             return;
 
+        // Run sentence-level neural inference at most once per segment and reuse it for both Step A and Step B.
         var prediction = predictor.PredictSentence(segmentTokens);
-        if (prediction is null || prediction.Phrases.Count == 0 || prediction.MoraTokenIndices.Count == 0)
+        if (prediction is null || prediction.MoraTokenIndices.Count == 0)
             return;
 
         var wordSpans = BuildWordMoraSpans(words, segStart, segmentCount, tokenWordIndex, prediction.MoraTokenIndices);
+
+        // Step A: high-confidence neural-boundary-gated UniDic C1/C2 nominal compound phrase merging.
+        if (anyNominalMergeCandidate
+            && prediction.BoundaryProbabilities is { } boundaryProbs
+            && boundaryProbs.Count == prediction.MoraTokenIndices.Count)
+        {
+            ApplyNominalCompoundMerges(
+                words,
+                segStart,
+                segmentCount,
+                wordSpans,
+                boundaryProbs,
+                predictor.NominalCompoundMergeConfidenceThreshold);
+        }
+
+        // Step B: existing Layer 5 unresolved-word sentence fallback, reusing the same prediction and wordSpans.
+        if (prediction.Phrases.Count == 0 || !HasAnyUnresolved(words, segStart, segEnd))
+            return;
+
         foreach (var phrase in prediction.Phrases)
         {
             if (!float.IsFinite(phrase.Confidence)
@@ -159,6 +173,273 @@ internal static class NeuralPitchFallbackResolver
                 moraOffset += span.MoraCount;
             }
         }
+    }
+
+    private static bool HasAnyUnresolved(GroupedWord[] words, int segStart, int segEnd)
+    {
+        for (var i = segStart; i < segEnd; i++)
+        {
+            if (HasUnresolvedPitch(words[i]))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool HasAnyNominalMergeCandidate(GroupedWord[] words, int segStart, int segEnd)
+    {
+        for (var i = segStart; i + 1 < segEnd; i++)
+        {
+            if (CanMergeNominalStep(words[i], words[i + 1], out _, out _, out _, out _, out _))
+                return true;
+        }
+        return false;
+    }
+
+    private static void ApplyNominalCompoundMerges(
+        GroupedWord[] words,
+        int segStart,
+        int segmentCount,
+        WordMoraSpan[] wordSpans,
+        IReadOnlyList<float> boundaryProbs,
+        float mergeThreshold)
+    {
+        if (!float.IsFinite(mergeThreshold) || mergeThreshold <= 0f || mergeThreshold > 1f)
+            return;
+
+        for (var localIdx = 0; localIdx + 1 < segmentCount;)
+        {
+            if (!CanMergeNominalStep(
+                    words[segStart + localIdx],
+                    words[segStart + localIdx + 1],
+                    out _,
+                    out _,
+                    out var firstNextReading,
+                    out var firstNextMorae,
+                    out var firstNextAccent)
+                || !PassesNeuralMergeThreshold(wordSpans, localIdx, localIdx + 1, boundaryProbs, mergeThreshold))
+            {
+                localIdx++;
+                continue;
+            }
+
+            // Expand leftward to include any existing contiguous phrase prefix ending at localIdx (e.g. ご + 案内 + 以後).
+            var chainStartLocal = localIdx;
+            if (words[segStart + localIdx].PhrasePitch is not null)
+            {
+                while (chainStartLocal > 0
+                    && AccentualPhrasePitchResolver.AreContiguousPhraseSlices(
+                        words[segStart + chainStartLocal - 1],
+                        words[segStart + chainStartLocal]))
+                {
+                    chainStartLocal--;
+                }
+            }
+
+            var groupMorae = new List<string>();
+            var groupSlices = new List<(string Reading, int MoraCount)>();
+            var prefixValid = true;
+            for (var p = chainStartLocal; p <= localIdx; p++)
+            {
+                var prefixWord = words[segStart + p];
+                if (IsDisallowedOverrideForNominalPrefix(prefixWord)
+                    || prefixWord.PhraseSegments.Count > 0
+                    || !TryResolveWordHiraganaReading(prefixWord, out var prefixReading, out var prefixMorae))
+                {
+                    prefixValid = false;
+                    break;
+                }
+                groupMorae.AddRange(prefixMorae);
+                groupSlices.Add((prefixReading, prefixMorae.Count));
+            }
+            if (!prefixValid)
+            {
+                localIdx++;
+                continue;
+            }
+
+            var firstNextToken = words[segStart + localIdx + 1].SourceTokens[0];
+            if (!MorphologicalPitchRules.TryApplyNominalC1OrC2Rule(
+                    firstNextToken.AConType,
+                    groupMorae.Count,
+                    firstNextAccent,
+                    firstNextMorae.Count,
+                    out var chainAccent))
+            {
+                localIdx++;
+                continue;
+            }
+
+            groupMorae.AddRange(firstNextMorae);
+            groupSlices.Add((firstNextReading, firstNextMorae.Count));
+            var chainEndLocal = localIdx + 1;
+
+            // Extend the nominal chain rightward across any further contiguous C1/C2 common nouns that pass the boundary gate.
+            while (chainEndLocal + 1 < segmentCount
+                && CanMergeNominalStep(
+                    words[segStart + chainEndLocal],
+                    words[segStart + chainEndLocal + 1],
+                    out _,
+                    out _,
+                    out var nextReading,
+                    out var nextMorae,
+                    out var nextAccent)
+                && PassesNeuralMergeThreshold(wordSpans, chainEndLocal, chainEndLocal + 1, boundaryProbs, mergeThreshold)
+                && MorphologicalPitchRules.TryApplyNominalC1OrC2Rule(
+                    words[segStart + chainEndLocal + 1].SourceTokens[0].AConType,
+                    groupMorae.Count,
+                    nextAccent,
+                    nextMorae.Count,
+                    out var nextChainAccent))
+            {
+                groupMorae.AddRange(nextMorae);
+                groupSlices.Add((nextReading, nextMorae.Count));
+                chainAccent = nextChainAccent;
+                chainEndLocal++;
+            }
+
+            var groupCategory = MorphologicalPitchRules.MapHostCategory(words[segStart + chainEndLocal].SourceTokens) ?? "名詞";
+            AccentualPhrasePitchResolver.ApplyResolvedPhraseGroup(
+                words,
+                segStart + chainStartLocal,
+                segStart + chainEndLocal,
+                groupMorae,
+                chainAccent,
+                groupCategory,
+                groupSlices);
+
+            localIdx = chainEndLocal + 1;
+        }
+    }
+
+    private static bool PassesNeuralMergeThreshold(
+        WordMoraSpan[] wordSpans,
+        int prevLocalIdx,
+        int nextLocalIdx,
+        IReadOnlyList<float> boundaryProbs,
+        float mergeThreshold)
+    {
+        if (wordSpans[prevLocalIdx].MoraCount <= 0 || wordSpans[nextLocalIdx].MoraCount <= 0)
+            return false;
+
+        var nextStartMora = wordSpans[nextLocalIdx].StartMora;
+        if (nextStartMora <= 0 || nextStartMora >= boundaryProbs.Count)
+            return false;
+
+        var pBoundary = boundaryProbs[nextStartMora];
+        return float.IsFinite(pBoundary) && (1.0f - pBoundary) >= mergeThreshold;
+    }
+
+    private static bool CanMergeNominalStep(
+        GroupedWord prevWord,
+        GroupedWord nextWord,
+        out string prevReading,
+        out IReadOnlyList<string> prevMorae,
+        out string nextReading,
+        out IReadOnlyList<string> nextMorae,
+        out int? nextAccent)
+    {
+        prevReading = string.Empty;
+        prevMorae = [];
+        nextReading = string.Empty;
+        nextMorae = [];
+        nextAccent = null;
+
+        if (prevWord.SourceTokens.Count == 0
+            || nextWord.SourceTokens.Count != 1
+            || IsDisallowedOverrideForNominalPrefix(prevWord)
+            || nextWord.HasOverriddenReading
+            || prevWord.PhraseSegments.Count > 0
+            || nextWord.PhraseSegments.Count > 0)
+        {
+            return false;
+        }
+
+        if (!string.Equals(prevWord.SegmentId, nextWord.SegmentId, StringComparison.Ordinal))
+            return false;
+
+        var prevLast = prevWord.SourceTokens[^1];
+        var nextToken = nextWord.SourceTokens[0];
+        if (prevLast.StartOffset + prevLast.Surface.Length != nextToken.StartOffset)
+            return false;
+
+        if (AccentualPhrasePitchResolver.AreContiguousPhraseSlices(prevWord, nextWord))
+            return false;
+
+        if (!IsNominalHostTail(prevLast))
+            return false;
+
+        if (nextToken.PartsOfSpeech.Pos1 != "名詞"
+            || nextToken.PartsOfSpeech.Pos2 != "普通名詞"
+            || nextToken.AConType?.Trim() is not ("C1" or "C2"))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(nextToken.AModType) && nextToken.AModType.Trim() != "*")
+            return false;
+
+        // Do not splice into the middle or tail of an already-established phrase.
+        if (nextWord.PhrasePitch is { PhraseMoraOffset: > 0 })
+            return false;
+
+        if (!TryResolveWordHiraganaReading(prevWord, out prevReading, out prevMorae)
+            || !TryResolveWordHiraganaReading(nextWord, out nextReading, out nextMorae))
+        {
+            return false;
+        }
+
+        nextAccent = nextWord.SpanPitch is { Positions.Count: > 0 } spanPitch
+            ? spanPitch.Positions[0]
+            : nextToken.PitchAccentPosition;
+
+        return MorphologicalPitchRules.TryApplyNominalC1OrC2Rule(
+            nextToken.AConType,
+            prevMorae.Count,
+            nextAccent,
+            nextMorae.Count,
+            out _);
+    }
+
+    private static bool IsDisallowedOverrideForNominalPrefix(GroupedWord word)
+        => word.HasOverriddenReading
+            && !(word.SpanPitch is { Positions.Count: > 0, Source: SpanPitchSource.CounterRule or SpanPitchSource.Dictionary }
+                && word.SourceTokens.Any(token => string.IsNullOrEmpty(token.Reading)));
+
+    private static bool IsNominalHostTail(Token token)
+        => token.PartsOfSpeech.Pos1 is "名詞" or "代名詞"
+            || (token.PartsOfSpeech.Pos1 == "接尾辞" && token.PartsOfSpeech.Pos2 == "名詞的");
+
+    private static bool TryResolveWordHiraganaReading(
+        GroupedWord word,
+        out string reading,
+        out IReadOnlyList<string> morae)
+    {
+        var hira = Kana.ToHiragana(word.Reading);
+        if (JapaneseText.IsHiraganaReading(hira))
+        {
+            var split = PitchAccent.SplitMorae(hira);
+            if (split.Count > 0)
+            {
+                reading = hira;
+                morae = split;
+                return true;
+            }
+        }
+
+        if (TryBuildEffectiveReading(word.SourceTokens, requireAllTokens: true, out var fallbackReading, out _))
+        {
+            var split = PitchAccent.SplitMorae(fallbackReading);
+            if (split.Count > 0)
+            {
+                reading = fallbackReading;
+                morae = split;
+                return true;
+            }
+        }
+
+        reading = string.Empty;
+        morae = [];
+        return false;
     }
 
     private readonly record struct WordMoraSpan(int StartMora, int MoraCount, string EffectiveReading, bool IsAligned);

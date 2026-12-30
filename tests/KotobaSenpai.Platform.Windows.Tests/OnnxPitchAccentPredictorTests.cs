@@ -87,8 +87,17 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
                 maxLogitDiff = Math.Max(maxLogitDiff, Math.Abs(nucleusLogits[t] - expectedN[t].GetSingle()));
             }
 
-            var decoded = OnnxPitchDecoder.DecodeAccentPhrases(
+            var (decoded, boundaryProbs) = OnnxPitchDecoder.DecodeSentence(
                 boundaryLogits, nucleusLogits, encoded.PrevGaps, bTemp, nTemp, bThresh);
+            Assert.Equal(encoded.SequenceLength, boundaryProbs.Length);
+            var invTb = 1.0 / Math.Max(bTemp, 1e-4);
+            for (var t = 0; t < encoded.SequenceLength; t++)
+            {
+                var expectedProb = encoded.PrevGaps[t] ? 1.0f : (float)OnnxPitchDecoder.Sigmoid(boundaryLogits[t] * invTb);
+                Assert.True(
+                    Math.Abs(expectedProb - boundaryProbs[t]) < 1e-6f,
+                    $"boundaryProb mismatch on '{text}' at mora {t}: expected {expectedProb:E3}, got {boundaryProbs[t]:E3}.");
+            }
             var expectedPhrases = fixture.GetProperty("decoded_phrases");
             Assert.Equal(expectedPhrases.GetArrayLength(), decoded.Count);
             for (var i = 0; i < decoded.Count; i++)
@@ -344,6 +353,16 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
             var w4 = resolverL4.Resolve(words);
             var w5 = resolverL5.Resolve(words);
             AssertNoDeterministicOverwrite(sentence, w4, w5);
+            if (sentence == "ドライバーズシートに座る。")
+            {
+                var sheet = w5.First(w => w.Surface == "シート");
+                Assert.Equal(7, sheet.PhrasePitch!.PhraseAccentPosition);
+            }
+            if (sentence == "スマートフォンゲームを遊ぶ。")
+            {
+                var game = w5.First(w => w.Surface == "ゲーム");
+                Assert.Equal(7, game.PhrasePitch!.PhraseAccentPosition);
+            }
             for (var i = 0; i < w5.Count; i++)
             {
                 if (w5[i].SpanPitch?.Source == SpanPitchSource.NeuralFallback)
@@ -432,6 +451,11 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
         using var tokenizer = new UniDicTokenizer(logger, unidic);
         using var predictor = OnnxPitchAccentPredictor.CreateOrDisabled(logger, modelDir);
         Assert.True(predictor.IsAvailable);
+
+        var predSentence = predictor.PredictSentence(tokenizer.Tokenize("五時以後は出入り禁止だ。"));
+        Assert.NotNull(predSentence);
+        Assert.NotNull(predSentence.BoundaryProbabilities);
+        Assert.Equal(predSentence.MoraTokenIndices.Count, predSentence.BoundaryProbabilities.Count);
 
         foreach (var (compound, expectedAccent) in new[]
         {
@@ -526,8 +550,45 @@ public sealed class OnnxPitchAccentPredictorTests(ITestOutputHelper output)
             if (l4[i].SpanPitch is not null)
                 AssertSpanPitchEqual(l4[i].SpanPitch, l5[i].SpanPitch, sentence, l4[i].Surface);
             if (l4[i].PhrasePitch is not null)
-                AssertPhrasePitchEqual(l4[i].PhrasePitch, l5[i].PhrasePitch, sentence, l4[i].Surface);
+                AssertPhrasePitchPreservedOrLeftExtended(l4, l5, i, sentence);
         }
+    }
+
+    private static void AssertPhrasePitchPreservedOrLeftExtended(
+        IReadOnlyList<GroupedWord> l4,
+        IReadOnlyList<GroupedWord> l5,
+        int index,
+        string sentence)
+    {
+        var expected = l4[index].PhrasePitch!;
+        var actual = l5[index].PhrasePitch;
+        if (actual is not null
+            && expected.Reading == actual.Reading
+            && expected.PhraseAccentPosition == actual.PhraseAccentPosition
+            && expected.PhraseMoraOffset == actual.PhraseMoraOffset
+            && expected.PhraseMoraCount == actual.PhraseMoraCount
+            && expected.HighMorae.SequenceEqual(actual.HighMorae))
+        {
+            return;
+        }
+
+        // Allow only strict leftward nominal-compound extension where the word's own reading stays identical
+        // and the preceding word now belongs to the same contiguous phrase.
+        var addedPrefix = actual is null ? 0 : actual.PhraseMoraCount - expected.PhraseMoraCount;
+        var hasLeftNeighborInSamePhrase = actual is not null
+            && index > 0
+            && l5[index - 1].PhrasePitch is { } prevPitch
+            && prevPitch.PhraseAccentPosition == actual.PhraseAccentPosition
+            && prevPitch.PhraseMoraCount == actual.PhraseMoraCount
+            && prevPitch.PhraseMoraOffset + prevPitch.HighMorae.Count == actual.PhraseMoraOffset;
+
+        Assert.True(
+            actual is not null
+                && expected.Reading == actual.Reading
+                && addedPrefix > 0
+                && actual.PhraseMoraOffset == expected.PhraseMoraOffset + addedPrefix
+                && hasLeftNeighborInSamePhrase,
+            $"Layer 5 altered PhrasePitch on '{sentence}' word '{l4[index].Surface}'.");
     }
 
     private static void AssertSpanPitchEqual(SpanPitch? expected, SpanPitch? actual, string sentence, string surface)

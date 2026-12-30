@@ -20,6 +20,38 @@ internal static class MorphologicalPitchRules
 
     private enum PrefixKind { P1, P2, P6, P13, P14 }
 
+    /// <summary>
+    /// Applies UniDic nominal compound rule <c>C1</c> or <c>C2</c> to append a suffix noun onto an existing
+    /// nominal prefix mora count. Fails closed for missing metadata, invalid lengths, or other compound rules.
+    /// </summary>
+    internal static bool TryApplyNominalC1OrC2Rule(
+        string? rawAConType,
+        int prefixMoraCount,
+        int? suffixAccentPosition,
+        int suffixMoraCount,
+        out int combinedAccent)
+    {
+        combinedAccent = 0;
+        if (prefixMoraCount <= 0 || suffixMoraCount <= 0 || !HasValue(rawAConType))
+            return false;
+
+        switch (rawAConType!.Trim())
+        {
+            case "C1":
+                if (suffixAccentPosition is not int m2 || m2 < 0 || m2 > suffixMoraCount)
+                    return false;
+                combinedAccent = m2 == 0 ? 0 : prefixMoraCount + m2;
+                return true;
+
+            case "C2":
+                combinedAccent = prefixMoraCount + 1;
+                return combinedAccent <= prefixMoraCount + suffixMoraCount;
+
+            default:
+                return false;
+        }
+    }
+
     internal static int? ResolvePosition(IReadOnlyList<Token> tokens)
     {
         ArgumentNullException.ThrowIfNull(tokens);

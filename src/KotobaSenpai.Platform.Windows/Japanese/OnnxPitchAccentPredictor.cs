@@ -159,14 +159,14 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
         if (raw is not var (boundaryLogits, nucleusLogits))
             return null;
 
-        var phrases = OnnxPitchDecoder.DecodeAccentPhrases(
+        var (phrases, boundaryProbs) = OnnxPitchDecoder.DecodeSentence(
             boundaryLogits,
             nucleusLogits,
             encoded.PrevGaps,
             _boundaryTemperature,
             _nucleusTemperature,
             _boundaryThreshold);
-        return new NeuralSentencePrediction(encoded.MoraTokenIndices, phrases);
+        return new NeuralSentencePrediction(encoded.MoraTokenIndices, phrases, boundaryProbs);
     }
 
     public NeuralCompoundPrediction? PredictCompound(IReadOnlyList<Token> tokens)
