@@ -1,3 +1,4 @@
+using System.Globalization;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.Core.Speech;
 using KotobaSenpai.TestSupport;
@@ -46,8 +47,9 @@ public sealed class SpeechSettingsViewModelTests
         var prefs = new SpeechPreferences(settings);
         var synth = new StubSynthesizer { IsAvailable = false };
         var installer = new StubInstaller(synth);
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
         using var coordinator = new SpeechPlaybackCoordinator(synth, new StubPlayer(), prefs, ViewModelDependencies.Logger);
-        using var vm = new SpeechSettingsViewModel(prefs, coordinator, installer, ViewModelDependencies.Localizer(), ViewModelDependencies.UiThread(), ViewModelDependencies.Logger);
+        using var vm = new SpeechSettingsViewModel(prefs, coordinator, installer, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger);
 
         Assert.False(vm.IsVoicePackAvailable);
         Assert.True(vm.ShowInstallButton);
