@@ -57,25 +57,20 @@ public static class AnkiNotePayloadBuilder
             .ToArray());
         if (string.IsNullOrEmpty(sanitized))
             sanitized = "card";
-        return $"kotobasenpai_{sanitized}_{timestamp:yyyyMMdd_HHmmss_fff}.png";
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        return $"kotobasenpai_{sanitized}_{timestamp:yyyyMMdd_HHmmss_fff}_{suffix}.png";
     }
 
     private static void AppendField(IDictionary<string, string> fields, string fieldName, string value)
     {
         var key = fieldName.Trim();
-        if (string.IsNullOrEmpty(key))
+        if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(value))
             return;
 
         if (fields.TryGetValue(key, out var existing))
-        {
-            if (string.IsNullOrEmpty(value))
-                return;
             fields[key] = string.IsNullOrEmpty(existing) ? value : $"{existing}<br>{value}";
-        }
         else
-        {
             fields[key] = value;
-        }
     }
 
     private static string EscapeHtml(string? value)

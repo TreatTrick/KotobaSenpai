@@ -36,13 +36,19 @@ public static class AnkiConnectJsonProtocol
         });
 
     public static string BuildCanAddNotesRequest(IReadOnlyList<AnkiNotePayload> notes, string? apiKey = null)
+        => BuildNotesArrayRequest("canAddNotes", notes, apiKey);
+
+    public static string BuildCanAddNotesWithErrorDetailRequest(IReadOnlyList<AnkiNotePayload> notes, string? apiKey = null)
+        => BuildNotesArrayRequest("canAddNotesWithErrorDetail", notes, apiKey);
+
+    private static string BuildNotesArrayRequest(string action, IReadOnlyList<AnkiNotePayload> notes, string? apiKey)
     {
         ArgumentNullException.ThrowIfNull(notes);
         var array = new JsonArray();
         foreach (var note in notes)
             array.Add(ToNoteJson(note));
 
-        return BuildRequestJson("canAddNotes", apiKey, new JsonObject { ["notes"] = array });
+        return BuildRequestJson(action, apiKey, new JsonObject { ["notes"] = array });
     }
 
     public static string BuildAddNoteRequest(AnkiNotePayload note, string? apiKey = null)
@@ -55,7 +61,15 @@ public static class AnkiConnectJsonProtocol
         => ParseResponse(json, node =>
         {
             if (node is JsonValue value && value.TryGetValue<int>(out var version))
+            {
+                if (version < AnkiConnectConfiguration.ProtocolVersion)
+                {
+                    return AnkiConnectResult<int>.Failure(
+                        AnkiErrorCode.AddOnMissing,
+                        $"AnkiConnect v{AnkiConnectConfiguration.ProtocolVersion} or newer is required.");
+                }
                 return AnkiConnectResult<int>.Success(version);
+            }
             return AnkiConnectResult<int>.Failure(
                 AnkiErrorCode.AddOnMissing,
                 "Unexpected response from endpoint. Ensure AnkiConnect (2055492159) is installed.");
@@ -102,9 +116,52 @@ public static class AnkiConnectJsonProtocol
                 if (item is JsonValue val && val.TryGetValue<bool>(out var flag))
                     items.Add(flag);
                 else
-                    items.Add(false);
+                    return AnkiConnectResult<IReadOnlyList<bool>>.Failure(
+                        AnkiErrorCode.ApiError,
+                        "AnkiConnect returned a non-boolean entry in canAddNotes response.");
             }
             return AnkiConnectResult<IReadOnlyList<bool>>.Success(items);
+        });
+
+    public static AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>> ParseCanAddNotesDetailResponse(string json)
+        => ParseResponse(json, node =>
+        {
+            if (node is not JsonArray array)
+                return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(
+                    AnkiErrorCode.ApiError,
+                    "AnkiConnect returned an invalid canAddNotesWithErrorDetail response.");
+
+            var items = new List<CanAddNoteDetail>(array.Count);
+            foreach (var item in array)
+            {
+                if (item is not JsonObject obj
+                    || !obj.TryGetPropertyValue("canAdd", out var canAddNode)
+                    || canAddNode is not JsonValue canAddValue
+                    || !canAddValue.TryGetValue<bool>(out var canAdd))
+                {
+                    return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(
+                        AnkiErrorCode.ApiError,
+                        "AnkiConnect returned a malformed entry in canAddNotesWithErrorDetail response.");
+                }
+
+                string? error = null;
+                if (obj.TryGetPropertyValue("error", out var errorNode) && errorNode is not null)
+                {
+                    if (errorNode is JsonValue errorValue && errorValue.TryGetValue<string>(out var errorText))
+                    {
+                        error = errorText;
+                    }
+                    else
+                    {
+                        return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(
+                            AnkiErrorCode.ApiError,
+                            "AnkiConnect returned a non-string error entry in canAddNotesWithErrorDetail response.");
+                    }
+                }
+
+                items.Add(new CanAddNoteDetail(canAdd, error));
+            }
+            return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success(items);
         });
 
     public static AnkiConnectResult<long> ParseNoteIdResponse(string json)
@@ -161,10 +218,19 @@ public static class AnkiConnectJsonProtocol
                 AnkiErrorCode.AddOnMissing,
                 "Endpoint did not return an AnkiConnect response envelope. Ensure AnkiConnect (2055492159) is installed.");
 
-        if (root.TryGetPropertyValue("error", out var errorNode) && errorNode is JsonValue errorValue
-            && errorValue.TryGetValue<string>(out var errorText) && !string.IsNullOrWhiteSpace(errorText))
+        if (root.TryGetPropertyValue("error", out var errorNode) && errorNode is not null)
         {
-            return AnkiConnectResult<T>.Failure(ClassifyError(errorText), errorText);
+            if (errorNode is JsonValue errorValue && errorValue.TryGetValue<string>(out var errorText))
+            {
+                if (!string.IsNullOrWhiteSpace(errorText))
+                    return AnkiConnectResult<T>.Failure(ClassifyError(errorText), errorText);
+            }
+            else
+            {
+                return AnkiConnectResult<T>.Failure(
+                    AnkiErrorCode.ApiError,
+                    "AnkiConnect returned a non-string error value.");
+            }
         }
 
         root.TryGetPropertyValue("result", out var resultNode);

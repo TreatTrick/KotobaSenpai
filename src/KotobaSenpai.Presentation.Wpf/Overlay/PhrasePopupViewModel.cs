@@ -26,7 +26,7 @@ internal sealed class PhrasePopupViewModel
     public string AddToAnkiLabel => Localizer?.Get("Anki_AddButton") ?? "Add to Anki";
     public string AddToAnkiTooltip => IsAnkiEnabled
         ? Localizer?.Get("Anki_AddTooltip") ?? "Add this card to Anki"
-        : Localizer?.Get("Anki_DisabledTooltip") ?? "Enable AnkiConnect in Settings -> Anki to export cards.";
+        : Localizer?.Get("Anki_DisabledTooltip") ?? "Enable AnkiConnect in Settings → AnkiConnect to export cards.";
 
     public string OriginalText => Sentence?.SourceText ?? "";
     public string TranslationText => Sentence?.Translation ?? (Sentence is { Requested: false }
@@ -44,6 +44,7 @@ internal sealed class PhrasePopupViewModel
     public string PitchMarker { get; private init; } = "";
     public string Pos { get; private init; } = "";
     public string Pitch { get; private init; } = "";
+    public bool HasKnownPitch { get; private init; }
     public string Meaning { get; private init; } = "";
     public string Grammar { get; private init; } = "";
     public string NoMeaningHint { get; private init; } = "";
@@ -127,6 +128,7 @@ internal sealed class PhrasePopupViewModel
             PitchMarker = showAsComponentWords ? "" : entry.PitchMarker,
             Pos = showMeaning ? entry.Pos : "",
             Pitch = showAsComponentWords ? "" : entry.Pitch,
+            HasKnownPitch = !showAsComponentWords && entry.HasKnownPitch,
             Meaning = showMeaning ? word.Meaning : "",
             Grammar = showMeaning ? word.Grammar : "",
             MeaningLabel = localizer?.Get("Llm.WordMeaningLabel") ?? "Meaning",
@@ -157,6 +159,7 @@ internal sealed class PhrasePopupViewModel
             PitchMarker = PitchMarker,
             Pos = Pos,
             Pitch = Pitch,
+            HasKnownPitch = HasKnownPitch,
             Meaning = Meaning,
             Grammar = Grammar,
             NoMeaningHint = NoMeaningHint,
@@ -192,6 +195,7 @@ internal sealed class PhrasePopupViewModel
             PitchMarker = PitchMarker,
             Pos = Pos,
             Pitch = Pitch,
+            HasKnownPitch = HasKnownPitch,
             Meaning = Meaning,
             Grammar = Grammar,
             NoMeaningHint = NoMeaningHint,
@@ -204,7 +208,9 @@ internal sealed class PhrasePopupViewModel
 
     public AnkiCardDraft BuildAnkiCardDraft()
     {
-        var pitchValue = !string.IsNullOrWhiteSpace(Pitch) ? Pitch : PitchMarker;
+        var pitchValue = HasKnownPitch
+            ? (!string.IsNullOrWhiteSpace(Pitch) ? Pitch : PitchMarker)
+            : string.Empty;
         var explanationParts = new List<string>(2);
         if (!string.IsNullOrWhiteSpace(Meaning))
             explanationParts.Add(Meaning.Trim());
@@ -251,7 +257,8 @@ internal sealed class PhrasePopupViewModel
                 word.Meaning,
                 utterance,
                 canSpeak,
-                speakTooltip);
+                speakTooltip,
+                HasKnownPitch: false);
         }
 
         var markers = new List<string>(lexicalPitch.Entries.Count);
@@ -265,7 +272,8 @@ internal sealed class PhrasePopupViewModel
             contours.Add(string.Join(" / ", patterns.Select(ContourText)));
         }
 
-        var pitchText = contours.Count == 0
+        var hasKnownPitch = contours.Count > 0;
+        var pitchText = !hasKnownPitch
             ? localizer?.Get("Llm.WordPitchUnknown") ?? "pitch unknown"
             : $"{pitchLabel} {string.Join(" | ", contours)}";
         return new(
@@ -278,7 +286,8 @@ internal sealed class PhrasePopupViewModel
             word.Meaning,
             utterance,
             canSpeak,
-            speakTooltip);
+            speakTooltip,
+            hasKnownPitch);
     }
 
     private static PhrasePopupWordViewModel[] BuildCorrectedMemberWords(
@@ -314,7 +323,8 @@ internal sealed class PhrasePopupViewModel
                 "",
                 memberUtterance,
                 isSpeechAvailable && memberUtterance.HasContent,
-                speakTooltip));
+                speakTooltip,
+                HasKnownPitch: true));
         }
         return members.ToArray();
     }
@@ -342,7 +352,8 @@ internal sealed record PhrasePopupWordViewModel(
     string Meaning,
     SpeechUtterance? Utterance = null,
     bool CanSpeak = false,
-    string SpeakTooltip = "")
+    string SpeakTooltip = "",
+    bool HasKnownPitch = false)
 {
     public string Pronunciation => PhrasePopupViewModel.PronunciationText(Reading, Romanization);
 }

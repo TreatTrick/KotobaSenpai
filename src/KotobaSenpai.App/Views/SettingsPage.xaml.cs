@@ -78,14 +78,24 @@ public partial class SettingsPage : UserControl
 
     private void AnkiDownloadLink_OnRequestNavigate(object sender, RequestNavigateEventArgs e)
     {
+        e.Handled = true;
+        if (e.Uri is not { IsAbsoluteUri: true } uri
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.Equals(uri.Host, "apps.ankiweb.net", StringComparison.OrdinalIgnoreCase))
+        {
+            if (DataContext is SettingsPageViewModel vm)
+                vm.LogWarning("[ANKI] Blocked navigation to unexpected URI: {0}", e.Uri?.ToString() ?? "<null>");
+            return;
+        }
+
         try
         {
-            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-            e.Handled = true;
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            // Ignore shell launch failures when no default browser is registered.
+            if (DataContext is SettingsPageViewModel vm)
+                vm.LogWarning("[ANKI] Failed to open Anki download link: {0}", ex.Message);
         }
     }
 }

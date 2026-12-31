@@ -53,6 +53,9 @@ public enum AnkiExportStatus
     RequestFailed,
 }
 
+/// <summary>Outcome of a single note eligibility check from AnkiConnect.</summary>
+public sealed record CanAddNoteDetail(bool CanAdd, string? Error = null);
+
 /// <summary>User-facing result of an Add to Anki operation.</summary>
 public sealed record AnkiExportResult(
     AnkiExportStatus Status,

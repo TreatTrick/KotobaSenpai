@@ -286,6 +286,9 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     public void LogDiagnosticExportFailure(Exception exception)
         => _logger.LogError(exception, "Failed to export the diagnostic bundle.");
 
+    public void LogWarning(string message, params object[] args)
+        => _logger.LogWarning(message, args);
+
     partial void OnSelectedThemeChanged(AppThemeMode value) => ThemePreferences.Save(_settings, value);
 
     private static double NormalizeFontScale(double value)

@@ -29,9 +29,10 @@ public sealed class LatestFrameAnkiScreenshotProvider : IAnkiScreenshotProvider
         try
         {
             var frame = snapshot.Frame;
-            using var bitmap = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppArgb);
+            // Use Format32bppRgb so BGRA frames with A=0 export as opaque PNGs.
+            using var bitmap = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppRgb);
             var rect = new Rectangle(0, 0, frame.Width, frame.Height);
-            var bitmapData = bitmap.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+            var bitmapData = bitmap.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
             try
             {
                 var rowBytes = frame.Width * 4;

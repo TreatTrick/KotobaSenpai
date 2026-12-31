@@ -31,10 +31,11 @@ public sealed class AnkiConnectPreferences
     public void Save(AnkiConnectConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        configuration.Save(_settings);
-        var reloaded = AnkiConnectConfiguration.Read(_settings);
         lock (_gate)
-            _current = reloaded;
+        {
+            configuration.Save(_settings);
+            _current = AnkiConnectConfiguration.Read(_settings);
+        }
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

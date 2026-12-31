@@ -57,12 +57,23 @@ public sealed class AnkiExportCoordinator
 
         if (candidatePayload.Fields.Count > 0)
         {
-            var canAddResult = await _client.CanAddNotesAsync(endpoint, [candidatePayload], cancellationToken).ConfigureAwait(false);
+            var canAddResult = await _client
+                .CanAddNotesWithErrorDetailAsync(endpoint, [candidatePayload], cancellationToken)
+                .ConfigureAwait(false);
             if (!canAddResult.IsSuccess)
                 return MapFailure(canAddResult.ErrorCode, canAddResult.ErrorMessage);
 
-            if (canAddResult.Value is { Count: > 0 } flags && !flags[0])
-                return new AnkiExportResult(AnkiExportStatus.Duplicate);
+            if (canAddResult.Value is { Count: > 0 } details && !details[0].CanAdd)
+            {
+                var detailError = details[0].Error;
+                if (string.IsNullOrWhiteSpace(detailError))
+                    return new AnkiExportResult(AnkiExportStatus.Duplicate);
+
+                var classified = AnkiConnectJsonProtocol.ClassifyError(detailError);
+                return classified == AnkiErrorCode.ApiError
+                    ? new AnkiExportResult(AnkiExportStatus.RequestFailed, Detail: detailError)
+                    : MapFailure(classified, detailError);
+            }
         }
 
         string? storedFileName = null;
@@ -70,7 +81,10 @@ public sealed class AnkiExportCoordinator
             && !string.IsNullOrWhiteSpace(config.ScreenshotField)
             && _screenshotProvider is not null)
         {
-            var screenshot = _screenshotProvider.TryCaptureCurrentScreenshot(draft.Word);
+            // Offload PNG/base64 encoding from the caller (typically the UI thread).
+            var screenshot = await Task
+                .Run(() => _screenshotProvider.TryCaptureCurrentScreenshot(draft.Word), cancellationToken)
+                .ConfigureAwait(false);
             if (screenshot is not null && !string.IsNullOrWhiteSpace(screenshot.Base64Data))
             {
                 var storeResult = await _client

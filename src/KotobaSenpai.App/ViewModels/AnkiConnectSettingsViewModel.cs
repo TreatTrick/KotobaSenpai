@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KotobaSenpai.App.Resources;
@@ -9,7 +10,7 @@ using KotobaSenpai.Core.Threading;
 
 namespace KotobaSenpai.App.ViewModels;
 
-/// <summary>Owns Settings -> Anki state: connection settings, field mappings, setup guide actions, and deck/model discovery.</summary>
+/// <summary>Owns Settings → AnkiConnect state: connection settings, field mappings, setup guide actions, and deck/model discovery.</summary>
 public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDisposable
 {
     private readonly AnkiConnectPreferences _preferences;
@@ -38,7 +39,10 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
     private object[] _connectionStatusArgs = [];
     private string? _connectionHintKey;
     private string? _copyStatusKey;
+    private string? _saveErrorKey;
+    private readonly object _ctsGate = new();
     private CancellationTokenSource? _activeCts;
+    private CancellationTokenSource? _modelFieldsCts;
     private bool _disposed;
 
     public AnkiConnectSettingsViewModel(
@@ -113,9 +117,16 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         {
             if (SetProperty(ref _modelName, value))
             {
-                SaveCurrent();
-                if (!string.IsNullOrWhiteSpace(value) && IsConnected)
-                    _ = LoadModelFieldsAsync(value);
+                if (!SaveCurrent())
+                    return;
+                if (IsConnected)
+                {
+                    CancelModelFieldsLoad();
+                    if (!string.IsNullOrWhiteSpace(value) && Models.Contains(value))
+                        _ = LoadModelFieldsAsync(value);
+                    else
+                        ClearModelFields();
+                }
             }
         }
     }
@@ -229,6 +240,9 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
     public string CopyCodeStatus
         => _copyStatusKey is null ? string.Empty : _localizer.Get(_copyStatusKey);
 
+    public string SaveError
+        => _saveErrorKey is null ? string.Empty : _localizer.Get(_saveErrorKey);
+
     [RelayCommand]
     private void CopyAddOnCode()
     {
@@ -248,20 +262,21 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
     [RelayCommand]
     private async Task TestConnectionAsync()
     {
-        if (IsBusy)
+        if (IsBusy || _disposed)
             return;
 
         if (!AnkiConnectConfiguration.TryValidateEndpointUrl(EndpointUrl, out var normalizedUrl))
         {
             IsConnected = false;
+            ClearModelFields();
             SetStatus(ResourceKeys.Anki_Error_InvalidEndpoint, ResourceKeys.Anki_Hint_Endpoint);
             return;
         }
 
-        _activeCts?.Cancel();
-        _activeCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _activeCts = cts;
+        CancelModelFieldsLoad();
+        var cts = ReplaceActiveCts();
+        if (cts is null)
+            return;
         var token = cts.Token;
 
         IsBusy = true;
@@ -277,7 +292,20 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 {
                     if (_disposed) return;
                     IsConnected = false;
+                    ClearModelFields();
                     ApplyErrorStatus(versionResult.ErrorCode);
+                });
+                return;
+            }
+
+            if (versionResult.Value < AnkiConnectConfiguration.ProtocolVersion)
+            {
+                _uiThread.Post(() =>
+                {
+                    if (_disposed) return;
+                    IsConnected = false;
+                    ClearModelFields();
+                    ApplyErrorStatus(AnkiErrorCode.AddOnMissing);
                 });
                 return;
             }
@@ -289,6 +317,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 {
                     if (_disposed) return;
                     IsConnected = false;
+                    ClearModelFields();
                     ApplyErrorStatus(decksResult.ErrorCode);
                 });
                 return;
@@ -301,6 +330,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 {
                     if (_disposed) return;
                     IsConnected = false;
+                    ClearModelFields();
                     ApplyErrorStatus(modelsResult.ErrorCode);
                 });
                 return;
@@ -308,9 +338,12 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
 
             var decks = decksResult.Value ?? [];
             var models = modelsResult.Value ?? [];
-            var effectiveModel = !string.IsNullOrWhiteSpace(ModelName) && models.Contains(ModelName)
-                ? ModelName
-                : models.Count > 0 ? models[0] : string.Empty;
+            // Only auto-select the first entry when the user has not configured one.
+            var selectedDeck = string.IsNullOrWhiteSpace(DeckName) && decks.Count > 0 ? decks[0] : DeckName;
+            var selectedModel = string.IsNullOrWhiteSpace(ModelName) && models.Count > 0 ? models[0] : ModelName;
+            var effectiveModel = !string.IsNullOrWhiteSpace(selectedModel) && models.Contains(selectedModel)
+                ? selectedModel
+                : string.Empty;
 
             var fieldsResult = string.IsNullOrWhiteSpace(effectiveModel)
                 ? null
@@ -318,23 +351,36 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
 
             _uiThread.Post(() =>
             {
-                if (_disposed)
+                if (_disposed || !IsActiveCts(cts))
                     return;
 
-                ReplaceItems(Decks, decks);
-                ReplaceItems(Models, models);
-                EnsureSelectedValue(Decks, DeckName, value => DeckName = value);
-                // Set backing field directly before flipping IsConnected to avoid a duplicate field fetch.
-                if (SetProperty(ref _modelName, effectiveModel, nameof(ModelName)))
+                var decksChanged = ReplaceItems(Decks, decks);
+                var modelsChanged = ReplaceItems(Models, models);
+                if (SetProperty(ref _deckName, selectedDeck, nameof(DeckName)))
                     SaveCurrent();
+                else if (decksChanged)
+                    OnPropertyChanged(nameof(DeckName));
+
+                // Set backing field directly before flipping IsConnected to avoid a duplicate field fetch.
+                if (SetProperty(ref _modelName, selectedModel, nameof(ModelName)))
+                    SaveCurrent();
+                else if (modelsChanged)
+                    OnPropertyChanged(nameof(ModelName));
+
                 IsConnected = true;
 
                 if (fieldsResult is { IsSuccess: true } okFields)
                 {
                     var fields = okFields.Value ?? [];
-                    ReplaceItems(ModelFields, fields);
+                    var fieldsChanged = ReplaceItems(ModelFields, fields);
                     if (string.IsNullOrWhiteSpace(WordField) && fields.Count > 0)
                         WordField = fields[0];
+                    else if (fieldsChanged)
+                        NotifyFieldBindings();
+                }
+                else
+                {
+                    ClearModelFields();
                 }
 
                 SetStatus(ResourceKeys.Anki_Status_Connected, null, versionResult.Value);
@@ -349,19 +395,18 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
             _logger.LogWarning("[ANKI] Connection test failed: {0}", ex.Message);
             _uiThread.Post(() =>
             {
-                if (_disposed) return;
+                if (_disposed || !IsActiveCts(cts)) return;
                 IsConnected = false;
+                ClearModelFields();
                 SetStatus(ResourceKeys.Anki_Status_ConnectionFailed, ResourceKeys.Anki_Hint_NotRunning);
             });
         }
         finally
         {
-            if (ReferenceEquals(_activeCts, cts))
-                _activeCts = null;
-            cts.Dispose();
+            ReleaseActiveCts(cts);
             _uiThread.Post(() =>
             {
-                if (!_disposed)
+                if (!_disposed && !HasActiveCts())
                     IsBusy = false;
             });
         }
@@ -369,33 +414,142 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
 
     private async Task LoadModelFieldsAsync(string modelName)
     {
-        if (!AnkiConnectConfiguration.TryValidateEndpointUrl(EndpointUrl, out var normalizedUrl))
+        if (_disposed)
             return;
 
+        if (!AnkiConnectConfiguration.TryValidateEndpointUrl(EndpointUrl, out var normalizedUrl))
+        {
+            ClearModelFields();
+            return;
+        }
+
+        var cts = ReplaceModelFieldsCts();
+        if (cts is null)
+            return;
+        var token = cts.Token;
         var endpoint = new AnkiConnectEndpoint(normalizedUrl, ApiKey.Trim());
-        var token = _activeCts?.Token ?? CancellationToken.None;
-        AnkiConnectResult<IReadOnlyList<string>> fieldsResult;
+
         try
         {
-            fieldsResult = await _client.GetModelFieldNamesAsync(endpoint, modelName, token);
+            var fieldsResult = await _client.GetModelFieldNamesAsync(endpoint, modelName, token);
+            if (!IsCurrentModelFieldsLoad(cts, modelName))
+                return;
+
+            if (!fieldsResult.IsSuccess)
+            {
+                _uiThread.Post(() =>
+                {
+                    if (IsCurrentModelFieldsLoad(cts, modelName))
+                        ClearModelFields();
+                });
+                return;
+            }
+
+            _uiThread.Post(() =>
+            {
+                if (!IsCurrentModelFieldsLoad(cts, modelName))
+                    return;
+
+                var fields = fieldsResult.Value ?? [];
+                var fieldsChanged = ReplaceItems(ModelFields, fields);
+                if (string.IsNullOrWhiteSpace(WordField) && fields.Count > 0)
+                    WordField = fields[0];
+                else if (fieldsChanged)
+                    NotifyFieldBindings();
+            });
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            return;
+            // Superseded by another model selection, connection test, or disposal.
         }
-        if (!fieldsResult.IsSuccess)
-            return;
+        catch (Exception ex)
+        {
+            _logger.LogWarning("[ANKI] Failed to load fields for note type '{0}': {1}", modelName, ex.Message);
+            _uiThread.Post(() =>
+            {
+                if (IsCurrentModelFieldsLoad(cts, modelName))
+                    ClearModelFields();
+            });
+        }
+        finally
+        {
+            ReleaseModelFieldsCts(cts);
+        }
+    }
 
-        _uiThread.Post(() =>
+    private CancellationTokenSource? ReplaceActiveCts()
+    {
+        lock (_ctsGate)
         {
             if (_disposed)
-                return;
+                return null;
+            _activeCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _activeCts = cts;
+            return cts;
+        }
+    }
 
-            var fields = fieldsResult.Value ?? [];
-            ReplaceItems(ModelFields, fields);
-            if (string.IsNullOrWhiteSpace(WordField) && fields.Count > 0)
-                WordField = fields[0];
-        });
+    private bool IsActiveCts(CancellationTokenSource cts)
+    {
+        lock (_ctsGate)
+            return ReferenceEquals(_activeCts, cts);
+    }
+
+    private bool HasActiveCts()
+    {
+        lock (_ctsGate)
+            return _activeCts is not null;
+    }
+
+    private void ReleaseActiveCts(CancellationTokenSource cts)
+    {
+        lock (_ctsGate)
+        {
+            if (ReferenceEquals(_activeCts, cts))
+                _activeCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private CancellationTokenSource? ReplaceModelFieldsCts()
+    {
+        lock (_ctsGate)
+        {
+            if (_disposed)
+                return null;
+            _modelFieldsCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _modelFieldsCts = cts;
+            return cts;
+        }
+    }
+
+    private void CancelModelFieldsLoad()
+    {
+        lock (_ctsGate)
+        {
+            _modelFieldsCts?.Cancel();
+            _modelFieldsCts = null;
+        }
+    }
+
+    private bool IsCurrentModelFieldsLoad(CancellationTokenSource cts, string modelName)
+    {
+        if (_disposed || !string.Equals(_modelName, modelName, StringComparison.Ordinal))
+            return false;
+        lock (_ctsGate)
+            return ReferenceEquals(_modelFieldsCts, cts);
+    }
+
+    private void ReleaseModelFieldsCts(CancellationTokenSource cts)
+    {
+        lock (_ctsGate)
+        {
+            if (ReferenceEquals(_modelFieldsCts, cts))
+                _modelFieldsCts = null;
+            cts.Dispose();
+        }
     }
 
     private void ApplyErrorStatus(AnkiErrorCode errorCode)
@@ -445,42 +599,84 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         _tags = config.Tags;
     }
 
-    private void SaveCurrent()
+    private bool SaveCurrent()
     {
         if (_disposed)
-            return;
+            return false;
 
-        _preferences.Save(new AnkiConnectConfiguration
+        try
         {
-            Enabled = _enabled,
-            EndpointUrl = _endpointUrl,
-            ApiKey = _apiKey,
-            DeckName = _deckName,
-            ModelName = _modelName,
-            WordField = _wordField,
-            ReadingField = _readingField,
-            PitchField = _pitchField,
-            SentenceField = _sentenceField,
-            MeaningField = _meaningField,
-            ScreenshotField = _screenshotField,
-            IncludeScreenshot = _includeScreenshot,
-            Tags = _tags,
-        });
+            _preferences.Save(new AnkiConnectConfiguration
+            {
+                Enabled = _enabled,
+                EndpointUrl = _endpointUrl,
+                ApiKey = _apiKey,
+                DeckName = _deckName,
+                ModelName = _modelName,
+                WordField = _wordField,
+                ReadingField = _readingField,
+                PitchField = _pitchField,
+                SentenceField = _sentenceField,
+                MeaningField = _meaningField,
+                ScreenshotField = _screenshotField,
+                IncludeScreenshot = _includeScreenshot,
+                Tags = _tags,
+            });
+            if (_saveErrorKey is not null)
+            {
+                _saveErrorKey = null;
+                OnPropertyChanged(nameof(SaveError));
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("[ANKI] Failed to persist settings: {0}", ex.Message);
+            LoadFromPreferences(_preferences.Current);
+            NotifyPersistedProperties();
+            _saveErrorKey = ResourceKeys.Anki_Error_SaveFailed;
+            OnPropertyChanged(nameof(SaveError));
+            return false;
+        }
     }
 
-    private static void ReplaceItems(ObservableCollection<string> target, IReadOnlyList<string> source)
+    private void NotifyPersistedProperties()
     {
+        OnPropertyChanged(nameof(Enabled));
+        OnPropertyChanged(nameof(EndpointUrl));
+        OnPropertyChanged(nameof(ApiKey));
+        OnPropertyChanged(nameof(DeckName));
+        OnPropertyChanged(nameof(ModelName));
+        NotifyFieldBindings();
+        OnPropertyChanged(nameof(IncludeScreenshot));
+        OnPropertyChanged(nameof(Tags));
+    }
+
+    private void NotifyFieldBindings()
+    {
+        OnPropertyChanged(nameof(WordField));
+        OnPropertyChanged(nameof(ReadingField));
+        OnPropertyChanged(nameof(PitchField));
+        OnPropertyChanged(nameof(SentenceField));
+        OnPropertyChanged(nameof(MeaningField));
+        OnPropertyChanged(nameof(ScreenshotField));
+    }
+
+    private void ClearModelFields()
+    {
+        if (ReplaceItems(ModelFields, []))
+            NotifyFieldBindings();
+    }
+
+    private static bool ReplaceItems(ObservableCollection<string> target, IReadOnlyList<string> source)
+    {
+        if (target.SequenceEqual(source, StringComparer.Ordinal))
+            return false;
+
         target.Clear();
         foreach (var item in source)
             target.Add(item);
-    }
-
-    private static void EnsureSelectedValue(ObservableCollection<string> options, string current, Action<string> assign)
-    {
-        if (!string.IsNullOrWhiteSpace(current) && options.Contains(current))
-            return;
-        if (options.Count > 0)
-            assign(options[0]);
+        return true;
     }
 
     public void RefreshLanguage()
@@ -488,13 +684,20 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         OnPropertyChanged(nameof(ConnectionStatus));
         OnPropertyChanged(nameof(ConnectionHint));
         OnPropertyChanged(nameof(CopyCodeStatus));
+        OnPropertyChanged(nameof(SaveError));
     }
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
         _disposed = true;
-        _activeCts?.Cancel();
-        _activeCts?.Dispose();
-        _activeCts = null;
+        lock (_ctsGate)
+        {
+            _activeCts?.Cancel();
+            _activeCts = null;
+            _modelFieldsCts?.Cancel();
+            _modelFieldsCts = null;
+        }
     }
 }

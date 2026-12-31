@@ -1,0 +1,176 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using KotobaSenpai.App.Localization;
+using KotobaSenpai.App.Onboarding;
+using KotobaSenpai.App.Shortcuts;
+using KotobaSenpai.App.ViewModels;
+using KotobaSenpai.App.Views;
+using KotobaSenpai.Core.Anki;
+using KotobaSenpai.Core.Llm;
+using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Shortcuts;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
+
+namespace KotobaSenpai.App.Tests;
+
+[Collection("DesktopPresentation")]
+public sealed class AnkiSettingsPresentationTests
+{
+    [Fact]
+    public Task Anki_editable_comboboxes_update_immediately_survive_refresh_and_password_box_syncs_two_way()
+        => DesktopScenarioRunner.RunAsync("anki-settings");
+
+    internal static void CheckAnkiSettings(Application application)
+    {
+        var previousLocalization = application.Resources[LocalizationHost.ResourceKey];
+        var localizer = new ResourceManagerStringLocalizer();
+        localizer.ApplyCulture(new CultureInfo("en"));
+        using var localization = new LocalizationHost(localizer);
+        application.Resources[LocalizationHost.ResourceKey] = localization;
+
+        var settings = new DesktopPresentationFixture.MemorySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var client = new StubAnkiClient();
+        var language = new LanguageService(localizer, settings, applyGlobalCulture: _ => { });
+        var catalog = new DesktopPresentationFixture.EmptyCatalog();
+        using var llm = ViewModelDependencies.Llm(settings, catalog, localizer);
+        using var shortcuts = new ReadingShortcutCoordinator(settings, new PreviewShortcutRegistrar());
+        shortcuts.Start();
+        using var shortcutSettings = new ShortcutSettingsViewModel(shortcuts, localizer);
+        using var anki = new AnkiConnectSettingsViewModel(prefs, client, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
+            new OverlayAppearanceViewModel(settings, localizer),
+            new CaptureBorderPreferences(settings),
+            new SentenceTranslationPreferences(settings),
+            shortcuts: shortcutSettings,
+            speech: ViewModelDependencies.Speech(settings, localizer),
+            anki: anki,
+            diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(),
+            logger: ViewModelDependencies.Logger);
+
+        Window? preview = null;
+        try
+        {
+            ApplicationThemeManager.Apply(ApplicationTheme.Light, WindowBackdropType.Mica, true);
+            var page = new SettingsPage { DataContext = viewModel };
+            preview = new Window
+            {
+                Content = page,
+                Width = 1000,
+                Height = 800,
+                Left = -10000,
+                Top = -10000,
+                WindowStyle = WindowStyle.None,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+            };
+            preview.Show();
+            Pump();
+
+            anki.TestConnectionCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            Pump();
+
+            var deckCombo = Assert.IsType<ComboBox>(page.FindName("AnkiDeckComboBox"));
+            var modelCombo = Assert.IsType<ComboBox>(page.FindName("AnkiModelComboBox"));
+            var wordCombo = Assert.IsType<ComboBox>(page.FindName("AnkiWordFieldComboBox"));
+
+            // Dropdown selection updates VM immediately without requiring LostFocus.
+            deckCombo.SelectedItem = "Mining";
+            Pump();
+            Assert.Equal("Mining", anki.DeckName);
+            Assert.Equal("Mining", deckCombo.Text);
+
+            modelCombo.SelectedItem = "Kaishi";
+            Pump();
+            Assert.Equal("Kaishi", anki.ModelName);
+            Assert.Equal("Kaishi", modelCombo.Text);
+
+            // Re-running connection test with changed item lists must not leave bound ComboBox text blanked.
+            client.Decks = ["Archive", "Mining", "NewDeck"];
+            client.Models = ["ArchiveModel", "Kaishi"];
+            anki.TestConnectionCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            Pump();
+            Assert.Equal("Mining", anki.DeckName);
+            Assert.Equal("Mining", deckCombo.Text);
+            Assert.Equal("Kaishi", anki.ModelName);
+            Assert.Equal("Kaishi", modelCombo.Text);
+            Assert.Equal("Front", anki.WordField);
+            Assert.Equal("Front", wordCombo.Text);
+
+            // Verify ui:PasswordBox TwoWay binding stays synchronized including reveal toggle.
+            var passwordBox = Assert.IsType<Wpf.Ui.Controls.PasswordBox>(page.FindName("AnkiApiKeyPasswordBox"));
+            passwordBox.ApplyTemplate();
+            passwordBox.Password = "typed-secret";
+            Pump();
+            Assert.Equal("typed-secret", anki.ApiKey);
+
+            var revealButton = DesktopPresentationFixture.Descendants(passwordBox)
+                .OfType<System.Windows.Controls.Primitives.ButtonBase>()
+                .FirstOrDefault(b => b.Name == "RevealButton" || b.Name == "PART_RevealButton");
+            Assert.NotNull(revealButton);
+            revealButton!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump();
+            Assert.Equal("typed-secret", passwordBox.Password);
+            Assert.Equal("typed-secret", anki.ApiKey);
+
+            anki.ApiKey = "vm-updated-secret";
+            Pump();
+            Assert.Equal("vm-updated-secret", passwordBox.Password);
+
+            revealButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump();
+            Assert.Equal("vm-updated-secret", passwordBox.Password);
+            Assert.Equal("vm-updated-secret", anki.ApiKey);
+        }
+        finally
+        {
+            preview?.Close();
+            if (previousLocalization is null) application.Resources.Remove(LocalizationHost.ResourceKey);
+            else application.Resources[LocalizationHost.ResourceKey] = previousLocalization;
+        }
+    }
+
+    private static void Pump()
+        => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+    private sealed class StubAnkiClient : IAnkiConnectClient
+    {
+        public IReadOnlyList<string> Decks { get; set; } = ["Default", "Mining"];
+        public IReadOnlyList<string> Models { get; set; } = ["Basic", "Kaishi"];
+
+        public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<int>.Success(6));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetDeckNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(Decks));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(Models));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Front", "Back"]));
+
+        public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<string>.Success(filename));
+
+        public Task<AnkiConnectResult<IReadOnlyList<bool>>> CanAddNotesAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<bool>>.Success(notes.Select(_ => true).ToArray()));
+
+        public Task<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>> CanAddNotesWithErrorDetailAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success(notes.Select(_ => new CanAddNoteDetail(true)).ToArray()));
+
+        public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<long>.Success(1));
+    }
+
+    private sealed class PreviewShortcutRegistrar : IGlobalShortcutRegistrar
+    {
+        public event EventHandler<int>? Triggered { add { } remove { } }
+        public bool TryRegister(int registrationId, ShortcutGesture gesture, out int error) { error = 0; return true; }
+        public void Unregister(int registrationId) { }
+        public void Dispose() { }
+    }
+}

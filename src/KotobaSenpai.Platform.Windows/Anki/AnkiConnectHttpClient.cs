@@ -85,6 +85,33 @@ public sealed class AnkiConnectHttpClient : IAnkiConnectClient
             : AnkiConnectResult<IReadOnlyList<bool>>.Failure(response.ErrorCode, response.ErrorMessage!);
     }
 
+    public async Task<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>> CanAddNotesWithErrorDetailAsync(
+        AnkiConnectEndpoint endpoint,
+        IReadOnlyList<AnkiNotePayload> notes,
+        CancellationToken cancellationToken = default)
+    {
+        var requestJson = AnkiConnectJsonProtocol.BuildCanAddNotesWithErrorDetailRequest(notes, endpoint.ApiKey);
+        var response = await SendAsync(endpoint, requestJson, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccess)
+            return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(response.ErrorCode, response.ErrorMessage!);
+
+        var parsed = AnkiConnectJsonProtocol.ParseCanAddNotesDetailResponse(response.Value!);
+        if (!parsed.IsSuccess
+            && parsed.ErrorCode == AnkiErrorCode.AddOnMissing
+            && parsed.ErrorMessage?.Contains("unsupported action", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            // Fall back to legacy canAddNotes on older AnkiConnect versions.
+            var legacy = await CanAddNotesAsync(endpoint, notes, cancellationToken).ConfigureAwait(false);
+            if (!legacy.IsSuccess)
+                return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(legacy.ErrorCode, legacy.ErrorMessage!);
+
+            var mapped = legacy.Value!.Select(canAdd => new CanAddNoteDetail(canAdd, null)).ToArray();
+            return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success(mapped);
+        }
+
+        return parsed;
+    }
+
     public async Task<AnkiConnectResult<long>> AddNoteAsync(
         AnkiConnectEndpoint endpoint,
         AnkiNotePayload note,

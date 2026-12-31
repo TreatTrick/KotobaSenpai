@@ -338,6 +338,7 @@ public static class ResourceKeys
     public const string Anki_Status_InvalidDeckOrModel = nameof(Anki_Status_InvalidDeckOrModel);
     public const string Anki_Status_Failed = nameof(Anki_Status_Failed);
     public const string Anki_Error_InvalidEndpoint = nameof(Anki_Error_InvalidEndpoint);
+    public const string Anki_Error_SaveFailed = nameof(Anki_Error_SaveFailed);
     public const string Anki_Hint_NotRunning = nameof(Anki_Hint_NotRunning);
     public const string Anki_Hint_InstallAddOn = nameof(Anki_Hint_InstallAddOn);
     public const string Anki_Hint_ApiKey = nameof(Anki_Hint_ApiKey);

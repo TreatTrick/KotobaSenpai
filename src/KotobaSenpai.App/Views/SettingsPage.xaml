@@ -218,6 +218,10 @@
       <controls:SettingsCard x:Name="AnkiEnabledCard" Header="{loc:Loc Key=Anki_EnabledTitle}"
                              Description="{loc:Loc Key=Anki_EnabledDescription}"
                              Icon="{ui:SymbolIcon BookOpen24}">
+        <controls:SettingsCard.DescriptionContent>
+          <TextBlock x:Name="AnkiSaveErrorText" Text="{Binding Anki.SaveError}" Style="{StaticResource ModelStatus}"
+                     Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
+        </controls:SettingsCard.DescriptionContent>
         <ui:ToggleSwitch x:Name="AnkiEnabledSwitch" IsChecked="{Binding Anki.Enabled, Mode=TwoWay}"
                          Style="{StaticResource SettingsToggle}"
                          AutomationProperties.Name="{loc:Loc Key=Anki_EnabledTitle}"
@@ -287,7 +291,7 @@
                              Icon="{ui:SymbolIcon Folder24}">
         <ComboBox x:Name="AnkiDeckComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.Decks}"
-                  Text="{Binding Anki.DeckName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                  Text="{Binding Anki.DeckName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_DeckTitle}" />
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="AnkiModelCard" Header="{loc:Loc Key=Anki_ModelTitle}"
@@ -295,44 +299,44 @@
                              Icon="{ui:SymbolIcon Document24}">
         <ComboBox x:Name="AnkiModelComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.Models}"
-                  Text="{Binding Anki.ModelName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                  Text="{Binding Anki.ModelName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_ModelTitle}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_WordField}" Description="{loc:Loc Key=Anki_FieldMappingDescription}"
                              Icon="{ui:SymbolIcon TextCaseTitle24}">
         <ComboBox x:Name="AnkiWordFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
-                  Text="{Binding Anki.WordField, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                  Text="{Binding Anki.WordField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_WordField}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_ReadingField}" Icon="{ui:SymbolIcon TextFont24}">
         <ComboBox x:Name="AnkiReadingFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
-                  Text="{Binding Anki.ReadingField, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                  Text="{Binding Anki.ReadingField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_ReadingField}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_PitchField}" Icon="{ui:SymbolIcon Speaker224}">
         <ComboBox x:Name="AnkiPitchFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
-                  Text="{Binding Anki.PitchField, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                  Text="{Binding Anki.PitchField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_PitchField}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_SentenceField}" Icon="{ui:SymbolIcon TextAlignLeft24}">
         <ComboBox x:Name="AnkiSentenceFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
-                  Text="{Binding Anki.SentenceField, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                  Text="{Binding Anki.SentenceField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_SentenceField}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_MeaningField}" Icon="{ui:SymbolIcon Translate24}">
         <ComboBox x:Name="AnkiMeaningFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
-                  Text="{Binding Anki.MeaningField, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                  Text="{Binding Anki.MeaningField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_MeaningField}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_ScreenshotField}" Icon="{ui:SymbolIcon Image24}">
         <ComboBox x:Name="AnkiScreenshotFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
-                  Text="{Binding Anki.ScreenshotField, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                  Text="{Binding Anki.ScreenshotField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_ScreenshotField}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_IncludeScreenshotTitle}"

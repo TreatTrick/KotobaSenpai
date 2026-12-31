@@ -103,11 +103,11 @@ Both tools help you read Japanese visual novels, but they are built around diffe
 | **Homograph disambiguation** | ✅ Uses sentence context via AI to **accurately disambiguate homographs** (`人気` `にんき`/`ひとけ`, `生物` `せいぶつ`/`なまもの`, `下手`, `心中`, etc.) and refreshes pitch accents | ❌ Local tokenizers without contextual LLM correction struggle to disambiguate context-dependent homographs automatically |
 | **Meanings, grammar & languages** | ✅ Gives **one scene-fitting meaning** per word, highlights split `A ... B` grammar patterns, and works in **any AI-supported language** with zero dictionary hunting<br>❌ Does not support mounting custom offline MDX / Yomitan dictionary packs yet | ✅ Supports **mounting extensive offline MDX / Yomitan dictionaries** and online encyclopedias for multi-sense entries, synonyms, and example sentences<br>❌ No in-place split-grammar highlights or single concise contextual glosses |
 | **Offline use & running cost** | ❌ Local furigana, pitch, and dictionary lookup work offline, but contextual meanings, homograph correction, and translations require a BYOK AI API key (small ongoing token cost) | ✅ Includes many **free online and offline machine translators**, so full-game translation works without a paid LLM |
-| **Vertical text, TTS & Anki** | ❌ Currently focused on horizontal text, with **no built-in TTS voice output or Anki card export** | ✅ Mature support for **vertical OCR, offline/online TTS playback, and one-click AnkiConnect card creation** |
+| **Vertical text, TTS & Anki** | ✅ Includes offline **VOICEVOX Nemo TTS** (pitch-accent-aware) and **AnkiConnect** one-click card export<br>❌ Currently focused on horizontal text | ✅ Mature support for **vertical OCR, offline/online TTS playback, and one-click AnkiConnect card creation** |
 
 **Which one should I choose?**
-- Choose **KotobaSenpai** if you want **zero-hook setup across any window, accurate readings and pitch accents right above conjugated words and homographs on the game screen, and distraction-free Japanese study**.
-- Choose **LunaTranslator** if you want **memory hooking, free/offline machine translation, vertical text games, TTS read-aloud, or a Yomitan + Anki sentence-mining workflow**.
+- Choose **KotobaSenpai** if you want **zero-hook setup across any window, accurate readings and pitch accents right above conjugated words and homographs on the game screen, offline pitch-aware TTS, AnkiConnect export, and distraction-free Japanese study**.
+- Choose **LunaTranslator** if you want **memory hooking, free/offline machine translation, vertical text games, or extensive offline MDX / Yomitan dictionary packs**.
 
 ### 5. 🧩 Get one meaning for this scene, not a wall of dictionary senses
 

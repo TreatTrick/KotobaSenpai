@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using KotobaSenpai.Core.Anki;
-using KotobaSenpai.TestSupport;
 
 namespace KotobaSenpai.Core.Tests.Anki;
 
@@ -140,10 +139,168 @@ public sealed class AnkiConnectTests
     }
 
     [Fact]
-    public void BuildScreenshotFileName_sanitizes_invalid_characters()
+    public void BuildScreenshotFileName_sanitizes_invalid_characters_and_generates_unique_suffixes()
     {
-        var name = AnkiNotePayloadBuilder.BuildScreenshotFileName("a/b:c?d*", new DateTimeOffset(2026, 12, 30, 12, 34, 56, 789, TimeSpan.Zero));
-        Assert.Equal("kotobasenpai_abcd_20261230_123456_789.png", name);
+        var timestamp = new DateTimeOffset(2026, 12, 30, 12, 34, 56, 789, TimeSpan.Zero);
+        var name = AnkiNotePayloadBuilder.BuildScreenshotFileName("a/b:c?d*", timestamp);
+        Assert.Matches(@"^kotobasenpai_abcd_20261230_123456_789_[0-9a-f]{6}\.png$", name);
+
+        var firstJapanese = AnkiNotePayloadBuilder.BuildScreenshotFileName("猫", timestamp);
+        var secondJapanese = AnkiNotePayloadBuilder.BuildScreenshotFileName("猫", timestamp);
+        Assert.Matches(@"^kotobasenpai_card_20261230_123456_789_[0-9a-f]{6}\.png$", firstJapanese);
+        Assert.Matches(@"^kotobasenpai_card_20261230_123456_789_[0-9a-f]{6}\.png$", secondJapanese);
+        Assert.NotEqual(firstJapanese, secondJapanese);
+    }
+
+    [Fact]
+    public void Parse_protocol_rejects_version_below_6_non_bool_entries_and_non_string_errors()
+    {
+        var oldVersion = AnkiConnectJsonProtocol.ParseVersionResponse("""{"result": 5, "error": null}""");
+        Assert.False(oldVersion.IsSuccess);
+        Assert.Equal(AnkiErrorCode.AddOnMissing, oldVersion.ErrorCode);
+
+        var nonBool = AnkiConnectJsonProtocol.ParseBoolArrayResponse("""{"result": [true, "nope"], "error": null}""");
+        Assert.False(nonBool.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, nonBool.ErrorCode);
+
+        var nonStringError = AnkiConnectJsonProtocol.ParseVersionResponse("""{"result": null, "error": {"code": 500}}""");
+        Assert.False(nonStringError.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, nonStringError.ErrorCode);
+    }
+
+    [Fact]
+    public void ParseCanAddNotesDetailResponse_handles_details_and_rejects_malformed_json()
+    {
+        var parsed = AnkiConnectJsonProtocol.ParseCanAddNotesDetailResponse(
+            """{"result": [{"canAdd": true, "error": null}, {"canAdd": false, "error": "cannot create note because it is a duplicate"}, {"canAdd": false, "error": "cannot create note because it is empty"}], "error": null}""");
+        Assert.True(parsed.IsSuccess);
+        Assert.Collection(parsed.Value!,
+            ok => { Assert.True(ok.CanAdd); Assert.Null(ok.Error); },
+            dup => { Assert.False(dup.CanAdd); Assert.Contains("duplicate", dup.Error); },
+            empty => { Assert.False(empty.CanAdd); Assert.Contains("empty", empty.Error); });
+
+        var missingCanAdd = AnkiConnectJsonProtocol.ParseCanAddNotesDetailResponse("""{"result": [{"error": "x"}], "error": null}""");
+        Assert.False(missingCanAdd.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, missingCanAdd.ErrorCode);
+
+        var nonStringError = AnkiConnectJsonProtocol.ParseCanAddNotesDetailResponse("""{"result": [{"canAdd": false, "error": 123}], "error": null}""");
+        Assert.False(nonStringError.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, nonStringError.ErrorCode);
+
+        var nonArray = AnkiConnectJsonProtocol.ParseCanAddNotesDetailResponse("""{"result": "bad", "error": null}""");
+        Assert.False(nonArray.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, nonArray.ErrorCode);
+    }
+
+    [Fact]
+    public void PayloadBuilder_omits_empty_mapped_fields()
+    {
+        var config = new AnkiConnectConfiguration
+        {
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            ReadingField = "Reading",
+            PitchField = "Pitch",
+        };
+        var payload = AnkiNotePayloadBuilder.Build(new AnkiCardDraft("桜", Reading: "   ", PitchAccent: ""), config);
+
+        Assert.Single(payload.Fields);
+        Assert.Equal("桜", payload.Fields["Word"]);
+        Assert.False(payload.Fields.ContainsKey("Reading"));
+        Assert.False(payload.Fields.ContainsKey("Pitch"));
+    }
+
+    [Fact]
+    public async Task Coordinator_classifies_canAddNotesWithErrorDetail_failures()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+        });
+
+        var client = new FakeAnkiConnectClient();
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+
+        client.CanAddDetailResult = AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success(
+            [new CanAddNoteDetail(false, "cannot create note because it is empty")]);
+        var emptyResult = await coordinator.AddCardAsync(new AnkiCardDraft("桜"));
+        Assert.Equal(AnkiExportStatus.RequestFailed, emptyResult.Status);
+        Assert.Equal("cannot create note because it is empty", emptyResult.Detail);
+
+        client.CanAddDetailResult = AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success(
+            [new CanAddNoteDetail(false, "deck was not found: Mining")]);
+        var missingDeck = await coordinator.AddCardAsync(new AnkiCardDraft("桜"));
+        Assert.Equal(AnkiExportStatus.InvalidDeckOrModel, missingDeck.Status);
+
+        client.CanAddDetailResult = AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success(
+            [new CanAddNoteDetail(false, "cannot create note because it is a duplicate")]);
+        var dup = await coordinator.AddCardAsync(new AnkiCardDraft("桜"));
+        Assert.Equal(AnkiExportStatus.Duplicate, dup.Status);
+    }
+
+    [Fact]
+    public async Task Coordinator_returns_MissingFieldMapping_when_all_mapped_values_are_empty()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            ReadingField = "Reading",
+        });
+
+        var client = new FakeAnkiConnectClient();
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft("   ", Reading: ""));
+
+        Assert.Equal(AnkiExportStatus.MissingFieldMapping, result.Status);
+        Assert.Equal(0, client.CanAddCalls);
+        Assert.Equal(0, client.AddNoteCalls);
+    }
+
+    [Fact]
+    public async Task Preferences_concurrent_Save_and_Update_stay_consistent()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        var tasks = new List<Task>();
+        for (var i = 0; i < 16; i++)
+        {
+            var value = i;
+            tasks.Add(Task.Run(() =>
+            {
+                for (var j = 0; j < 25; j++)
+                {
+                    if ((value + j) % 2 == 0)
+                    {
+                        prefs.Save(new AnkiConnectConfiguration
+                        {
+                            DeckName = $"Deck-{value}-{j}",
+                            ModelName = $"Model-{value}-{j}",
+                        });
+                    }
+                    else
+                    {
+                        prefs.Update(c => c with { DeckName = $"Upd-{value}-{j}", ModelName = $"Upd-{value}-{j}" });
+                    }
+                }
+            }));
+        }
+
+        await Task.WhenAll(tasks);
+        var current = prefs.Current;
+        Assert.Equal(current.DeckName.Replace("Deck-", "", StringComparison.Ordinal).Replace("Upd-", "", StringComparison.Ordinal),
+            current.ModelName.Replace("Model-", "", StringComparison.Ordinal).Replace("Upd-", "", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -235,7 +392,10 @@ public sealed class AnkiConnectTests
             IncludeScreenshot = true,
         });
 
-        var client = new FakeAnkiConnectClient { CanAddResult = AnkiConnectResult<IReadOnlyList<bool>>.Success([false]) };
+        var client = new FakeAnkiConnectClient
+        {
+            CanAddDetailResult = AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(false, "cannot create note because it is a duplicate")]),
+        };
         var screenshotProvider = new FakeScreenshotProvider(new AnkiScreenshotData("shot.png", "AQID"));
         var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider);
 
@@ -285,7 +445,7 @@ public sealed class AnkiConnectTests
 
         var client = new FakeAnkiConnectClient
         {
-            CanAddResult = AnkiConnectResult<IReadOnlyList<bool>>.Failure(errorCode, "boom"),
+            CanAddDetailResult = AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(errorCode, "boom"),
         };
         var coordinator = new AnkiExportCoordinator(prefs, client);
 
@@ -321,18 +481,47 @@ public sealed class AnkiConnectTests
         Assert.Equal("<img src=\"only_shot.png\">", client.LastAddedNote!.Fields["Image"]);
     }
 
-    private sealed class DictionarySettingsStub : SettingsStub
+    private sealed class DictionarySettingsStub : KotobaSenpai.Core.Settings.ISettingsService
     {
+        private readonly object _gate = new();
         private readonly Dictionary<string, string?> _values = new(StringComparer.Ordinal);
 
-        public override string? GetValue(string key) => _values.GetValueOrDefault(key);
-
-        public override void SetValue(string key, string? value)
+        public string? GetValue(string key)
         {
-            if (value is null)
-                _values.Remove(key);
-            else
-                _values[key] = value;
+            lock (_gate)
+                return _values.GetValueOrDefault(key);
+        }
+
+        public void SetValue(string key, string? value)
+        {
+            lock (_gate)
+            {
+                if (value is null)
+                    _values.Remove(key);
+                else
+                    _values[key] = value;
+            }
+        }
+
+        public IReadOnlyDictionary<string, string?> GetSnapshot(IEnumerable<string> keys)
+        {
+            lock (_gate)
+                return keys.ToDictionary(key => key, key => _values.GetValueOrDefault(key), StringComparer.Ordinal);
+        }
+
+        public bool TryUpdate(IReadOnlyDictionary<string, string?> expected, IReadOnlyDictionary<string, string?> changes)
+        {
+            lock (_gate)
+            {
+                foreach (var (key, value) in changes)
+                {
+                    if (value is null)
+                        _values.Remove(key);
+                    else
+                        _values[key] = value;
+                }
+                return true;
+            }
         }
     }
 
@@ -348,6 +537,8 @@ public sealed class AnkiConnectTests
         public int AddNoteCalls { get; private set; }
         public AnkiNotePayload? LastAddedNote { get; private set; }
         public AnkiConnectResult<IReadOnlyList<bool>> CanAddResult { get; set; } = AnkiConnectResult<IReadOnlyList<bool>>.Success([true]);
+        public AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>> CanAddDetailResult { get; set; }
+            = AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]);
 
         public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<int>.Success(6));
@@ -371,6 +562,12 @@ public sealed class AnkiConnectTests
         {
             CanAddCalls++;
             return Task.FromResult(CanAddResult);
+        }
+
+        public Task<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>> CanAddNotesWithErrorDetailAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
+        {
+            CanAddCalls++;
+            return Task.FromResult(CanAddDetailResult);
         }
 
         public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
