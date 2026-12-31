@@ -220,22 +220,39 @@ public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposabl
         var boxH = detection.Y2 - detection.Y1;
         NdlocrLiteRecognitionResult result;
 
-        // Route short lines through optional cascade models when present and DEIMv2 reports char_counts.
-        if (detection.PredictedCharCount > 0f && detection.PredictedCharCount <= 25f && _rec30Session is not null)
+        // DEIMv2's pred_char_cnt output is a categorical tier code (not a raw character count) matching upstream src/ocr.py:
+        // 3 -> 30-char model (overflow >= 25 to 50-char, then >= 45 to 100-char),
+        // 2 -> 50-char model (overflow >= 45 to 100-char),
+        // else (including 1, 0, 100, or absent) -> 100-char model.
+        var tier = detection.PredictedCharCount > 0f ? (int)MathF.Round(detection.PredictedCharCount) : 0;
+        if (tier == 3 && _rec30Session is not null)
         {
             result = RunRecognition(_rec30Session, _rec30InputWidth, _rec30InputHeight,
                 frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
-            if (result.RawCharacterCount >= 29)
+            if (result.RawCharacterCount >= 25)
             {
-                result = RunRecognition(rec100Session, _rec100InputWidth, _rec100InputHeight,
-                    frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
+                if (_rec50Session is not null)
+                {
+                    result = RunRecognition(_rec50Session, _rec50InputWidth, _rec50InputHeight,
+                        frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
+                    if (result.RawCharacterCount >= 45)
+                    {
+                        result = RunRecognition(rec100Session, _rec100InputWidth, _rec100InputHeight,
+                            frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
+                    }
+                }
+                else
+                {
+                    result = RunRecognition(rec100Session, _rec100InputWidth, _rec100InputHeight,
+                        frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
+                }
             }
         }
-        else if (detection.PredictedCharCount > 0f && detection.PredictedCharCount <= 45f && _rec50Session is not null)
+        else if (tier == 2 && _rec50Session is not null)
         {
             result = RunRecognition(_rec50Session, _rec50InputWidth, _rec50InputHeight,
                 frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
-            if (result.RawCharacterCount >= 49)
+            if (result.RawCharacterCount >= 45)
             {
                 result = RunRecognition(rec100Session, _rec100InputWidth, _rec100InputHeight,
                     frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);

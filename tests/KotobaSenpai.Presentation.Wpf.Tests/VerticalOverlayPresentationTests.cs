@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -56,7 +57,15 @@ public sealed class VerticalOverlayPresentationTests
 
         var longVowelVertical = OverlayAnnotation.CreateText("ー", 20, OverlayColorRole.Furigana, style, vertical: true);
         var longVowelHorizontal = OverlayAnnotation.CreateText("ー", 20, OverlayColorRole.Furigana, style, vertical: false);
-        Assert.True(longVowelVertical.Height >= longVowelHorizontal.Height * 0.8 || longVowelVertical.Width != longVowelHorizontal.Width);
+        Assert.True(longVowelVertical.Height > longVowelVertical.Width,
+            $"Expected rotated vertical long-vowel mark 'ー' to be taller than wide, got {longVowelVertical.Width}x{longVowelVertical.Height}.");
+        // Horizontal CreateText keeps the font line-box height (26.6px > glyph width), so verify rendered ink bounds for both.
+        var verticalInk = MeasureRenderedInkSize(longVowelVertical);
+        var horizontalInk = MeasureRenderedInkSize(longVowelHorizontal);
+        Assert.True(verticalInk.Height > verticalInk.Width,
+            $"Expected vertical 'ー' ink bounds to be taller than wide, got {verticalInk.Width}x{verticalInk.Height}.");
+        Assert.True(horizontalInk.Width > horizontalInk.Height,
+            $"Expected horizontal 'ー' ink bounds to be wider than tall, got {horizontalInk.Width}x{horizontalInk.Height}.");
     });
 
     [Fact]
@@ -79,6 +88,55 @@ public sealed class VerticalOverlayPresentationTests
             renderer.Show(session);
             Pump();
             Assert.NotNull(host.LastPosition);
+            Assert.NotEqual(nint.Zero, host.LastHandle);
+
+            var source = HwndSource.FromHwnd(host.LastHandle);
+            Assert.NotNull(source);
+            var overlayWindow = Assert.IsAssignableFrom<Window>(source!.RootVisual);
+            overlayWindow.UpdateLayout();
+            var canvas = Assert.IsType<Canvas>(overlayWindow.Content);
+            var annotations = canvas.Children.OfType<OverlayAnnotation>().ToArray();
+            Assert.NotEmpty(annotations);
+
+            const double epsilon = 0.5;
+            foreach (var annotation in annotations)
+            {
+                var left = Canvas.GetLeft(annotation);
+                var top = Canvas.GetTop(annotation);
+                Assert.True(left >= -epsilon && left + annotation.Width <= windowWidth + epsilon,
+                    $"Annotation ({annotation.Role}) horizontally out of bounds: left={left}, width={annotation.Width}, windowWidth={windowWidth}.");
+                Assert.True(top >= -epsilon && top + annotation.Height <= windowHeight + epsilon,
+                    $"Annotation ({annotation.Role}) vertically out of bounds: top={top}, height={annotation.Height}, windowHeight={windowHeight}.");
+            }
+
+            var underline = Assert.Single(annotations, a => a.Role == OverlayColorRole.Underline);
+            Assert.True(underline.Height > underline.Width,
+                $"Expected vertical underline pill to be taller than wide, got {underline.Width}x{underline.Height}.");
+            Assert.Equal(word.Rects[0].X, Canvas.GetLeft(underline), precision: 1);
+
+            var furigana = annotations
+                .Where(a => a.Role is OverlayColorRole.Furigana or OverlayColorRole.High or OverlayColorRole.Low)
+                .OrderBy(Canvas.GetTop)
+                .ToArray();
+            Assert.Equal(3, furigana.Length); // Digraph きょう splits into き, ょ, う (atamadaka: High, High, Low).
+            Assert.Equal(
+                [OverlayColorRole.High, OverlayColorRole.High, OverlayColorRole.Low],
+                furigana.Select(a => a.Role).ToArray());
+            for (var i = 0; i < furigana.Length; i++)
+            {
+                var left = Canvas.GetLeft(furigana[i]);
+                Assert.True(left + furigana[i].Width <= word.Rects[0].X + epsilon,
+                    $"Expected right-edge vertical furigana glyph {i} to fall back left of word x={word.Rects[0].X}, got right={left + furigana[i].Width}.");
+                if (i > 0)
+                {
+                    var prevTop = Canvas.GetTop(furigana[i - 1]);
+                    var curTop = Canvas.GetTop(furigana[i]);
+                    Assert.True(curTop > prevTop,
+                        $"Expected vertical furigana glyph {i} top ({curTop}) to be below glyph {i - 1} top ({prevTop}).");
+                    Assert.True(curTop >= prevTop + furigana[i - 1].Height - epsilon,
+                        $"Expected vertical furigana glyphs {i - 1} and {i} not to overlap vertically.");
+                }
+            }
         }
         finally
         {
@@ -136,6 +194,39 @@ public sealed class VerticalOverlayPresentationTests
         }
     });
 
+    private static Size MeasureRenderedInkSize(OverlayAnnotation annotation)
+    {
+        var width = Math.Max(1, (int)Math.Ceiling(annotation.Width));
+        var height = Math.Max(1, (int)Math.Ceiling(annotation.Height));
+        annotation.Measure(new Size(width, height));
+        annotation.Arrange(new Rect(0, 0, width, height));
+        annotation.UpdateLayout();
+
+        var bmp = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(annotation);
+        var stride = width * 4;
+        var pixels = new byte[stride * height];
+        bmp.CopyPixels(pixels, stride, 0);
+
+        int minX = width, minY = height, maxX = -1, maxY = -1;
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                if (pixels[y * stride + x * 4 + 3] > 0)
+                {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+
+        Assert.True(maxX >= minX && maxY >= minY, "Expected annotation to render visible pixels.");
+        return new Size(maxX - minX + 1, maxY - minY + 1);
+    }
+
     private static Task RunSta(Action action)
     {
         var tcs = new TaskCompletionSource();
@@ -178,12 +269,16 @@ public sealed class VerticalOverlayPresentationTests
     {
         public ScreenRect DesktopBounds => workArea;
         public ScreenRect? LastPosition { get; private set; }
+        public nint LastHandle { get; private set; }
         public void PositionOverDesktop(nint handle) { }
         public double ReadDpiScale(nint handle) => 1d;
         public bool TryReadDpiScale(nint handle, out double scale) { scale = 1d; return true; }
         public void ConfigureInput(nint hwnd, bool clickThrough) { }
         public void PositionAboveTarget(nint handle, WindowTarget target, int edgePaddingPixels = 0, KotobaSenpai.Core.Logging.ILogger? logger = null)
-            => LastPosition = target.Bounds;
+        {
+            LastHandle = handle;
+            LastPosition = target.Bounds;
+        }
         public uint ReadDpi(nint hwnd) => 96;
         public bool TryGetWorkArea(ScreenRect anchor, out ScreenRect area, out int error) { area = workArea; error = 0; return true; }
         public bool TryGetWindowBounds(nint hwnd, out ScreenRect bounds) { bounds = LastPosition ?? new ScreenRect(0, 0, 320, 220); return true; }

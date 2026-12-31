@@ -2,8 +2,12 @@ using System.IO;
 
 namespace KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 
-/// <summary>Pinned NDLOCR-Lite v2 asset descriptor with download URL and expected SHA-256 hex digest.</summary>
-public sealed record NdlocrLiteModelAsset(string FileName, string DownloadUrl, string Sha256);
+/// <summary>Pinned NDLOCR-Lite v2 asset descriptor with download URL, expected SHA-256 hex digest, and maximum download size.</summary>
+public sealed record NdlocrLiteModelAsset(
+    string FileName,
+    string DownloadUrl,
+    string Sha256,
+    long MaxBytes = NdlocrLiteModelAssets.DefaultMaxModelBytes);
 
 /// <summary>Availability snapshot for optional on-demand NDLOCR-Lite v2 ONNX weights.</summary>
 public sealed record NdlocrLiteModelStatus(
@@ -55,19 +59,22 @@ public static class NdlocrLiteModelAssets
     public const string RecognitionModel50FileName = "parseq-ndl-24x384-50-tiny-278epoch-261124.onnx";
     public const string RecognitionModel50Sha256 = "D3DD9E7733AEFF5C9F50687C7DA6E8D01915A0BF07CFBFEFE1D9AC58241C61471";
 
+    public const long DefaultMaxModelBytes = 128L * 1024 * 1024;
+    public const long DefaultMaxCharsetBytes = 1L * 1024 * 1024;
+
     /// <summary>Required pinned assets downloaded and SHA-256 verified by the installer and script.</summary>
     public static readonly IReadOnlyList<NdlocrLiteModelAsset> RequiredAssets =
     [
-        new(DetectionModelFileName, BaseModelUrl + DetectionModelFileName, DetectionModelSha256),
-        new(RecognitionModel100FileName, BaseModelUrl + RecognitionModel100FileName, RecognitionModel100Sha256),
-        new(CharsetFileName, CharsetDownloadUrl, CharsetSha256),
+        new(DetectionModelFileName, BaseModelUrl + DetectionModelFileName, DetectionModelSha256, DefaultMaxModelBytes),
+        new(RecognitionModel100FileName, BaseModelUrl + RecognitionModel100FileName, RecognitionModel100Sha256, DefaultMaxModelBytes),
+        new(CharsetFileName, CharsetDownloadUrl, CharsetSha256, DefaultMaxCharsetBytes),
     ];
 
     /// <summary>Optional cascade recognition models auto-detected when present alongside the required files.</summary>
     public static readonly IReadOnlyList<NdlocrLiteModelAsset> OptionalAssets =
     [
-        new(RecognitionModel30FileName, BaseModelUrl + RecognitionModel30FileName, RecognitionModel30Sha256),
-        new(RecognitionModel50FileName, BaseModelUrl + RecognitionModel50FileName, RecognitionModel50Sha256),
+        new(RecognitionModel30FileName, BaseModelUrl + RecognitionModel30FileName, RecognitionModel30Sha256, DefaultMaxModelBytes),
+        new(RecognitionModel50FileName, BaseModelUrl + RecognitionModel50FileName, RecognitionModel50Sha256, DefaultMaxModelBytes),
     ];
 
     /// <summary>Required filenames expected inside the resolved NDLOCR-Lite directory.</summary>

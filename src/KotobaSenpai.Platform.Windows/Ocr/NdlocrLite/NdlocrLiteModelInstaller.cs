@@ -8,7 +8,8 @@ namespace KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 
 /// <summary>
 /// Downloads, SHA-256-verifies, and atomically installs the 3 pinned NDLOCR-Lite v2 required files
-/// into <see cref="NdlocrLiteModelAssets.UserInstallDirectory"/> (or an explicit target directory for testing).
+/// into <see cref="NdlocrLiteModelAssets.ModelDirEnvironmentVariable"/> when set,
+/// <see cref="NdlocrLiteModelAssets.UserInstallDirectory"/> otherwise, or an explicit target directory for testing.
 /// </summary>
 public sealed class NdlocrLiteModelInstaller(
     HttpClient httpClient,
@@ -26,17 +27,13 @@ public sealed class NdlocrLiteModelInstaller(
         remove => _availability.AvailabilityChanged -= value;
     }
 
-    public bool IsInstalled => string.IsNullOrWhiteSpace(_targetDirectory)
-        ? _availability.RefreshAvailability().IsAvailable
-        : NdlocrLiteModelAssets.HasRequiredFiles(_targetDirectory);
+    public bool IsInstalled => _availability.IsAvailable;
 
     public async Task InstallAsync(IProgress<NdlocrLiteInstallProgress>? progress, CancellationToken cancellationToken = default)
     {
-        var destinationDir = string.IsNullOrWhiteSpace(_targetDirectory)
-            ? NdlocrLiteModelAssets.UserInstallDirectory
-            : Path.GetFullPath(_targetDirectory);
+        var destinationDir = ResolveInstallDirectory(_targetDirectory);
 
-        if (NdlocrLiteModelAssets.HasRequiredFiles(destinationDir))
+        if (HasVerifiedRequiredFiles(destinationDir))
         {
             _availability.RefreshAvailability();
             progress?.Report(new NdlocrLiteInstallProgress(NdlocrLiteInstallStage.Completed, 100));
@@ -66,7 +63,7 @@ public sealed class NdlocrLiteModelInstaller(
                 var downloadedPath = Path.Combine(tempRoot, asset.FileName);
                 var sliceStart = i * sliceWidth;
 
-                await DownloadFileAsync(asset.DownloadUrl, downloadedPath, sliceStart, sliceWidth, progress, cancellationToken)
+                await DownloadFileAsync(asset, downloadedPath, sliceStart, sliceWidth, progress, cancellationToken)
                     .ConfigureAwait(false);
                 progress?.Report(new NdlocrLiteInstallProgress(NdlocrLiteInstallStage.Verifying, sliceStart + sliceWidth));
                 VerifySha256(downloadedPath, asset.Sha256, asset.FileName);
@@ -80,10 +77,12 @@ public sealed class NdlocrLiteModelInstaller(
                 throw new InvalidDataException("Staged NDLOCR-Lite assets are incomplete.");
 
             if (Directory.Exists(destinationDir))
+            {
+                PreserveOptionalAssets(destinationDir, stagingDir);
                 Directory.Move(destinationDir, backupDir);
+            }
             Directory.Move(stagingDir, destinationDir);
-            if (Directory.Exists(backupDir))
-                Directory.Delete(backupDir, recursive: true);
+            TryDeleteDirectory(backupDir);
 
             _availability.RefreshAvailability();
             logger?.LogInformation("Installed NDLOCR-Lite v2 vertical OCR models to '{0}'.", destinationDir);
@@ -106,19 +105,59 @@ public sealed class NdlocrLiteModelInstaller(
         }
     }
 
+    private static string ResolveInstallDirectory(string? targetDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(targetDirectory))
+            return Path.GetFullPath(targetDirectory);
+
+        var overrideDir = Environment.GetEnvironmentVariable(NdlocrLiteModelAssets.ModelDirEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(overrideDir))
+            return Path.GetFullPath(overrideDir);
+
+        return NdlocrLiteModelAssets.UserInstallDirectory;
+    }
+
+    private static bool HasVerifiedRequiredFiles(string directory)
+    {
+        if (!Directory.Exists(directory))
+            return false;
+
+        foreach (var asset in NdlocrLiteModelAssets.RequiredAssets)
+        {
+            var path = Path.Combine(directory, asset.FileName);
+            if (!File.Exists(path) || !MatchesSha256(path, asset.Sha256))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static void PreserveOptionalAssets(string sourceDir, string stagingDir)
+    {
+        foreach (var optional in NdlocrLiteModelAssets.OptionalAssets)
+        {
+            var sourcePath = Path.Combine(sourceDir, optional.FileName);
+            if (File.Exists(sourcePath))
+                File.Copy(sourcePath, Path.Combine(stagingDir, optional.FileName), overwrite: true);
+        }
+    }
+
     private async Task DownloadFileAsync(
-        string url,
+        NdlocrLiteModelAsset asset,
         string destinationPath,
         double sliceStart,
         double sliceWidth,
         IProgress<NdlocrLiteInstallProgress>? progress,
         CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+        using var response = await _httpClient.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         var totalBytes = response.Content.Headers.ContentLength;
+        if (totalBytes is long declaredLength && declaredLength > asset.MaxBytes)
+            throw new InvalidDataException($"Download for '{asset.FileName}' exceeds maximum allowed size ({declaredLength} > {asset.MaxBytes} bytes).");
+
         await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await using var output = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
 
@@ -130,8 +169,11 @@ public sealed class NdlocrLiteModelInstaller(
             if (read == 0)
                 break;
 
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             readTotal += read;
+            if (readTotal > asset.MaxBytes)
+                throw new InvalidDataException($"Download for '{asset.FileName}' exceeded maximum allowed size ({asset.MaxBytes} bytes).");
+
+            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             if (totalBytes is > 0)
             {
                 var pct = sliceStart + sliceWidth * Math.Clamp((double)readTotal / totalBytes.Value, 0, 1);
@@ -142,6 +184,13 @@ public sealed class NdlocrLiteModelInstaller(
                 progress?.Report(new NdlocrLiteInstallProgress(NdlocrLiteInstallStage.Downloading, null));
             }
         }
+    }
+
+    private static bool MatchesSha256(string filePath, string expectedHex)
+    {
+        using var stream = File.OpenRead(filePath);
+        var actualHex = Convert.ToHexString(SHA256.HashData(stream));
+        return string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void VerifySha256(string filePath, string expectedHex, string label)

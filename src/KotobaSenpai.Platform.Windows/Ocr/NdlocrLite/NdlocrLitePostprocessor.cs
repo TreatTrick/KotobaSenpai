@@ -251,6 +251,7 @@ internal static class NdlocrLitePostprocessor
             .ToArray();
         var sortedIndices = Enumerable.Range(0, detections.Count)
             .OrderByDescending(i => areas[i])
+            .ThenByDescending(i => detections[i].Confidence)
             .ToArray();
 
         var keptByClass = new Dictionary<int, List<int>>();
@@ -275,7 +276,7 @@ internal static class NdlocrLitePostprocessor
             var isSuppressed = false;
             foreach (var otherIndex in kept)
             {
-                if (areas[otherIndex] <= area)
+                if (areas[otherIndex] < area)
                     continue;
 
                 var other = detections[otherIndex];

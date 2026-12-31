@@ -143,6 +143,132 @@ public sealed class NdlocrLiteAdapterTests
     }
 
     [Fact]
+    public async Task NdlocrLiteModelInstaller_is_side_effect_free_rejects_oversized_downloads_and_checks_existing_hashes()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-guards-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(tempRoot, "ndlocr-lite");
+        try
+        {
+            var availability = new NdlocrLiteModelAvailability(targetDir);
+            var changedCount = 0;
+            availability.AvailabilityChanged += (_, _) => changedCount++;
+
+            using var unusedClient = new HttpClient(new StubHandler(_ =>
+                new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+            var installer = new NdlocrLiteModelInstaller(unusedClient, availability, targetDirectory: targetDir);
+
+            // 1. IsInstalled getter must be side-effect-free and never fire AvailabilityChanged.
+            Directory.CreateDirectory(targetDir);
+            foreach (var asset in NdlocrLiteModelAssets.RequiredAssets)
+                File.WriteAllBytes(Path.Combine(targetDir, asset.FileName), [9, 8, 7]);
+
+            Assert.False(installer.IsInstalled);
+            Assert.Equal(0, changedCount);
+
+            // Explicit RefreshAvailability updates cached state and fires AvailabilityChanged once.
+            Assert.True(availability.RefreshAvailability().IsAvailable);
+            Assert.True(installer.IsInstalled);
+            Assert.Equal(1, changedCount);
+
+            // 2. Corrupt existing files must NOT short-circuit InstallAsync; HTTP download must be invoked.
+            var downloadRequests = 0;
+            using var countingClient = new HttpClient(new StubHandler(_ =>
+            {
+                downloadRequests++;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
+            }));
+            var recheckInstaller = new NdlocrLiteModelInstaller(countingClient, availability, targetDirectory: targetDir);
+            await Assert.ThrowsAsync<InvalidDataException>(() => recheckInstaller.InstallAsync(null));
+            Assert.True(downloadRequests > 0, "Expected InstallAsync to re-download corrupt existing required files.");
+
+            // 3. Declared Content-Length exceeding asset MaxBytes is rejected before saving.
+            var oversizedTarget = Path.Combine(tempRoot, "oversized");
+            var oversizedAvailability = new NdlocrLiteModelAvailability(oversizedTarget);
+            using var declaredOversizedClient = new HttpClient(new StubHandler(_ =>
+            {
+                var content = new ByteArrayContent([]);
+                content.Headers.ContentLength = NdlocrLiteModelAssets.DefaultMaxModelBytes + 1;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            }));
+            var declaredOversizedInstaller = new NdlocrLiteModelInstaller(
+                declaredOversizedClient, oversizedAvailability, targetDirectory: oversizedTarget);
+            await Assert.ThrowsAsync<InvalidDataException>(() => declaredOversizedInstaller.InstallAsync(null));
+            Assert.False(Directory.Exists(oversizedTarget));
+            Assert.Single(Directory.GetDirectories(tempRoot)); // Only targetDir remains.
+
+            // 4. Streaming body without Content-Length exceeding asset MaxBytes is rejected while reading.
+            using var streamedOversizedClient = new HttpClient(new StubHandler(_ =>
+                new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(new RepeatedByteStream(NdlocrLiteModelAssets.DefaultMaxModelBytes + 1024)),
+                }));
+            var streamedOversizedInstaller = new NdlocrLiteModelInstaller(
+                streamedOversizedClient, oversizedAvailability, targetDirectory: oversizedTarget);
+            await Assert.ThrowsAsync<InvalidDataException>(() => streamedOversizedInstaller.InstallAsync(null));
+            Assert.False(Directory.Exists(oversizedTarget));
+            Assert.Single(Directory.GetDirectories(tempRoot));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "RequiresAssets")]
+    public async Task NdlocrLiteModelInstaller_replaces_corrupt_files_and_preserves_optional_cascade_models()
+    {
+        var sourceDir = NdlocrLiteModelAssets.BundledDirectory;
+        Assert.True(NdlocrLiteModelAssets.HasRequiredFiles(sourceDir),
+            $"Stage NDLOCR-Lite v2 assets first via scripts/Prepare-NdlocrLite.ps1 ({sourceDir}).");
+
+        var byUrl = NdlocrLiteModelAssets.RequiredAssets.ToDictionary(
+            a => a.DownloadUrl,
+            a => File.ReadAllBytes(Path.Combine(sourceDir, a.FileName)),
+            StringComparer.Ordinal);
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-replace-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(tempRoot, "ndlocr-lite");
+        try
+        {
+            Directory.CreateDirectory(targetDir);
+            foreach (var asset in NdlocrLiteModelAssets.RequiredAssets)
+                File.WriteAllBytes(Path.Combine(targetDir, asset.FileName), [0xDE, 0xAD, 0xBE, 0xEF]);
+
+            var optionalSentinel = new byte[] { 1, 2, 3, 4, 5 };
+            var optionalPath = Path.Combine(targetDir, NdlocrLiteModelAssets.RecognitionModel30FileName);
+            File.WriteAllBytes(optionalPath, optionalSentinel);
+
+            var availability = new NdlocrLiteModelAvailability(targetDir);
+            using var client = new HttpClient(new StubHandler(req =>
+                new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(byUrl[req.RequestUri!.AbsoluteUri]),
+                }));
+
+            var installer = new NdlocrLiteModelInstaller(client, availability, targetDirectory: targetDir);
+            await installer.InstallAsync(null);
+
+            foreach (var asset in NdlocrLiteModelAssets.RequiredAssets)
+            {
+                var path = Path.Combine(targetDir, asset.FileName);
+                var actualSha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+                Assert.Equal(asset.Sha256, actualSha, ignoreCase: true);
+            }
+
+            Assert.True(File.Exists(optionalPath));
+            Assert.Equal(optionalSentinel, File.ReadAllBytes(optionalPath));
+            Assert.Single(Directory.GetDirectories(tempRoot)); // Only targetDir remains; backup cleaned up.
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     [Trait("Category", "RequiresAssets")]
     public async Task NdlocrLiteModelInstaller_installs_real_verified_assets_and_raises_availability_changed()
     {
@@ -359,5 +485,29 @@ public sealed class NdlocrLiteAdapterTests
     private sealed class SyncProgress(Action<NdlocrLiteInstallProgress> report) : IProgress<NdlocrLiteInstallProgress>
     {
         public void Report(NdlocrLiteInstallProgress value) => report(value);
+    }
+
+    private sealed class RepeatedByteStream(long totalLength) : Stream
+    {
+        private long _position;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => totalLength;
+        public override long Position { get => _position; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var remaining = totalLength - _position;
+            if (remaining <= 0)
+                return 0;
+            var toRead = (int)Math.Min(count, remaining);
+            Array.Clear(buffer, offset, toRead);
+            _position += toRead;
+            return toRead;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

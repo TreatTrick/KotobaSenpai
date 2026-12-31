@@ -100,17 +100,27 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
     {
         get
         {
-            if (IsInstalling)
+            bool isInstalling;
+            NdlocrLiteInstallStage? installStage;
+            string? statusKey;
+            lock (_gate)
             {
-                return _localizer.Get(_installStage switch
+                isInstalling = IsInstalling;
+                installStage = _installStage;
+                statusKey = _statusKey;
+            }
+
+            if (isInstalling)
+            {
+                return _localizer.Get(installStage switch
                 {
                     NdlocrLiteInstallStage.Verifying => ResourceKeys.Ocr_Verifying,
                     NdlocrLiteInstallStage.Installing => ResourceKeys.Ocr_Installing,
                     _ => ResourceKeys.Ocr_Downloading,
                 });
             }
-            if (_statusKey is not null)
-                return _localizer.Get(_statusKey);
+            if (statusKey is not null)
+                return _localizer.Get(statusKey);
             return _localizer.Get(IsVerticalModelAvailable
                 ? ResourceKeys.Ocr_VerticalModelReady
                 : ResourceKeys.Ocr_VerticalModelMissing);
