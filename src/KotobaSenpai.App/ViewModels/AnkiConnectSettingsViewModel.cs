@@ -313,6 +313,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 _uiThread.Post(() =>
                 {
                     if (!IsCurrentTestConnection(version)) return;
+                    CancelModelFieldsLoad();
                     IsConnected = false;
                     ClearModelFields();
                     ApplyErrorStatus(versionResult.ErrorCode);
@@ -325,6 +326,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 _uiThread.Post(() =>
                 {
                     if (!IsCurrentTestConnection(version)) return;
+                    CancelModelFieldsLoad();
                     IsConnected = false;
                     ClearModelFields();
                     ApplyErrorStatus(AnkiErrorCode.AddOnMissing);
@@ -338,6 +340,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 _uiThread.Post(() =>
                 {
                     if (!IsCurrentTestConnection(version)) return;
+                    CancelModelFieldsLoad();
                     IsConnected = false;
                     ClearModelFields();
                     ApplyErrorStatus(decksResult.ErrorCode);
@@ -351,6 +354,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 _uiThread.Post(() =>
                 {
                     if (!IsCurrentTestConnection(version)) return;
+                    CancelModelFieldsLoad();
                     IsConnected = false;
                     ClearModelFields();
                     ApplyErrorStatus(modelsResult.ErrorCode);
@@ -385,6 +389,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
 
                 UpdateSelections(decks, models, selectedDeck, selectedModel);
                 IsConnected = true;
+                CancelModelFieldsLoad();
 
                 if (string.Equals(_modelName, effectiveModel, StringComparison.Ordinal))
                 {
@@ -415,6 +420,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
             _uiThread.Post(() =>
             {
                 if (!IsCurrentTestConnection(version)) return;
+                CancelModelFieldsLoad();
                 IsConnected = false;
                 ClearModelFields();
                 SetStatus(ResourceKeys.Anki_Status_ConnectionFailed, ResourceKeys.Anki_Hint_NotRunning);
@@ -459,7 +465,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
             {
                 _uiThread.Post(() =>
                 {
-                    if (IsCurrentModelFieldsVersion(version, modelName))
+                    if (IsCurrentModelFieldsVersion(version, modelName) && IsConnected)
                         ClearModelFields();
                 });
                 return;
@@ -467,7 +473,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
 
             _uiThread.Post(() =>
             {
-                if (!IsCurrentModelFieldsVersion(version, modelName))
+                if (!IsCurrentModelFieldsVersion(version, modelName) || !IsConnected)
                     return;
 
                 UpdateModelFields(fieldsResult.Value ?? [], autoSelectWordField: true);
@@ -482,7 +488,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
             _logger.LogWarning("[ANKI] Failed to load fields for note type '{0}': {1}", modelName, ex.Message);
             _uiThread.Post(() =>
             {
-                if (IsCurrentModelFieldsVersion(version, modelName))
+                if (IsCurrentModelFieldsVersion(version, modelName) && IsConnected)
                     ClearModelFields();
             });
         }

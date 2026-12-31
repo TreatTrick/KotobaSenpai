@@ -467,6 +467,152 @@ public sealed class AnkiConnectSettingsViewModelTests
     }
 
     [Fact]
+    public async Task TestConnectionAsync_failure_cancels_in_flight_LoadModelFieldsAsync_and_drops_late_fields()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var ui = new QueuedUiThread();
+        var versionCalls = 0;
+        var secondVersionEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondVersionGate = new TaskCompletionSource<AnkiConnectResult<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var kaishiEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var kaishiCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var kaishiGate = new TaskCompletionSource<AnkiConnectResult<IReadOnlyList<string>>>();
+
+        var client = new StubAnkiClient
+        {
+            ModelNames = ["Basic", "Kaishi"],
+            VersionHandler = _ =>
+            {
+                if (Interlocked.Increment(ref versionCalls) == 1)
+                    return Task.FromResult(AnkiConnectResult<int>.Success(6));
+
+                secondVersionEntered.TrySetResult();
+                return secondVersionGate.Task;
+            },
+            FieldsHandler = (model, ct) =>
+            {
+                if (model == "Kaishi")
+                {
+                    ct.Register(() => kaishiCancelled.TrySetResult());
+                    kaishiEntered.TrySetResult();
+                    return kaishiGate.Task;
+                }
+
+                return Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Front", "Back"]));
+            },
+        };
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        ui.Flush();
+        Assert.True(vm.IsConnected);
+        Assert.Equal("Basic", vm.ModelName);
+        Assert.Equal(["Front", "Back"], vm.ModelFields);
+
+        vm.WordField = string.Empty;
+        var secondTest = vm.TestConnectionCommand.ExecuteAsync(null);
+        await secondVersionEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Change ModelName while the second connection test is blocked and IsConnected is still true.
+        vm.ModelName = "Kaishi";
+        await kaishiEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        secondVersionGate.TrySetResult(AnkiConnectResult<int>.Failure(AnkiErrorCode.ConnectionRefused, "refused"));
+        await secondTest.WaitAsync(TimeSpan.FromSeconds(5));
+        ui.Flush();
+
+        Assert.False(vm.IsConnected);
+        Assert.Empty(vm.ModelFields);
+        Assert.Equal(string.Empty, vm.WordField);
+        await kaishiCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Release the cancelled field load with data and ensure it is dropped without populating ModelFields or WordField.
+        kaishiGate.TrySetResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Expression", "Reading"]));
+        await Task.Yield();
+        ui.Flush();
+
+        Assert.False(vm.IsConnected);
+        Assert.Empty(vm.ModelFields);
+        Assert.Equal(string.Empty, vm.WordField);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_success_with_removed_model_cancels_in_flight_LoadModelFieldsAsync_and_drops_late_fields()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var ui = new QueuedUiThread();
+        var versionCalls = 0;
+        var secondVersionEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondVersionGate = new TaskCompletionSource<AnkiConnectResult<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var kaishiEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var kaishiCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var kaishiGate = new TaskCompletionSource<AnkiConnectResult<IReadOnlyList<string>>>();
+
+        var client = new StubAnkiClient
+        {
+            ModelNames = ["Basic", "Kaishi"],
+            VersionHandler = _ =>
+            {
+                if (Interlocked.Increment(ref versionCalls) == 1)
+                    return Task.FromResult(AnkiConnectResult<int>.Success(6));
+
+                secondVersionEntered.TrySetResult();
+                return secondVersionGate.Task;
+            },
+            FieldsHandler = (model, ct) =>
+            {
+                if (model == "Kaishi")
+                {
+                    ct.Register(() => kaishiCancelled.TrySetResult());
+                    kaishiEntered.TrySetResult();
+                    return kaishiGate.Task;
+                }
+
+                return Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Front", "Back"]));
+            },
+        };
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        ui.Flush();
+        Assert.True(vm.IsConnected);
+        Assert.Equal("Basic", vm.ModelName);
+
+        vm.WordField = string.Empty;
+        var secondTest = vm.TestConnectionCommand.ExecuteAsync(null);
+        await secondVersionEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        vm.ModelName = "Kaishi";
+        await kaishiEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Refreshed model list no longer contains Kaishi.
+        client.ModelNames = ["Basic"];
+        secondVersionGate.TrySetResult(AnkiConnectResult<int>.Success(6));
+        await secondTest.WaitAsync(TimeSpan.FromSeconds(5));
+        ui.Flush();
+
+        Assert.True(vm.IsConnected);
+        Assert.Equal(["Basic"], vm.Models);
+        Assert.Equal("Kaishi", vm.ModelName);
+        Assert.Empty(vm.ModelFields);
+        Assert.Equal(string.Empty, vm.WordField);
+        await kaishiCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Release the cancelled field load with data and ensure it is dropped without populating ModelFields or WordField.
+        kaishiGate.TrySetResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Expression", "Reading"]));
+        await Task.Yield();
+        ui.Flush();
+
+        Assert.True(vm.IsConnected);
+        Assert.Empty(vm.ModelFields);
+        Assert.Equal(string.Empty, vm.WordField);
+    }
+
+    [Fact]
     public void SaveCurrent_surfaces_IOException_via_SaveError_and_reverts_to_committed_state()
     {
         var settings = new DictionarySettings();
