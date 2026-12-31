@@ -147,6 +147,15 @@ Open **About** to check GitHub for the latest stable release. Download the updat
 
 > **Troubleshooting elevated games:** If Steam or your game is running as Administrator, Windows blocks normal-privilege apps from picking or overlaying it. Point at the window during picking to see the Administrator warning, then click **Restart as Administrator** in KotobaSenpai (or launch KotobaSenpai as Administrator).
 
+## 🗂️ AnkiConnect Integration
+
+KotobaSenpai can export looked-up words, readings, pitch accents, context sentences, AI explanations, and screenshots directly to Anki via AnkiConnect:
+
+1. Download and open [Anki Desktop](https://apps.ankiweb.net/).
+2. In Anki, go to **Tools → Add-ons → Get Add-ons**, enter code `2055492159`, and restart Anki.
+3. Keep Anki running in the background, open **Settings → AnkiConnect** in KotobaSenpai, enable export, and click **Test connection & refresh** to load your decks and note types.
+4. Map your fields and click the **+** button in any word lookup popup to add the card. (Optional: sign in to AnkiWeb inside Anki to sync to mobile for free.)
+
 ## 🛠️ Build from source
 
 Prerequisites: **Windows 10/11 x64** and the **.NET 10 SDK** (pinned by `global.json`).

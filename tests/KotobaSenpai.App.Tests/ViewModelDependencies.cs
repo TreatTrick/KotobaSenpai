@@ -4,6 +4,7 @@ using KotobaSenpai.App.Onboarding;
 using KotobaSenpai.App.Shortcuts;
 using KotobaSenpai.App.Support;
 using KotobaSenpai.App.ViewModels;
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Llm;
@@ -40,6 +41,13 @@ internal static class ViewModelDependencies
         var prefs = new SpeechPreferences(effectiveSettings);
         var coordinator = new SpeechPlaybackCoordinator(new UnavailableSpeechSynthesizer(), new NullAudioPlayer(), prefs, Logger);
         return new(prefs, coordinator, new NullVoicePackInstaller(), effectiveLocalizer, UiThread(), Logger);
+    }
+    public static AnkiConnectSettingsViewModel Anki(ISettingsService? settings = null, IStringLocalizer? localizer = null)
+    {
+        var effectiveSettings = settings ?? Settings();
+        var effectiveLocalizer = localizer ?? Localizer();
+        var prefs = new AnkiConnectPreferences(effectiveSettings);
+        return new(prefs, new NullAnkiConnectClient(), effectiveLocalizer, UiThread(), Logger, static _ => { });
     }
     public static LlmConfigurationService Configuration(ISettingsService settings, ILlmModelCatalog catalog)
         => new(settings, new Detector(), catalog);
@@ -141,5 +149,22 @@ internal static class ViewModelDependencies
         public bool IsInstalled => false;
         public Task InstallAsync(IProgress<VoicePackInstallProgress>? progress, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
+    }
+    private sealed class NullAnkiConnectClient : IAnkiConnectClient
+    {
+        public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<int>.Success(6));
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetDeckNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Default"]));
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Basic"]));
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Front", "Back"]));
+        public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<string>.Success(filename));
+        public Task<AnkiConnectResult<IReadOnlyList<bool>>> CanAddNotesAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<bool>>.Success(notes.Select(_ => true).ToArray()));
+        public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<long>.Success(1));
     }
 }

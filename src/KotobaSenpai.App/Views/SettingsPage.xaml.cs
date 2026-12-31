@@ -1,7 +1,9 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Navigation;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Resources;
 using KotobaSenpai.App.ViewModels;
@@ -71,6 +73,19 @@ public partial class SettingsPage : UserControl
             viewModel.LogDiagnosticExportFailure(ex);
             DiagnosticBundleDialog.ShowNotice(Window.GetWindow(this), localizer.Get(ResourceKeys.DiagnosticExport_Title),
                 localizer.Get(ResourceKeys.DiagnosticExport_Failed), localizer.Get(ResourceKeys.DiagnosticExport_Close));
+        }
+    }
+
+    private void AnkiDownloadLink_OnRequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            e.Handled = true;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            // Ignore shell launch failures when no default browser is registered.
         }
     }
 }

@@ -1,0 +1,383 @@
+using System.Text.Json.Nodes;
+using KotobaSenpai.Core.Anki;
+using KotobaSenpai.TestSupport;
+
+namespace KotobaSenpai.Core.Tests.Anki;
+
+public sealed class AnkiConnectTests
+{
+    [Fact]
+    public void BuildRequestJson_includes_action_version_and_optional_api_key()
+    {
+        var withoutKey = JsonNode.Parse(AnkiConnectJsonProtocol.BuildRequestJson("version"))!.AsObject();
+        Assert.Equal("version", withoutKey["action"]!.GetValue<string>());
+        Assert.Equal(6, withoutKey["version"]!.GetValue<int>());
+        Assert.False(withoutKey.ContainsKey("key"));
+
+        var withKey = JsonNode.Parse(AnkiConnectJsonProtocol.BuildRequestJson("deckNames", "  secret-key  "))!.AsObject();
+        Assert.Equal("secret-key", withKey["key"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void BuildAddNoteRequest_and_BuildCanAddNotesRequest_serialize_expected_envelope()
+    {
+        var note = new AnkiNotePayload(
+            DeckName: "Japanese::Mining",
+            ModelName: "Kaishi 1.5k",
+            Fields: new Dictionary<string, string>
+            {
+                ["Word"] = "食べる",
+                ["Reading"] = "たべる",
+            },
+            Tags: ["KotobaSenpai", "anime"],
+            AllowDuplicate: false);
+
+        var addNode = JsonNode.Parse(AnkiConnectJsonProtocol.BuildAddNoteRequest(note, "k1"))!.AsObject();
+        Assert.Equal("addNote", addNode["action"]!.GetValue<string>());
+        Assert.Equal("k1", addNode["key"]!.GetValue<string>());
+        Assert.Equal("Japanese::Mining", addNode["params"]!["note"]!["deckName"]!.GetValue<string>());
+        Assert.Equal("Kaishi 1.5k", addNode["params"]!["note"]!["modelName"]!.GetValue<string>());
+        Assert.Equal("食べる", addNode["params"]!["note"]!["fields"]!["Word"]!.GetValue<string>());
+        Assert.False(addNode["params"]!["note"]!["options"]!["allowDuplicate"]!.GetValue<bool>());
+
+        var canAddNode = JsonNode.Parse(AnkiConnectJsonProtocol.BuildCanAddNotesRequest([note]))!.AsObject();
+        Assert.Equal("canAddNotes", canAddNode["action"]!.GetValue<string>());
+        Assert.Single(canAddNode["params"]!["notes"]!.AsArray());
+    }
+
+    [Fact]
+    public void Parse_responses_handle_success_and_typed_errors()
+    {
+        var version = AnkiConnectJsonProtocol.ParseVersionResponse("""{"result": 6, "error": null}""");
+        Assert.True(version.IsSuccess);
+        Assert.Equal(6, version.Value);
+
+        var decks = AnkiConnectJsonProtocol.ParseStringArrayResponse("""{"result": ["Default", "Mining"], "error": null}""");
+        Assert.True(decks.IsSuccess);
+        Assert.Equal(["Default", "Mining"], decks.Value!);
+
+        var noteId = AnkiConnectJsonProtocol.ParseNoteIdResponse("""{"result": 148959238923, "error": null}""");
+        Assert.True(noteId.IsSuccess);
+        Assert.Equal(148959238923L, noteId.Value);
+
+        var flags = AnkiConnectJsonProtocol.ParseBoolArrayResponse("""{"result": [true, false], "error": null}""");
+        Assert.True(flags.IsSuccess);
+        Assert.Equal([true, false], flags.Value!);
+
+        var badKey = AnkiConnectJsonProtocol.ParseVersionResponse("""{"result": null, "error": "valid api key must be provided"}""");
+        Assert.False(badKey.IsSuccess);
+        Assert.Equal(AnkiErrorCode.InvalidApiKey, badKey.ErrorCode);
+
+        var duplicate = AnkiConnectJsonProtocol.ParseNoteIdResponse("""{"result": null, "error": "cannot create note because it is a duplicate"}""");
+        Assert.False(duplicate.IsSuccess);
+        Assert.Equal(AnkiErrorCode.DuplicateNote, duplicate.ErrorCode);
+
+        var missingDeck = AnkiConnectJsonProtocol.ParseNoteIdResponse("""{"result": null, "error": "deck was not found: Foo"}""");
+        Assert.False(missingDeck.IsSuccess);
+        Assert.Equal(AnkiErrorCode.DeckOrModelNotFound, missingDeck.ErrorCode);
+
+        var nonAnki = AnkiConnectJsonProtocol.ParseVersionResponse("<html>Hello</html>");
+        Assert.False(nonAnki.IsSuccess);
+        Assert.Equal(AnkiErrorCode.AddOnMissing, nonAnki.ErrorCode);
+
+        var empty = AnkiConnectJsonProtocol.ParseVersionResponse("");
+        Assert.False(empty.IsSuccess);
+        Assert.Equal(AnkiErrorCode.AddOnMissing, empty.ErrorCode);
+    }
+
+    [Fact]
+    public void PayloadBuilder_maps_fields_escapes_html_embeds_screenshot_and_dedupes_tags()
+    {
+        var config = new AnkiConnectConfiguration
+        {
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            ReadingField = "Reading",
+            PitchField = "Pitch",
+            SentenceField = "Sentence",
+            MeaningField = "Meaning",
+            ScreenshotField = "Image",
+            Tags = "KotobaSenpai, anime; kotobasenpai vn",
+        };
+        var draft = new AnkiCardDraft(
+            Word: "<b>猫</b>",
+            Reading: "ねこ",
+            PitchAccent: "Pitch H-L",
+            Sentence: "猫がいる。\n可愛い。",
+            Meaning: "cat\n\nnoun",
+            ExtraTags: ["ANIME", "jlpt"]);
+
+        var payload = AnkiNotePayloadBuilder.Build(draft, config, "kotobasenpai_card_1.png");
+
+        Assert.Equal("&lt;b&gt;猫&lt;/b&gt;", payload.Fields["Word"]);
+        Assert.Equal("ねこ", payload.Fields["Reading"]);
+        Assert.Equal("Pitch H-L", payload.Fields["Pitch"]);
+        Assert.Equal("猫がいる。<br>可愛い。", payload.Fields["Sentence"]);
+        Assert.Equal("cat<br><br>noun", payload.Fields["Meaning"]);
+        Assert.Equal("<img src=\"kotobasenpai_card_1.png\">", payload.Fields["Image"]);
+        Assert.Equal(["KotobaSenpai", "anime", "vn", "jlpt"], payload.Tags);
+    }
+
+    [Fact]
+    public void PayloadBuilder_merges_multiple_values_mapped_to_same_field()
+    {
+        var config = new AnkiConnectConfiguration
+        {
+            DeckName = "Default",
+            ModelName = "Basic",
+            WordField = "Front",
+            ReadingField = "Front",
+            MeaningField = "Back",
+            SentenceField = "Back",
+        };
+        var draft = new AnkiCardDraft("犬", "いぬ", Sentence: "犬が走る。", Meaning: "dog");
+
+        var payload = AnkiNotePayloadBuilder.Build(draft, config);
+
+        Assert.Equal("犬<br>いぬ", payload.Fields["Front"]);
+        Assert.Equal("犬が走る。<br>dog", payload.Fields["Back"]);
+    }
+
+    [Fact]
+    public void BuildScreenshotFileName_sanitizes_invalid_characters()
+    {
+        var name = AnkiNotePayloadBuilder.BuildScreenshotFileName("a/b:c?d*", new DateTimeOffset(2026, 12, 30, 12, 34, 56, 789, TimeSpan.Zero));
+        Assert.Equal("kotobasenpai_abcd_20261230_123456_789.png", name);
+    }
+
+    [Fact]
+    public void Preferences_persist_and_reload_configuration_and_validate_endpoints()
+    {
+        Assert.True(AnkiConnectConfiguration.TryValidateEndpointUrl("http://127.0.0.1:8765", out var normalized));
+        Assert.Equal("http://127.0.0.1:8765", normalized);
+        Assert.True(AnkiConnectConfiguration.TryValidateEndpointUrl("", out normalized));
+        Assert.Equal(AnkiConnectConfiguration.DefaultEndpointUrl, normalized);
+        Assert.False(AnkiConnectConfiguration.TryValidateEndpointUrl("ftp://127.0.0.1:8765", out _));
+        Assert.False(AnkiConnectConfiguration.TryValidateEndpointUrl("not-a-url", out _));
+
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        Assert.False(prefs.IsEnabled);
+        Assert.Equal(AnkiConnectConfiguration.DefaultEndpointUrl, prefs.Current.EndpointUrl);
+
+        var changedCount = 0;
+        prefs.Changed += (_, _) => changedCount++;
+
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            EndpointUrl = "http://localhost:8765",
+            ApiKey = "my-key",
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Front",
+            MeaningField = "Back",
+            IncludeScreenshot = false,
+            Tags = "KotobaSenpai test",
+        });
+
+        Assert.Equal(1, changedCount);
+        var reloaded = new AnkiConnectPreferences(settings).Current;
+        Assert.True(reloaded.Enabled);
+        Assert.Equal("http://localhost:8765", reloaded.EndpointUrl);
+        Assert.Equal("my-key", reloaded.ApiKey);
+        Assert.Equal("Mining", reloaded.DeckName);
+        Assert.Equal("Basic", reloaded.ModelName);
+        Assert.Equal("Front", reloaded.WordField);
+        Assert.Equal("Back", reloaded.MeaningField);
+        Assert.False(reloaded.IncludeScreenshot);
+        Assert.Equal(["KotobaSenpai", "test"], reloaded.ParsedTags);
+    }
+
+    [Fact]
+    public async Task Coordinator_returns_added_and_uploads_screenshot_when_configured()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            MeaningField = "Meaning",
+            ScreenshotField = "Image",
+            IncludeScreenshot = true,
+        });
+
+        var client = new FakeAnkiConnectClient();
+        var screenshotProvider = new FakeScreenshotProvider(new AnkiScreenshotData("shot.png", "AQID"));
+        var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider);
+
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft("桜", "さくら", Meaning: "cherry blossom"));
+
+        Assert.Equal(AnkiExportStatus.Added, result.Status);
+        Assert.Equal(42L, result.NoteId);
+        Assert.Equal(1, client.CanAddCalls);
+        Assert.Equal(1, client.StoreMediaCalls);
+        Assert.Equal(1, client.AddNoteCalls);
+        Assert.Equal("<img src=\"shot.png\">", client.LastAddedNote!.Fields["Image"]);
+    }
+
+    [Fact]
+    public async Task Coordinator_skips_screenshot_upload_when_note_is_duplicate()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            ScreenshotField = "Image",
+            IncludeScreenshot = true,
+        });
+
+        var client = new FakeAnkiConnectClient { CanAddResult = AnkiConnectResult<IReadOnlyList<bool>>.Success([false]) };
+        var screenshotProvider = new FakeScreenshotProvider(new AnkiScreenshotData("shot.png", "AQID"));
+        var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider);
+
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft("桜"));
+
+        Assert.Equal(AnkiExportStatus.Duplicate, result.Status);
+        Assert.Equal(0, client.StoreMediaCalls);
+        Assert.Equal(0, client.AddNoteCalls);
+    }
+
+    [Fact]
+    public async Task Coordinator_validates_enabled_deck_model_and_field_mapping()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        var client = new FakeAnkiConnectClient();
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+
+        Assert.Equal(AnkiExportStatus.Disabled, (await coordinator.AddCardAsync(new AnkiCardDraft("桜"))).Status);
+
+        prefs.Save(new AnkiConnectConfiguration { Enabled = true });
+        Assert.Equal(AnkiExportStatus.NotConfigured, (await coordinator.AddCardAsync(new AnkiCardDraft("桜"))).Status);
+
+        prefs.Save(new AnkiConnectConfiguration { Enabled = true, DeckName = "Default", ModelName = "Basic" });
+        Assert.Equal(AnkiExportStatus.MissingFieldMapping, (await coordinator.AddCardAsync(new AnkiCardDraft("桜"))).Status);
+        Assert.Equal(0, client.CanAddCalls);
+    }
+
+    [Theory]
+    [InlineData(AnkiErrorCode.ConnectionRefused, AnkiExportStatus.ConnectionFailed)]
+    [InlineData(AnkiErrorCode.Timeout, AnkiExportStatus.ConnectionFailed)]
+    [InlineData(AnkiErrorCode.InvalidApiKey, AnkiExportStatus.InvalidApiKey)]
+    [InlineData(AnkiErrorCode.AddOnMissing, AnkiExportStatus.AddOnMissing)]
+    [InlineData(AnkiErrorCode.DeckOrModelNotFound, AnkiExportStatus.InvalidDeckOrModel)]
+    [InlineData(AnkiErrorCode.DuplicateNote, AnkiExportStatus.Duplicate)]
+    public async Task Coordinator_maps_client_error_codes_to_export_statuses(AnkiErrorCode errorCode, AnkiExportStatus expected)
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+        });
+
+        var client = new FakeAnkiConnectClient
+        {
+            CanAddResult = AnkiConnectResult<IReadOnlyList<bool>>.Failure(errorCode, "boom"),
+        };
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft("桜"));
+        Assert.Equal(expected, result.Status);
+    }
+
+
+    [Fact]
+    public async Task Coordinator_supports_screenshot_only_field_mapping()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "ImageOnly",
+            ScreenshotField = "Image",
+            IncludeScreenshot = true,
+        });
+
+        var client = new FakeAnkiConnectClient();
+        var screenshotProvider = new FakeScreenshotProvider(new AnkiScreenshotData("only_shot.png", "AQID"));
+        var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider);
+
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft("桜"));
+
+        Assert.Equal(AnkiExportStatus.Added, result.Status);
+        Assert.Equal(0, client.CanAddCalls);
+        Assert.Equal(1, client.StoreMediaCalls);
+        Assert.Equal(1, client.AddNoteCalls);
+        Assert.Equal("<img src=\"only_shot.png\">", client.LastAddedNote!.Fields["Image"]);
+    }
+
+    private sealed class DictionarySettingsStub : SettingsStub
+    {
+        private readonly Dictionary<string, string?> _values = new(StringComparer.Ordinal);
+
+        public override string? GetValue(string key) => _values.GetValueOrDefault(key);
+
+        public override void SetValue(string key, string? value)
+        {
+            if (value is null)
+                _values.Remove(key);
+            else
+                _values[key] = value;
+        }
+    }
+
+    private sealed class FakeScreenshotProvider(AnkiScreenshotData? data) : IAnkiScreenshotProvider
+    {
+        public AnkiScreenshotData? TryCaptureCurrentScreenshot(string word) => data;
+    }
+
+    private sealed class FakeAnkiConnectClient : IAnkiConnectClient
+    {
+        public int CanAddCalls { get; private set; }
+        public int StoreMediaCalls { get; private set; }
+        public int AddNoteCalls { get; private set; }
+        public AnkiNotePayload? LastAddedNote { get; private set; }
+        public AnkiConnectResult<IReadOnlyList<bool>> CanAddResult { get; set; } = AnkiConnectResult<IReadOnlyList<bool>>.Success([true]);
+
+        public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<int>.Success(6));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetDeckNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Default"]));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Basic"]));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Word", "Meaning", "Image"]));
+
+        public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
+        {
+            StoreMediaCalls++;
+            return Task.FromResult(AnkiConnectResult<string>.Success(filename));
+        }
+
+        public Task<AnkiConnectResult<IReadOnlyList<bool>>> CanAddNotesAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
+        {
+            CanAddCalls++;
+            return Task.FromResult(CanAddResult);
+        }
+
+        public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
+        {
+            AddNoteCalls++;
+            LastAddedNote = note;
+            return Task.FromResult(AnkiConnectResult<long>.Success(42));
+        }
+    }
+}

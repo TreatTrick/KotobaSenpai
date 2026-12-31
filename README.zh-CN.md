@@ -147,6 +147,15 @@ KotobaSenpai 是基于 **.NET 10** 和 **WPF** 开发的 Windows 桌面软件。
 
 > **无法选中管理员权限的游戏窗口？** 如果 Steam 或游戏本身以管理员身份运行，Windows 会因权限隔离阻止普通权限软件点击选中或在上方显示叠加层。用选窗器指向该窗口后会看到提示，点击界面上的**以管理员身份重启**（或右键以管理员身份运行 KotobaSenpai）即可解决。
 
+## 🗂️ AnkiConnect 制卡集成
+
+KotobaSenpai 支持通过 AnkiConnect 将查到的单词、读音、声调、例句、AI 解释和当前截图一键导出到 Anki：
+
+1. 下载并打开 [Anki 桌面端](https://apps.ankiweb.net/)。
+2. 在 Anki 中打开 **工具 → 插件 → 获取插件**，输入代码 `2055492159` 并重启 Anki。
+3. 保持 Anki 在后台运行，打开 KotobaSenpai 的 **设置 → AnkiConnect**，启用导出并点击 **测试连接并刷新** 自动加载牌组和笔记类型。
+4. 完成字段映射后，在查词弹窗点击 **+** 按钮即可制卡。（可选：在 Anki 中登录 AnkiWeb，即可免费同步到手机端复习。）
+
 ## 🛠️ 从源码构建
 
 前置环境：**Windows 10/11 x64** 与 **.NET 10 SDK**（版本由 `global.json` 固定）。

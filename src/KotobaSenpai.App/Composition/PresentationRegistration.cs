@@ -4,6 +4,7 @@ using KotobaSenpai.App.Guidance;
 using KotobaSenpai.App.Guidance.Presentation;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Themes;
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
@@ -42,7 +43,8 @@ internal static class PresentationRegistration
             sp.GetRequiredService<IOverlayWindowRegistry>(),
             sp.GetRequiredService<IPopupMouseHook>(),
             sp.GetRequiredService<IOverlayNativeHost>(),
-            sp.GetRequiredService<SpeechPlaybackCoordinator>()));
+            sp.GetRequiredService<SpeechPlaybackCoordinator>(),
+            sp.GetRequiredService<AnkiExportCoordinator>()));
         services.AddScoped<IOverlayRenderer>(sp => sp.GetRequiredService<WpfOverlayRenderer>());
         services.AddScoped<ContextualGuidance>();
         services.AddScoped<IRegionSelector>(sp => new RegionSelectorWindow(
