@@ -39,11 +39,38 @@ public sealed class MeikiOcrEngine : IDisposable
         _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(modelDirectory, logger);
     }
 
+    /// <summary>Result of a single-pass meikiocr run with optional vertical-routing probe.</summary>
+    internal readonly record struct MeikiAutoProbeResult(bool ShouldUseVertical, IReadOnlyList<MeikiLine> Lines);
+
     /// <summary>Runs the meikiocr pipeline over a Bgra32 captured frame and returns horizontal text lines.</summary>
     internal IReadOnlyList<MeikiLine> RunOcr(
         ReadOnlyMemory<byte> bgra32,
         int width,
         int height,
+        float detThreshold = 0.75f,
+        float recThreshold = 0.2f,
+        float punctConfFactor = 0.2f,
+        CancellationToken cancellationToken = default)
+        => RunOcrWithAutoProbe(
+            bgra32,
+            width,
+            height,
+            allowVerticalRedirect: false,
+            detThreshold,
+            recThreshold,
+            punctConfFactor,
+            cancellationToken).Lines;
+
+    /// <summary>
+    /// Detects text boxes once and either redirects to vertical OCR (when <paramref name="allowVerticalRedirect"/> is
+    /// enabled and vertical text dominates or no horizontal text is present) or continues recognition using the
+    /// already-detected horizontal boxes with zero extra detection overhead.
+    /// </summary>
+    internal MeikiAutoProbeResult RunOcrWithAutoProbe(
+        ReadOnlyMemory<byte> bgra32,
+        int width,
+        int height,
+        bool allowVerticalRedirect,
         float detThreshold = 0.75f,
         float recThreshold = 0.2f,
         float punctConfFactor = 0.2f,
@@ -59,29 +86,82 @@ public sealed class MeikiOcrEngine : IDisposable
                 IReadOnlyList<MeikiBox> boxes = _session.Detect(image, detThreshold, options, cancellationToken);
                 _logger?.LogInformation("MeikiOcr: frame {0}x{1}, detected {2} text boxes", width, height, boxes.Count);
                 if (boxes.Count == 0)
-                    return Array.Empty<MeikiLine>();
+                    return new MeikiAutoProbeResult(allowVerticalRedirect, Array.Empty<MeikiLine>());
 
                 var horizontal = SelectHorizontalBoxes(boxes);
-                _logger?.LogInformation("MeikiOcr: {0} horizontal, {1} vertical (skipped)", horizontal.Count, boxes.Count - horizontal.Count);
+                var vertical = allowVerticalRedirect ? SelectVerticalBoxes(boxes) : [];
+                _logger?.LogInformation(
+                    allowVerticalRedirect
+                        ? "MeikiOcr: {0} horizontal, {1} vertical (auto-probed)"
+                        : "MeikiOcr: {0} horizontal, {1} vertical (skipped)",
+                    horizontal.Count,
+                    allowVerticalRedirect ? vertical.Count : boxes.Count - horizontal.Count);
 
-                // Stage 1: re-detect localized text clusters at high resolution before anything else consumes the boxes.
-                var refined = RefineLargeFrameClusters(image, boxes, horizontal, width, height, detThreshold, options, cancellationToken);
-                if (refined is not null)
+                List<int> presentHorizontal;
+                var refinedApplied = false;
+                if (allowVerticalRedirect)
                 {
-                    boxes = refined.Value.Boxes;
-                    horizontal = refined.Value.Horizontal;
+                    presentHorizontal = MeikiTextPresenceGate.FilterBoxes(
+                        bgra32.Span, width, height, boxes, horizontal, out var rejectedByPresence);
+                    if (rejectedByPresence > 0)
+                        _logger?.LogInformation("MeikiOcr: text-presence gate rejected {0}/{1} horizontal boxes", rejectedByPresence, horizontal.Count);
+
+                    var presentVertical = MeikiTextPresenceGate.FilterBoxes(
+                        bgra32.Span, width, height, boxes, vertical, out var rejectedVertical);
+                    if (rejectedVertical > 0)
+                        _logger?.LogInformation("MeikiOcr: auto-probe rejected {0}/{1} vertical boxes", rejectedVertical, vertical.Count);
+
+                    var horizontalArea = ComputeTotalArea(boxes, presentHorizontal);
+                    var verticalArea = ComputeTotalArea(boxes, presentVertical);
+                    var shouldUseVertical = (presentVertical.Count > 0 && (presentHorizontal.Count == 0 || verticalArea > horizontalArea))
+                        || (presentHorizontal.Count == 0 && presentVertical.Count == 0);
+                    if (shouldUseVertical)
+                    {
+                        _logger?.LogInformation(
+                            "MeikiOcr: auto-probe routing to vertical OCR (hBoxes={0} hArea={1}, vBoxes={2} vArea={3})",
+                            presentHorizontal.Count, horizontalArea, presentVertical.Count, verticalArea);
+                        return new MeikiAutoProbeResult(true, Array.Empty<MeikiLine>());
+                    }
+
+                    // Stage 1: re-detect localized text clusters at high resolution before anything else consumes the boxes.
+                    var refined = RefineLargeFrameClusters(image, boxes, horizontal, width, height, detThreshold, options, cancellationToken);
+                    if (refined is not null)
+                    {
+                        boxes = refined.Value.Boxes;
+                        horizontal = refined.Value.Horizontal;
+                        refinedApplied = true;
+                    }
+                }
+                else
+                {
+                    // Stage 1: re-detect localized text clusters at high resolution before running the presence gate once.
+                    var refined = RefineLargeFrameClusters(image, boxes, horizontal, width, height, detThreshold, options, cancellationToken);
+                    if (refined is not null)
+                    {
+                        boxes = refined.Value.Boxes;
+                        horizontal = refined.Value.Horizontal;
+                    }
+
+                    presentHorizontal = MeikiTextPresenceGate.FilterBoxes(
+                        bgra32.Span, width, height, boxes, horizontal, out var rejectedByPresence);
+                    if (rejectedByPresence > 0)
+                        _logger?.LogInformation("MeikiOcr: text-presence gate rejected {0}/{1} horizontal boxes", rejectedByPresence, horizontal.Count);
                 }
 
-                var presentHorizontal = MeikiTextPresenceGate.FilterBoxes(
-                    bgra32.Span, width, height, boxes, horizontal, out var rejectedByPresence);
-                if (rejectedByPresence > 0)
-                    _logger?.LogInformation("MeikiOcr: text-presence gate rejected {0}/{1} horizontal boxes", rejectedByPresence, horizontal.Count);
+                if (refinedApplied)
+                {
+                    presentHorizontal = MeikiTextPresenceGate.FilterBoxes(
+                        bgra32.Span, width, height, boxes, horizontal, out var refinedRejected);
+                    if (refinedRejected > 0)
+                        _logger?.LogInformation("MeikiOcr: text-presence gate rejected {0}/{1} refined horizontal boxes", refinedRejected, horizontal.Count);
+                }
+
                 if (presentHorizontal.Count == 0)
-                    return Array.Empty<MeikiLine>();
+                    return new MeikiAutoProbeResult(false, Array.Empty<MeikiLine>());
 
                 var batch = MeikiOcrPreprocessor.CreateRecognitionBatch(image, boxes, presentHorizontal, cancellationToken);
                 if (batch is null)
-                    return Array.Empty<MeikiLine>();
+                    return new MeikiAutoProbeResult(false, Array.Empty<MeikiLine>());
 
                 var labels = new List<Tensor<int>>();
                 var boxesOut = new List<Tensor<float>>();
@@ -118,7 +198,7 @@ public sealed class MeikiOcrEngine : IDisposable
                 foreach (var line in lines.Where(line => line.Text.Length > 0))
                     _logger?.Log(LogLevel.Trace, null, "MeikiOcr: line '{0}' ({1} chars)", line.Text, line.Chars.Count);
                 cancellationToken.ThrowIfCancellationRequested();
-                return lines;
+                return new MeikiAutoProbeResult(false, lines);
             });
         }
     }
@@ -295,6 +375,34 @@ public sealed class MeikiOcrEngine : IDisposable
             horizontal.Add(i);
         }
         return horizontal;
+    }
+
+    /// <summary>Selects strongly vertical boxes (height &gt; width * 1.25) for Auto orientation routing.</summary>
+    private static List<int> SelectVerticalBoxes(IReadOnlyList<MeikiBox> boxes)
+    {
+        var vertical = new List<int>();
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            var box = boxes[i];
+            var width = box.X2 - box.X1;
+            var height = box.Y2 - box.Y1;
+            if (width <= 0 || height <= 0)
+                continue;
+            if (height > width * 1.25f)
+                vertical.Add(i);
+        }
+        return vertical;
+    }
+
+    private static long ComputeTotalArea(IReadOnlyList<MeikiBox> boxes, IReadOnlyList<int> indices)
+    {
+        long total = 0;
+        foreach (var index in indices)
+        {
+            var box = boxes[index];
+            total += (long)Math.Max(0, box.X2 - box.X1) * Math.Max(0, box.Y2 - box.Y1);
+        }
+        return total;
     }
 
     public void Dispose()

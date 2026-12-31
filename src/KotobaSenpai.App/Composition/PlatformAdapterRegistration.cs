@@ -73,10 +73,15 @@ internal static class PlatformAdapterRegistration
         services.AddScoped<IWindowWordRecognizer>(sp =>
         {
             var orientationPreferences = sp.GetRequiredService<OcrOrientationPreferences>();
+            var availability = sp.GetRequiredService<NdlocrLiteModelAvailability>();
             var router = new RoutingWindowWordRecognizer(
                 sp.GetRequiredService<MeikiOcrWordRecognizer>(),
                 sp.GetRequiredService<NdlocrLiteWordRecognizer>(),
-                () => orientationPreferences.Current);
+                () => orientationPreferences.Current,
+                ownsChildren: false,
+                isVerticalAvailable: () => availability.IsAvailable,
+                capture: sp.GetRequiredService<IWindowFrameCapture>(),
+                latestRecognizedFrame: sp.GetRequiredService<LatestRecognizedFrame>());
             return new StableWindowWordRecognizer(router, logger: sp.GetRequiredService<ILogger>());
         });
         services.AddScoped<ITargetWindowTracker, WinEventTargetWindowTracker>();

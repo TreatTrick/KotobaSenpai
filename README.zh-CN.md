@@ -103,7 +103,7 @@
 | **同形异音词辨别** | ✅ **结合整句语境由 AI 纠正读音与词义**，能分辨 `人気`（`にんき`/`ひとけ`）、`生物`（`せいぶつ`/`なまもの`）、`下手`、`心中` 等并同步刷新音调 | ❌ 纯本地分词难以按剧情语境自动消除同形异音词歧义，常需打开词典自行判断 |
 | **词义、语法与语种** | ✅ 只给出贴合当前剧情的**一条语境释义**并高亮 `A ... B` 不连续语法；**不绑死词典包**，任意 AI 支持的母语都能直接用<br>❌ 暂不支持挂载自定义离线 MDX / Yomitan 词典库 | ✅ **可挂载海量离线 MDX / Yomitan 词典与在线百科**，适合深度翻阅多条词典释义、近义词和完整例句<br>❌ 缺少原位不连续语法高亮与单一语境精简释义 |
 | **离线与费用** | ❌ 仅振假名、音调和词典查词可离线；语境释义、多音词纠偏与整句翻译依赖自备 AI API Key（持续产生少量 Token 费用） | ✅ 内置大量**免费在线翻译与本地离线机翻**，不接付费大模型也能翻译完整剧情 |
-| **竖排、朗读与制卡** | ✅ 内置离线 **VOICEVOX Nemo 语音朗读**（遵循声调）和 **AnkiConnect** 一键制卡<br>❌ 目前专注横排文字 | ✅ 成熟支持**竖排识别、离线/在线 TTS 语音朗读以及 AnkiConnect 一键制卡** |
+| **竖排、朗读与制卡** | ✅ 内置离线 **VOICEVOX Nemo 语音朗读**（遵循声调）、**AnkiConnect** 一键制卡，以及**自动方向路由**（横排 `meikiocr` + 可选竖排 `NDLOCR-Lite v2`） | ✅ 成熟支持**竖排识别、离线/在线 TTS 语音朗读以及 AnkiConnect 一键制卡** |
 
 **怎么选？**
 - 想要**“不折腾 Hook、不开独立翻译窗干扰视线、在游戏原文上方直接看到准确的活用形/多音词发音与音调，配合离线声调朗读和 AnkiConnect 制卡边玩边学日语”** → 选 **KotobaSenpai**。
@@ -156,12 +156,12 @@ KotobaSenpai 支持通过 AnkiConnect 将查到的单词、读音、声调、例
 3. 保持 Anki 在后台运行，打开 KotobaSenpai 的 **设置 → AnkiConnect**，启用导出并点击 **测试连接并刷新** 自动加载牌组和笔记类型。
 4. 完成字段映射后，在查词弹窗点击 **+** 按钮即可制卡。（可选：在 Anki 中登录 AnkiWeb，即可免费同步到手机端复习。）
 
-## ↕️ 竖排日语识别（NDLOCR-Lite v2）
+## ↕️ 自动方向与竖排日语识别（meikiocr + NDLOCR-Lite v2）
 
-KotobaSenpai 支持可选的竖排日语文字识别，基于 [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) v2（CC BY 4.0 许可，版面检测模型蒸馏自 Meta DINOv3）：
+KotobaSenpai 默认采用 **自动（Auto）** 方向模式：横排文字走 `meikiocr`（零额外检测开销），竖排文字在已安装模型时自动切换至可选的 [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) v2（CC BY 4.0 许可，版面检测模型蒸馏自 Meta DINOv3）；若未安装竖排模型，自动模式会平滑保持在 `meikiocr`。
 
-1. 打开 **设置 → 文字识别（OCR）**，将**文字方向**切换为 **竖排（NDLOCR-Lite）**。
-2. 点击**安装 NDLOCR-Lite 模型**，应用会自动下载并校验 SHA-256 后安装到 `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite`。
+1. 打开 **设置 → 文字识别（OCR）**，保持**文字方向**为 **自动（推荐）**（也可手动锁定 **横排（meikiocr）** 或 **竖排（NDLOCR-Lite）**）。
+2. 点击**下载并安装**，应用会自动下载并校验 SHA-256 后安装到 `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite`。
 3. 如需离线开发或测试，可运行 `scripts/Prepare-NdlocrLite.ps1`，或通过环境变量 `KOTOBA_NDLOCR_MODEL_DIR` 指定已校验的模型目录。
 
 ## 🛠️ 从源码构建

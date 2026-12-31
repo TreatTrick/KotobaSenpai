@@ -114,7 +114,60 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
 
         // Preserve line structure: one OcrLine per line, so the tokenizer service can re-assemble words line by line.
         // Boxes from a region OCR are offset back to full-frame coordinates by the crop origin.
-        var ocrLines = lines
+        return new WordRecognitionResult(frameWidth, frameHeight, ToOcrLines(lines, frameWidth, frameHeight, offsetX, offsetY));
+    }
+
+    /// <summary>
+    /// Runs a single-pass meikiocr auto-probe against an already-captured frame. Returns <c>(true, null)</c> without
+    /// modifying <see cref="LatestRecognizedFrame"/> when vertical OCR should handle the frame instead.
+    /// </summary>
+    internal (bool ShouldUseVertical, WordRecognitionResult? Result) TryAutoRecognizeCapturedFrame(
+        Guid recognitionId,
+        WindowTarget target,
+        CapturedFrame frame,
+        ScreenRect? crop,
+        int frameWidth,
+        int frameHeight,
+        int offsetX,
+        int offsetY,
+        bool allowVerticalRedirect,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        MeikiOcrEngine.MeikiAutoProbeResult probe;
+        try
+        {
+            probe = _engine.RunOcrWithAutoProbe(
+                frame.Bgra32, frame.Width, frame.Height, allowVerticalRedirect, cancellationToken: cancellationToken);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (WindowsPlatformException) { throw; }
+        catch (Exception ex)
+        {
+            throw new WindowsPlatformException(
+                ErrorCodes.OcrInferenceFailed,
+                "meikiocr inference failed.",
+                ex);
+        }
+
+        if (probe.ShouldUseVertical)
+            return (true, null);
+
+        if (DiagnosticRecordingSettings.IsEnabled(_settings))
+            DumpDiagnostics(recognitionId, frame, probe.Lines, target);
+
+        _latestRecognizedFrame?.Record(target.Handle, crop, frameWidth, frameHeight, frame);
+        return (false, new WordRecognitionResult(frameWidth, frameHeight, ToOcrLines(probe.Lines, frameWidth, frameHeight, offsetX, offsetY)));
+    }
+
+    private static OcrLine[] ToOcrLines(
+        IReadOnlyList<MeikiLine> lines,
+        int frameWidth,
+        int frameHeight,
+        int offsetX,
+        int offsetY)
+        => lines
             .Select(meikiLine => new OcrLine(
                 meikiLine.Chars
                     // The model may output non-word characters for blank/whitespace fallbacks; OcrWord rejects empty text, so filter before constructing.
@@ -126,10 +179,6 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
                     .ToArray()))
             .Where(line => line.Words.Count > 0)
             .ToArray();
-
-        // Report the full-window frame dimensions (the capture may have been region-sized) so downstream screen mapping stays correct.
-        return new WordRecognitionResult(frameWidth, frameHeight, ocrLines);
-    }
 
     /// <summary>
     /// Writes diagnostics to disk: saves the captured frame PNG and the OCR-recognized text to a fixed directory, so you can

@@ -94,32 +94,72 @@ public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposabl
         var offsetX = crop?.X ?? 0;
         var offsetY = crop?.Y ?? 0;
 
-        IReadOnlyList<OcrLine> ordered;
         try
         {
             var frame = await _capture.CaptureAsync(target, cancellationToken, crop).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-
-            if (_frameCache.TryGet(target.Handle, crop, frame, out var cachedLines, engineId: EngineId))
-            {
-                ordered = cachedLines;
-            }
-            else
-            {
-                ordered = RunInference(frame, frameWidth, frameHeight, offsetX, offsetY, cancellationToken);
-                if (_settings is not null && DiagnosticRecordingSettings.IsEnabled(_settings))
-                    MeikiOcrWordRecognizer.DumpOcrLineDiagnostics(recognitionId, frame, ordered, target, EngineId);
-                _frameCache.Remember(target.Handle, crop, frame, ordered, engineId: EngineId);
-            }
-
-            _latestRecognizedFrame?.Record(target.Handle, crop, frameWidth, frameHeight, frame);
+            return RecognizeCapturedFrame(
+                recognitionId,
+                target,
+                frame,
+                crop,
+                frameWidth,
+                frameHeight,
+                offsetX,
+                offsetY,
+                updateFrameCache: true,
+                cancellationToken);
         }
         catch
         {
             _latestRecognizedFrame?.Clear();
             throw;
         }
+    }
 
+    /// <summary>Runs NDLOCR-Lite against an already-captured frame so Auto routing can share a single capture.</summary>
+    internal WordRecognitionResult RecognizeCapturedFrame(
+        Guid recognitionId,
+        WindowTarget target,
+        CapturedFrame frame,
+        ScreenRect? crop,
+        int frameWidth,
+        int frameHeight,
+        int offsetX,
+        int offsetY,
+        bool updateFrameCache,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(frame);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var status = GetModelStatus();
+        if (!status.IsAvailable)
+        {
+            var guidance = status.BuildSetupGuidance();
+            _logger?.LogWarning("[OCR] {0}", guidance);
+            _latestRecognizedFrame?.Clear();
+            throw new WindowsPlatformException(ErrorCodes.OcrModelMissing, guidance);
+        }
+
+        EnsureSessionsLoaded(status.ModelDirectory);
+
+        IReadOnlyList<OcrLine> ordered;
+        if (updateFrameCache && _frameCache.TryGet(target.Handle, crop, frame, out var cachedLines, engineId: EngineId))
+        {
+            ordered = cachedLines;
+        }
+        else
+        {
+            ordered = RunInference(frame, frameWidth, frameHeight, offsetX, offsetY, cancellationToken);
+            if (_settings is not null && DiagnosticRecordingSettings.IsEnabled(_settings))
+                MeikiOcrWordRecognizer.DumpOcrLineDiagnostics(recognitionId, frame, ordered, target, EngineId);
+            if (updateFrameCache)
+                _frameCache.Remember(target.Handle, crop, frame, ordered, engineId: EngineId);
+        }
+
+        _latestRecognizedFrame?.Record(target.Handle, crop, frameWidth, frameHeight, frame);
         return new WordRecognitionResult(frameWidth, frameHeight, ordered);
     }
 

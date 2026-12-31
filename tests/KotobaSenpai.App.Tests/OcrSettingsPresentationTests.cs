@@ -8,7 +8,6 @@ using KotobaSenpai.App.Shortcuts;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.App.Views;
 using KotobaSenpai.Core.Anki;
-using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Settings;
@@ -77,10 +76,13 @@ public sealed class OcrSettingsPresentationTests
             var attribution = Assert.IsType<System.Windows.Controls.TextBlock>(page.FindName("OcrVerticalModelAttributionText"));
             var installButton = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("OcrInstallVerticalModelButton"));
 
-            Assert.Equal(TextOrientation.Horizontal, combo.SelectedValue);
-            combo.SelectedValue = TextOrientation.Vertical;
+            Assert.Equal(OcrOrientationMode.Auto, combo.SelectedValue);
+            combo.SelectedValue = OcrOrientationMode.Vertical;
             Pump();
-            Assert.Equal(TextOrientation.Vertical, ocrPrefs.Current);
+            Assert.Equal(OcrOrientationMode.Vertical, ocrPrefs.Current);
+            combo.SelectedValue = OcrOrientationMode.Horizontal;
+            Pump();
+            Assert.Equal(OcrOrientationMode.Horizontal, ocrPrefs.Current);
             Assert.Contains("missing", status.Text, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("CC BY 4.0", attribution.Text, StringComparison.Ordinal);
             Assert.Equal(Visibility.Visible, installButton.Visibility);

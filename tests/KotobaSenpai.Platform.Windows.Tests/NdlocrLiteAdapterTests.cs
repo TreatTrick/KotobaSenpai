@@ -9,7 +9,9 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Platform.Windows;
 using KotobaSenpai.Platform.Windows.Capture;
@@ -83,23 +85,81 @@ public sealed class NdlocrLiteAdapterTests
     }
 
     [Fact]
-    public async Task RoutingWindowWordRecognizer_switches_between_horizontal_and_vertical_and_disposes_children()
+    public async Task RoutingWindowWordRecognizer_switches_between_auto_horizontal_and_vertical_and_disposes_children()
     {
         var horizontal = new DisposableStubRecognizer("横");
         var vertical = new DisposableStubRecognizer("縦");
-        var mode = TextOrientation.Horizontal;
+        var mode = OcrOrientationMode.Horizontal;
         var router = new RoutingWindowWordRecognizer(horizontal, vertical, () => mode, ownsChildren: true);
         var target = new WindowTarget(new nint(1), "Game", new ScreenRect(0, 0, 400, 400));
 
         var hResult = await router.RecognizeAsync(Guid.NewGuid(), target);
-        mode = TextOrientation.Vertical;
+        mode = OcrOrientationMode.Vertical;
         var vResult = await router.RecognizeAsync(Guid.NewGuid(), target);
+        mode = OcrOrientationMode.Auto;
+        var autoResult = await router.RecognizeAsync(Guid.NewGuid(), target);
         router.Dispose();
 
         Assert.Equal("横", hResult.Lines[0].Text);
         Assert.Equal("縦", vResult.Lines[0].Text);
+        Assert.Equal("横", autoResult.Lines[0].Text);
+        Assert.Equal(2, horizontal.CallCount);
+        Assert.Equal(1, vertical.CallCount);
         Assert.True(horizontal.Disposed);
         Assert.True(vertical.Disposed);
+    }
+
+    [Fact]
+    public async Task RoutingWindowWordRecognizer_auto_mode_falls_back_to_vertical_only_when_horizontal_is_empty_and_vertical_is_available()
+    {
+        var emptyHorizontal = new DisposableStubRecognizer(null);
+        var vertical = new DisposableStubRecognizer("縦", TextOrientation.Vertical);
+        var verticalAvailable = true;
+        using var router = new RoutingWindowWordRecognizer(
+            emptyHorizontal,
+            vertical,
+            () => OcrOrientationMode.Auto,
+            ownsChildren: false,
+            isVerticalAvailable: () => verticalAvailable);
+        var target = new WindowTarget(new nint(2), "Novel", new ScreenRect(0, 0, 400, 400));
+
+        var vResult = await router.RecognizeAsync(Guid.NewGuid(), target);
+        Assert.Equal("縦", vResult.Lines[0].Text);
+        Assert.Equal(TextOrientation.Vertical, vResult.Lines[0].Orientation);
+        Assert.Equal(1, emptyHorizontal.CallCount);
+        Assert.Equal(1, vertical.CallCount);
+
+        verticalAvailable = false;
+        var unavailableResult = await router.RecognizeAsync(Guid.NewGuid(), target);
+        Assert.Empty(unavailableResult.Lines);
+        Assert.Equal(2, emptyHorizontal.CallCount);
+        Assert.Equal(1, vertical.CallCount);
+
+        // Even if availability flips false mid-call with OcrModelMissing, Auto mode degrades gracefully to horizontal result.
+        verticalAvailable = true;
+        var missingVertical = new MissingModelStubRecognizer();
+        using var gracefulRouter = new RoutingWindowWordRecognizer(
+            emptyHorizontal,
+            missingVertical,
+            () => OcrOrientationMode.Auto,
+            isVerticalAvailable: () => true);
+        var degraded = await gracefulRouter.RecognizeAsync(Guid.NewGuid(), target);
+        Assert.Empty(degraded.Lines);
+    }
+
+    [Fact]
+    public async Task RoutingWindowWordRecognizer_auto_mode_respects_cancellation_and_disposal()
+    {
+        var horizontal = new DisposableStubRecognizer("横");
+        var router = new RoutingWindowWordRecognizer(horizontal, null, () => OcrOrientationMode.Auto);
+        var target = new WindowTarget(new nint(3), "Game", new ScreenRect(0, 0, 400, 400));
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => router.RecognizeAsync(Guid.NewGuid(), target, cts.Token));
+
+        router.Dispose();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => router.RecognizeAsync(Guid.NewGuid(), target));
     }
 
     [Fact]
@@ -429,7 +489,7 @@ public sealed class NdlocrLiteAdapterTests
             latestRecognizedFrame: latestFrame);
 
         var first = await recognizer.RecognizeAsync(Guid.NewGuid(), target);
-        Assert.NotEmpty(first.Lines);
+        Assert.Equal(2, first.Lines.Count);
         Assert.All(first.Lines, line => Assert.Equal(TextOrientation.Vertical, line.Orientation));
 
         var joined = string.Concat(first.Lines.Select(line => line.Text));
@@ -469,6 +529,124 @@ public sealed class NdlocrLiteAdapterTests
             Assert.True(word.FrameBounds.X >= cropRegion.X - 4, $"Expected cropped box X >= {cropRegion.X}, got {word.FrameBounds}");
             Assert.True(word.FrameBounds.Y >= cropRegion.Y - 4, $"Expected cropped box Y >= {cropRegion.Y}, got {word.FrameBounds}");
         });
+    }
+
+    [Fact]
+    [Trait("Category", "RequiresAssets")]
+    public async Task Real_onnx_auto_mode_routes_horizontal_to_meikiocr_vertical_to_ndlocr_and_gracefully_handles_missing_vertical_models()
+    {
+        var ndlModelDir = NdlocrLiteModelAssets.BundledDirectory;
+        Assert.True(NdlocrLiteModelAssets.HasRequiredFiles(ndlModelDir),
+            $"Stage NDLOCR-Lite v2 assets first via scripts/Prepare-NdlocrLite.ps1 ({ndlModelDir}).");
+
+        var meikiModelDir = Path.GetFullPath(Path.Combine(ndlModelDir, ".."));
+        var previousMeikiEnv = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
+        Environment.SetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR", meikiModelDir);
+        try
+        {
+            var settings = new InMemorySettings();
+            var logger = new NoOpLogger();
+
+            // 1. Horizontal frame routes to meikiocr in Auto mode with a single capture.
+            const int hWidth = 900;
+            const int hHeight = 260;
+            var hPixels = RenderHorizontalLinesBitmap(hWidth, hHeight, "人気が高い店だ。", "次の角を曲がる。");
+            var hCapture = new CountingFrameCapture(hWidth, hHeight, hPixels);
+            var hLatest = new LatestRecognizedFrame();
+            var hTarget = new WindowTarget(new nint(101), "HorizontalGame", new ScreenRect(0, 0, hWidth, hHeight));
+            using var hMeiki = new MeikiOcrWordRecognizer(hCapture, logger, settings, hLatest);
+            using var hNdl = new NdlocrLiteWordRecognizer(hCapture, logger, ndlModelDir, hLatest, settings);
+            using var hRouter = new RoutingWindowWordRecognizer(
+                hMeiki, hNdl, () => OcrOrientationMode.Auto, ownsChildren: false,
+                isVerticalAvailable: () => hNdl.GetModelStatus().IsAvailable,
+                capture: hCapture, latestRecognizedFrame: hLatest);
+
+            var hResult = await hRouter.RecognizeAsync(Guid.NewGuid(), hTarget);
+            Assert.NotEmpty(hResult.Lines);
+            Assert.All(hResult.Lines, line => Assert.Equal(TextOrientation.Horizontal, line.Orientation));
+            Assert.Equal(1, hCapture.CaptureCount);
+            Assert.Contains("人気", string.Concat(hResult.Lines.Select(l => l.Text)), StringComparison.Ordinal);
+            Assert.NotNull(hLatest.Current);
+
+            // Second identical call confirms repeat-call consistency (frame capture still runs before the auto cache lookup).
+            var hSecond = await hRouter.RecognizeAsync(Guid.NewGuid(), hTarget);
+            Assert.Equal(2, hCapture.CaptureCount);
+            Assert.Equal(hResult.Lines.Select(l => l.Text).ToArray(), hSecond.Lines.Select(l => l.Text).ToArray());
+
+            // 2. Vertical frame routes to NDLOCR-Lite in Auto mode with a single capture.
+            const int vWidth = 640;
+            const int vHeight = 760;
+            var vPixels = RenderVerticalColumnsBitmap(vWidth, vHeight, "日本語の縦書き", "テスト文章です");
+            var vCapture = new CountingFrameCapture(vWidth, vHeight, vPixels);
+            var vLatest = new LatestRecognizedFrame();
+            var vTarget = new WindowTarget(new nint(102), "VerticalNovel", new ScreenRect(0, 0, vWidth, vHeight));
+            using var vMeiki = new MeikiOcrWordRecognizer(vCapture, logger, settings, vLatest);
+            using var vNdl = new NdlocrLiteWordRecognizer(vCapture, logger, ndlModelDir, vLatest, settings);
+            using var vRouter = new RoutingWindowWordRecognizer(
+                vMeiki, vNdl, () => OcrOrientationMode.Auto, ownsChildren: false,
+                isVerticalAvailable: () => vNdl.GetModelStatus().IsAvailable,
+                capture: vCapture, latestRecognizedFrame: vLatest);
+
+            var vResult = await vRouter.RecognizeAsync(Guid.NewGuid(), vTarget);
+            Assert.Equal(2, vResult.Lines.Count);
+            Assert.All(vResult.Lines, line => Assert.Equal(TextOrientation.Vertical, line.Orientation));
+            Assert.Equal(1, vCapture.CaptureCount);
+            var vJoined = string.Concat(vResult.Lines.Select(l => l.Text));
+            Assert.Contains("日本語", vJoined, StringComparison.Ordinal);
+            Assert.Contains("テスト", vJoined, StringComparison.Ordinal);
+            Assert.NotNull(vLatest.Current);
+
+            // 3. When NDLOCR-Lite assets are absent, Auto mode gracefully stays on meikiocr without throwing OcrModelMissing.
+            var missingDir = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-auto-missing-{Guid.NewGuid():N}");
+            var fCapture = new CountingFrameCapture(vWidth, vHeight, vPixels);
+            var fLatest = new LatestRecognizedFrame();
+            using var fMeiki = new MeikiOcrWordRecognizer(fCapture, logger, settings, fLatest);
+            using var fNdl = new NdlocrLiteWordRecognizer(fCapture, logger, missingDir, fLatest, settings);
+            using var fRouter = new RoutingWindowWordRecognizer(
+                fMeiki, fNdl, () => OcrOrientationMode.Auto, ownsChildren: false,
+                isVerticalAvailable: () => fNdl.GetModelStatus().IsAvailable,
+                capture: fCapture, latestRecognizedFrame: fLatest);
+
+            var fallbackResult = await fRouter.RecognizeAsync(Guid.NewGuid(), vTarget);
+            Assert.All(fallbackResult.Lines, line => Assert.Equal(TextOrientation.Horizontal, line.Orientation));
+            Assert.NotNull(fLatest.Current);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR", previousMeikiEnv);
+        }
+    }
+
+    private static byte[] RenderHorizontalLinesBitmap(int width, int height, params string[] lines)
+    {
+        using var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            graphics.Clear(Color.White);
+            graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            graphics.SmoothingMode = SmoothingMode.HighQuality;
+
+            var fontName = ResolveJapaneseFontName();
+            using var font = new Font(fontName, 44f, FontStyle.Regular, GraphicsUnit.Pixel);
+            var y = 36f;
+            foreach (var line in lines)
+            {
+                graphics.DrawString(line, font, Brushes.Black, new PointF(40f, y));
+                y += 88f;
+            }
+        }
+
+        var data = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            var bytes = new byte[width * height * 4];
+            Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+            return bytes;
+        }
+        finally
+        {
+            bitmap.UnlockBits(data);
+        }
     }
 
     private static byte[] RenderVerticalColumnsBitmap(int width, int height, string rightColumn, string leftColumn)
@@ -541,17 +719,55 @@ public sealed class NdlocrLiteAdapterTests
         public void Stop() { }
     }
 
-    private sealed class DisposableStubRecognizer(string text) : IWindowWordRecognizer, IDisposable
+    private sealed class DisposableStubRecognizer(string? text, TextOrientation orientation = TextOrientation.Horizontal)
+        : IWindowWordRecognizer, IDisposable
     {
         public bool Disposed { get; private set; }
+        public int CallCount { get; private set; }
 
         public Task<WordRecognitionResult> RecognizeAsync(Guid recognitionId, WindowTarget target, CancellationToken cancellationToken = default, ScreenRect? region = null)
-            => Task.FromResult(new WordRecognitionResult(
-                target.Bounds.Width,
-                target.Bounds.Height,
-                [new OcrLine([new OcrWord(text, new ScreenRect(10, 10, 20, 20))])]));
+        {
+            CallCount++;
+            IReadOnlyList<OcrLine> lines = text is null
+                ? []
+                : [new OcrLine([new OcrWord(text, new ScreenRect(10, 10, 20, 20))], orientation)];
+            return Task.FromResult(new WordRecognitionResult(target.Bounds.Width, target.Bounds.Height, lines));
+        }
 
         public void Dispose() => Disposed = true;
+    }
+
+    private sealed class MissingModelStubRecognizer : IWindowWordRecognizer
+    {
+        public Task<WordRecognitionResult> RecognizeAsync(Guid recognitionId, WindowTarget target, CancellationToken cancellationToken = default, ScreenRect? region = null)
+            => throw new WindowsPlatformException(ErrorCodes.OcrModelMissing, "missing");
+    }
+
+    private sealed class NoOpLogger : ILogger
+    {
+        public bool IsEnabled(LogLevel level) => false;
+        public void Log(LogLevel level, Exception? exception, string messageTemplate, params object?[] args) { }
+    }
+
+    private sealed class InMemorySettings : ISettingsService
+    {
+        private readonly Dictionary<string, string?> _values = new(StringComparer.Ordinal);
+        public string? GetValue(string key) => _values.TryGetValue(key, out var value) ? value : null;
+        public void SetValue(string key, string? value)
+        {
+            if (value is null) _values.Remove(key);
+            else _values[key] = value;
+        }
+        public IReadOnlyDictionary<string, string?> GetSnapshot(IEnumerable<string> keys)
+            => keys.Distinct(StringComparer.Ordinal).ToDictionary(key => key, GetValue, StringComparer.Ordinal);
+        public bool TryUpdate(IReadOnlyDictionary<string, string?> expected, IReadOnlyDictionary<string, string?> changes)
+        {
+            foreach (var (key, value) in expected)
+                if (GetValue(key) != value) return false;
+            foreach (var (key, value) in changes)
+                SetValue(key, value);
+            return true;
+        }
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler

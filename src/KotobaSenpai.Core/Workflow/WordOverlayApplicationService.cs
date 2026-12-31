@@ -37,7 +37,7 @@ public sealed class WordOverlayApplicationService : IDisposable
         string Text,
         string ExplanationLanguage,
         bool SentenceTranslationEnabled,
-        TextOrientation Orientation,
+        OcrOrientationMode OrientationMode,
         object PreferenceStamp);
 
     private sealed record InFlightFrame(RecognizedFrameKey Key, SessionEpochSnapshot Epoch);
@@ -340,7 +340,7 @@ public sealed class WordOverlayApplicationService : IDisposable
 
     private bool CurrentSentenceTranslationEnabled => _sentenceTranslation?.Enabled ?? true;
 
-    private TextOrientation CurrentOrientation => _ocrOrientation?.Current ?? TextOrientation.Horizontal;
+    private OcrOrientationMode CurrentOrientationMode => _ocrOrientation?.Current ?? OcrOrientationMode.Auto;
 
     private object CapturePreferenceStamp()
     {
@@ -356,13 +356,13 @@ public sealed class WordOverlayApplicationService : IDisposable
                 text,
                 CurrentExplanationLanguage,
                 CurrentSentenceTranslationEnabled,
-                CurrentOrientation,
+                CurrentOrientationMode,
                 _preferenceStamp);
         }
     }
 
     private RecognizedFrameKey BuildPreparedFrameKey(string text, PhraseAnalysisPlan plan, object preferenceStamp)
-        => new(text, plan.ExplanationLanguage, plan.IncludeSentenceTranslation, CurrentOrientation, preferenceStamp);
+        => new(text, plan.ExplanationLanguage, plan.IncludeSentenceTranslation, CurrentOrientationMode, preferenceStamp);
 
     private bool TryBeginInFlight(RecognizedFrameKey frameKey, SessionEpochSnapshot epoch, object stampBeforePrepare)
     {
@@ -410,7 +410,7 @@ public sealed class WordOverlayApplicationService : IDisposable
                 || !ReferenceEquals(frameKey.PreferenceStamp, _preferenceStamp)
                 || frameKey.ExplanationLanguage != CurrentExplanationLanguage
                 || frameKey.SentenceTranslationEnabled != CurrentSentenceTranslationEnabled
-                || frameKey.Orientation != CurrentOrientation)
+                || frameKey.OrientationMode != CurrentOrientationMode)
                 return;
 
             _completedFrame = frameKey;

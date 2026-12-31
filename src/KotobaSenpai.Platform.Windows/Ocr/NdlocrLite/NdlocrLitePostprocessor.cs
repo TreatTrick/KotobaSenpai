@@ -28,8 +28,10 @@ internal static class NdlocrLitePostprocessor
 {
     public const float DefaultConfidenceThreshold = 0.25f;
     public const float DefaultOverlapThreshold = 0.9f;
+    public const float CrossClassLineDuplicateIouThreshold = 0.5f;
     public const int LongLineSplitCharacterThreshold = 98;
     private const int TextBlockClassIndex = 0;
+    private const int MainTextLineClassIndex = 1;
 
     // Text-line class indices from upstream src/config/ndl.yaml:
     // 1=line_main, 2=line_caption, 3=line_ad, 4=line_note, 5=line_note_tochu, 16=line_title.
@@ -71,6 +73,8 @@ internal static class NdlocrLitePostprocessor
                 continue;
 
             var classIndex = labels[i] - 1;
+            if (classIndex < 0)
+                continue;
             var rawX1 = isBatched3D ? boxesTensor[0, i, 0] : boxesTensor[i, 0];
             var rawY1 = isBatched3D ? boxesTensor[0, i, 1] : boxesTensor[i, 1];
             var rawX2 = isBatched3D ? boxesTensor[0, i, 2] : boxesTensor[i, 2];
@@ -251,9 +255,11 @@ internal static class NdlocrLitePostprocessor
             .ToArray();
         var sortedIndices = Enumerable.Range(0, detections.Count)
             .OrderByDescending(i => areas[i])
+            .ThenByDescending(i => detections[i].ClassIndex == MainTextLineClassIndex)
             .ThenByDescending(i => detections[i].Confidence)
             .ToArray();
 
+        var keptLines = new List<int>();
         var keptByClass = new Dictionary<int, List<int>>();
         var suppressed = new bool[detections.Count];
 
@@ -267,7 +273,19 @@ internal static class NdlocrLitePostprocessor
             }
 
             var current = detections[index];
-            if (!keptByClass.TryGetValue(current.ClassIndex, out var kept))
+            var isLine = TextLineClasses.Contains(current.ClassIndex);
+            // Suppress duplicate detections across text-line classes (e.g., DEIMv2 emitting both line_main and
+            // line_title for the same column) while keeping text blocks independent from lines.
+            List<int> kept;
+            if (isLine)
+            {
+                kept = keptLines;
+            }
+            else if (keptByClass.TryGetValue(current.ClassIndex, out var existing))
+            {
+                kept = existing;
+            }
+            else
             {
                 kept = [];
                 keptByClass[current.ClassIndex] = kept;
@@ -276,17 +294,29 @@ internal static class NdlocrLitePostprocessor
             var isSuppressed = false;
             foreach (var otherIndex in kept)
             {
-                if (areas[otherIndex] < area)
-                    continue;
-
                 var other = detections[otherIndex];
                 var ix = Math.Max(0, Math.Min(current.X2, other.X2) - Math.Max(current.X1, other.X1));
                 var iy = Math.Max(0, Math.Min(current.Y2, other.Y2) - Math.Max(current.Y1, other.Y1));
                 var intersection = (long)ix * iy;
-                if (intersection / (double)area >= overlapThreshold)
+                if (intersection <= 0)
+                    continue;
+
+                if (other.ClassIndex == current.ClassIndex
+                    && areas[otherIndex] >= area
+                    && intersection / (double)area >= overlapThreshold)
                 {
                     isSuppressed = true;
                     break;
+                }
+
+                if (isLine && other.ClassIndex != current.ClassIndex)
+                {
+                    var union = area + areas[otherIndex] - intersection;
+                    if (union > 0 && intersection / (double)union >= CrossClassLineDuplicateIouThreshold)
+                    {
+                        isSuppressed = true;
+                        break;
+                    }
                 }
             }
 

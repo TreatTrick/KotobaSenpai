@@ -879,7 +879,8 @@ Meet your next word.</value>
   <data name="Anki_Hint_Endpoint" xml:space="preserve"><value>Use http://127.0.0.1:8765 or another valid HTTP/HTTPS endpoint URL.</value></data>
   <data name="Ocr_SectionTitle" xml:space="preserve"><value>OCR</value></data>
   <data name="Ocr_OrientationLabel" xml:space="preserve"><value>Text orientation</value></data>
-  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>Choose horizontal recognition (meikiocr) or vertical Japanese recognition (NDLOCR-Lite v2).</value></data>
+  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>Auto (default) routes horizontal text to meikiocr and vertical text to NDLOCR-Lite v2 when installed. You can also lock a specific engine.</value></data>
+  <data name="Ocr_Orientation_Auto" xml:space="preserve"><value>Auto (recommended)</value></data>
   <data name="Ocr_Orientation_Horizontal" xml:space="preserve"><value>Horizontal (meikiocr)</value></data>
   <data name="Ocr_Orientation_Vertical" xml:space="preserve"><value>Vertical (NDLOCR-Lite)</value></data>
   <data name="Ocr_SaveFailed" xml:space="preserve"><value>Could not save the OCR orientation setting. The previous value remains active.</value></data>

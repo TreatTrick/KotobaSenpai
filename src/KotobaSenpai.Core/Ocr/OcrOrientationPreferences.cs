@@ -1,14 +1,13 @@
-using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Settings;
 
 namespace KotobaSenpai.Core.Ocr;
 
-/// <summary>Caches and persists the active OCR text orientation and notifies subscribers when it changes.</summary>
+/// <summary>Caches and persists the active OCR orientation mode and notifies subscribers when it changes.</summary>
 public sealed class OcrOrientationPreferences
 {
     private readonly ISettingsService _settings;
     private readonly object _gate = new();
-    private TextOrientation _current;
+    private OcrOrientationMode _current;
 
     public OcrOrientationPreferences(ISettingsService settings)
     {
@@ -18,7 +17,7 @@ public sealed class OcrOrientationPreferences
 
     public event EventHandler? Changed;
 
-    public TextOrientation Current
+    public OcrOrientationMode Current
     {
         get
         {
@@ -28,7 +27,7 @@ public sealed class OcrOrientationPreferences
         set
         {
             if (!Enum.IsDefined(value))
-                throw new ArgumentOutOfRangeException(nameof(value), value, "Unsupported text orientation.");
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Unsupported OCR orientation mode.");
 
             var changed = false;
             lock (_gate)

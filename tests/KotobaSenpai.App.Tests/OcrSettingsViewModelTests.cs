@@ -3,7 +3,6 @@ using System.IO;
 using System.Security.Cryptography;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.ViewModels;
-using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Settings;
@@ -23,14 +22,18 @@ public sealed class OcrSettingsViewModelTests
         var installer = new StubInstaller();
 
         using var vm = new OcrSettingsViewModel(preferences, installer, localizer, uiThread, ViewModelDependencies.Logger);
-        Assert.Equal(TextOrientation.Horizontal, vm.SelectedOrientation);
-        Assert.Equal(2, vm.Orientations.Count);
+        Assert.Equal(OcrOrientationMode.Auto, vm.SelectedOrientation);
+        Assert.Equal(3, vm.Orientations.Count);
+        Assert.Equal(
+            [OcrOrientationMode.Auto, OcrOrientationMode.Horizontal, OcrOrientationMode.Vertical],
+            vm.Orientations.Select(choice => choice.Orientation).ToArray());
+        Assert.Contains("Auto", vm.Orientations[0].DisplayLabel, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("CC BY 4.0", vm.AttributionNotice, StringComparison.Ordinal);
         Assert.Contains("DINOv3", vm.AttributionNotice, StringComparison.Ordinal);
 
-        vm.SelectedOrientation = TextOrientation.Vertical;
-        Assert.Equal(TextOrientation.Vertical, vm.SelectedOrientation);
-        Assert.Equal(TextOrientation.Vertical, preferences.Current);
+        vm.SelectedOrientation = OcrOrientationMode.Vertical;
+        Assert.Equal(OcrOrientationMode.Vertical, vm.SelectedOrientation);
+        Assert.Equal(OcrOrientationMode.Vertical, preferences.Current);
         Assert.Empty(vm.SaveError);
 
         foreach (var ex in new Exception[]
@@ -41,14 +44,14 @@ public sealed class OcrSettingsViewModelTests
         })
         {
             settings.ThrowOnSet = ex;
-            vm.SelectedOrientation = TextOrientation.Horizontal;
-            Assert.Equal(TextOrientation.Vertical, vm.SelectedOrientation);
+            vm.SelectedOrientation = OcrOrientationMode.Horizontal;
+            Assert.Equal(OcrOrientationMode.Vertical, vm.SelectedOrientation);
             Assert.NotEmpty(vm.SaveError);
         }
 
         settings.ThrowOnSet = null;
-        vm.SelectedOrientation = TextOrientation.Horizontal;
-        Assert.Equal(TextOrientation.Horizontal, vm.SelectedOrientation);
+        vm.SelectedOrientation = OcrOrientationMode.Horizontal;
+        Assert.Equal(OcrOrientationMode.Horizontal, vm.SelectedOrientation);
         Assert.Empty(vm.SaveError);
     }
 
@@ -105,7 +108,8 @@ public sealed class OcrSettingsViewModelTests
         // 4. RefreshLanguage updates localized choice labels and notices.
         localizer.ApplyCulture(new CultureInfo("zh-CN"));
         vm.RefreshLanguage();
-        Assert.Contains("NDLOCR-Lite", vm.Orientations[1].DisplayLabel, StringComparison.Ordinal);
+        Assert.Contains("自动", vm.Orientations[0].DisplayLabel, StringComparison.Ordinal);
+        Assert.Contains("NDLOCR-Lite", vm.Orientations[2].DisplayLabel, StringComparison.Ordinal);
         Assert.Contains("CC BY 4.0", vm.AttributionNotice, StringComparison.Ordinal);
     }
 

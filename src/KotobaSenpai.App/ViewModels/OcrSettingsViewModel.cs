@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KotobaSenpai.App.Resources;
-using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
@@ -11,9 +10,9 @@ using KotobaSenpai.Core.Threading;
 
 namespace KotobaSenpai.App.ViewModels;
 
-public sealed partial class OcrOrientationChoice(TextOrientation orientation, string displayLabel) : ObservableObject
+public sealed partial class OcrOrientationChoice(OcrOrientationMode orientation, string displayLabel) : ObservableObject
 {
-    public TextOrientation Orientation { get; } = orientation;
+    public OcrOrientationMode Orientation { get; } = orientation;
 
     [ObservableProperty]
     private string _displayLabel = displayLabel;
@@ -50,8 +49,9 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
 
         Orientations =
         [
-            new(TextOrientation.Horizontal, FormatOrientationLabel(TextOrientation.Horizontal)),
-            new(TextOrientation.Vertical, FormatOrientationLabel(TextOrientation.Vertical)),
+            new(OcrOrientationMode.Auto, FormatOrientationLabel(OcrOrientationMode.Auto)),
+            new(OcrOrientationMode.Horizontal, FormatOrientationLabel(OcrOrientationMode.Horizontal)),
+            new(OcrOrientationMode.Vertical, FormatOrientationLabel(OcrOrientationMode.Vertical)),
         ];
 
         _preferences.Changed += OnPreferenceChanged;
@@ -60,7 +60,7 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<OcrOrientationChoice> Orientations { get; }
 
-    public TextOrientation SelectedOrientation
+    public OcrOrientationMode SelectedOrientation
     {
         get => _preferences.Current;
         set
@@ -304,8 +304,11 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ModelStatus));
     }
 
-    private string FormatOrientationLabel(TextOrientation orientation)
-        => _localizer.Get(orientation == TextOrientation.Vertical
-            ? ResourceKeys.Ocr_Orientation_Vertical
-            : ResourceKeys.Ocr_Orientation_Horizontal);
+    private string FormatOrientationLabel(OcrOrientationMode orientation)
+        => _localizer.Get(orientation switch
+        {
+            OcrOrientationMode.Auto => ResourceKeys.Ocr_Orientation_Auto,
+            OcrOrientationMode.Vertical => ResourceKeys.Ocr_Orientation_Vertical,
+            _ => ResourceKeys.Ocr_Orientation_Horizontal,
+        });
 }

@@ -346,6 +346,7 @@ public static class ResourceKeys
     public const string Ocr_SectionTitle = nameof(Ocr_SectionTitle);
     public const string Ocr_OrientationLabel = nameof(Ocr_OrientationLabel);
     public const string Ocr_OrientationDescription = nameof(Ocr_OrientationDescription);
+    public const string Ocr_Orientation_Auto = nameof(Ocr_Orientation_Auto);
     public const string Ocr_Orientation_Horizontal = nameof(Ocr_Orientation_Horizontal);
     public const string Ocr_Orientation_Vertical = nameof(Ocr_Orientation_Vertical);
     public const string Ocr_SaveFailed = nameof(Ocr_SaveFailed);

@@ -879,7 +879,8 @@ API Key：YOUR_API_KEY
   <data name="Anki_Hint_Endpoint" xml:space="preserve"><value>请使用 http://127.0.0.1:8765 或其他有效的 HTTP/HTTPS 地址。</value></data>
   <data name="Ocr_SectionTitle" xml:space="preserve"><value>文字识别（OCR）</value></data>
   <data name="Ocr_OrientationLabel" xml:space="preserve"><value>文字方向</value></data>
-  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>选择横排识别（meikiocr）或竖排日语识别（NDLOCR-Lite v2）。</value></data>
+  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>自动（默认）会将横排文字交给 meikiocr、将竖排文字交给 NDLOCR-Lite v2（已安装时）；也可以手动锁定单一引擎。</value></data>
+  <data name="Ocr_Orientation_Auto" xml:space="preserve"><value>自动（推荐）</value></data>
   <data name="Ocr_Orientation_Horizontal" xml:space="preserve"><value>横排（meikiocr）</value></data>
   <data name="Ocr_Orientation_Vertical" xml:space="preserve"><value>竖排（NDLOCR-Lite）</value></data>
   <data name="Ocr_SaveFailed" xml:space="preserve"><value>无法保存文字方向设置，仍使用之前的设置。</value></data>

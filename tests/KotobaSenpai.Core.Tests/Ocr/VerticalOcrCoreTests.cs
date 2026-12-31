@@ -27,10 +27,14 @@ public sealed class VerticalOcrCoreTests
         Assert.Equal(TextOrientation.Horizontal, word.Orientation);
         Assert.Equal(TextOrientation.Horizontal, overlayLine.Orientation);
         Assert.Equal(40, overlayLine.Length);
-        Assert.Equal(TextOrientation.Horizontal, OcrOrientationSettings.Resolve(null));
-        Assert.Equal(TextOrientation.Horizontal, OcrOrientationSettings.Resolve("invalid"));
-        Assert.Equal(TextOrientation.Vertical, OcrOrientationSettings.Resolve("vertical"));
-        Assert.Equal(TextOrientation.Vertical, OcrOrientationSettings.Resolve("VERTICAL"));
+        Assert.Equal(OcrOrientationMode.Auto, OcrOrientationSettings.DefaultMode);
+        Assert.Equal(OcrOrientationMode.Auto, OcrOrientationSettings.Resolve(null));
+        Assert.Equal(OcrOrientationMode.Auto, OcrOrientationSettings.Resolve("invalid"));
+        Assert.Equal(OcrOrientationMode.Auto, OcrOrientationSettings.Resolve("auto"));
+        Assert.Equal(OcrOrientationMode.Horizontal, OcrOrientationSettings.Resolve("horizontal"));
+        Assert.Equal(OcrOrientationMode.Vertical, OcrOrientationSettings.Resolve("vertical"));
+        Assert.Equal(OcrOrientationMode.Vertical, OcrOrientationSettings.Resolve("VERTICAL"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => OcrOrientationSettings.Save(new InMemorySettings(), (OcrOrientationMode)99));
     }
 
     [Fact]
@@ -274,13 +278,13 @@ public sealed class VerticalOcrCoreTests
         var changedCount = 0;
         preferences.Changed += (_, _) => changedCount++;
 
-        Assert.Equal(TextOrientation.Horizontal, preferences.Current);
-        preferences.Current = TextOrientation.Horizontal;
+        Assert.Equal(OcrOrientationMode.Auto, preferences.Current);
+        preferences.Current = OcrOrientationMode.Auto;
         Assert.Equal(0, changedCount);
 
-        preferences.Current = TextOrientation.Vertical;
+        preferences.Current = OcrOrientationMode.Vertical;
         Assert.Equal(1, changedCount);
-        Assert.Equal(TextOrientation.Vertical, OcrOrientationSettings.Load(settings));
+        Assert.Equal(OcrOrientationMode.Vertical, OcrOrientationSettings.Load(settings));
 
         var target = new WindowTarget(new nint(1), "VN", new ScreenRect(0, 0, 400, 400));
         var recognizer = new StaticRecognizer("同じ文。");
@@ -294,14 +298,14 @@ public sealed class VerticalOcrCoreTests
             orchestrator,
             new WordOverlayWorkflowOptions(OcrOrientation: preferences));
 
-        // Same text with same orientation skips republishing on second call.
+        // Same text with same orientation mode skips republishing on second call.
         await service.RecognizeChangedAndShowAsync(target);
         var firstShows = overlay.ShowCount;
         await service.RecognizeChangedAndShowAsync(target);
         Assert.Equal(firstShows, overlay.ShowCount);
 
-        // Switching orientation invalidates completed frame key even when OCR text matches.
-        preferences.Current = TextOrientation.Horizontal;
+        // Switching orientation mode invalidates completed frame key even when OCR text matches.
+        preferences.Current = OcrOrientationMode.Horizontal;
         await service.RecognizeChangedAndShowAsync(target);
         Assert.True(overlay.ShowCount > firstShows);
     }
