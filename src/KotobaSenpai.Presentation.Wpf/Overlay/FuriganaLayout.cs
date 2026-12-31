@@ -8,20 +8,23 @@ internal readonly record struct FuriganaLinePart(ScreenRect Bounds, int MoraStar
 internal static class FuriganaLayout
 {
     internal static IReadOnlyList<FuriganaLinePart> GetParts(
-        GroupedWord word, int sourceTokenIndex, int surfaceOffset, int surfaceLength, int moraCount)
+        GroupedWord word, int sourceTokenIndex, int surfaceOffset, int surfaceLength, int moraCount,
+        TextOrientation? orientation = null)
     {
         if (surfaceLength <= 0 || moraCount <= 0 || sourceTokenIndex < 0 || sourceTokenIndex >= word.SourceTokenLines.Count)
             return [];
         return GetParts(word.SourceTokenLines[sourceTokenIndex].OrderBy(line => line.SurfaceOffset),
-            surfaceOffset, surfaceLength, moraCount, mergeByLine: false);
+            surfaceOffset, surfaceLength, moraCount, mergeByLine: false, orientation ?? word.Orientation);
     }
 
     internal static IReadOnlyList<FuriganaLinePart> GetSpanParts(
-        GroupedWord word, int surfaceOffset, int surfaceLength, int moraCount)
+        GroupedWord word, int surfaceOffset, int surfaceLength, int moraCount,
+        TextOrientation? orientation = null)
     {
         if (surfaceLength <= 0 || moraCount <= 0)
             return [];
-        return GetParts(FlattenSourceTokenLines(word), surfaceOffset, surfaceLength, moraCount, mergeByLine: true);
+        return GetParts(FlattenSourceTokenLines(word), surfaceOffset, surfaceLength, moraCount, mergeByLine: true,
+            orientation ?? word.Orientation);
     }
 
     private static IEnumerable<SourceTokenLineGeometry> FlattenSourceTokenLines(GroupedWord word)
@@ -36,7 +39,8 @@ internal static class FuriganaLayout
     }
 
     private static IReadOnlyList<FuriganaLinePart> GetParts(
-        IEnumerable<SourceTokenLineGeometry> lines, int surfaceOffset, int surfaceLength, int moraCount, bool mergeByLine)
+        IEnumerable<SourceTokenLineGeometry> lines, int surfaceOffset, int surfaceLength, int moraCount,
+        bool mergeByLine, TextOrientation orientation)
     {
         var slices = new List<SourceTokenLineGeometry>();
         foreach (var line in lines)
@@ -45,10 +49,13 @@ internal static class FuriganaLayout
             var finish = Math.Min(surfaceOffset + surfaceLength, line.SurfaceOffset + line.SurfaceLength);
             if (finish <= start)
                 continue;
-            var left = line.Bounds.X + line.Bounds.Width * (start - line.SurfaceOffset) / line.SurfaceLength;
-            var right = line.Bounds.X + line.Bounds.Width * (finish - line.SurfaceOffset) / line.SurfaceLength;
-            slices.Add(new SourceTokenLineGeometry(line.LineIndex, start, finish - start,
-                new ScreenRect(left, line.Bounds.Y, Math.Max(1, right - left), line.Bounds.Height)));
+            var slicedBounds = TextFlowGeometry.SliceBounds(
+                line.Bounds,
+                start - line.SurfaceOffset,
+                finish - start,
+                line.SurfaceLength,
+                orientation);
+            slices.Add(new SourceTokenLineGeometry(line.LineIndex, start, finish - start, slicedBounds));
         }
 
         var parts = new List<FuriganaLinePart>();

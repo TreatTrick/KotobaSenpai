@@ -138,3 +138,10 @@ The following dependencies are used exclusively by the static marketing site und
 
 - `gsap` (`^3.15.1`, https://gsap.com/): GreenSock Standard "No Charge" License (https://gsap.com/licensing/). Not MIT-licensed; redistributed only as part of the static website.
 - `@fontsource-variable/manrope` (`^5.3.0`): SIL Open Font License 1.1 for the Manrope font (`website/static/manrope-OFL.txt`) and MIT License for the package wrapper.
+
+## Optional Vertical Japanese OCR (NDLOCR-Lite)
+
+No binary `.onnx` weights are committed to this repository or bundled by default. When users optionally download and configure weights under `Models/ndlocr-lite/` (or via `KOTOBA_NDLOCR_MODEL_DIR`):
+
+- `NDLOCR-Lite` (https://github.com/ndl-lab/ndlocr-lite): CC BY 4.0 License (attribution to National Diet Library / NDL Lab required).
+- Layout model notice: distilled from Meta `DINOv3`; downstream redistributors must verify and preserve the upstream DINOv3 license terms and attribution alongside CC BY 4.0 notices.

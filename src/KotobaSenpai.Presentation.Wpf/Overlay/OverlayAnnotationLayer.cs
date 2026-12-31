@@ -63,10 +63,16 @@ internal sealed class OverlayAnnotationLayer
             {
                 foreach (var rect in word.Rects)
                 {
-                    var element = OverlayAnnotation.CreatePill(rect.Width / scale, 2.0 / scale,
-                        OverlayColorRole.Underline, _annotationStyle);
+                    var isVertical = word.Orientation == TextOrientation.Vertical;
+                    var element = isVertical
+                        ? OverlayAnnotation.CreatePill(2.0 / scale, rect.Height / scale,
+                            OverlayColorRole.Underline, _annotationStyle)
+                        : OverlayAnnotation.CreatePill(rect.Width / scale, 2.0 / scale,
+                            OverlayColorRole.Underline, _annotationStyle);
                     Canvas.SetLeft(element, (rect.X - session.Target.Bounds.X) / scale);
-                    Canvas.SetTop(element, (Math.Max(rect.Y, rect.Bottom - 2) - session.Target.Bounds.Y) / scale);
+                    Canvas.SetTop(element, isVertical
+                        ? (rect.Y - session.Target.Bounds.Y) / scale
+                        : (Math.Max(rect.Y, rect.Bottom - 2) - session.Target.Bounds.Y) / scale);
                     _canvas.Children.Add(element);
                     _lineElements.Add(element);
                     _lineOwner.Add(wordIndex);
@@ -135,6 +141,7 @@ internal sealed class OverlayAnnotationLayer
         double scale,
         double fontScale)
         => previous.Underlined == underlined && previous.Scale == scale && previous.FontScale == fontScale
+            && previous.Word.Orientation == word.Orientation
             && previous.Word.Surface == word.Surface && previous.Word.Reading == word.Reading
             && previous.PitchSegments.SequenceEqual(pitchSegments)
             && previous.Word.Rects.SequenceEqual(word.Rects)
@@ -222,10 +229,19 @@ internal sealed class OverlayAnnotationLayer
             var parts = GetLayoutParts(word, sourceTokenIndex, spanSurfaceOffset + segment.SurfaceStart, segment.SurfaceLength, morae.Count);
             foreach (var part in parts)
             {
-                var fontSize = (part.Bounds.Height / scale) * fontScale;
-                var text = OverlayAnnotation.CreateText(string.Concat(morae.Skip(part.MoraStart).Take(part.MoraCount)),
-                    fontSize, OverlayColorRole.Furigana, _annotationStyle, scale);
-                AddTextCentered(text, part.Bounds, scale, fontSize);
+                var isVertical = word.Orientation == TextOrientation.Vertical;
+                var fontSize = (TextFlowGeometry.GetLineThickness(part.Bounds, word.Orientation) / scale) * fontScale;
+                if (isVertical)
+                {
+                    var verticalMorae = morae.Skip(part.MoraStart).Take(part.MoraCount).ToArray();
+                    AddVerticalMoraStack(verticalMorae, null, part.Bounds, scale, fontSize, showHeibanMarker: false);
+                }
+                else
+                {
+                    var text = OverlayAnnotation.CreateText(string.Concat(morae.Skip(part.MoraStart).Take(part.MoraCount)),
+                        fontSize, OverlayColorRole.Furigana, _annotationStyle, scale);
+                    AddTextCentered(text, part.Bounds, scale, fontSize);
+                }
             }
         }
     }
@@ -252,10 +268,18 @@ internal sealed class OverlayAnnotationLayer
             spanSurfaceOffset + furiganaSegment.SurfaceStart, furiganaSegment.SurfaceLength, moraCount))
         {
             var bounds = part.Bounds;
-            var fontSize = (bounds.Height / scale) * fontScale;
+            var isVertical = word.Orientation == TextOrientation.Vertical;
+            var fontSize = (TextFlowGeometry.GetLineThickness(bounds, word.Orientation) / scale) * fontScale;
             var readingStart = moraOffset + part.MoraStart;
             var fontMorae = pattern.Morae.Skip(readingStart).Take(part.MoraCount).ToArray();
             var highMorae = pattern.HighMorae.Skip(readingStart).Take(fontMorae.Length).ToArray();
+            var drawHeiban = showHeibanMarker && readingStart + fontMorae.Length == pattern.Morae.Count && fontMorae.Length > 0;
+            if (isVertical)
+            {
+                AddVerticalMoraStack(fontMorae, highMorae, bounds, scale, fontSize, drawHeiban);
+                continue;
+            }
+
             var textBlocks = new List<OverlayAnnotation>(fontMorae.Length);
             var totalWidth = 0d;
             for (var i = 0; i < fontMorae.Length; i++)
@@ -279,7 +303,7 @@ internal sealed class OverlayAnnotationLayer
                 cursor += block.DesiredSize.Width;
             }
 
-            if (showHeibanMarker && readingStart + fontMorae.Length == pattern.Morae.Count && fontMorae.Length > 0)
+            if (drawHeiban)
                 AddHeibanMarker(cursor, top + fontSize / 2, fontSize);
         }
     }
@@ -302,10 +326,15 @@ internal sealed class OverlayAnnotationLayer
             foreach (var part in GetLayoutParts(word, sourceTokenIndex, spanSurfaceOffset + surfaceOffset, kanaMorae[i].Length, 1))
             {
                 var bounds = part.Bounds;
-                var fontSize = (bounds.Height / scale) * fontScale;
+                var isVertical = word.Orientation == TextOrientation.Vertical;
+                var fontSize = (TextFlowGeometry.GetLineThickness(bounds, word.Orientation) / scale) * fontScale;
                 var dotRadius = Math.Max(2d, fontSize / 4d);
-                var centerY = Math.Max(dotRadius, (bounds.Y - _session!.Target.Bounds.Y) / scale - dotRadius - 2);
-                var centerX = (bounds.X - _session.Target.Bounds.X + bounds.Width / 2d) / scale;
+                var centerX = isVertical
+                    ? (bounds.Right - _session!.Target.Bounds.X) / scale + dotRadius + 2
+                    : (bounds.X - _session!.Target.Bounds.X + bounds.Width / 2d) / scale;
+                var centerY = isVertical
+                    ? (bounds.Y - _session.Target.Bounds.Y + bounds.Height / 2d) / scale
+                    : Math.Max(dotRadius, (bounds.Y - _session.Target.Bounds.Y) / scale - dotRadius - 2);
                 var dot = OverlayAnnotation.CreatePill(dotRadius * 2, dotRadius * 2,
                     pattern.HighMorae[moraOffset + i] ? OverlayColorRole.High : OverlayColorRole.Low, _annotationStyle);
                 _canvas.Children.Add(dot);
@@ -313,7 +342,12 @@ internal sealed class OverlayAnnotationLayer
                 Canvas.SetTop(dot, centerY - dotRadius);
 
                 if (showHeibanMarker && moraOffset + i + 1 == pattern.Morae.Count)
-                    AddHeibanMarker((bounds.Right - _session.Target.Bounds.X) / scale, centerY, fontSize);
+                {
+                    if (isVertical)
+                        AddVerticalHeibanMarker(centerX, (bounds.Bottom - _session.Target.Bounds.Y) / scale, fontSize);
+                    else
+                        AddHeibanMarker((bounds.Right - _session.Target.Bounds.X) / scale, centerY, fontSize);
+                }
             }
             surfaceOffset += kanaMorae[i].Length;
         }
@@ -334,6 +368,47 @@ internal sealed class OverlayAnnotationLayer
         Canvas.SetTop(text, TopDip(bounds, scale, fontSize));
     }
 
+    private void AddVerticalMoraStack(
+        IReadOnlyList<string> morae,
+        IReadOnlyList<bool>? highMorae,
+        ScreenRect bounds,
+        double scale,
+        double fontSize,
+        bool showHeibanMarker)
+    {
+        if (morae.Count == 0)
+            return;
+
+        var blocks = new List<OverlayAnnotation>(morae.Count);
+        var totalHeight = 0d;
+        var maxWidth = 0d;
+        for (var i = 0; i < morae.Count; i++)
+        {
+            var role = highMorae is null
+                ? OverlayColorRole.Furigana
+                : (highMorae[i] ? OverlayColorRole.High : OverlayColorRole.Low);
+            var block = OverlayAnnotation.CreateText(morae[i], fontSize, role, _annotationStyle, scale, vertical: true);
+            block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            blocks.Add(block);
+            totalHeight += block.DesiredSize.Height;
+            maxWidth = Math.Max(maxWidth, block.DesiredSize.Width);
+        }
+
+        var leftBase = (bounds.Right - _session!.Target.Bounds.X) / scale + 2;
+        var cursorY = (bounds.Y - _session.Target.Bounds.Y) / scale + (bounds.Height / scale - totalHeight) / 2d;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var block = blocks[i];
+            _canvas.Children.Add(block);
+            Canvas.SetLeft(block, Math.Max(0, leftBase + (maxWidth - block.DesiredSize.Width) / 2d));
+            Canvas.SetTop(block, Math.Max(0, cursorY));
+            cursorY += block.DesiredSize.Height;
+        }
+
+        if (showHeibanMarker)
+            AddVerticalHeibanMarker(leftBase + maxWidth / 2d, cursorY, fontSize);
+    }
+
     private void AddHeibanMarker(double x, double y, double fontSize)
     {
         var marker = OverlayAnnotation.CreatePill(Math.Max(3, fontSize / 3), Math.Max(1, fontSize / 8),
@@ -341,6 +416,16 @@ internal sealed class OverlayAnnotationLayer
         _canvas.Children.Add(marker);
         Canvas.SetLeft(marker, x + 1);
         Canvas.SetTop(marker, y);
+    }
+
+    private void AddVerticalHeibanMarker(double centerX, double y, double fontSize)
+    {
+        var width = Math.Max(1, fontSize / 8);
+        var height = Math.Max(3, fontSize / 3);
+        var marker = OverlayAnnotation.CreatePill(width, height, OverlayColorRole.Heiban, _annotationStyle);
+        _canvas.Children.Add(marker);
+        Canvas.SetLeft(marker, Math.Max(0, centerX - width / 2d));
+        Canvas.SetTop(marker, y + 1);
     }
 
     private double TopDip(ScreenRect bounds, double scale, double fontSize)

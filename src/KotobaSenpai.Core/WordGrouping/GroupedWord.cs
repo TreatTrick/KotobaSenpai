@@ -79,6 +79,9 @@ public sealed record GroupedWord
     /// <summary>The union of <see cref="Rects"/> for coarse bounds; precise hit testing must use the per-line rects.</summary>
     public ScreenRect Bounds { get; private init; }
 
+    /// <summary>Writing direction of the OCR line that produced this word; defaults to <see cref="TextOrientation.Horizontal"/>.</summary>
+    public TextOrientation Orientation { get; private init; } = TextOrientation.Horizontal;
+
     public string Surface => Token.Surface;
 
     public string Reading => Token.Reading;
@@ -251,10 +254,14 @@ public sealed record GroupedWord
             Rects = copiedRects,
             Bounds = bounds,
             SourceTokenLines = sourceTokenLines is null
-                ? CreateFallbackSourceTokenLines(SourceTokens, copiedRects, bounds)
+                ? CreateFallbackSourceTokenLines(SourceTokens, copiedRects, bounds, Orientation)
                 : ValidateSourceTokenLines(sourceTokenLines, SourceTokens.Count),
         };
     }
+
+    /// <summary>Sets the writing orientation for this word.</summary>
+    public GroupedWord WithOrientation(TextOrientation orientation)
+        => this with { Orientation = orientation };
 
     /// <summary>Associates the word with its sentence segment for staged overlay publication.</summary>
     public GroupedWord WithSegmentId(string? segmentId)
@@ -347,7 +354,8 @@ public sealed record GroupedWord
     private static IReadOnlyList<IReadOnlyList<SourceTokenLineGeometry>> CreateFallbackSourceTokenLines(
         IReadOnlyList<Token> tokens,
         IReadOnlyList<ScreenRect> rects,
-        ScreenRect bounds)
+        ScreenRect bounds,
+        TextOrientation orientation = TextOrientation.Horizontal)
     {
         var result = new List<IReadOnlyList<SourceTokenLineGeometry>>(tokens.Count);
         if (tokens.Count == rects.Count)
@@ -365,14 +373,12 @@ public sealed record GroupedWord
         for (var i = 0; i < tokens.Count; i++)
         {
             var length = tokens[i].Surface.Length;
-            var left = bounds.X + bounds.Width * offset / totalLength;
-            var right = bounds.X + bounds.Width * (offset + length) / totalLength;
             result.Add([
                 new SourceTokenLineGeometry(
                     0,
                     0,
                     length,
-                    new ScreenRect(left, bounds.Y, Math.Max(1, right - left), bounds.Height))]);
+                    TextFlowGeometry.SliceBounds(bounds, offset, length, totalLength, orientation))]);
             offset += length;
         }
         return result;

@@ -67,15 +67,31 @@ public sealed class OverlayAnnotation : FrameworkElement
         set { if (_role != value) { _role = value; InvalidateVisual(); } }
     }
 
+    private const string VerticalRotatedGlyphs = "ー〜～…‥「」『』（）［］｛｝〈〉《》【】－—";
+
+    internal static bool RequiresVerticalRotation(string text)
+        => text.Length == 1 && VerticalRotatedGlyphs.Contains(text[0]);
+
     public static OverlayAnnotation CreateText(string text, double fontSize, OverlayColorRole role,
-        OverlayAnnotationStyle style, double pixelsPerDip = 1)
+        OverlayAnnotationStyle style, double pixelsPerDip = 1, bool vertical = false)
     {
         var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             new Typeface(SystemFonts.MessageFontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
             fontSize, Brushes.Black, pixelsPerDip);
         var glyph = formatted.BuildGeometry(new Point());
+        var width = formatted.WidthIncludingTrailingWhitespace;
+        var height = formatted.Height;
+        if (vertical && RequiresVerticalRotation(text))
+        {
+            var cx = width / 2d;
+            var cy = height / 2d;
+            var rotated = glyph.Clone();
+            rotated.Transform = new RotateTransform(90, cx, cy);
+            rotated.Freeze();
+            return new OverlayAnnotation(width, height, role, style) { Glyph = rotated };
+        }
         glyph.Freeze();
-        return new OverlayAnnotation(formatted.WidthIncludingTrailingWhitespace, formatted.Height, role, style) { Glyph = glyph };
+        return new OverlayAnnotation(width, height, role, style) { Glyph = glyph };
     }
 
     public static OverlayAnnotation CreatePill(double width, double height, OverlayColorRole role, OverlayAnnotationStyle style)

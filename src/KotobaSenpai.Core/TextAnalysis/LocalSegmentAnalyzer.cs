@@ -34,7 +34,8 @@ public sealed record AnalyzedSegment(
     SentenceSegment Segment,
     string SegmentText,
     IReadOnlyList<AnalyzedToken> Tokens,
-    IReadOnlyList<AnalyzedSpan> Spans);
+    IReadOnlyList<AnalyzedSpan> Spans,
+    TextOrientation Orientation = TextOrientation.Horizontal);
 
 /// <summary>
 /// Tokenizes a sentence segment's merged lines and resolves dictionary spans once per segment so both overlay grouping
@@ -98,7 +99,8 @@ public sealed class LocalSegmentAnalyzer(ITokenizer tokenizer, ITokenSpanResolve
             }
         }
 
-        return new AnalyzedSegment(segment, segmentText, analyzedTokens, spans);
+        var orientation = block.Length > 0 ? block[0].Orientation : TextOrientation.Horizontal;
+        return new AnalyzedSegment(segment, segmentText, analyzedTokens, spans, orientation);
     }
 
     private static List<AnalyzedToken> BuildAnalyzedTokens(
