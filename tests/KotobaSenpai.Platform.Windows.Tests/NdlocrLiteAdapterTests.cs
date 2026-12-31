@@ -216,6 +216,87 @@ public sealed class NdlocrLiteAdapterTests
     }
 
     [Fact]
+    public async Task NdlocrLiteModelInstaller_respects_cancellation_when_target_files_exist()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-cancel-existing-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(tempRoot, "ndlocr-lite");
+        try
+        {
+            Directory.CreateDirectory(targetDir);
+            foreach (var asset in NdlocrLiteModelAssets.RequiredAssets)
+                File.WriteAllBytes(Path.Combine(targetDir, asset.FileName), [1, 2, 3, 4]);
+
+            var httpCalls = 0;
+            using var client = new HttpClient(new StubHandler(_ =>
+            {
+                httpCalls++;
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            }));
+
+            var availability = new NdlocrLiteModelAvailability(targetDir);
+            var installer = new NdlocrLiteModelInstaller(client, availability, targetDirectory: targetDir);
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            await Assert.ThrowsAsync<OperationCanceledException>(() => installer.InstallAsync(null, cts.Token));
+            Assert.Equal(0, httpCalls);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "RequiresAssets")]
+    public async Task NdlocrLiteModelInstaller_trims_trailing_directory_separator_when_installing()
+    {
+        var sourceDir = NdlocrLiteModelAssets.BundledDirectory;
+        Assert.True(NdlocrLiteModelAssets.HasRequiredFiles(sourceDir),
+            $"Stage NDLOCR-Lite v2 assets first via scripts/Prepare-NdlocrLite.ps1 ({sourceDir}).");
+
+        var byUrl = NdlocrLiteModelAssets.RequiredAssets.ToDictionary(
+            a => a.DownloadUrl,
+            a => File.ReadAllBytes(Path.Combine(sourceDir, a.FileName)),
+            StringComparer.Ordinal);
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-trailing-sep-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(tempRoot, "ndlocr-lite");
+        var targetDirWithTrailingSeparator = targetDir + Path.DirectorySeparatorChar;
+        try
+        {
+            var availability = new NdlocrLiteModelAvailability(targetDir);
+            using var client = new HttpClient(new StubHandler(req =>
+                new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(byUrl[req.RequestUri!.AbsoluteUri]),
+                }));
+
+            var installer = new NdlocrLiteModelInstaller(
+                client, availability, targetDirectory: targetDirWithTrailingSeparator);
+            await installer.InstallAsync(null);
+
+            Assert.True(installer.IsInstalled);
+            Assert.True(Directory.Exists(targetDir));
+            Assert.Empty(Directory.GetDirectories(targetDir));
+            Assert.Single(Directory.GetDirectories(tempRoot));
+            foreach (var asset in NdlocrLiteModelAssets.RequiredAssets)
+            {
+                var path = Path.Combine(targetDir, asset.FileName);
+                Assert.True(File.Exists(path));
+                var actualSha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+                Assert.Equal(asset.Sha256, actualSha, ignoreCase: true);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     [Trait("Category", "RequiresAssets")]
     public async Task NdlocrLiteModelInstaller_replaces_corrupt_files_and_preserves_optional_cascade_models()
     {

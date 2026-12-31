@@ -33,7 +33,7 @@ public sealed class NdlocrLiteModelInstaller(
     {
         var destinationDir = ResolveInstallDirectory(_targetDirectory);
 
-        if (HasVerifiedRequiredFiles(destinationDir))
+        if (await HasVerifiedRequiredFilesAsync(destinationDir, cancellationToken).ConfigureAwait(false))
         {
             _availability.RefreshAvailability();
             progress?.Report(new NdlocrLiteInstallProgress(NdlocrLiteInstallStage.Completed, 100));
@@ -66,7 +66,8 @@ public sealed class NdlocrLiteModelInstaller(
                 await DownloadFileAsync(asset, downloadedPath, sliceStart, sliceWidth, progress, cancellationToken)
                     .ConfigureAwait(false);
                 progress?.Report(new NdlocrLiteInstallProgress(NdlocrLiteInstallStage.Verifying, sliceStart + sliceWidth));
-                VerifySha256(downloadedPath, asset.Sha256, asset.FileName);
+                await VerifySha256Async(downloadedPath, asset.Sha256, asset.FileName, cancellationToken)
+                    .ConfigureAwait(false);
                 File.Move(downloadedPath, Path.Combine(stagingDir, asset.FileName), overwrite: true);
             }
 
@@ -108,24 +109,26 @@ public sealed class NdlocrLiteModelInstaller(
     private static string ResolveInstallDirectory(string? targetDirectory)
     {
         if (!string.IsNullOrWhiteSpace(targetDirectory))
-            return Path.GetFullPath(targetDirectory);
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory));
 
         var overrideDir = Environment.GetEnvironmentVariable(NdlocrLiteModelAssets.ModelDirEnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(overrideDir))
-            return Path.GetFullPath(overrideDir);
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(overrideDir));
 
-        return NdlocrLiteModelAssets.UserInstallDirectory;
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(NdlocrLiteModelAssets.UserInstallDirectory));
     }
 
-    private static bool HasVerifiedRequiredFiles(string directory)
+    private static async Task<bool> HasVerifiedRequiredFilesAsync(string directory, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!Directory.Exists(directory))
             return false;
 
         foreach (var asset in NdlocrLiteModelAssets.RequiredAssets)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var path = Path.Combine(directory, asset.FileName);
-            if (!File.Exists(path) || !MatchesSha256(path, asset.Sha256))
+            if (!File.Exists(path) || !await MatchesSha256Async(path, asset.Sha256, cancellationToken).ConfigureAwait(false))
                 return false;
         }
 
@@ -186,17 +189,19 @@ public sealed class NdlocrLiteModelInstaller(
         }
     }
 
-    private static bool MatchesSha256(string filePath, string expectedHex)
+    private static async Task<bool> MatchesSha256Async(string filePath, string expectedHex, CancellationToken cancellationToken)
     {
-        using var stream = File.OpenRead(filePath);
-        var actualHex = Convert.ToHexString(SHA256.HashData(stream));
+        await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        var actualHex = Convert.ToHexString(hash);
         return string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void VerifySha256(string filePath, string expectedHex, string label)
+    private static async Task VerifySha256Async(string filePath, string expectedHex, string label, CancellationToken cancellationToken)
     {
-        using var stream = File.OpenRead(filePath);
-        var actualHex = Convert.ToHexString(SHA256.HashData(stream));
+        await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        var actualHex = Convert.ToHexString(hash);
         if (!string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA-256 mismatch for '{label}' (got {actualHex}, expected {expectedHex}).");
     }
