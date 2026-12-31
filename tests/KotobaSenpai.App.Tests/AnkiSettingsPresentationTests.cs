@@ -76,6 +76,8 @@ public sealed class AnkiSettingsPresentationTests
             var deckCombo = Assert.IsType<ComboBox>(page.FindName("AnkiDeckComboBox"));
             var modelCombo = Assert.IsType<ComboBox>(page.FindName("AnkiModelComboBox"));
             var wordCombo = Assert.IsType<ComboBox>(page.FindName("AnkiWordFieldComboBox"));
+            var readingCombo = Assert.IsType<ComboBox>(page.FindName("AnkiReadingFieldComboBox"));
+            var endpointBox = Assert.IsType<Wpf.Ui.Controls.TextBox>(page.FindName("AnkiEndpointTextBox"));
 
             // Dropdown selection updates VM immediately without requiring LostFocus.
             deckCombo.SelectedItem = "Mining";
@@ -99,6 +101,39 @@ public sealed class AnkiSettingsPresentationTests
             Assert.Equal("Kaishi", modelCombo.Text);
             Assert.Equal("Front", anki.WordField);
             Assert.Equal("Front", wordCombo.Text);
+
+            // Select field mappings via dropdown and verify they survive switching to a model with different field names.
+            wordCombo.SelectedItem = "Front";
+            readingCombo.SelectedItem = "Back";
+            Pump();
+            Assert.Equal("Front", anki.WordField);
+            Assert.Equal("Back", anki.ReadingField);
+            Assert.Equal("Front", prefs.Current.WordField);
+            Assert.Equal("Back", prefs.Current.ReadingField);
+
+            client.FieldsByModel["ArchiveModel"] = ["Expression", "Reading"];
+            modelCombo.SelectedItem = "ArchiveModel";
+            Pump();
+            Assert.Equal("ArchiveModel", anki.ModelName);
+            Assert.Equal(["Expression", "Reading"], anki.ModelFields);
+            Assert.Equal("Front", anki.WordField);
+            Assert.Equal("Back", anki.ReadingField);
+            Assert.Equal("Front", prefs.Current.WordField);
+            Assert.Equal("Back", prefs.Current.ReadingField);
+            Assert.Equal("Front", wordCombo.Text);
+            Assert.Equal("Back", readingCombo.Text);
+
+            // Editing the endpoint triggers InvalidateConnectionState() -> ClearModelFields() and must preserve mappings.
+            endpointBox.Text = "http://127.0.0.1:9876";
+            Pump();
+            Assert.False(anki.IsConnected);
+            Assert.Empty(anki.ModelFields);
+            Assert.Equal("Front", anki.WordField);
+            Assert.Equal("Back", anki.ReadingField);
+            Assert.Equal("Front", prefs.Current.WordField);
+            Assert.Equal("Back", prefs.Current.ReadingField);
+            Assert.Equal("Front", wordCombo.Text);
+            Assert.Equal("Back", readingCombo.Text);
 
             // Verify ui:PasswordBox TwoWay binding stays synchronized including reveal toggle.
             var passwordBox = Assert.IsType<Wpf.Ui.Controls.PasswordBox>(page.FindName("AnkiApiKeyPasswordBox"));
@@ -140,6 +175,7 @@ public sealed class AnkiSettingsPresentationTests
     {
         public IReadOnlyList<string> Decks { get; set; } = ["Default", "Mining"];
         public IReadOnlyList<string> Models { get; set; } = ["Basic", "Kaishi"];
+        public Dictionary<string, IReadOnlyList<string>> FieldsByModel { get; } = new(StringComparer.Ordinal);
 
         public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<int>.Success(6));
@@ -151,7 +187,8 @@ public sealed class AnkiSettingsPresentationTests
             => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(Models));
 
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
-            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Front", "Back"]));
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(
+                FieldsByModel.TryGetValue(modelName, out var fields) ? fields : ["Front", "Back"]));
 
         public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<string>.Success(filename));

@@ -391,17 +391,79 @@ public sealed class AnkiConnectSettingsViewModelTests
         var settings = new DictionarySettings();
         var prefs = new AnkiConnectPreferences(settings);
         var ui = new QueuedUiThread();
-        var client = new StubAnkiClient();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<AnkiConnectResult<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new StubAnkiClient
+        {
+            VersionHandler = _ =>
+            {
+                entered.TrySetResult();
+                return gate.Task;
+            },
+        };
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
         var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         var testTask = vm.TestConnectionCommand.ExecuteAsync(null);
-        var disposeTask = Task.Run(vm.Dispose);
-        await Task.WhenAll(testTask, disposeTask);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.Dispose();
+        gate.TrySetResult(AnkiConnectResult<int>.Success(6));
+        await testTask.WaitAsync(TimeSpan.FromSeconds(5));
         ui.Flush();
 
         Assert.False(vm.IsConnected);
+        Assert.Empty(vm.Decks);
         Assert.Empty(vm.ModelFields);
+    }
+
+    [Fact]
+    public async Task Concurrent_DeckName_and_ModelName_edits_during_TestConnectionAsync_are_preserved_and_reload_fields()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var ui = new QueuedUiThread();
+        var basicFieldsEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var basicFieldsGate = new TaskCompletionSource<AnkiConnectResult<IReadOnlyList<string>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var kaishiFieldsRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new StubAnkiClient
+        {
+            ModelNames = ["Basic", "Kaishi"],
+            FieldsHandler = (model, _) =>
+            {
+                if (model == "Basic")
+                {
+                    basicFieldsEntered.TrySetResult();
+                    return basicFieldsGate.Task;
+                }
+
+                kaishiFieldsRequested.TrySetResult();
+                return Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Expression", "Reading"]));
+            },
+        };
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+
+        var testTask = vm.TestConnectionCommand.ExecuteAsync(null);
+        await basicFieldsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // User selects Mining and Kaishi while TestConnectionAsync is awaiting Basic's fields.
+        vm.DeckName = "Mining";
+        vm.ModelName = "Kaishi";
+
+        basicFieldsGate.TrySetResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Front", "Back"]));
+        await testTask.WaitAsync(TimeSpan.FromSeconds(5));
+        ui.Flush();
+
+        await kaishiFieldsRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        ui.Flush();
+
+        Assert.True(vm.IsConnected);
+        Assert.Equal("Mining", vm.DeckName);
+        Assert.Equal("Kaishi", vm.ModelName);
+        Assert.Equal("Mining", prefs.Current.DeckName);
+        Assert.Equal("Kaishi", prefs.Current.ModelName);
+        Assert.Equal(["Expression", "Reading"], vm.ModelFields);
+        Assert.Equal("Expression", vm.WordField);
     }
 
     [Fact]

@@ -47,6 +47,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
     private long _testConnectionVersion;
     private long _modelFieldsVersion;
     private bool _disposed;
+    private bool _suppressSelectionWrites;
+    private bool _suppressFieldWrites;
 
     public AnkiConnectSettingsViewModel(
         AnkiConnectPreferences preferences,
@@ -108,6 +110,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         get => _deckName;
         set
         {
+            if (_suppressSelectionWrites)
+                return;
             if (SetProperty(ref _deckName, value))
                 SaveCurrent();
         }
@@ -118,6 +122,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         get => _modelName;
         set
         {
+            if (_suppressSelectionWrites)
+                return;
             if (SetProperty(ref _modelName, value))
             {
                 if (!SaveCurrent())
@@ -139,6 +145,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         get => _wordField;
         set
         {
+            if (_suppressFieldWrites)
+                return;
             if (SetProperty(ref _wordField, value))
                 SaveCurrent();
         }
@@ -149,6 +157,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         get => _readingField;
         set
         {
+            if (_suppressFieldWrites)
+                return;
             if (SetProperty(ref _readingField, value))
                 SaveCurrent();
         }
@@ -159,6 +169,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         get => _pitchField;
         set
         {
+            if (_suppressFieldWrites)
+                return;
             if (SetProperty(ref _pitchField, value))
                 SaveCurrent();
         }
@@ -169,6 +181,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         get => _sentenceField;
         set
         {
+            if (_suppressFieldWrites)
+                return;
             if (SetProperty(ref _sentenceField, value))
                 SaveCurrent();
         }
@@ -179,6 +193,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         get => _meaningField;
         set
         {
+            if (_suppressFieldWrites)
+                return;
             if (SetProperty(ref _meaningField, value))
                 SaveCurrent();
         }
@@ -189,6 +205,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         get => _screenshotField;
         set
         {
+            if (_suppressFieldWrites)
+                return;
             if (SetProperty(ref _screenshotField, value))
                 SaveCurrent();
         }
@@ -343,11 +361,12 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
             var decks = decksResult.Value ?? [];
             var models = modelsResult.Value ?? [];
             // Only auto-select the first entry when the user has not configured one.
-            var selectedDeck = string.IsNullOrWhiteSpace(DeckName) && decks.Count > 0 ? decks[0] : DeckName;
-            var selectedModel = string.IsNullOrWhiteSpace(ModelName) && models.Count > 0 ? models[0] : ModelName;
-            var effectiveModel = !string.IsNullOrWhiteSpace(selectedModel) && models.Contains(selectedModel)
-                ? selectedModel
-                : string.Empty;
+            var initialModel = ModelName;
+            var effectiveModel = string.IsNullOrWhiteSpace(initialModel) && models.Count > 0
+                ? models[0]
+                : initialModel;
+            if (!models.Contains(effectiveModel))
+                effectiveModel = string.Empty;
 
             var fieldsResult = string.IsNullOrWhiteSpace(effectiveModel)
                 ? null
@@ -358,29 +377,25 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 if (!IsCurrentTestConnection(version))
                     return;
 
-                var decksChanged = ReplaceItems(Decks, decks);
-                var modelsChanged = ReplaceItems(Models, models);
-                if (SetProperty(ref _deckName, selectedDeck, nameof(DeckName)))
-                    SaveCurrent();
-                else if (decksChanged)
-                    OnPropertyChanged(nameof(DeckName));
+                // Snapshot inside the UI callback so edits made during awaits or while queued are preserved.
+                var currentDeck = _deckName;
+                var currentModel = _modelName;
+                var selectedDeck = string.IsNullOrWhiteSpace(currentDeck) && decks.Count > 0 ? decks[0] : currentDeck;
+                var selectedModel = string.IsNullOrWhiteSpace(currentModel) && models.Count > 0 ? models[0] : currentModel;
 
-                // Set backing field directly before flipping IsConnected to avoid a duplicate field fetch.
-                if (SetProperty(ref _modelName, selectedModel, nameof(ModelName)))
-                    SaveCurrent();
-                else if (modelsChanged)
-                    OnPropertyChanged(nameof(ModelName));
-
+                UpdateSelections(decks, models, selectedDeck, selectedModel);
                 IsConnected = true;
 
-                if (fieldsResult is { IsSuccess: true } okFields)
+                if (string.Equals(_modelName, effectiveModel, StringComparison.Ordinal))
                 {
-                    var fields = okFields.Value ?? [];
-                    var fieldsChanged = ReplaceItems(ModelFields, fields);
-                    if (string.IsNullOrWhiteSpace(WordField) && fields.Count > 0)
-                        WordField = fields[0];
-                    if (fieldsChanged)
-                        NotifyFieldBindings();
+                    if (fieldsResult is { IsSuccess: true } okFields)
+                        UpdateModelFields(okFields.Value ?? [], autoSelectWordField: true);
+                    else
+                        ClearModelFields();
+                }
+                else if (!string.IsNullOrWhiteSpace(_modelName) && Models.Contains(_modelName))
+                {
+                    _ = LoadModelFieldsAsync(_modelName);
                 }
                 else
                 {
@@ -455,12 +470,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 if (!IsCurrentModelFieldsVersion(version, modelName))
                     return;
 
-                var fields = fieldsResult.Value ?? [];
-                var fieldsChanged = ReplaceItems(ModelFields, fields);
-                if (string.IsNullOrWhiteSpace(WordField) && fields.Count > 0)
-                    WordField = fields[0];
-                if (fieldsChanged)
-                    NotifyFieldBindings();
+                UpdateModelFields(fieldsResult.Value ?? [], autoSelectWordField: true);
             });
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -699,20 +709,122 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         OnPropertyChanged(nameof(ScreenshotField));
     }
 
-    private void ClearModelFields()
+    private void UpdateSelections(
+        IReadOnlyList<string> decks,
+        IReadOnlyList<string> models,
+        string selectedDeck,
+        string selectedModel)
     {
-        if (ReplaceItems(ModelFields, []))
-            NotifyFieldBindings();
+        var deckChanged = !string.Equals(_deckName, selectedDeck, StringComparison.Ordinal);
+        var modelChanged = !string.Equals(_modelName, selectedModel, StringComparison.Ordinal);
+        bool decksListChanged;
+        bool modelsListChanged;
+
+        _suppressSelectionWrites = true;
+        try
+        {
+            decksListChanged = ReplaceItems(Decks, decks);
+            modelsListChanged = ReplaceItems(Models, models);
+        }
+        finally
+        {
+            _suppressSelectionWrites = false;
+        }
+
+        // Update backing fields directly before flipping IsConnected to avoid a duplicate field fetch.
+        _deckName = selectedDeck;
+        _modelName = selectedModel;
+
+        if ((deckChanged || modelChanged) && !SaveCurrent())
+            return;
+
+        if (deckChanged || decksListChanged)
+            OnPropertyChanged(nameof(DeckName));
+        if (modelChanged || modelsListChanged)
+            OnPropertyChanged(nameof(ModelName));
     }
+
+    private void UpdateModelFields(IReadOnlyList<string> fields, bool autoSelectWordField)
+    {
+        var word = _wordField;
+        var reading = _readingField;
+        var pitch = _pitchField;
+        var sentence = _sentenceField;
+        var meaning = _meaningField;
+        var screenshot = _screenshotField;
+
+        bool fieldsChanged;
+        _suppressFieldWrites = true;
+        try
+        {
+            fieldsChanged = ReplaceItems(ModelFields, fields);
+        }
+        finally
+        {
+            _suppressFieldWrites = false;
+        }
+
+        _wordField = word;
+        _readingField = reading;
+        _pitchField = pitch;
+        _sentenceField = sentence;
+        _meaningField = meaning;
+        _screenshotField = screenshot;
+
+        if (fieldsChanged)
+            NotifyFieldBindings();
+
+        if (autoSelectWordField && string.IsNullOrWhiteSpace(_wordField) && fields.Count > 0)
+            WordField = fields[0];
+    }
+
+    private void ClearModelFields()
+        => UpdateModelFields([], autoSelectWordField: false);
 
     private static bool ReplaceItems(ObservableCollection<string> target, IReadOnlyList<string> source)
     {
         if (target.SequenceEqual(source, StringComparer.Ordinal))
             return false;
 
-        target.Clear();
-        foreach (var item in source)
-            target.Add(item);
+        var sourceSet = new HashSet<string>(source, StringComparer.Ordinal);
+        for (var i = target.Count - 1; i >= 0; i--)
+        {
+            if (!sourceSet.Contains(target[i]))
+                target.RemoveAt(i);
+        }
+
+        for (var i = 0; i < source.Count; i++)
+        {
+            var item = source[i];
+            if (i < target.Count)
+            {
+                if (string.Equals(target[i], item, StringComparison.Ordinal))
+                    continue;
+
+                var existingIndex = -1;
+                for (var j = i + 1; j < target.Count; j++)
+                {
+                    if (string.Equals(target[j], item, StringComparison.Ordinal))
+                    {
+                        existingIndex = j;
+                        break;
+                    }
+                }
+
+                if (existingIndex >= 0)
+                    target.Move(existingIndex, i);
+                else
+                    target.Insert(i, item);
+            }
+            else
+            {
+                target.Add(item);
+            }
+        }
+
+        while (target.Count > source.Count)
+            target.RemoveAt(target.Count - 1);
+
         return true;
     }
 
