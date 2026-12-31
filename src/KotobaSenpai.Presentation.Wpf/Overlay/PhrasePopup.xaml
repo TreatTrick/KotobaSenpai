@@ -169,7 +169,7 @@
         </Setter>
       </Style>
 
-      <Style x:Key="SpeakerButton" TargetType="Button">
+      <Style x:Key="PopupIconButton" TargetType="Button">
         <Setter Property="Width" Value="26" />
         <Setter Property="Height" Value="26" />
         <Setter Property="Padding" Value="4" />
@@ -183,23 +183,18 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="SpeakerFrame" Background="{TemplateBinding Background}"
+              <Border x:Name="IconFrame" Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                       CornerRadius="4" Padding="{TemplateBinding Padding}">
-                <Viewbox Stretch="Uniform">
-                  <Path Data="M3,9 L7,9 L12,4 L12,20 L7,15 L3,15 Z M15.5,8.5 C16.9,9.9 16.9,14.1 15.5,15.5 M18.5,5.5 C21.5,8.5 21.5,15.5 18.5,18.5"
-                        Stroke="{TemplateBinding Foreground}" StrokeThickness="1.8"
-                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                        Fill="Transparent" Width="24" Height="24" />
-                </Viewbox>
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="SpeakerFrame" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                  <Setter TargetName="IconFrame" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                   <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                  <Setter TargetName="SpeakerFrame" Property="Opacity" Value="0.6" />
+                  <Setter TargetName="IconFrame" Property="Opacity" Value="0.6" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                   <Setter Property="Opacity" Value="0.38" />
@@ -207,6 +202,21 @@
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="SpeakerButton" TargetType="Button" BasedOn="{StaticResource PopupIconButton}">
+        <Setter Property="ContentTemplate">
+          <Setter.Value>
+            <DataTemplate>
+              <Viewbox Stretch="Uniform">
+                <Path Data="M3,9 L7,9 L12,4 L12,20 L7,15 L3,15 Z M15.5,8.5 C16.9,9.9 16.9,14.1 15.5,15.5 M18.5,5.5 C21.5,8.5 21.5,15.5 18.5,18.5"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                      Fill="Transparent" Width="24" Height="24" />
+              </Viewbox>
+            </DataTemplate>
           </Setter.Value>
         </Setter>
       </Style>
@@ -301,13 +311,26 @@
                        VerticalAlignment="Center">
               <Run Text="{Binding Heading, Mode=OneTime}" /><Run Text="{Binding PitchMarker, Mode=OneTime}" Style="{StaticResource PitchAnnotation}" />
             </TextBlock>
-            <Button x:Name="HeadingSpeakButton" Grid.Column="1" Margin="8,0,0,0"
-                    Style="{StaticResource SpeakerButton}"
-                    IsEnabled="{Binding CanSpeakHeading, Mode=OneTime}"
-                    ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
-                    Tag="{Binding HeadingUtterance, Mode=OneTime}"
-                    Click="OnSpeakButtonClick"
-                    AutomationProperties.Name="{Binding Heading, Mode=OneTime}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+              <Button x:Name="HeadingSpeakButton"
+                      Style="{StaticResource SpeakerButton}"
+                      IsEnabled="{Binding CanSpeakHeading, Mode=OneTime}"
+                      ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
+                      Tag="{Binding HeadingUtterance, Mode=OneTime}"
+                      Click="OnSpeakButtonClick"
+                      AutomationProperties.Name="{Binding Heading, Mode=OneTime}" />
+              <Button x:Name="AnkiAddButton" Margin="4,0,0,0"
+                      Style="{StaticResource PopupIconButton}"
+                      Click="OnAddToAnkiClick"
+                      AutomationProperties.Name="{Binding AddToAnkiLabel, Mode=OneTime}">
+                <Viewbox Stretch="Uniform">
+                  <Path Data="M12,4 L12,20 M4,12 L20,12"
+                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                        Width="24" Height="24" />
+                </Viewbox>
+              </Button>
+            </StackPanel>
           </Grid>
           <WrapPanel>
             <ContentControl x:Name="Reading" Content="{Binding Pronunciation, Mode=OneTime}" Style="{StaticResource PronunciationMetadata}" />
@@ -316,6 +339,9 @@
             <ContentControl x:Name="PosSection" Content="{Binding Pos, Mode=OneTime}"
                             Style="{StaticResource PosMetadata}" />
           </WrapPanel>
+          <TextBlock x:Name="AnkiStatusText" Style="{StaticResource SecondaryText}"
+                     Margin="0,6,0,0" Visibility="Collapsed"
+                     AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
         <ContentControl x:Name="MeaningSection" Content="{Binding Meaning, Mode=OneTime}"
                         Tag="{Binding MeaningLabel, Mode=OneTime}" Style="{StaticResource Section}" />

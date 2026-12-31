@@ -58,6 +58,7 @@ public sealed class SettingsPresentationTests
         using var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), shortcuts: shortcutSettings,
             speech: ViewModelDependencies.Speech(settings, localizer),
+            anki: ViewModelDependencies.Anki(settings, localizer),
             diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(), logger: ViewModelDependencies.Logger);
         try
         {

@@ -2,6 +2,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Settings;
 
@@ -22,6 +23,7 @@ public sealed class SettingsService : ISettingsService
     private static readonly HashSet<string> ProtectedKeys = new(StringComparer.Ordinal)
     {
         LlmSettingsKeys.ApiKey,
+        AnkiConnectSettingsKeys.ApiKey,
     };
 
     private readonly string _filePath;

@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Dictionary;
 using KotobaSenpai.Core.Llm;
@@ -78,6 +79,8 @@ internal static class CoreDomainRegistration
         services.AddSingleton<SentenceTranslationPreferences>();
         services.AddSingleton<SpeechPreferences>();
         services.AddSingleton<SpeechPlaybackCoordinator>();
+        services.AddSingleton<AnkiConnectPreferences>();
+        services.AddScoped<AnkiExportCoordinator>();
         return services;
     }
 }

@@ -1,7 +1,9 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Navigation;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Resources;
 using KotobaSenpai.App.ViewModels;
@@ -71,6 +73,29 @@ public partial class SettingsPage : UserControl
             viewModel.LogDiagnosticExportFailure(ex);
             DiagnosticBundleDialog.ShowNotice(Window.GetWindow(this), localizer.Get(ResourceKeys.DiagnosticExport_Title),
                 localizer.Get(ResourceKeys.DiagnosticExport_Failed), localizer.Get(ResourceKeys.DiagnosticExport_Close));
+        }
+    }
+
+    private void AnkiDownloadLink_OnRequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Uri is not { IsAbsoluteUri: true } uri
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.Equals(uri.Host, "apps.ankiweb.net", StringComparison.OrdinalIgnoreCase))
+        {
+            if (DataContext is SettingsPageViewModel vm)
+                vm.LogWarning("[ANKI] Blocked navigation to unexpected URI: {0}", e.Uri?.ToString() ?? "<null>");
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            if (DataContext is SettingsPageViewModel vm)
+                vm.LogWarning("[ANKI] Failed to open Anki download link: {0}", ex.Message);
         }
     }
 }
