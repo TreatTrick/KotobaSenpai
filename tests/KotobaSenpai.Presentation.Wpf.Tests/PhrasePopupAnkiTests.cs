@@ -1,0 +1,472 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using KotobaSenpai.Core.Anki;
+using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.Japanese;
+using KotobaSenpai.Core.Localization;
+using KotobaSenpai.Core.Overlay;
+using KotobaSenpai.Core.PhraseAnalysis;
+using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Platform.Windows.Overlay;
+using KotobaSenpai.Presentation.Wpf.Overlay;
+
+namespace KotobaSenpai.Presentation.Wpf.Tests;
+
+public sealed class PhrasePopupAnkiTests
+{
+    [Fact]
+    public Task Anki_button_stays_synced_with_availability_after_export_and_shows_disabled_tooltip() => RunSta(() =>
+    {
+        var settings = new MemorySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+        });
+        var client = new ControlledAnkiClient();
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            popup.ShowWordMeaning(new WordMeaningView("橋", "はし", "Noun", "bridge", ""), new ScreenRect(100, 100, 60, 25));
+            var addButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+            Assert.True(addButton.IsEnabled);
+            Assert.True(ToolTipService.GetShowOnDisabled(addButton));
+
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            Assert.True(addButton.IsEnabled);
+            Assert.Equal("Added to Anki", Assert.IsType<TextBlock>(popup.FindName("AnkiStatusText")).Text);
+
+            // Toggling AnkiConnect off must still disable the button even after a prior export.
+            prefs.Update(c => c with { Enabled = false });
+            Pump();
+            Assert.False(addButton.IsEnabled);
+            Assert.Contains("Settings → AnkiConnect", Assert.IsType<string>(addButton.ToolTip), StringComparison.Ordinal);
+
+            prefs.Update(c => c with { Enabled = true });
+            Pump();
+            Assert.True(addButton.IsEnabled);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task ShowWordMeaning_exports_known_pitch_sentence_meaning_grammar_and_screenshot() => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences(screenshotField: "Image");
+        var client = new ControlledAnkiClient();
+        var screenshotProvider = new StubScreenshotProvider(new AnkiScreenshotData("bridge.png", "AQID"));
+        var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider);
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            var knownWord = new WordMeaningView("橋", "はし", "Noun", "Bridge", "Used for crossing")
+            {
+                LexicalPitch = new LexicalPitch([new("橋", "はし", [2])]),
+            };
+            var sentence = new SentenceTranslation("s1", "橋を渡る。", "English", true, "Cross the bridge.");
+            popup.ShowWordMeaning(knownWord, new ScreenRect(100, 100, 60, 25), sentence: sentence);
+
+            var addButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+            Assert.True(addButton.IsEnabled);
+            Assert.Equal("Add this card to Anki", addButton.ToolTip);
+
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => addButton.IsEnabled);
+
+            var note = Assert.IsType<AnkiNotePayload>(client.LastAddedNote);
+            Assert.Equal("橋", note.Fields["Word"]);
+            Assert.Equal("はし", note.Fields["Reading"]);
+            Assert.Equal("Pitch LH↓", note.Fields["Pitch"]);
+            Assert.Equal("橋を渡る。", note.Fields["Sentence"]);
+            Assert.Equal("Bridge<br><br>Used for crossing", note.Fields["Meaning"]);
+            Assert.Equal("<img src=\"bridge.png\">", note.Fields["Image"]);
+            Assert.Equal("Added to Anki", Assert.IsType<TextBlock>(popup.FindName("AnkiStatusText")).Text);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Unknown_pitch_ShowWordWithoutMeaning_and_ShowResult_export_expected_payloads() => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences();
+        var client = new ControlledAnkiClient();
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            var addButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+            var sentence = new SentenceTranslation("s1", "猫がいる。", "English", true, "There is a cat.");
+
+            // Unknown pitch must export empty string (omitted field), never "pitch unknown".
+            popup.ShowWordMeaning(new WordMeaningView("猫", "ねこ", "Noun", "Cat", ""), new ScreenRect(100, 100, 60, 25), sentence: sentence);
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            var unknownNote = Assert.IsType<AnkiNotePayload>(client.LastAddedNote);
+            Assert.Equal("猫", unknownNote.Fields["Word"]);
+            Assert.Equal("ねこ", unknownNote.Fields["Reading"]);
+            Assert.False(unknownNote.Fields.ContainsKey("Pitch"));
+            Assert.Equal("猫がいる。", unknownNote.Fields["Sentence"]);
+            Assert.Equal("Cat", unknownNote.Fields["Meaning"]);
+
+            // ShowWordWithoutMeaning omits LLM meaning and grammar.
+            popup.ShowWordWithoutMeaning(new WordMeaningView("犬", "いぬ", "Noun", "Unused", "Unused grammar"), new ScreenRect(100, 100, 60, 25), sentence: sentence);
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            var noMeaningNote = Assert.IsType<AnkiNotePayload>(client.LastAddedNote);
+            Assert.Equal("犬", noMeaningNote.Fields["Word"]);
+            Assert.Equal("いぬ", noMeaningNote.Fields["Reading"]);
+            Assert.False(noMeaningNote.Fields.ContainsKey("Meaning"));
+            Assert.False(noMeaningNote.Fields.ContainsKey("Pitch"));
+
+            // ShowResult (phrase group) exports heading, reading, sentence, and meaning/grammar.
+            popup.ShowResult("食べてみる", "Try eating", "Te-form + miru", new ScreenRect(100, 100, 80, 25), reading: "タベテミル", sentence: sentence);
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            var phraseNote = Assert.IsType<AnkiNotePayload>(client.LastAddedNote);
+            Assert.Equal("食べてみる", phraseNote.Fields["Word"]);
+            Assert.Equal("たべてみる", phraseNote.Fields["Reading"]);
+            Assert.Equal("Try eating<br><br>Te-form + miru", phraseNote.Fields["Meaning"]);
+            Assert.Equal("猫がいる。", phraseNote.Fields["Sentence"]);
+            Assert.False(phraseNote.Fields.ContainsKey("Pitch"));
+        }
+        finally { popup.Close(); }
+    });
+
+    [Theory]
+    [InlineData("duplicate", "Anki_Status_Duplicate", "Already exists in Anki")]
+    [InlineData("not-configured", "Anki_Status_NotConfigured", "Select a deck and note type in Settings → AnkiConnect")]
+    [InlineData("missing-field", "Anki_Status_MissingField", "Map at least one field in Settings → AnkiConnect")]
+    [InlineData("connection-failed", "Anki_Status_ConnectionFailed", "Cannot reach Anki. Keep Anki Desktop open (Step 1/3).")]
+    [InlineData("invalid-key", "Anki_Status_InvalidApiKey", "API key mismatch. Check AnkiConnect settings.")]
+    [InlineData("addon-missing", "Anki_Status_AddOnMissing", "AnkiConnect not detected. Install add-on 2055492159 (Step 2).")]
+    [InlineData("invalid-deck", "Anki_Status_InvalidDeckOrModel", "Selected deck or note type not found. Refresh in Settings.")]
+    [InlineData("failed", "Anki_Status_Failed", "Failed to add card to Anki")]
+    public Task Anki_status_messages_cover_all_outcomes_and_localization(string outcome, string localizerKey, string fallbackText) => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences();
+        var client = new ControlledAnkiClient();
+        switch (outcome)
+        {
+            case "duplicate":
+                client.CanAddHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(false)]));
+                break;
+            case "not-configured":
+                prefs.Update(c => c with { DeckName = string.Empty });
+                break;
+            case "missing-field":
+                prefs.Update(c => c with { WordField = string.Empty, ReadingField = string.Empty, PitchField = string.Empty, SentenceField = string.Empty, MeaningField = string.Empty, ScreenshotField = string.Empty });
+                break;
+            case "connection-failed":
+                client.CanAddHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(AnkiErrorCode.ConnectionRefused, "refused"));
+                break;
+            case "invalid-key":
+                client.CanAddHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(AnkiErrorCode.InvalidApiKey, "bad key"));
+                break;
+            case "addon-missing":
+                client.CanAddHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(AnkiErrorCode.AddOnMissing, "missing"));
+                break;
+            case "invalid-deck":
+                client.CanAddHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(AnkiErrorCode.DeckOrModelNotFound, "missing deck"));
+                break;
+            case "failed":
+                client.CanAddHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(AnkiErrorCode.ApiError, "unknown"));
+                break;
+        }
+
+        // First verify default fallback text without a localizer.
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+        var defaultPopup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            defaultPopup.ShowWordMeaning(new WordMeaningView("桜", "さくら", "Noun", "cherry blossom", ""), new ScreenRect(100, 100, 60, 25));
+            Assert.IsType<Button>(defaultPopup.FindName("AnkiAddButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            Assert.Equal(fallbackText, Assert.IsType<TextBlock>(defaultPopup.FindName("AnkiStatusText")).Text);
+        }
+        finally { defaultPopup.Close(); }
+
+        // Then verify localized strings override the fallback.
+        var localizer = new MapLocalizer();
+        var localizedPopup = new PhrasePopup(localizer: localizer, windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            localizedPopup.ShowWordMeaning(new WordMeaningView("桜", "さくら", "Noun", "cherry blossom", ""), new ScreenRect(100, 100, 60, 25));
+            var button = Assert.IsType<Button>(localizedPopup.FindName("AnkiAddButton"));
+            Assert.Equal("LOC:Anki_AddTooltip", button.ToolTip);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            Assert.Equal($"LOC:{localizerKey}", Assert.IsType<TextBlock>(localizedPopup.FindName("AnkiStatusText")).Text);
+        }
+        finally { localizedPopup.Close(); }
+    });
+
+    [Fact]
+    public Task SetSentenceTranslationEnabled_does_not_cancel_in_flight_export() => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ControlledAnkiClient
+        {
+            CanAddHandler = async (_, ct) =>
+            {
+                started.TrySetResult();
+                using var registration = ct.Register(() => release.TrySetCanceled(ct));
+                return await release.Task;
+            },
+        };
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            popup.ShowWordMeaning(new WordMeaningView("桜", "さくら", "Noun", "cherry blossom", ""), new ScreenRect(100, 100, 60, 25));
+            var addButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            Assert.True(started.Task.Wait(TimeSpan.FromSeconds(5)));
+
+            popup.SetSentenceTranslationEnabled(false);
+            Pump();
+            Assert.False(addButton.IsEnabled);
+
+            release.TrySetResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]));
+            PumpUntil(() => addButton.IsEnabled);
+            Assert.True(addButton.IsEnabled);
+            Assert.Equal("Added to Anki", Assert.IsType<TextBlock>(popup.FindName("AnkiStatusText")).Text);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Cross_thread_AvailabilityChanged_updates_button_on_ui_thread() => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences();
+        var coordinator = new AnkiExportCoordinator(prefs, new ControlledAnkiClient());
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            popup.ShowWordMeaning(new WordMeaningView("橋", "はし", "Noun", "bridge", ""), new ScreenRect(100, 100, 60, 25));
+            var addButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+            Assert.True(addButton.IsEnabled);
+
+            Task.Run(() => prefs.Update(c => c with { Enabled = false })).Wait(TimeSpan.FromSeconds(5));
+            Pump();
+            Assert.False(addButton.IsEnabled);
+            Assert.Contains("Settings → AnkiConnect", Assert.IsType<string>(addButton.ToolTip), StringComparison.Ordinal);
+
+            Task.Run(() => prefs.Update(c => c with { Enabled = true })).Wait(TimeSpan.FromSeconds(5));
+            Pump();
+            Assert.True(addButton.IsEnabled);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Closing_popup_cancels_in_flight_export() => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ControlledAnkiClient
+        {
+            CanAddHandler = async (_, ct) =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled.TrySetResult();
+                    throw;
+                }
+                return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]);
+            },
+        };
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        popup.ShowWordMeaning(new WordMeaningView("桜", "さくら", "Noun", "cherry blossom", ""), new ScreenRect(100, 100, 60, 25));
+        var addButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+        addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Assert.True(started.Task.Wait(TimeSpan.FromSeconds(5)));
+
+        popup.Close();
+        PumpUntil(() => cancelled.Task.IsCompleted);
+        Assert.True(cancelled.Task.IsCompleted);
+    });
+
+    [Fact]
+    public Task HidePopup_cancels_in_flight_export_and_clears_busy_state() => RunSta(() =>
+    {
+        var settings = new MemorySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+        });
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ControlledAnkiClient
+        {
+            CanAddHandler = async (_, ct) =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled.TrySetResult();
+                    throw;
+                }
+                return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]);
+            },
+        };
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            popup.ShowWordMeaning(new WordMeaningView("桜", "さくら", "Noun", "cherry blossom", ""), new ScreenRect(100, 100, 60, 25));
+            var addButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+            Assert.True(addButton.IsEnabled);
+
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            Assert.True(started.Task.Wait(TimeSpan.FromSeconds(5)));
+            Assert.False(addButton.IsEnabled);
+
+            popup.HidePopup();
+            PumpUntil(() => cancelled.Task.IsCompleted && addButton.IsEnabled);
+            Assert.True(cancelled.Task.IsCompleted);
+            Assert.True(addButton.IsEnabled);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<TextBlock>(popup.FindName("AnkiStatusText")).Visibility);
+        }
+        finally { popup.Close(); }
+    });
+
+    private static void Pump()
+        => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+
+    private static void PumpUntil(Func<bool> condition)
+    {
+        var deadline = Environment.TickCount64 + 5000;
+        while (!condition())
+        {
+            if (Environment.TickCount64 >= deadline)
+                throw new TimeoutException("Timed out waiting for WPF dispatcher condition.");
+            Pump();
+            Thread.Yield();
+        }
+    }
+
+    private static Task RunSta(Action action)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(
+                new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            try { action(); completion.SetResult(); }
+            catch (Exception ex) { completion.SetException(ex); }
+            finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return completion.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private static AnkiConnectPreferences CreateConfiguredPreferences(string screenshotField = "")
+    {
+        var settings = new MemorySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            ReadingField = "Reading",
+            PitchField = "Pitch",
+            SentenceField = "Sentence",
+            MeaningField = "Meaning",
+            ScreenshotField = screenshotField,
+            IncludeScreenshot = !string.IsNullOrEmpty(screenshotField),
+        });
+        return prefs;
+    }
+
+    private sealed class MapLocalizer : IStringLocalizer
+    {
+        public string Get(string key, params object[] args) => $"LOC:{key}";
+        public event EventHandler? CultureChanged { add { } remove { } }
+    }
+
+    private sealed class StubScreenshotProvider(AnkiScreenshotData? data) : IAnkiScreenshotProvider
+    {
+        public AnkiScreenshotData? TryCaptureCurrentScreenshot(string word) => data;
+    }
+
+    private sealed class ControlledAnkiClient : IAnkiConnectClient
+    {
+        public AnkiNotePayload? LastAddedNote { get; private set; }
+        public Func<IReadOnlyList<AnkiNotePayload>, CancellationToken, Task<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>>>? CanAddHandler { get; set; }
+
+        public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<int>.Success(6));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetDeckNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Mining"]));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Basic"]));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Word"]));
+
+        public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<string>.Success(filename));
+
+        public Task<AnkiConnectResult<IReadOnlyList<bool>>> CanAddNotesAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<bool>>.Success(notes.Select(_ => true).ToArray()));
+
+        public Task<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>> CanAddNotesWithErrorDetailAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
+            => CanAddHandler is not null
+                ? CanAddHandler(notes, cancellationToken)
+                : Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success(notes.Select(_ => new CanAddNoteDetail(true)).ToArray()));
+
+        public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
+        {
+            LastAddedNote = note;
+            return Task.FromResult(AnkiConnectResult<long>.Success(99));
+        }
+    }
+
+    private sealed class MemorySettings : ISettingsService
+    {
+        private readonly Dictionary<string, string?> _values = [];
+        public string? GetValue(string key) => _values.GetValueOrDefault(key);
+        public void SetValue(string key, string? value) => _values[key] = value;
+        public IReadOnlyDictionary<string, string?> GetSnapshot(IEnumerable<string> keys)
+            => keys.ToDictionary(key => key, key => _values.GetValueOrDefault(key));
+        public bool TryUpdate(IReadOnlyDictionary<string, string?> expected, IReadOnlyDictionary<string, string?> changes)
+        {
+            foreach (var (key, value) in changes)
+                _values[key] = value;
+            return true;
+        }
+    }
+}

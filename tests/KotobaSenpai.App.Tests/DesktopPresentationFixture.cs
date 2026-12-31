@@ -100,6 +100,9 @@ internal static class DesktopPresentationFixture
             case "native-shortcuts":
                 NativeShortcutAcceptanceTests.CheckNativeShortcuts();
                 break;
+            case "anki-settings":
+                AnkiSettingsPresentationTests.CheckAnkiSettings(application);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario, "Unknown desktop presentation scenario.");
         }

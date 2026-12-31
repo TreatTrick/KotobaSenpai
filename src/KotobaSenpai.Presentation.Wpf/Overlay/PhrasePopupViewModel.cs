@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.PhraseAnalysis;
@@ -20,6 +21,12 @@ internal sealed class PhrasePopupViewModel
         : Localizer?.Get("Speech_UnavailableTooltip") ?? "Download and install the voice pack in Settings → Speech to enable pronunciation.";
     public bool CanSpeakSentence => IsSpeechAvailable && SentenceUtterance is { HasContent: true };
     public bool CanSpeakHeading => IsSpeechAvailable && HeadingUtterance is { HasContent: true };
+    public bool IsAnkiEnabled { get; private init; }
+    public bool CanAddToAnki => IsAnkiEnabled && !string.IsNullOrWhiteSpace(Heading);
+    public string AddToAnkiLabel => Localizer?.Get("Anki_AddButton") ?? "Add to Anki";
+    public string AddToAnkiTooltip => IsAnkiEnabled
+        ? Localizer?.Get("Anki_AddTooltip") ?? "Add this card to Anki"
+        : Localizer?.Get("Anki_DisabledTooltip") ?? "Enable AnkiConnect in Settings → AnkiConnect to export cards.";
 
     public string OriginalText => Sentence?.SourceText ?? "";
     public string TranslationText => Sentence?.Translation ?? (Sentence is { Requested: false }
@@ -37,6 +44,7 @@ internal sealed class PhrasePopupViewModel
     public string PitchMarker { get; private init; } = "";
     public string Pos { get; private init; } = "";
     public string Pitch { get; private init; } = "";
+    public bool HasKnownPitch { get; private init; }
     public string Meaning { get; private init; } = "";
     public string Grammar { get; private init; } = "";
     public string NoMeaningHint { get; private init; } = "";
@@ -52,7 +60,8 @@ internal sealed class PhrasePopupViewModel
         SpeechUtterance? headingUtterance = null,
         SpeechUtterance? sentenceUtterance = null,
         IReadOnlyList<SpeechUtterance?>? memberUtterances = null,
-        bool isSpeechAvailable = false)
+        bool isSpeechAvailable = false,
+        bool isAnkiEnabled = false)
     {
         var hiragana = Kana.ToHiragana(reading);
         var speakTooltip = BuildSpeakTooltip(localizer, isSpeechAvailable);
@@ -77,6 +86,7 @@ internal sealed class PhrasePopupViewModel
             SentenceUtterance = sentenceUtterance,
             HeadingUtterance = resolvedHeadingUtterance,
             IsSpeechAvailable = isSpeechAvailable,
+            IsAnkiEnabled = isAnkiEnabled,
             Localizer = localizer,
             Reading = hiragana,
             Romanization = Kana.ToRomaji(hiragana),
@@ -93,7 +103,8 @@ internal sealed class PhrasePopupViewModel
         WordMeaningView word, IStringLocalizer? localizer = null, bool showMeaning = true, SentenceTranslation? sentence = null,
         SpeechUtterance? headingUtterance = null,
         SpeechUtterance? sentenceUtterance = null,
-        bool isSpeechAvailable = false)
+        bool isSpeechAvailable = false,
+        bool isAnkiEnabled = false)
     {
         var speakTooltip = BuildSpeakTooltip(localizer, isSpeechAvailable);
         var memberWords = BuildCorrectedMemberWords(word, localizer, isSpeechAvailable, speakTooltip);
@@ -110,12 +121,14 @@ internal sealed class PhrasePopupViewModel
             SentenceUtterance = sentenceUtterance,
             HeadingUtterance = resolvedHeadingUtterance,
             IsSpeechAvailable = isSpeechAvailable,
+            IsAnkiEnabled = isAnkiEnabled,
             Localizer = localizer,
             Reading = entry.Reading,
             Romanization = entry.Romanization,
             PitchMarker = showAsComponentWords ? "" : entry.PitchMarker,
             Pos = showMeaning ? entry.Pos : "",
             Pitch = showAsComponentWords ? "" : entry.Pitch,
+            HasKnownPitch = !showAsComponentWords && entry.HasKnownPitch,
             Meaning = showMeaning ? word.Meaning : "",
             Grammar = showMeaning ? word.Grammar : "",
             MeaningLabel = localizer?.Get("Llm.WordMeaningLabel") ?? "Meaning",
@@ -139,12 +152,14 @@ internal sealed class PhrasePopupViewModel
             SentenceUtterance = SentenceUtterance,
             HeadingUtterance = HeadingUtterance,
             IsSpeechAvailable = isAvailable,
+            IsAnkiEnabled = IsAnkiEnabled,
             Heading = Heading,
             Reading = Reading,
             Romanization = Romanization,
             PitchMarker = PitchMarker,
             Pos = Pos,
             Pitch = Pitch,
+            HasKnownPitch = HasKnownPitch,
             Meaning = Meaning,
             Grammar = Grammar,
             NoMeaningHint = NoMeaningHint,
@@ -159,6 +174,55 @@ internal sealed class PhrasePopupViewModel
                 })
                 .ToArray()),
         };
+    }
+
+    public PhrasePopupViewModel WithAnkiEnabled(bool isEnabled)
+    {
+        if (IsAnkiEnabled == isEnabled)
+            return this;
+
+        return new()
+        {
+            Localizer = Localizer,
+            Sentence = Sentence,
+            SentenceUtterance = SentenceUtterance,
+            HeadingUtterance = HeadingUtterance,
+            IsSpeechAvailable = IsSpeechAvailable,
+            IsAnkiEnabled = isEnabled,
+            Heading = Heading,
+            Reading = Reading,
+            Romanization = Romanization,
+            PitchMarker = PitchMarker,
+            Pos = Pos,
+            Pitch = Pitch,
+            HasKnownPitch = HasKnownPitch,
+            Meaning = Meaning,
+            Grammar = Grammar,
+            NoMeaningHint = NoMeaningHint,
+            MeaningLabel = MeaningLabel,
+            GrammarLabel = GrammarLabel,
+            WordsLabel = WordsLabel,
+            Words = Words,
+        };
+    }
+
+    public AnkiCardDraft BuildAnkiCardDraft()
+    {
+        var pitchValue = HasKnownPitch
+            ? (!string.IsNullOrWhiteSpace(Pitch) ? Pitch : PitchMarker)
+            : string.Empty;
+        var explanationParts = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(Meaning))
+            explanationParts.Add(Meaning.Trim());
+        if (!string.IsNullOrWhiteSpace(Grammar))
+            explanationParts.Add(Grammar.Trim());
+        var explanation = string.Join("\n\n", explanationParts);
+        return new AnkiCardDraft(
+            Word: Heading,
+            Reading: Reading,
+            PitchAccent: pitchValue,
+            Sentence: OriginalText,
+            Meaning: explanation);
     }
 
     internal static string PronunciationText(string reading, string romanization)
@@ -193,7 +257,8 @@ internal sealed class PhrasePopupViewModel
                 word.Meaning,
                 utterance,
                 canSpeak,
-                speakTooltip);
+                speakTooltip,
+                HasKnownPitch: false);
         }
 
         var markers = new List<string>(lexicalPitch.Entries.Count);
@@ -207,7 +272,8 @@ internal sealed class PhrasePopupViewModel
             contours.Add(string.Join(" / ", patterns.Select(ContourText)));
         }
 
-        var pitchText = contours.Count == 0
+        var hasKnownPitch = contours.Count > 0;
+        var pitchText = !hasKnownPitch
             ? localizer?.Get("Llm.WordPitchUnknown") ?? "pitch unknown"
             : $"{pitchLabel} {string.Join(" | ", contours)}";
         return new(
@@ -220,7 +286,8 @@ internal sealed class PhrasePopupViewModel
             word.Meaning,
             utterance,
             canSpeak,
-            speakTooltip);
+            speakTooltip,
+            hasKnownPitch);
     }
 
     private static PhrasePopupWordViewModel[] BuildCorrectedMemberWords(
@@ -256,7 +323,8 @@ internal sealed class PhrasePopupViewModel
                 "",
                 memberUtterance,
                 isSpeechAvailable && memberUtterance.HasContent,
-                speakTooltip));
+                speakTooltip,
+                HasKnownPitch: true));
         }
         return members.ToArray();
     }
@@ -284,7 +352,8 @@ internal sealed record PhrasePopupWordViewModel(
     string Meaning,
     SpeechUtterance? Utterance = null,
     bool CanSpeak = false,
-    string SpeakTooltip = "")
+    string SpeakTooltip = "",
+    bool HasKnownPitch = false)
 {
     public string Pronunciation => PhrasePopupViewModel.PronunciationText(Reading, Romanization);
 }

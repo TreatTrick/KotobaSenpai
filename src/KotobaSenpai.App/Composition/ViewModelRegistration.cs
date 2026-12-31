@@ -4,6 +4,7 @@ using KotobaSenpai.App.Shortcuts;
 using KotobaSenpai.App.Startup;
 using KotobaSenpai.App.Support;
 using KotobaSenpai.App.ViewModels;
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
@@ -31,6 +32,13 @@ internal static class ViewModelRegistration
         services.AddScoped<LlmSettingsViewModel>();
         services.AddScoped<OverlayAppearanceViewModel>();
         services.AddScoped<SpeechSettingsViewModel>();
+        services.AddScoped(sp => new AnkiConnectSettingsViewModel(
+            sp.GetRequiredService<AnkiConnectPreferences>(),
+            sp.GetRequiredService<IAnkiConnectClient>(),
+            sp.GetRequiredService<IStringLocalizer>(),
+            sp.GetRequiredService<KotobaSenpai.Core.Threading.IUiThread>(),
+            sp.GetRequiredService<ILogger>(),
+            text => System.Windows.Clipboard.SetText(text)));
         services.AddScoped<SettingsPageViewModel>();
         services.AddScoped(sp => new AboutPageViewModel(
             sp.GetRequiredService<IAppUpdateSource>(),

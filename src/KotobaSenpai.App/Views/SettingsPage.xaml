@@ -214,6 +214,147 @@
         </StackPanel>
       </ui:Card>
 
+      <TextBlock Text="{loc:Loc Key=Anki_SectionTitle}" Style="{StaticResource SectionTitle}" />
+      <controls:SettingsCard x:Name="AnkiEnabledCard" Header="{loc:Loc Key=Anki_EnabledTitle}"
+                             Description="{loc:Loc Key=Anki_EnabledDescription}"
+                             Icon="{ui:SymbolIcon BookOpen24}">
+        <controls:SettingsCard.DescriptionContent>
+          <TextBlock x:Name="AnkiSaveErrorText" Text="{Binding Anki.SaveError}" Style="{StaticResource ModelStatus}"
+                     Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
+        </controls:SettingsCard.DescriptionContent>
+        <ui:ToggleSwitch x:Name="AnkiEnabledSwitch" IsChecked="{Binding Anki.Enabled, Mode=TwoWay}"
+                         Style="{StaticResource SettingsToggle}"
+                         AutomationProperties.Name="{loc:Loc Key=Anki_EnabledTitle}"
+                         AutomationProperties.HelpText="{loc:Loc Key=Anki_EnabledDescription}" />
+      </controls:SettingsCard>
+      <ui:Card x:Name="AnkiSetupGuideCard" Padding="{StaticResource FluentCardPadding}" Margin="{StaticResource FluentCardGap}"
+               Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+               BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" HorizontalContentAlignment="Stretch">
+        <StackPanel>
+          <TextBlock Text="{loc:Loc Key=Anki_SetupTitle}" FontWeight="SemiBold" Margin="0,0,0,8" />
+          <WrapPanel VerticalAlignment="Center" Margin="0,0,0,4">
+            <TextBlock Text="{loc:Loc Key=Anki_SetupStep1}" Style="{StaticResource Description}" Margin="0,0,8,0" VerticalAlignment="Center" />
+            <TextBlock VerticalAlignment="Center">
+              <Hyperlink NavigateUri="https://apps.ankiweb.net/" RequestNavigate="AnkiDownloadLink_OnRequestNavigate">
+                <Run Text="{loc:Loc Key=Anki_SetupDownloadLink}" />
+              </Hyperlink>
+            </TextBlock>
+          </WrapPanel>
+          <Grid Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{loc:Loc Key=Anki_SetupStep2}" Style="{StaticResource Description}" Margin="0,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ui:Button x:Name="AnkiCopyCodeButton" Grid.Column="1" Content="{loc:Loc Key=Anki_CopyCode}"
+                       Command="{Binding Anki.CopyAddOnCodeCommand}" Style="{StaticResource SettingsButton}"
+                       AutomationProperties.Name="{loc:Loc Key=Anki_CopyCode}" />
+          </Grid>
+          <TextBlock Text="{Binding Anki.CopyCodeStatus}" Style="{StaticResource ModelStatus}" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Text="{loc:Loc Key=Anki_SetupStep3}" Style="{StaticResource Description}" Margin="0,0,0,4" TextWrapping="Wrap" />
+          <TextBlock Text="{loc:Loc Key=Anki_SetupStep4}" Style="{StaticResource Description}" Margin="0" TextWrapping="Wrap" />
+        </StackPanel>
+      </ui:Card>
+      <controls:SettingsCard x:Name="AnkiEndpointCard" Header="{loc:Loc Key=Anki_EndpointTitle}"
+                             Description="{loc:Loc Key=Anki_EndpointDescription}"
+                             Icon="{ui:SymbolIcon Globe24}">
+        <controls:SettingsCard.DescriptionContent>
+          <StackPanel>
+            <TextBlock x:Name="AnkiConnectionStatusText" Text="{Binding Anki.ConnectionStatus}" Style="{StaticResource ModelStatus}"
+                       AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="AnkiConnectionHintText" Text="{Binding Anki.ConnectionHint}" Style="{StaticResource Description}"
+                       TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+        </controls:SettingsCard.DescriptionContent>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <ui:TextBox x:Name="AnkiEndpointTextBox" Width="{StaticResource SettingsInputWidth}"
+                      Text="{Binding Anki.EndpointUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                      PlaceholderText="http://127.0.0.1:8765"
+                      AutomationProperties.Name="{loc:Loc Key=Anki_EndpointTitle}" />
+          <ui:Button x:Name="AnkiTestConnectionButton" Margin="8,0,0,0"
+                     Content="{loc:Loc Key=Anki_TestAndRefresh}"
+                     Command="{Binding Anki.TestConnectionCommand}"
+                     IsEnabled="{Binding Anki.CanTestConnection}"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{loc:Loc Key=Anki_TestAndRefresh}" />
+        </StackPanel>
+      </controls:SettingsCard>
+      <controls:SettingsCard x:Name="AnkiApiKeyCard" Header="{loc:Loc Key=Anki_ApiKeyTitle}"
+                             Description="{loc:Loc Key=Anki_ApiKeyDescription}"
+                             Icon="{ui:SymbolIcon Key24}">
+        <ui:PasswordBox x:Name="AnkiApiKeyPasswordBox" Width="{StaticResource SettingsInputWidth}"
+                        Password="{Binding Anki.ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="{loc:Loc Key=Anki_ApiKeyTitle}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard x:Name="AnkiDeckCard" Header="{loc:Loc Key=Anki_DeckTitle}"
+                             Description="{loc:Loc Key=Anki_DeckDescription}"
+                             Icon="{ui:SymbolIcon Folder24}">
+        <ComboBox x:Name="AnkiDeckComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.Decks}"
+                  Text="{Binding Anki.DeckName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_DeckTitle}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard x:Name="AnkiModelCard" Header="{loc:Loc Key=Anki_ModelTitle}"
+                             Description="{loc:Loc Key=Anki_ModelDescription}"
+                             Icon="{ui:SymbolIcon Document24}">
+        <ComboBox x:Name="AnkiModelComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.Models}"
+                  Text="{Binding Anki.ModelName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_ModelTitle}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_WordField}" Description="{loc:Loc Key=Anki_FieldMappingDescription}"
+                             Icon="{ui:SymbolIcon TextCaseTitle24}">
+        <ComboBox x:Name="AnkiWordFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.ModelFields}"
+                  Text="{Binding Anki.WordField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_WordField}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_ReadingField}" Icon="{ui:SymbolIcon TextFont24}">
+        <ComboBox x:Name="AnkiReadingFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.ModelFields}"
+                  Text="{Binding Anki.ReadingField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_ReadingField}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_PitchField}" Icon="{ui:SymbolIcon Speaker224}">
+        <ComboBox x:Name="AnkiPitchFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.ModelFields}"
+                  Text="{Binding Anki.PitchField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_PitchField}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_SentenceField}" Icon="{ui:SymbolIcon TextAlignLeft24}">
+        <ComboBox x:Name="AnkiSentenceFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.ModelFields}"
+                  Text="{Binding Anki.SentenceField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_SentenceField}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_MeaningField}" Icon="{ui:SymbolIcon Translate24}">
+        <ComboBox x:Name="AnkiMeaningFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.ModelFields}"
+                  Text="{Binding Anki.MeaningField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_MeaningField}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_ScreenshotField}" Icon="{ui:SymbolIcon Image24}">
+        <ComboBox x:Name="AnkiScreenshotFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.ModelFields}"
+                  Text="{Binding Anki.ScreenshotField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_ScreenshotField}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_IncludeScreenshotTitle}"
+                             Description="{loc:Loc Key=Anki_IncludeScreenshotDescription}"
+                             Icon="{ui:SymbolIcon Camera24}">
+        <ui:ToggleSwitch x:Name="AnkiIncludeScreenshotSwitch" IsChecked="{Binding Anki.IncludeScreenshot, Mode=TwoWay}"
+                         Style="{StaticResource SettingsToggle}"
+                         AutomationProperties.Name="{loc:Loc Key=Anki_IncludeScreenshotTitle}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_TagsTitle}"
+                             Description="{loc:Loc Key=Anki_TagsDescription}"
+                             Icon="{ui:SymbolIcon Tag24}">
+        <ui:TextBox x:Name="AnkiTagsTextBox" Width="{StaticResource SettingsInputWidth}"
+                    Text="{Binding Anki.Tags, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    PlaceholderText="KotobaSenpai"
+                    AutomationProperties.Name="{loc:Loc Key=Anki_TagsTitle}" />
+      </controls:SettingsCard>
+
       <TextBlock Text="{loc:Loc Key=Label_Logging}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard Header="{loc:Loc Key=Label_LogLevel}" Description="{loc:Loc Key=Description_LogLevel}"
                              Icon="{ui:SymbolIcon Settings24}">

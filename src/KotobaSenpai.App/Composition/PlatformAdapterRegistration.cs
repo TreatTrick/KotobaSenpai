@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Logging;
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Dictionary;
 using KotobaSenpai.Core.Japanese;
@@ -21,6 +22,7 @@ using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Updates;
 using KotobaSenpai.Core.WordGrouping;
 using KotobaSenpai.Core.Workflow;
+using KotobaSenpai.Platform.Windows.Anki;
 using KotobaSenpai.Platform.Windows.AutoRecognition;
 using KotobaSenpai.Platform.Windows.Capture;
 using KotobaSenpai.Platform.Windows.Diagnostics;
@@ -147,6 +149,12 @@ internal static class PlatformAdapterRegistration
         services.AddSingleton<ILogger>(sp => sp.GetRequiredService<FileLogger>());
 
         services.AddSingleton<AppUpdateHttpClient>();
+        services.AddSingleton<AnkiConnectHttpClientHandle>();
+        services.AddSingleton<IAnkiConnectClient>(sp => new AnkiConnectHttpClient(
+            sp.GetRequiredService<AnkiConnectHttpClientHandle>().Client));
+        services.AddScoped<IAnkiScreenshotProvider>(sp => new LatestFrameAnkiScreenshotProvider(
+            sp.GetRequiredService<LatestRecognizedFrame>(),
+            sp.GetRequiredService<ILogger>()));
         services.AddSingleton<VoicevoxNemoSynthesizer>(sp => new VoicevoxNemoSynthesizer(sp.GetRequiredService<ILogger>()));
         services.AddSingleton<ISpeechSynthesizer>(sp => sp.GetRequiredService<VoicevoxNemoSynthesizer>());
         services.AddSingleton<IAudioPlayer, WaveOutAudioPlayer>();

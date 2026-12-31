@@ -824,4 +824,57 @@ Meet your next word.</value>
   <data name="Speech_Voice_Male1" xml:space="preserve"><value>Male 1</value></data>
   <data name="Speech_Voice_Male2" xml:space="preserve"><value>Male 2</value></data>
   <data name="Speech_Voice_Male3" xml:space="preserve"><value>Male 3</value></data>
+  <data name="Anki_SectionTitle" xml:space="preserve"><value>AnkiConnect</value></data>
+  <data name="Anki_EnabledTitle" xml:space="preserve"><value>Enable AnkiConnect export</value></data>
+  <data name="Anki_EnabledDescription" xml:space="preserve"><value>Enable the Add to Anki button in the word lookup popup.</value></data>
+  <data name="Anki_EndpointTitle" xml:space="preserve"><value>AnkiConnect URL</value></data>
+  <data name="Anki_EndpointDescription" xml:space="preserve"><value>Default is http://127.0.0.1:8765 for local Anki Desktop.</value></data>
+  <data name="Anki_ApiKeyTitle" xml:space="preserve"><value>API Key (optional)</value></data>
+  <data name="Anki_ApiKeyDescription" xml:space="preserve"><value>Only required if you configured webBindAddress/apiKey in AnkiConnect.</value></data>
+  <data name="Anki_TestAndRefresh" xml:space="preserve"><value>Test connection &amp; refresh</value></data>
+  <data name="Anki_DeckTitle" xml:space="preserve"><value>Target deck</value></data>
+  <data name="Anki_DeckDescription" xml:space="preserve"><value>Choose the Anki deck where new cards will be created.</value></data>
+  <data name="Anki_ModelTitle" xml:space="preserve"><value>Note type</value></data>
+  <data name="Anki_ModelDescription" xml:space="preserve"><value>Select a note type to load its available fields.</value></data>
+  <data name="Anki_WordField" xml:space="preserve"><value>Word / Expression field</value></data>
+  <data name="Anki_ReadingField" xml:space="preserve"><value>Reading / Furigana field</value></data>
+  <data name="Anki_PitchField" xml:space="preserve"><value>Pitch accent field</value></data>
+  <data name="Anki_SentenceField" xml:space="preserve"><value>Sentence / Context field</value></data>
+  <data name="Anki_MeaningField" xml:space="preserve"><value>Meaning / AI explanation field</value></data>
+  <data name="Anki_ScreenshotField" xml:space="preserve"><value>Screenshot field</value></data>
+  <data name="Anki_FieldMappingDescription" xml:space="preserve"><value>Map each KotobaSenpai value to a field in the selected note type.</value></data>
+  <data name="Anki_IncludeScreenshotTitle" xml:space="preserve"><value>Attach current screenshot</value></data>
+  <data name="Anki_IncludeScreenshotDescription" xml:space="preserve"><value>Upload the latest recognized frame as an image when a screenshot field is mapped.</value></data>
+  <data name="Anki_TagsTitle" xml:space="preserve"><value>Tags</value></data>
+  <data name="Anki_TagsDescription" xml:space="preserve"><value>Space- or comma-separated tags added to every exported card.</value></data>
+  <data name="Anki_SetupTitle" xml:space="preserve"><value>Quick setup guide</value></data>
+  <data name="Anki_SetupStep1" xml:space="preserve"><value>1. Download and open Anki Desktop.</value></data>
+  <data name="Anki_SetupDownloadLink" xml:space="preserve"><value>Open apps.ankiweb.net</value></data>
+  <data name="Anki_SetupStep2" xml:space="preserve"><value>2. In Anki, go to Tools → Add-ons → Get Add-ons, enter code 2055492159, then restart Anki.</value></data>
+  <data name="Anki_CopyCode" xml:space="preserve"><value>Copy code</value></data>
+  <data name="Anki_CodeCopied" xml:space="preserve"><value>Copied 2055492159 to clipboard.</value></data>
+  <data name="Anki_CodeCopyFailed" xml:space="preserve"><value>Could not copy code. Enter 2055492159 manually.</value></data>
+  <data name="Anki_SetupStep3" xml:space="preserve"><value>3. Keep Anki running in the background and click "Test connection &amp; refresh" to load your decks and note types.</value></data>
+  <data name="Anki_SetupStep4" xml:space="preserve"><value>4. Tip: Sign in to AnkiWeb inside Anki to sync your cards to mobile for free.</value></data>
+  <data name="Anki_AddButton" xml:space="preserve"><value>Add to Anki</value></data>
+  <data name="Anki_AddTooltip" xml:space="preserve"><value>Add this card to Anki via AnkiConnect</value></data>
+  <data name="Anki_DisabledTooltip" xml:space="preserve"><value>Enable AnkiConnect in Settings → AnkiConnect to export cards.</value></data>
+  <data name="Anki_Status_Testing" xml:space="preserve"><value>Connecting to AnkiConnect…</value></data>
+  <data name="Anki_Status_Connected" xml:space="preserve"><value>Connected (AnkiConnect v{0}).</value></data>
+  <data name="Anki_Status_Adding" xml:space="preserve"><value>Adding to Anki…</value></data>
+  <data name="Anki_Status_Added" xml:space="preserve"><value>Added to Anki.</value></data>
+  <data name="Anki_Status_Duplicate" xml:space="preserve"><value>Already exists in Anki.</value></data>
+  <data name="Anki_Status_NotConfigured" xml:space="preserve"><value>Select a deck and note type in Settings → AnkiConnect.</value></data>
+  <data name="Anki_Status_MissingField" xml:space="preserve"><value>Map at least one field in Settings → AnkiConnect.</value></data>
+  <data name="Anki_Status_ConnectionFailed" xml:space="preserve"><value>Could not connect to AnkiConnect.</value></data>
+  <data name="Anki_Status_InvalidApiKey" xml:space="preserve"><value>AnkiConnect rejected the API key.</value></data>
+  <data name="Anki_Status_AddOnMissing" xml:space="preserve"><value>Endpoint did not respond as AnkiConnect.</value></data>
+  <data name="Anki_Status_InvalidDeckOrModel" xml:space="preserve"><value>Selected deck or note type was not found.</value></data>
+  <data name="Anki_Status_Failed" xml:space="preserve"><value>Failed to add card to Anki.</value></data>
+  <data name="Anki_Error_InvalidEndpoint" xml:space="preserve"><value>Invalid AnkiConnect URL.</value></data>
+  <data name="Anki_Error_SaveFailed" xml:space="preserve"><value>Could not save AnkiConnect settings. Check write access to the settings file and try again.</value></data>
+  <data name="Anki_Hint_NotRunning" xml:space="preserve"><value>Make sure Anki Desktop is open (Step 1) and kept running in the background (Step 3).</value></data>
+  <data name="Anki_Hint_InstallAddOn" xml:space="preserve"><value>Install AnkiConnect using code 2055492159 and restart Anki (Step 2).</value></data>
+  <data name="Anki_Hint_ApiKey" xml:space="preserve"><value>Check that your API key matches the key configured in AnkiConnect add-on config.</value></data>
+  <data name="Anki_Hint_Endpoint" xml:space="preserve"><value>Use http://127.0.0.1:8765 or another valid HTTP/HTTPS endpoint URL.</value></data>
 </root>

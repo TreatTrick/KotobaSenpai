@@ -47,11 +47,13 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         IExplanationLanguagePreferences explanationLanguage, OverlayAppearanceViewModel overlayAppearance,
         CaptureBorderPreferences captureBorder, SentenceTranslationPreferences sentenceTranslation,
         ShortcutSettingsViewModel shortcuts, SpeechSettingsViewModel speech,
+        AnkiConnectSettingsViewModel anki,
         IDiagnosticBundleExporter diagnosticBundleExporter, ILogger logger)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         Shortcuts = shortcuts ?? throw new ArgumentNullException(nameof(shortcuts));
         Speech = speech ?? throw new ArgumentNullException(nameof(speech));
+        Anki = anki ?? throw new ArgumentNullException(nameof(anki));
         _localizer = localizer;
         _explanationPreferences = explanationLanguage;
         _captureBorder = captureBorder ?? throw new ArgumentNullException(nameof(captureBorder));
@@ -76,6 +78,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     public OverlayAppearanceViewModel OverlayAppearance { get; }
     public ShortcutSettingsViewModel Shortcuts { get; }
     public SpeechSettingsViewModel Speech { get; }
+    public AnkiConnectSettingsViewModel Anki { get; }
 
     public bool SentenceTranslationEnabled
     {
@@ -283,6 +286,9 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     public void LogDiagnosticExportFailure(Exception exception)
         => _logger.LogError(exception, "Failed to export the diagnostic bundle.");
 
+    public void LogWarning(string message, params object[] args)
+        => _logger.LogWarning(message, args);
+
     partial void OnSelectedThemeChanged(AppThemeMode value) => ThemePreferences.Save(_settings, value);
 
     private static double NormalizeFontScale(double value)
@@ -305,6 +311,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         RefreshThemeNames();
         OverlayAppearance.RefreshLanguage();
         Speech.RefreshLanguage();
+        Anki.RefreshLanguage();
         OnPropertyChanged(nameof(EffectiveExplanationLanguage));
         OnPropertyChanged(nameof(ExplanationLanguageStatus));
         OnPropertyChanged(nameof(CaptureBorderError));
@@ -321,6 +328,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         _localizer.CultureChanged -= OnCultureChanged;
         _explanationPreferences.EffectiveLanguageChanged -= OnExplanationLanguageChanged;
         Speech.Dispose();
+        Anki.Dispose();
         Llm.Dispose();
     }
 }

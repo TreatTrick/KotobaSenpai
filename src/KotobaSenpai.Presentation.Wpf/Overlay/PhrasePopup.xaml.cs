@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
@@ -26,6 +27,8 @@ public sealed partial class PhrasePopup : Window
     private const int MaNoActivate = 3;
     private const double ReadingWidth = 440;
     private const double MinimumWidth = 280;
+    // HeadingSpeakButton (26) + gap (4) + AnkiAddButton (26) + container margin (8) = 64 DIP.
+    private const double HeadingButtonsReservation = 64;
 
     private readonly IStringLocalizer? _localizer;
     private readonly ILogger? _logger;
@@ -33,6 +36,11 @@ public sealed partial class PhrasePopup : Window
     private readonly IPopupMouseHook? _mouseHook;
     private readonly IOverlayNativeHost _nativeHost;
     private readonly SpeechPlaybackCoordinator? _speech;
+    private readonly AnkiExportCoordinator? _anki;
+    private CancellationTokenSource? _ankiCts;
+    private bool _isAddingToAnki;
+    private bool _isClosed;
+    private int _ankiRequestVersion;
     private readonly PhrasePopupHoverTracker _hoverTracker = new();
     private ScreenRect? _anchor;
     private TextOrientation _anchorOrientation = TextOrientation.Horizontal;
@@ -44,7 +52,8 @@ public sealed partial class PhrasePopup : Window
         IOverlayWindowRegistry? windowRegistry = null,
         IPopupMouseHook? mouseHook = null,
         IOverlayNativeHost? nativeHost = null,
-        SpeechPlaybackCoordinator? speech = null)
+        SpeechPlaybackCoordinator? speech = null,
+        AnkiExportCoordinator? anki = null)
     {
         InitializeComponent();
         ApplyAppearance(OverlayAppearanceSettings.Default);
@@ -62,13 +71,20 @@ public sealed partial class PhrasePopup : Window
         _mouseHook = mouseHook;
         _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
         _speech = speech;
+        _anki = anki;
         if (_speech is not null)
             _speech.AvailabilityChanged += OnSpeechAvailabilityChanged;
+        if (_anki is not null)
+            _anki.AvailabilityChanged += OnAnkiAvailabilityChanged;
         IsVisibleChanged += (_, _) => UpdateMouseInputHook();
         Closed += (_, _) =>
         {
+            _isClosed = true;
+            CancelActiveAnkiRequest();
             if (_speech is not null)
                 _speech.AvailabilityChanged -= OnSpeechAvailabilityChanged;
+            if (_anki is not null)
+                _anki.AvailabilityChanged -= OnAnkiAvailabilityChanged;
             ReleaseMouseInputHook();
         };
         SourceInitialized += (_, _) =>
@@ -91,7 +107,8 @@ public sealed partial class PhrasePopup : Window
     {
         DataContext = PhrasePopupViewModel.ForPhrase(
             label, meaning, grammar, memberMeanings, _localizer, reading, sentence,
-            headingUtterance, sentenceUtterance, memberUtterances, _speech?.IsAvailable == true);
+            headingUtterance, sentenceUtterance, memberUtterances, _speech?.IsAvailable == true, _anki?.IsEnabled == true);
+        UpdateAnkiUiState();
         ShowAndPosition(anchor, orientation);
     }
 
@@ -104,7 +121,9 @@ public sealed partial class PhrasePopup : Window
         DataContext = PhrasePopupViewModel.ForWord(
             meaning, _localizer, sentence: sentence,
             headingUtterance: headingUtterance, sentenceUtterance: sentenceUtterance,
-            isSpeechAvailable: _speech?.IsAvailable == true);
+            isSpeechAvailable: _speech?.IsAvailable == true,
+            isAnkiEnabled: _anki?.IsEnabled == true);
+        UpdateAnkiUiState();
         ShowAndPosition(anchor, orientation);
     }
 
@@ -116,13 +135,15 @@ public sealed partial class PhrasePopup : Window
     {
         DataContext = PhrasePopupViewModel.ForWord(
             meaning, _localizer, showMeaning: false, sentence,
-            headingUtterance, sentenceUtterance, _speech?.IsAvailable == true);
+            headingUtterance, sentenceUtterance, _speech?.IsAvailable == true, _anki?.IsEnabled == true);
+        UpdateAnkiUiState();
         ShowAndPosition(anchor, orientation);
     }
 
     public void HidePopup()
     {
         _hoverTracker.Reset();
+        ResetAnkiStatus();
         ResetTranslation();
         if (IsVisible)
             Hide();
@@ -141,9 +162,9 @@ public sealed partial class PhrasePopup : Window
         var available = _speech?.IsAvailable == true;
         RefreshContent(anchor, hasMeaning
             ? PhrasePopupViewModel.ForWord(meaning, _localizer, sentence: sentence,
-                headingUtterance: headingUtterance, sentenceUtterance: sentenceUtterance, isSpeechAvailable: available)
+                headingUtterance: headingUtterance, sentenceUtterance: sentenceUtterance, isSpeechAvailable: available, isAnkiEnabled: _anki?.IsEnabled == true)
             : PhrasePopupViewModel.ForWord(meaning, _localizer, showMeaning: false, sentence,
-                headingUtterance, sentenceUtterance, available));
+                headingUtterance, sentenceUtterance, available, _anki?.IsEnabled == true));
         return true;
     }
 
@@ -159,7 +180,7 @@ public sealed partial class PhrasePopup : Window
         RefreshContent(anchor,
             PhrasePopupViewModel.ForPhrase(
                 label, meaning, grammar, memberMeanings, _localizer, reading, sentence,
-                headingUtterance, sentenceUtterance, memberUtterances, _speech?.IsAvailable == true));
+                headingUtterance, sentenceUtterance, memberUtterances, _speech?.IsAvailable == true, _anki?.IsEnabled == true));
         return true;
     }
 
@@ -187,6 +208,128 @@ public sealed partial class PhrasePopup : Window
         _ = SpeakSafeAsync(utterance);
     }
 
+
+    private void OnAnkiAvailabilityChanged(object? sender, EventArgs e)
+    {
+        void Apply()
+        {
+            if (_isClosed)
+                return;
+            if (DataContext is PhrasePopupViewModel current)
+                DataContext = current.WithAnkiEnabled(_anki?.IsEnabled == true);
+            UpdateAnkiUiState();
+        }
+
+        if (Dispatcher.CheckAccess())
+            Apply();
+        else
+            Dispatcher.BeginInvoke(Apply);
+    }
+
+    private void OnAddToAnkiClick(object sender, RoutedEventArgs e)
+    {
+        if (_isClosed || _anki is null || !_anki.IsEnabled || _isAddingToAnki)
+            return;
+        if (DataContext is not PhrasePopupViewModel model || !model.CanAddToAnki)
+            return;
+
+        _ = AddToAnkiSafeAsync(model.BuildAnkiCardDraft());
+    }
+
+    private void UpdateAnkiUiState()
+    {
+        if (DataContext is PhrasePopupViewModel model)
+        {
+            AnkiAddButton.IsEnabled = !_isClosed && !_isAddingToAnki && model.CanAddToAnki;
+            AnkiAddButton.ToolTip = model.AddToAnkiTooltip;
+        }
+        else
+        {
+            AnkiAddButton.IsEnabled = false;
+            AnkiAddButton.ToolTip = null;
+        }
+    }
+
+    private void CancelActiveAnkiRequest()
+    {
+        _ankiRequestVersion++;
+        var previous = _ankiCts;
+        _ankiCts = null;
+        if (previous is not null)
+        {
+            try { previous.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    private void RepositionIfVisible()
+    {
+        if (IsVisible && _anchor is { } anchor)
+            Position(anchor);
+    }
+
+    private async Task AddToAnkiSafeAsync(AnkiCardDraft draft)
+    {
+        if (_isClosed)
+            return;
+
+        CancelActiveAnkiRequest();
+        var requestVersion = _ankiRequestVersion;
+        var cts = new CancellationTokenSource();
+        _ankiCts = cts;
+        _isAddingToAnki = true;
+        UpdateAnkiUiState();
+        AnkiStatusText.Text = _localizer?.Get("Anki_Status_Adding") ?? "Adding to Anki...";
+        AnkiStatusText.Visibility = Visibility.Visible;
+        RepositionIfVisible();
+        try
+        {
+            var result = await _anki!.AddCardAsync(draft, cts.Token);
+            if (requestVersion != _ankiRequestVersion || _isClosed)
+                return;
+            var statusText = result.Status switch
+            {
+                AnkiExportStatus.Added => _localizer?.Get("Anki_Status_Added") ?? "Added to Anki",
+                AnkiExportStatus.Duplicate => _localizer?.Get("Anki_Status_Duplicate") ?? "Already exists in Anki",
+                AnkiExportStatus.Disabled => _localizer?.Get("Anki_DisabledTooltip") ?? "AnkiConnect is disabled",
+                AnkiExportStatus.NotConfigured => _localizer?.Get("Anki_Status_NotConfigured") ?? "Select a deck and note type in Settings → AnkiConnect",
+                AnkiExportStatus.MissingFieldMapping => _localizer?.Get("Anki_Status_MissingField") ?? "Map at least one field in Settings → AnkiConnect",
+                AnkiExportStatus.ConnectionFailed => _localizer?.Get("Anki_Status_ConnectionFailed") ?? "Cannot reach Anki. Keep Anki Desktop open (Step 1/3).",
+                AnkiExportStatus.InvalidApiKey => _localizer?.Get("Anki_Status_InvalidApiKey") ?? "API key mismatch. Check AnkiConnect settings.",
+                AnkiExportStatus.AddOnMissing => _localizer?.Get("Anki_Status_AddOnMissing") ?? "AnkiConnect not detected. Install add-on 2055492159 (Step 2).",
+                AnkiExportStatus.InvalidDeckOrModel => _localizer?.Get("Anki_Status_InvalidDeckOrModel") ?? "Selected deck or note type not found. Refresh in Settings.",
+                _ => _localizer?.Get("Anki_Status_Failed") ?? "Failed to add card to Anki",
+            };
+            AnkiStatusText.Text = statusText;
+            AnkiStatusText.Visibility = Visibility.Visible;
+            RepositionIfVisible();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested || requestVersion != _ankiRequestVersion || _isClosed)
+        {
+            // Suppressed because the popup was reset/hidden, closed, or superseded by a newer export.
+        }
+        catch (Exception ex)
+        {
+            if (requestVersion != _ankiRequestVersion || _isClosed)
+                return;
+            _logger?.LogWarning("[ANKI] Unexpected export error: {0}", ex.Message);
+            AnkiStatusText.Text = _localizer?.Get("Anki_Status_Failed") ?? "Failed to add card to Anki";
+            AnkiStatusText.Visibility = Visibility.Visible;
+            RepositionIfVisible();
+        }
+        finally
+        {
+            if (ReferenceEquals(_ankiCts, cts))
+                _ankiCts = null;
+            cts.Dispose();
+            if (requestVersion == _ankiRequestVersion && !_isClosed)
+            {
+                _isAddingToAnki = false;
+                UpdateAnkiUiState();
+            }
+        }
+    }
+
     private async Task SpeakSafeAsync(SpeechUtterance utterance)
     {
         try
@@ -204,6 +347,7 @@ public sealed partial class PhrasePopup : Window
         if (HasSameContent(model))
             return;
         DataContext = model;
+        UpdateAnkiUiState();
         // Re-measure and re-place against the same anchor: the popup stays visible and keeps its expanded translation.
         Position(anchor);
         // New content can grow the popup or flip it to the other side, moving it away from the cursor; re-establish the
@@ -214,6 +358,7 @@ public sealed partial class PhrasePopup : Window
     private bool HasSameContent(PhrasePopupViewModel model)
         => DataContext is PhrasePopupViewModel current
             && current.IsSpeechAvailable == model.IsSpeechAvailable
+            && current.IsAnkiEnabled == model.IsAnkiEnabled
             && current.Heading == model.Heading
             && current.Reading == model.Reading
             && current.Pos == model.Pos
@@ -250,6 +395,7 @@ public sealed partial class PhrasePopup : Window
     {
         _anchor = anchor;
         _anchorOrientation = orientation;
+        ResetAnkiStatus();
         ResetTranslation();
         _hoverTracker.Reset();
         PopupScrollViewer.ScrollToTop();
@@ -263,6 +409,15 @@ public sealed partial class PhrasePopup : Window
         _sentenceTranslationEnabled = enabled;
         ResetTranslation();
         if (IsVisible && _anchor is { } anchor) Position(anchor);
+    }
+
+    private void ResetAnkiStatus()
+    {
+        CancelActiveAnkiRequest();
+        _isAddingToAnki = false;
+        AnkiStatusText.Text = string.Empty;
+        AnkiStatusText.Visibility = Visibility.Collapsed;
+        UpdateAnkiUiState();
     }
 
     private void ResetTranslation()
@@ -299,7 +454,7 @@ public sealed partial class PhrasePopup : Window
         PopupLayout.Measure(new Size(availableWidth, double.PositiveInfinity));
         PopupLayout.UpdateLayout();
         Heading.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var readingWidth = Math.Min(availableWidth, Math.Max(ReadingWidth, Heading.DesiredSize.Width + padding + 34));
+        var readingWidth = Math.Min(availableWidth, Math.Max(ReadingWidth, Heading.DesiredSize.Width + padding + HeadingButtonsReservation));
         PopupLayout.Measure(new Size(readingWidth, double.PositiveInfinity));
         PopupLayout.UpdateLayout();
         PopupLayout.Measure(new Size(readingWidth, double.PositiveInfinity));

@@ -2,6 +2,7 @@ using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Threading;
@@ -27,6 +28,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
     private readonly IPopupMouseHook? _mouseHook;
     private readonly IOverlayNativeHost? _nativeHost;
     private readonly SpeechPlaybackCoordinator? _speech;
+    private readonly AnkiExportCoordinator? _anki;
     private OverlayWindow? _window;
     private bool _disposed;
 
@@ -41,7 +43,8 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
         IOverlayWindowRegistry? windowRegistry = null,
         IPopupMouseHook? mouseHook = null,
         IOverlayNativeHost? nativeHost = null,
-        SpeechPlaybackCoordinator? speech = null)
+        SpeechPlaybackCoordinator? speech = null,
+        AnkiExportCoordinator? anki = null)
     {
         _uiThread = uiThread ?? throw new ArgumentNullException(nameof(uiThread));
         _localizer = localizer;
@@ -53,6 +56,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
         _mouseHook = mouseHook;
         _nativeHost = nativeHost;
         _speech = speech;
+        _anki = anki;
         _sentenceTranslation = sentenceTranslation ?? (settings is null ? null : new SentenceTranslationPreferences(settings));
         if (_sentenceTranslation is not null)
             _sentenceTranslation.Changed += OnSentenceTranslationChanged;
@@ -83,7 +87,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
                 session.PhraseGroups.Count,
                 _tracker is not null,
                 session.Target.Bounds);
-            _window ??= new OverlayWindow(_localizer, _tracker, _logger, _regionSelector, _windowRegistry, _mouseHook, _nativeHost, _speech);
+            _window ??= new OverlayWindow(_localizer, _tracker, _logger, _regionSelector, _windowRegistry, _mouseHook, _nativeHost, _speech, _anki);
             _window.SetSentenceTranslationEnabled(_sentenceTranslation?.Enabled ?? true);
             _window.ApplyAppearance(ResolveAppearance());
             _window.Render(session, ResolveFontScale());

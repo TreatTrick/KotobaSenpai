@@ -6,6 +6,7 @@ using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.TargetWindow;
 
@@ -46,10 +47,11 @@ internal sealed class OverlayWindow : Window
         IOverlayWindowRegistry? windowRegistry = null,
         IPopupMouseHook? mouseHook = null,
         IOverlayNativeHost? nativeHost = null,
-        SpeechPlaybackCoordinator? speech = null)
+        SpeechPlaybackCoordinator? speech = null,
+        AnkiExportCoordinator? anki = null)
     {
         _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
-        _phrasePopup = new PhrasePopup(localizer, logger, windowRegistry, mouseHook, _nativeHost, speech);
+        _phrasePopup = new PhrasePopup(localizer, logger, windowRegistry, mouseHook, _nativeHost, speech, anki);
         _hover = new OverlayHoverController(_annotations, _phrasePopup, _nativeHost);
         _diagnostics = new OverlayDiagnostics(logger, _nativeHost);
         _tracker = tracker;
