@@ -48,12 +48,14 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         CaptureBorderPreferences captureBorder, SentenceTranslationPreferences sentenceTranslation,
         ShortcutSettingsViewModel shortcuts, SpeechSettingsViewModel speech,
         AnkiConnectSettingsViewModel anki,
-        IDiagnosticBundleExporter diagnosticBundleExporter, ILogger logger)
+        IDiagnosticBundleExporter diagnosticBundleExporter, ILogger logger,
+        OcrSettingsViewModel ocr)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         Shortcuts = shortcuts ?? throw new ArgumentNullException(nameof(shortcuts));
         Speech = speech ?? throw new ArgumentNullException(nameof(speech));
         Anki = anki ?? throw new ArgumentNullException(nameof(anki));
+        Ocr = ocr ?? throw new ArgumentNullException(nameof(ocr));
         _localizer = localizer;
         _explanationPreferences = explanationLanguage;
         _captureBorder = captureBorder ?? throw new ArgumentNullException(nameof(captureBorder));
@@ -79,6 +81,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     public ShortcutSettingsViewModel Shortcuts { get; }
     public SpeechSettingsViewModel Speech { get; }
     public AnkiConnectSettingsViewModel Anki { get; }
+    public OcrSettingsViewModel Ocr { get; }
 
     public bool SentenceTranslationEnabled
     {
@@ -312,6 +315,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         OverlayAppearance.RefreshLanguage();
         Speech.RefreshLanguage();
         Anki.RefreshLanguage();
+        Ocr.RefreshLanguage();
         OnPropertyChanged(nameof(EffectiveExplanationLanguage));
         OnPropertyChanged(nameof(ExplanationLanguageStatus));
         OnPropertyChanged(nameof(CaptureBorderError));
@@ -329,6 +333,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         _explanationPreferences.EffectiveLanguageChanged -= OnExplanationLanguageChanged;
         Speech.Dispose();
         Anki.Dispose();
+        Ocr.Dispose();
         Llm.Dispose();
     }
 }

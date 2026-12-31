@@ -31,6 +31,7 @@ using KotobaSenpai.Platform.Windows.Japanese;
 using KotobaSenpai.Platform.Windows.Llm;
 using KotobaSenpai.Platform.Windows.Logging;
 using KotobaSenpai.Platform.Windows.Ocr;
+using KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 using KotobaSenpai.Platform.Windows.Overlay;
 using KotobaSenpai.Platform.Windows.Settings;
 using KotobaSenpai.Platform.Windows.Shortcuts;
@@ -56,8 +57,28 @@ internal static class PlatformAdapterRegistration
             sp.GetRequiredService<ILogger>(),
             sp.GetRequiredService<ISettingsService>(),
             sp.GetRequiredService<LatestRecognizedFrame>()));
-        services.AddScoped<IWindowWordRecognizer>(sp => new StableWindowWordRecognizer(
-            sp.GetRequiredService<MeikiOcrWordRecognizer>(), logger: sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<NdlocrLiteModelAvailability>();
+        services.AddSingleton<NdlocrLiteHttpClientHandle>();
+        services.AddSingleton<INdlocrLiteModelInstaller>(sp => new NdlocrLiteModelInstaller(
+            sp.GetRequiredService<NdlocrLiteHttpClientHandle>().Client,
+            sp.GetRequiredService<NdlocrLiteModelAvailability>(),
+            sp.GetRequiredService<ILogger>()));
+        services.AddScoped<NdlocrLiteWordRecognizer>(sp => new NdlocrLiteWordRecognizer(
+            sp.GetRequiredService<IWindowFrameCapture>(),
+            sp.GetRequiredService<ILogger>(),
+            modelDirectory: null,
+            sp.GetRequiredService<LatestRecognizedFrame>(),
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<NdlocrLiteModelAvailability>()));
+        services.AddScoped<IWindowWordRecognizer>(sp =>
+        {
+            var orientationPreferences = sp.GetRequiredService<OcrOrientationPreferences>();
+            var router = new RoutingWindowWordRecognizer(
+                sp.GetRequiredService<MeikiOcrWordRecognizer>(),
+                sp.GetRequiredService<NdlocrLiteWordRecognizer>(),
+                () => orientationPreferences.Current);
+            return new StableWindowWordRecognizer(router, logger: sp.GetRequiredService<ILogger>());
+        });
         services.AddScoped<ITargetWindowTracker, WinEventTargetWindowTracker>();
         services.AddSingleton<ISupportWindowHost, Win32SupportWindowHost>();
         services.AddSingleton<IPopupMouseHook, Win32PopupMouseHook>();

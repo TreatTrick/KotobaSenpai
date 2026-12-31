@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Tokenization;
 
@@ -28,7 +29,7 @@ internal static class OcrTextNormalizer
                 continue;
 
             cleaned ??= lines.ToArray();
-            cleaned[i] = new OcrLine(words.Skip(1).ToArray());
+            cleaned[i] = new OcrLine(words.Skip(1).ToArray(), lines[i].Orientation);
         }
         return cleaned ?? lines;
     }
@@ -99,19 +100,57 @@ internal static class OcrTextNormalizer
     }
 
     public static HashSet<int> GetSmallRubyLineIds(IReadOnlyList<SentenceTokenReference> references)
-    {
-        var heights = references.SelectMany(reference => reference.Boxes)
-            .Select(box => box.Height).Where(height => height > 0).Order().ToArray();
-        if (heights.Length == 0) return [];
+        => GetSmallRubyLineIds(references, lineOrientations: null);
 
-        var medianHeight = heights[heights.Length / 2];
+    public static HashSet<int> GetSmallRubyLineIds(
+        IReadOnlyList<SentenceTokenReference> references,
+        IReadOnlyDictionary<int, TextOrientation>? lineOrientations)
+    {
+        var horizontalSizes = new List<int>();
+        var verticalSizes = new List<int>();
+        foreach (var reference in references)
+        {
+            var orientation = ResolveOrientation(reference, lineOrientations);
+            foreach (var box in reference.Boxes)
+            {
+                var size = TextFlowGeometry.GetLineThickness(box, orientation);
+                if (size <= 0) continue;
+                if (orientation == TextOrientation.Vertical)
+                    verticalSizes.Add(size);
+                else
+                    horizontalSizes.Add(size);
+            }
+        }
+        if (horizontalSizes.Count == 0 && verticalSizes.Count == 0)
+            return [];
+
+        horizontalSizes.Sort();
+        verticalSizes.Sort();
+        var horizontalMedian = horizontalSizes.Count > 0 ? horizontalSizes[horizontalSizes.Count / 2] : 0;
+        var verticalMedian = verticalSizes.Count > 0 ? verticalSizes[verticalSizes.Count / 2] : 0;
+
         return references.GroupBy(reference => reference.LineId)
-            .Where(line => line.Where(reference => reference.Token.Surface.All(IsKana))
-                .Where(reference => reference.Boxes.Count > 0
-                    && reference.Boxes.All(box => box.Height > 0 && box.Height <= medianHeight * MaximumRubyHeightRatio))
-                .Sum(reference => reference.Token.Surface.Length) >= 2)
+            .Where(line =>
+            {
+                var orientation = ResolveOrientation(line.First(), lineOrientations);
+                var median = orientation == TextOrientation.Vertical ? verticalMedian : horizontalMedian;
+                if (median <= 0) return false;
+                return line.Where(reference => reference.Token.Surface.All(IsKana))
+                    .Where(reference => reference.Boxes.Count > 0
+                        && reference.Boxes.All(box =>
+                        {
+                            var size = TextFlowGeometry.GetLineThickness(box, orientation);
+                            return size > 0 && size <= median * MaximumRubyHeightRatio;
+                        }))
+                    .Sum(reference => reference.Token.Surface.Length) >= 2;
+            })
             .Select(line => line.Key)
             .ToHashSet();
+
+        static TextOrientation ResolveOrientation(SentenceTokenReference reference, IReadOnlyDictionary<int, TextOrientation>? map)
+            => map is not null && map.TryGetValue(reference.LineId, out var orientation)
+                ? orientation
+                : reference.Orientation;
     }
 
     public static string GetFuzzyMatchText(string text, bool ignorePunctuation)

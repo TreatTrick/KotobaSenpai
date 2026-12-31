@@ -37,6 +37,10 @@ src/KotobaSenpai.Platform.Windows/Models/pitch-accent/*.partial
 src/KotobaSenpai.Platform.Windows/Models/tts/*
 !src/KotobaSenpai.Platform.Windows/Models/tts/README.md
 
+# NDLOCR-Lite v2 vertical OCR optional assets (prepared locally or installed on demand, not committed)
+src/KotobaSenpai.Platform.Windows/Models/ndlocr-lite/*
+!src/KotobaSenpai.Platform.Windows/Models/ndlocr-lite/README.md
+
 # UniDic release asset (prepared locally and bundled with installers)
 src/KotobaSenpai.App/Assets/UniDic/*.zip
 src/KotobaSenpai.App/Assets/UniDic/*.partial

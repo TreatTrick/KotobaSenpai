@@ -138,3 +138,19 @@ The following dependencies are used exclusively by the static marketing site und
 
 - `gsap` (`^3.15.1`, https://gsap.com/): GreenSock Standard "No Charge" License (https://gsap.com/licensing/). Not MIT-licensed; redistributed only as part of the static website.
 - `@fontsource-variable/manrope` (`^5.3.0`): SIL Open Font License 1.1 for the Manrope font (`website/static/manrope-OFL.txt`) and MIT License for the package wrapper.
+
+## Optional Vertical Japanese OCR (NDLOCR-Lite v2)
+
+No binary `.onnx` weights or `NDLmoji.yaml` are committed to this repository or bundled by default. Users can install them on demand from Settings into `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite`, stage them locally via `scripts/Prepare-NdlocrLite.ps1` into `Models/ndlocr-lite/`, or override the directory via `KOTOBA_NDLOCR_MODEL_DIR`.
+
+Pinned upstream source: https://github.com/ndl-lab/ndlocr-lite (commit `339d8e458774f8f63b833135df16ccae500eb04a`), model base URL `https://lab.ndl.go.jp/dataset/ndlocr-lite/onnx/v2/`:
+
+- Required assets:
+  - `deim-s-1024x1024-261124.onnx` — SHA-256: `F9A41C8453DD687F370BEE199FD6D47ECF583CC14F1D839A0B416DB39B356E8C`
+  - `parseq-ndl-24x768-100-tiny-153epoch-261124.onnx` — SHA-256: `06462B0DBD5B0B8508545C8C3D485CF20DBF4FFA652FE145E69C9E7457080602`
+  - `NDLmoji.yaml` — SHA-256: `F6AD5A2DE444B495155866AF811CF1A98309DCAE3225DB802767EA531A2DC529`
+- Optional cascade acceleration assets (auto-detected when present):
+  - `parseq-ndl-24x256-30-tiny-499epoch-261124.onnx` — SHA-256: `063EC5B3201BCE79D56C3AD73B5726CF76EC6A82F42E11A89466AE683755296C`
+  - `parseq-ndl-24x384-50-tiny-278epoch-261124.onnx` — SHA-256: `D3DD9E7733AEFF5C9F50687C7DA6E8D01915A0BF07CFBFEFE1D9AC58241C61471`
+- License: **CC BY 4.0** (attribution to National Diet Library / NDL Lab required).
+- Layout model notice: distilled from Meta `DINOv3`; downstream redistributors must verify and preserve the upstream DINOv3 license terms and attribution alongside CC BY 4.0 notices.

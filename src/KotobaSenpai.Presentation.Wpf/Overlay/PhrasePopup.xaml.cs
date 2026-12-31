@@ -43,6 +43,7 @@ public sealed partial class PhrasePopup : Window
     private int _ankiRequestVersion;
     private readonly PhrasePopupHoverTracker _hoverTracker = new();
     private ScreenRect? _anchor;
+    private TextOrientation _anchorOrientation = TextOrientation.Horizontal;
     private bool _sentenceTranslationEnabled = true;
 
     public PhrasePopup(
@@ -101,19 +102,21 @@ public sealed partial class PhrasePopup : Window
         string label, string meaning, string grammar, ScreenRect anchor,
         IReadOnlyList<WordMeaningView>? memberMeanings = null, string reading = "", SentenceTranslation? sentence = null,
         SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null,
-        IReadOnlyList<SpeechUtterance?>? memberUtterances = null)
+        IReadOnlyList<SpeechUtterance?>? memberUtterances = null,
+        TextOrientation orientation = TextOrientation.Horizontal)
     {
         DataContext = PhrasePopupViewModel.ForPhrase(
             label, meaning, grammar, memberMeanings, _localizer, reading, sentence,
             headingUtterance, sentenceUtterance, memberUtterances, _speech?.IsAvailable == true, _anki?.IsEnabled == true);
         UpdateAnkiUiState();
-        ShowAndPosition(anchor);
+        ShowAndPosition(anchor, orientation);
     }
 
     /// <summary>Shows a single word's LLM meaning: headword + pos + reading + meaning + grammar.</summary>
     public void ShowWordMeaning(
         WordMeaningView meaning, ScreenRect anchor, SentenceTranslation? sentence = null,
-        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null)
+        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null,
+        TextOrientation orientation = TextOrientation.Horizontal)
     {
         DataContext = PhrasePopupViewModel.ForWord(
             meaning, _localizer, sentence: sentence,
@@ -121,19 +124,20 @@ public sealed partial class PhrasePopup : Window
             isSpeechAvailable: _speech?.IsAvailable == true,
             isAnkiEnabled: _anki?.IsEnabled == true);
         UpdateAnkiUiState();
-        ShowAndPosition(anchor);
+        ShowAndPosition(anchor, orientation);
     }
 
     /// <summary>Shows a word that has no LLM meaning: headword + reading + a "no meaning" hint.</summary>
     public void ShowWordWithoutMeaning(
         WordMeaningView meaning, ScreenRect anchor, SentenceTranslation? sentence = null,
-        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null)
+        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null,
+        TextOrientation orientation = TextOrientation.Horizontal)
     {
         DataContext = PhrasePopupViewModel.ForWord(
             meaning, _localizer, showMeaning: false, sentence,
             headingUtterance, sentenceUtterance, _speech?.IsAvailable == true, _anki?.IsEnabled == true);
         UpdateAnkiUiState();
-        ShowAndPosition(anchor);
+        ShowAndPosition(anchor, orientation);
     }
 
     public void HidePopup()
@@ -151,10 +155,13 @@ public sealed partial class PhrasePopup : Window
     /// </summary>
     internal bool RefreshWordContent(
         WordMeaningView meaning, SentenceTranslation? sentence, bool hasMeaning,
-        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null)
+        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null,
+        TextOrientation? orientation = null)
     {
         if (!IsVisible || _anchor is not { } anchor)
             return false;
+        if (orientation is { } resolvedOrientation)
+            _anchorOrientation = resolvedOrientation;
         var available = _speech?.IsAvailable == true;
         RefreshContent(anchor, hasMeaning
             ? PhrasePopupViewModel.ForWord(meaning, _localizer, sentence: sentence,
@@ -169,10 +176,13 @@ public sealed partial class PhrasePopup : Window
         string label, string meaning, string grammar,
         IReadOnlyList<WordMeaningView>? memberMeanings, string reading, SentenceTranslation? sentence,
         SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null,
-        IReadOnlyList<SpeechUtterance?>? memberUtterances = null)
+        IReadOnlyList<SpeechUtterance?>? memberUtterances = null,
+        TextOrientation? orientation = null)
     {
         if (!IsVisible || _anchor is not { } anchor)
             return false;
+        if (orientation is { } resolvedOrientation)
+            _anchorOrientation = resolvedOrientation;
         RefreshContent(anchor,
             PhrasePopupViewModel.ForPhrase(
                 label, meaning, grammar, memberMeanings, _localizer, reading, sentence,
@@ -387,9 +397,10 @@ public sealed partial class PhrasePopup : Window
             _nativeHost.ReadDpiScale(handle), isOverSource);
     }
 
-    private void ShowAndPosition(ScreenRect anchor)
+    private void ShowAndPosition(ScreenRect anchor, TextOrientation orientation = TextOrientation.Horizontal)
     {
         _anchor = anchor;
+        _anchorOrientation = orientation;
         ResetAnkiStatus();
         ResetTranslation();
         _hoverTracker.Reset();
@@ -484,7 +495,7 @@ public sealed partial class PhrasePopup : Window
                 return;
             }
             var gap = (int)Math.Ceiling(8 * scale);
-            var placement = CalculatePlacement(anchor, workArea, window.Width, window.Height, gap);
+            var placement = CalculatePlacement(anchor, workArea, window.Width, window.Height, gap, _anchorOrientation);
             Height = placement.Height / scale;
             if (!_nativeHost.TrySetWindowPosition(handle, placement, out var positionError))
             {
@@ -499,7 +510,13 @@ public sealed partial class PhrasePopup : Window
         }
     }
 
-    internal static ScreenRect CalculatePlacement(ScreenRect anchor, ScreenRect workArea, int width, int height, int gap)
+    internal static ScreenRect CalculatePlacement(
+        ScreenRect anchor,
+        ScreenRect workArea,
+        int width,
+        int height,
+        int gap,
+        TextOrientation orientation = TextOrientation.Horizontal)
     {
         width = Math.Min(width, workArea.Width);
         height = Math.Min(height, (int)Math.Floor(workArea.Height * 2d / 3));
@@ -507,7 +524,11 @@ public sealed partial class PhrasePopup : Window
         var rightSpace = workArea.Right - anchor.Right - gap;
         if (Math.Max(leftSpace, rightSpace) >= width)
         {
-            var sideX = rightSpace >= leftSpace ? anchor.Right + gap : anchor.X - gap - width;
+            // For vertical text, prefer the left side to keep the active column and right-side furigana uncovered.
+            var placeRight = orientation == TextOrientation.Vertical
+                ? leftSpace < width
+                : rightSpace >= leftSpace;
+            var sideX = placeRight ? anchor.Right + gap : anchor.X - gap - width;
             sideX = Math.Clamp(sideX, workArea.X, workArea.Right - width);
             return new ScreenRect(sideX, Math.Clamp(anchor.Y, workArea.Y, workArea.Bottom - height), width, height);
         }

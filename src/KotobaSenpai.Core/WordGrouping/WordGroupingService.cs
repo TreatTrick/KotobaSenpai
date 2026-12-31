@@ -59,6 +59,7 @@ public sealed class WordGroupingService : IOcrWordGroupingService
                         .ToArray())
                     .ToArray();
                 result.Add(new GroupedWord(span.Span, span.Rects, sourceTokenLines)
+                    .WithOrientation(segment.Orientation)
                     .WithSegment(segment.Segment.SegmentId, span.SpanIndex));
             }
         }

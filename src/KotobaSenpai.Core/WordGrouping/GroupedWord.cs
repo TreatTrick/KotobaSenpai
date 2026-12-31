@@ -26,6 +26,7 @@ public sealed record GroupedWord
         Entries = Array.Empty<DictionaryEntry>();
         HasResolvedLookup = false;
         SourceTokenLines = CreateFallbackSourceTokenLines([Token], Rects, Bounds);
+        _hasFallbackSourceTokenLines = true;
     }
 
     public GroupedWord(Token token, ScreenRect bounds)
@@ -52,6 +53,7 @@ public sealed record GroupedWord
         SourceTokenLines = sourceTokenLines is null
             ? CreateFallbackSourceTokenLines(SourceTokens, Rects, Bounds)
             : ValidateSourceTokenLines(sourceTokenLines, SourceTokens.Count);
+        _hasFallbackSourceTokenLines = sourceTokenLines is null;
     }
 
     public GroupedWord(LookupSpan span, ScreenRect bounds)
@@ -78,6 +80,11 @@ public sealed record GroupedWord
 
     /// <summary>The union of <see cref="Rects"/> for coarse bounds; precise hit testing must use the per-line rects.</summary>
     public ScreenRect Bounds { get; private init; }
+
+    /// <summary>Writing direction of the OCR line that produced this word; defaults to <see cref="TextOrientation.Horizontal"/>.</summary>
+    public TextOrientation Orientation { get; private init; } = TextOrientation.Horizontal;
+
+    private bool _hasFallbackSourceTokenLines;
 
     public string Surface => Token.Surface;
 
@@ -251,10 +258,21 @@ public sealed record GroupedWord
             Rects = copiedRects,
             Bounds = bounds,
             SourceTokenLines = sourceTokenLines is null
-                ? CreateFallbackSourceTokenLines(SourceTokens, copiedRects, bounds)
+                ? CreateFallbackSourceTokenLines(SourceTokens, copiedRects, bounds, Orientation)
                 : ValidateSourceTokenLines(sourceTokenLines, SourceTokens.Count),
+            _hasFallbackSourceTokenLines = sourceTokenLines is null,
         };
     }
+
+    /// <summary>Sets the writing orientation for this word, rebuilding auto-generated fallback token geometry when needed.</summary>
+    public GroupedWord WithOrientation(TextOrientation orientation)
+        => _hasFallbackSourceTokenLines && orientation != Orientation
+            ? this with
+            {
+                Orientation = orientation,
+                SourceTokenLines = CreateFallbackSourceTokenLines(SourceTokens, Rects, Bounds, orientation),
+            }
+            : this with { Orientation = orientation };
 
     /// <summary>Associates the word with its sentence segment for staged overlay publication.</summary>
     public GroupedWord WithSegmentId(string? segmentId)
@@ -323,7 +341,7 @@ public sealed record GroupedWord
 
     private static ScreenRect Union(IReadOnlyList<ScreenRect> rects)
     {
-        int x1 = int.MaxValue, y1 = int.MaxValue, x2 = 0, y2 = 0;
+        int x1 = int.MaxValue, y1 = int.MaxValue, x2 = int.MinValue, y2 = int.MinValue;
         foreach (var r in rects)
         {
             x1 = Math.Min(x1, r.X);
@@ -347,7 +365,8 @@ public sealed record GroupedWord
     private static IReadOnlyList<IReadOnlyList<SourceTokenLineGeometry>> CreateFallbackSourceTokenLines(
         IReadOnlyList<Token> tokens,
         IReadOnlyList<ScreenRect> rects,
-        ScreenRect bounds)
+        ScreenRect bounds,
+        TextOrientation orientation = TextOrientation.Horizontal)
     {
         var result = new List<IReadOnlyList<SourceTokenLineGeometry>>(tokens.Count);
         if (tokens.Count == rects.Count)
@@ -365,14 +384,12 @@ public sealed record GroupedWord
         for (var i = 0; i < tokens.Count; i++)
         {
             var length = tokens[i].Surface.Length;
-            var left = bounds.X + bounds.Width * offset / totalLength;
-            var right = bounds.X + bounds.Width * (offset + length) / totalLength;
             result.Add([
                 new SourceTokenLineGeometry(
                     0,
                     0,
                     length,
-                    new ScreenRect(left, bounds.Y, Math.Max(1, right - left), bounds.Height))]);
+                    TextFlowGeometry.SliceBounds(bounds, offset, length, totalLength, orientation))]);
             offset += length;
         }
         return result;

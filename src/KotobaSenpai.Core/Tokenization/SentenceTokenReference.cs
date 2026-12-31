@@ -19,7 +19,8 @@ public sealed record SentenceTokenReference
         int lineOffset,
         Token token,
         IReadOnlyList<ScreenRect> boxes,
-        IReadOnlyList<LineBlockTokenizer.LineSegment>? lineSegments = null)
+        IReadOnlyList<LineBlockTokenizer.LineSegment>? lineSegments = null,
+        TextOrientation orientation = TextOrientation.Horizontal)
     {
         if (sentenceIndex < 0)
             throw new ArgumentOutOfRangeException(nameof(sentenceIndex), "Sentence index must be non-negative.");
@@ -38,6 +39,7 @@ public sealed record SentenceTokenReference
         Token = token;
         Boxes = (boxes ?? throw new ArgumentNullException(nameof(boxes))).ToArray();
         LineSegments = lineSegments?.ToArray() ?? [new LineBlockTokenizer.LineSegment(lineId, Boxes)];
+        Orientation = orientation;
     }
 
     /// <summary>The token's global ordinal within the whole sentence's reading order.</summary>
@@ -60,6 +62,9 @@ public sealed record SentenceTokenReference
 
     /// <summary>Character boxes grouped by their actual source lines, including wrapped token fragments.</summary>
     public IReadOnlyList<LineBlockTokenizer.LineSegment> LineSegments { get; }
+
+    /// <summary>Writing orientation of the source OCR line that produced this token.</summary>
+    public TextOrientation Orientation { get; }
 
     /// <summary>Request-scoped stable reference id (a strongly typed value object, wire format <c>l0:t3</c>).</summary>
     public SentenceTokenId Id => new(LineId, LineTokenIndex);

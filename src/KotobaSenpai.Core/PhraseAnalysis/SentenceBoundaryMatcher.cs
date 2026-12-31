@@ -14,6 +14,9 @@ internal static class SentenceBoundaryMatcher
     {
         var lineTexts = source.Select(line => line.Text).ToArray();
         var text = string.Concat(lineTexts);
+        var lineOrientations = new Dictionary<int, Core.Geometry.TextOrientation>(source.Count);
+        for (var i = 0; i < source.Count; i++)
+            lineOrientations[i] = source[i].Orientation;
         var allTokens = tokenBuilder.BuildReferencesOnly(source,
             new SentenceSegment(Enumerable.Range(0, source.Count).ToArray()));
         var retained = new List<(int Start, int End)>();
@@ -24,7 +27,7 @@ internal static class SentenceBoundaryMatcher
                 && !OcrTextNormalizer.HasCompletedBoundary(boundary.SegmentText))
                 continue;
             if (!TryFindVariantRange(boundary, lineTexts, text, out var range)
-                && !TryFindMatchingRange(boundary, allTokens, out range))
+                && !TryFindMatchingRange(boundary, allTokens, out range, lineOrientations))
                 continue;
             if (retained.Any(existing => range.Start < existing.End && existing.Start < range.End))
                 continue;
@@ -66,7 +69,8 @@ internal static class SentenceBoundaryMatcher
     public static bool TryFindMatchingRange(
         PhraseAnalysisRequest boundary,
         IReadOnlyList<SentenceTokenReference> currentTokens,
-        out (int Start, int End) range)
+        out (int Start, int End) range,
+        IReadOnlyDictionary<int, Core.Geometry.TextOrientation>? currentLineOrientations = null)
     {
         var expected = OcrTextNormalizer.GetContentTokens(boundary.Tokens);
         if (expected.Count == 0)
@@ -107,7 +111,7 @@ internal static class SentenceBoundaryMatcher
 
         var fuzzyMatches = new List<(int Start, int End, int EditCount)>();
         var expectedEndsAtSentenceBoundary = OcrTextNormalizer.HasCompletedBoundary(boundary.SegmentText);
-        var currentRubyLines = OcrTextNormalizer.GetSmallRubyLineIds(currentTokens);
+        var currentRubyLines = OcrTextNormalizer.GetSmallRubyLineIds(currentTokens, currentLineOrientations);
         for (var start = 0; start < currentTokens.Count; start++)
         {
             var candidateText = new StringBuilder();

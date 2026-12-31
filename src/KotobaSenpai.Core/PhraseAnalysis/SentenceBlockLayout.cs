@@ -23,9 +23,12 @@ internal sealed class SentenceBlockLayout(
         {
             var segment = segments[i];
             var segmentText = string.Concat(segment.LineIndices.Select(lineIndex => layout[lineIndex].Text));
+            var orientation = segment.LineIndices.Count > 0
+                ? layout[segment.LineIndices[0]].Orientation
+                : Core.Geometry.TextOrientation.Horizontal;
             analyzedSegments[i] = JapaneseText.ContainsJapanese(segmentText)
                 ? _tokenBuilder.AnalyzeSegment(layout, segment)
-                : new AnalyzedSegment(segment, segmentText, [], []);
+                : new AnalyzedSegment(segment, segmentText, [], [], orientation);
         }
 
         return new PhraseAnalysisPlan(recognitionId, epoch, layout, segments, analyzedSegments,
@@ -128,7 +131,7 @@ internal sealed class SentenceBlockLayout(
                 offset += word.Text.Length;
                 if (wordStart >= start && offset <= end) words.Add(word);
             }
-            if (words.Count > 0) result.Add(new OcrLine(words));
+            if (words.Count > 0) result.Add(new OcrLine(words, line.Orientation));
         }
         return result;
     }

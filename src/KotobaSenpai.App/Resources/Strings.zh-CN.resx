@@ -877,4 +877,21 @@ API Key：YOUR_API_KEY
   <data name="Anki_Hint_InstallAddOn" xml:space="preserve"><value>请使用代码 2055492159 安装 AnkiConnect 插件并重启 Anki（步骤 2）。</value></data>
   <data name="Anki_Hint_ApiKey" xml:space="preserve"><value>请检查填写的 API 密钥是否与 AnkiConnect 插件配置一致。</value></data>
   <data name="Anki_Hint_Endpoint" xml:space="preserve"><value>请使用 http://127.0.0.1:8765 或其他有效的 HTTP/HTTPS 地址。</value></data>
+  <data name="Ocr_SectionTitle" xml:space="preserve"><value>文字识别（OCR）</value></data>
+  <data name="Ocr_OrientationLabel" xml:space="preserve"><value>文字方向</value></data>
+  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>选择横排识别（meikiocr）或竖排日语识别（NDLOCR-Lite v2）。</value></data>
+  <data name="Ocr_Orientation_Horizontal" xml:space="preserve"><value>横排（meikiocr）</value></data>
+  <data name="Ocr_Orientation_Vertical" xml:space="preserve"><value>竖排（NDLOCR-Lite）</value></data>
+  <data name="Ocr_SaveFailed" xml:space="preserve"><value>无法保存文字方向设置，仍使用之前的设置。</value></data>
+  <data name="Ocr_VerticalModelTitle" xml:space="preserve"><value>NDLOCR-Lite 竖排识别模型</value></data>
+  <data name="Ocr_VerticalModelDescription" xml:space="preserve"><value>可选的按需下载 v2 权重（DEIMv2 + PARSeq 100 字模型 + NDLmoji.yaml），将安装至当前用户的 LocalAppData 目录。</value></data>
+  <data name="Ocr_VerticalModelAttribution" xml:space="preserve"><value>许可声明：NDLOCR-Lite 采用 CC BY 4.0（NDL Lab）；版面检测模型蒸馏自 Meta DINOv3。</value></data>
+  <data name="Ocr_VerticalModelReady" xml:space="preserve"><value>已就绪（离线可用）</value></data>
+  <data name="Ocr_VerticalModelMissing" xml:space="preserve"><value>未检测到竖排识别模型文件，请下载并安装以启用 NDLOCR-Lite。</value></data>
+  <data name="Ocr_InstallVerticalModel" xml:space="preserve"><value>下载并安装</value></data>
+  <data name="Ocr_Downloading" xml:space="preserve"><value>正在下载 NDLOCR-Lite 模型…</value></data>
+  <data name="Ocr_Verifying" xml:space="preserve"><value>正在校验 SHA-256…</value></data>
+  <data name="Ocr_Installing" xml:space="preserve"><value>正在安装已校验的模型文件…</value></data>
+  <data name="Ocr_InstallCancelled" xml:space="preserve"><value>已取消安装。</value></data>
+  <data name="Ocr_InstallFailed" xml:space="preserve"><value>NDLOCR-Lite 模型安装失败，请检查网络连接后重试。</value></data>
 </root>

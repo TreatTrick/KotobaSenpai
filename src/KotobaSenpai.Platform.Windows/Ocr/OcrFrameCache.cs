@@ -5,14 +5,14 @@ using KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 namespace KotobaSenpai.Platform.Windows.Ocr;
 
 /// <summary>
-/// Short-lived cache of the latest OCR result, keyed by target handle, resolved crop, frame size and pixel content.
+/// Short-lived cache of the latest OCR result, keyed by engine id, target handle, resolved crop, frame size and pixel content.
 /// <see cref="KotobaSenpai.Core.Ocr.StableWindowWordRecognizer"/> re-captures the same static frame several times inside
 /// its confirmation window; reusing the cached lines skips those redundant CPU ONNX passes for the price of one SIMD byte
 /// comparison. Frames that differ only inside a tiny localized region (a blinking click-to-continue icon, background
 /// shimmer) also reuse the cached lines, but only after the diff is classified as an in-place animation: a single newly
 /// settled character stays static on the next poll and still forces a fresh inference, so typewriter text is never lost.
 /// </summary>
-internal sealed class OcrFrameCache(TimeProvider? clock = null)
+internal class OcrFrameCache<TLine>(TimeProvider? clock = null)
 {
     /// <summary>How long one cached frame stays reusable.</summary>
     internal static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(2);
@@ -46,15 +46,16 @@ internal sealed class OcrFrameCache(TimeProvider? clock = null)
     /// Returns the cached lines when the captured frame matches the previous one inside the lifetime, either bit-exactly or
     /// as a localized micro-change classified as an oscillating animation instead of a newly settled character.
     /// </summary>
-    internal bool TryGet(nint handle, ScreenRect? crop, CapturedFrame frame, out IReadOnlyList<MeikiLine> lines)
+    internal bool TryGet(nint handle, ScreenRect? crop, CapturedFrame frame, out IReadOnlyList<TLine> lines, string engineId = "meikiocr")
     {
         ArgumentNullException.ThrowIfNull(frame);
         lock (_gate)
         {
-            lines = Array.Empty<MeikiLine>();
+            lines = Array.Empty<TLine>();
             if (_entry is not { } entry)
                 return false;
-            if (entry.Handle != handle
+            if (!string.Equals(entry.EngineId, engineId, StringComparison.Ordinal)
+                || entry.Handle != handle
                 || entry.Crop != crop
                 || entry.Width != frame.Width
                 || entry.Height != frame.Height
@@ -130,7 +131,7 @@ internal sealed class OcrFrameCache(TimeProvider? clock = null)
             // The pixels settled inside the micro-box (a typed character or a two-state cursor hold): OCR is required.
             // Stage the small prior/current patches so Remember keeps an alternate cursor phase only if this exact frame
             // finishes OCR cleanly.
-            var key = new FrameKey(entry.Handle, entry.Crop, entry.Width, entry.Height);
+            var key = new FrameKey(entry.EngineId, entry.Handle, entry.Crop, entry.Width, entry.Height);
             _pendingAlternate = new PendingAlternate(
                 key,
                 CapturePatch(entry.Bgra32, frame.Width, diffBox),
@@ -144,18 +145,18 @@ internal sealed class OcrFrameCache(TimeProvider? clock = null)
     }
 
     /// <summary>Replaces the cached entry with the frame that was just recognized.</summary>
-    internal void Remember(nint handle, ScreenRect? crop, CapturedFrame frame, IReadOnlyList<MeikiLine> lines)
+    internal void Remember(nint handle, ScreenRect? crop, CapturedFrame frame, IReadOnlyList<TLine> lines, string engineId = "meikiocr")
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(lines);
-        var entry = new Entry(handle, crop, frame.Width, frame.Height,
+        var entry = new Entry(engineId, handle, crop, frame.Width, frame.Height,
             frame.Bgra32.ToArray(), lines, _clock.GetTimestamp());
         lock (_gate)
         {
             // Promote the diff-box patch captured before the micro-change miss only when Remember completes within the
             // cache lifetime for the exact missed frame, so cancelled/failed runs never leak a stale cursor phase.
             _alternatePhase = _pendingAlternate is { } pending
-                && pending.Key == new FrameKey(handle, crop, frame.Width, frame.Height)
+                && pending.Key == new FrameKey(engineId, handle, crop, frame.Width, frame.Height)
                 && _clock.GetElapsedTime(pending.Timestamp) <= Lifetime
                 && MatchesPatch(frame.Bgra32.Span, frame.Width, pending.ExpectedCurrentPatch)
                 ? pending.PreviousPatch
@@ -282,7 +283,7 @@ internal sealed class OcrFrameCache(TimeProvider? clock = null)
         return true;
     }
 
-    private readonly record struct FrameKey(nint Handle, ScreenRect? Crop, int Width, int Height);
+    private readonly record struct FrameKey(string EngineId, nint Handle, ScreenRect? Crop, int Width, int Height);
 
     private readonly record struct MicroBox(int X, int Y, int Width, int Height)
     {
@@ -315,6 +316,9 @@ internal sealed class OcrFrameCache(TimeProvider? clock = null)
         MicroPatch ExpectedCurrentPatch,
         long Timestamp);
 
-    private sealed record Entry(nint Handle, ScreenRect? Crop, int Width, int Height,
-        byte[] Bgra32, IReadOnlyList<MeikiLine> Lines, long Timestamp);
+    private sealed record Entry(string EngineId, nint Handle, ScreenRect? Crop, int Width, int Height,
+        byte[] Bgra32, IReadOnlyList<TLine> Lines, long Timestamp);
 }
+
+/// <summary>Non-generic alias for <see cref="MeikiLine"/> frame caching used by meikiocr.</summary>
+internal sealed class OcrFrameCache(TimeProvider? clock = null) : OcrFrameCache<MeikiLine>(clock);

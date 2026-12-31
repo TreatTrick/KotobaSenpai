@@ -156,6 +156,14 @@ KotobaSenpai 支持通过 AnkiConnect 将查到的单词、读音、声调、例
 3. 保持 Anki 在后台运行，打开 KotobaSenpai 的 **设置 → AnkiConnect**，启用导出并点击 **测试连接并刷新** 自动加载牌组和笔记类型。
 4. 完成字段映射后，在查词弹窗点击 **+** 按钮即可制卡。（可选：在 Anki 中登录 AnkiWeb，即可免费同步到手机端复习。）
 
+## ↕️ 竖排日语识别（NDLOCR-Lite v2）
+
+KotobaSenpai 支持可选的竖排日语文字识别，基于 [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) v2（CC BY 4.0 许可，版面检测模型蒸馏自 Meta DINOv3）：
+
+1. 打开 **设置 → 文字识别（OCR）**，将**文字方向**切换为 **竖排（NDLOCR-Lite）**。
+2. 点击**安装 NDLOCR-Lite 模型**，应用会自动下载并校验 SHA-256 后安装到 `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite`。
+3. 如需离线开发或测试，可运行 `scripts/Prepare-NdlocrLite.ps1`，或通过环境变量 `KOTOBA_NDLOCR_MODEL_DIR` 指定已校验的模型目录。
+
 ## 🛠️ 从源码构建
 
 前置环境：**Windows 10/11 x64** 与 **.NET 10 SDK**（版本由 `global.json` 固定）。

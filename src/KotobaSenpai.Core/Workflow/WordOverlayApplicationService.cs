@@ -24,6 +24,7 @@ public sealed class WordOverlayApplicationService : IDisposable
     private readonly ITargetWindowTracker? _tracker;
     private readonly IExplanationLanguagePreferences? _explanationLanguage;
     private readonly SentenceTranslationPreferences? _sentenceTranslation;
+    private readonly OcrOrientationPreferences? _ocrOrientation;
     private readonly SessionEpoch _sessionEpoch;
     private readonly WordOverlayPublisher _publisher;
     private readonly LatestPublicationQueue<QueuedPublicationItem> _publicationQueue;
@@ -36,6 +37,7 @@ public sealed class WordOverlayApplicationService : IDisposable
         string Text,
         string ExplanationLanguage,
         bool SentenceTranslationEnabled,
+        TextOrientation Orientation,
         object PreferenceStamp);
 
     private sealed record InFlightFrame(RecognizedFrameKey Key, SessionEpochSnapshot Epoch);
@@ -63,6 +65,7 @@ public sealed class WordOverlayApplicationService : IDisposable
         _tracker = options.Tracker;
         _explanationLanguage = options.ExplanationLanguage;
         _sentenceTranslation = options.SentenceTranslation;
+        _ocrOrientation = options.OcrOrientation;
         _publisher = new WordOverlayPublisher(
             grouping,
             overlay,
@@ -78,9 +81,21 @@ public sealed class WordOverlayApplicationService : IDisposable
             _sentenceTranslation.Changed += OnSentenceTranslationChanged;
         if (_explanationLanguage is not null)
             _explanationLanguage.EffectiveLanguageChanged += OnExplanationLanguageChanged;
+        if (_ocrOrientation is not null)
+            _ocrOrientation.Changed += OnOcrOrientationChanged;
     }
 
     internal SessionEpoch SessionEpoch => _sessionEpoch;
+
+    private void OnOcrOrientationChanged(object? sender, EventArgs e)
+    {
+        lock (_textStateGate)
+        {
+            _preferenceStamp = new object();
+            _completedFrame = null;
+            _inFlightFrame = null;
+        }
+    }
 
     private void OnSentenceTranslationChanged(object? sender, EventArgs e)
     {
@@ -110,6 +125,8 @@ public sealed class WordOverlayApplicationService : IDisposable
             _sentenceTranslation.Changed -= OnSentenceTranslationChanged;
         if (_explanationLanguage is not null)
             _explanationLanguage.EffectiveLanguageChanged -= OnExplanationLanguageChanged;
+        if (_ocrOrientation is not null)
+            _ocrOrientation.Changed -= OnOcrOrientationChanged;
 
         lock (_textStateGate)
         {
@@ -323,6 +340,8 @@ public sealed class WordOverlayApplicationService : IDisposable
 
     private bool CurrentSentenceTranslationEnabled => _sentenceTranslation?.Enabled ?? true;
 
+    private TextOrientation CurrentOrientation => _ocrOrientation?.Current ?? TextOrientation.Horizontal;
+
     private object CapturePreferenceStamp()
     {
         lock (_textStateGate)
@@ -337,12 +356,13 @@ public sealed class WordOverlayApplicationService : IDisposable
                 text,
                 CurrentExplanationLanguage,
                 CurrentSentenceTranslationEnabled,
+                CurrentOrientation,
                 _preferenceStamp);
         }
     }
 
-    private static RecognizedFrameKey BuildPreparedFrameKey(string text, PhraseAnalysisPlan plan, object preferenceStamp)
-        => new(text, plan.ExplanationLanguage, plan.IncludeSentenceTranslation, preferenceStamp);
+    private RecognizedFrameKey BuildPreparedFrameKey(string text, PhraseAnalysisPlan plan, object preferenceStamp)
+        => new(text, plan.ExplanationLanguage, plan.IncludeSentenceTranslation, CurrentOrientation, preferenceStamp);
 
     private bool TryBeginInFlight(RecognizedFrameKey frameKey, SessionEpochSnapshot epoch, object stampBeforePrepare)
     {
@@ -389,7 +409,8 @@ public sealed class WordOverlayApplicationService : IDisposable
                 || !IsCurrent(epoch)
                 || !ReferenceEquals(frameKey.PreferenceStamp, _preferenceStamp)
                 || frameKey.ExplanationLanguage != CurrentExplanationLanguage
-                || frameKey.SentenceTranslationEnabled != CurrentSentenceTranslationEnabled)
+                || frameKey.SentenceTranslationEnabled != CurrentSentenceTranslationEnabled
+                || frameKey.Orientation != CurrentOrientation)
                 return;
 
             _completedFrame = frameKey;

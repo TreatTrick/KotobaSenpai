@@ -575,7 +575,8 @@ public sealed class SettingsPageViewModelTests
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
             ViewModelDependencies.Speech(settings, localizer),
             ViewModelDependencies.Anki(settings, localizer),
-            ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
+            ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger,
+            ViewModelDependencies.Ocr(settings, localizer));
         var choice = viewModel.ThemeModes.Single(option => option.Mode == AppThemeMode.Dark);
         var originalName = choice.Name;
 
@@ -601,7 +602,8 @@ public sealed class SettingsPageViewModelTests
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
             ViewModelDependencies.Speech(settings, localizer),
             ViewModelDependencies.Anki(settings, localizer),
-            ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
+            ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger,
+            ViewModelDependencies.Ocr(settings, localizer));
         Assert.Equal(2, localizer.SubscriberCount);
 
         viewModel.Dispose();
@@ -620,7 +622,8 @@ public sealed class SettingsPageViewModelTests
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), ViewModelDependencies.Shortcuts(),
             ViewModelDependencies.Speech(settings, localizer),
             ViewModelDependencies.Anki(settings, localizer),
-            ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger);
+            ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger,
+            ViewModelDependencies.Ocr(settings, localizer));
     }
 
     private sealed class RecordingSettings : KotobaSenpai.TestSupport.SettingsStub

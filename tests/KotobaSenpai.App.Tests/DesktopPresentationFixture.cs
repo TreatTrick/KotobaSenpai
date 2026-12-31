@@ -103,6 +103,9 @@ internal static class DesktopPresentationFixture
             case "anki-settings":
                 AnkiSettingsPresentationTests.CheckAnkiSettings(application);
                 break;
+            case "ocr-settings":
+                OcrSettingsPresentationTests.CheckOcrSettings(application);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario, "Unknown desktop presentation scenario.");
         }

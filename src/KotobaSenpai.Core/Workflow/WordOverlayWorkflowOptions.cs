@@ -1,4 +1,5 @@
 using KotobaSenpai.Core.Diagnostics;
+using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.PhraseAnalysis;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
@@ -14,4 +15,5 @@ public sealed record WordOverlayWorkflowOptions(
     IExplanationLanguagePreferences? ExplanationLanguage = null,
     SentenceTranslationPreferences? SentenceTranslation = null,
     WordPitchResolver? PitchResolver = null,
-    IOcrLineAuthenticityFilter? LineAuthenticityFilter = null);
+    IOcrLineAuthenticityFilter? LineAuthenticityFilter = null,
+    OcrOrientationPreferences? OcrOrientation = null);

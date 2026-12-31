@@ -191,13 +191,15 @@ public sealed class WordOverlaySession
     private static bool Intersects(ScreenRect a, ScreenRect b)
         => a.X < b.Right && a.Right > b.X && a.Y < b.Bottom && a.Bottom > b.Y;
 
-    /// <summary>One underline at the bottom inside of each word rect (a cross-line word has one per line); replaced wholesale on refresh, leaving no residue.</summary>
+    /// <summary>
+    /// One guide line per word rect (a cross-line word has one per line): bottom edge for horizontal text,
+    /// left edge for vertical text so right-side furigana is never obscured.
+    /// </summary>
     public IReadOnlyList<OverlayLine> Lines => _words
         .Where(ShouldUnderline)
-        .SelectMany(word => word.Rects.Select(rect => new OverlayLine(
-            rect.X,
-            Math.Max(rect.Y, rect.Bottom - 2),
-            rect.Width)))
+        .SelectMany(word => word.Rects.Select(rect => word.Orientation == TextOrientation.Vertical
+            ? new OverlayLine(rect.X, rect.Y, Math.Max(1, rect.Height), 2, TextOrientation.Vertical)
+            : new OverlayLine(rect.X, Math.Max(rect.Y, rect.Bottom - 2), rect.Width, 2, TextOrientation.Horizontal)))
         .ToArray();
 
     /// <summary>Starts a new session: filters zero-width words and validates the target-window invariants.</summary>
@@ -212,7 +214,7 @@ public sealed class WordOverlaySession
     {
         ArgumentNullException.ThrowIfNull(words);
 
-        var validWords = words.Where(word => word.Bounds.Width > 0).ToArray();
+        var validWords = words.Where(word => word.Bounds.Width > 0 && (word.Orientation == TextOrientation.Horizontal || word.Bounds.Height > 0)).ToArray();
         if (target is null)
             throw new BusinessRuleValidationException(
                 ErrorCodes.OverlayTargetNotSpecified,

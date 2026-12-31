@@ -343,4 +343,21 @@ public static class ResourceKeys
     public const string Anki_Hint_InstallAddOn = nameof(Anki_Hint_InstallAddOn);
     public const string Anki_Hint_ApiKey = nameof(Anki_Hint_ApiKey);
     public const string Anki_Hint_Endpoint = nameof(Anki_Hint_Endpoint);
+    public const string Ocr_SectionTitle = nameof(Ocr_SectionTitle);
+    public const string Ocr_OrientationLabel = nameof(Ocr_OrientationLabel);
+    public const string Ocr_OrientationDescription = nameof(Ocr_OrientationDescription);
+    public const string Ocr_Orientation_Horizontal = nameof(Ocr_Orientation_Horizontal);
+    public const string Ocr_Orientation_Vertical = nameof(Ocr_Orientation_Vertical);
+    public const string Ocr_SaveFailed = nameof(Ocr_SaveFailed);
+    public const string Ocr_VerticalModelTitle = nameof(Ocr_VerticalModelTitle);
+    public const string Ocr_VerticalModelDescription = nameof(Ocr_VerticalModelDescription);
+    public const string Ocr_VerticalModelAttribution = nameof(Ocr_VerticalModelAttribution);
+    public const string Ocr_VerticalModelReady = nameof(Ocr_VerticalModelReady);
+    public const string Ocr_VerticalModelMissing = nameof(Ocr_VerticalModelMissing);
+    public const string Ocr_InstallVerticalModel = nameof(Ocr_InstallVerticalModel);
+    public const string Ocr_Downloading = nameof(Ocr_Downloading);
+    public const string Ocr_Verifying = nameof(Ocr_Verifying);
+    public const string Ocr_Installing = nameof(Ocr_Installing);
+    public const string Ocr_InstallCancelled = nameof(Ocr_InstallCancelled);
+    public const string Ocr_InstallFailed = nameof(Ocr_InstallFailed);
 }

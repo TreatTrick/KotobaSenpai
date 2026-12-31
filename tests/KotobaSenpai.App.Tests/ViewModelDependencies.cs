@@ -10,6 +10,7 @@ using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Shortcuts;
 using KotobaSenpai.Core.Speech;
@@ -41,6 +42,13 @@ internal static class ViewModelDependencies
         var prefs = new SpeechPreferences(effectiveSettings);
         var coordinator = new SpeechPlaybackCoordinator(new UnavailableSpeechSynthesizer(), new NullAudioPlayer(), prefs, Logger);
         return new(prefs, coordinator, new NullVoicePackInstaller(), effectiveLocalizer, UiThread(), Logger);
+    }
+    public static OcrSettingsViewModel Ocr(ISettingsService? settings = null, IStringLocalizer? localizer = null)
+    {
+        var effectiveSettings = settings ?? Settings();
+        var effectiveLocalizer = localizer ?? Localizer();
+        var prefs = new OcrOrientationPreferences(effectiveSettings);
+        return new(prefs, new NullNdlocrLiteModelInstaller(), effectiveLocalizer, UiThread(), Logger);
     }
     public static AnkiConnectSettingsViewModel Anki(ISettingsService? settings = null, IStringLocalizer? localizer = null)
     {
@@ -148,6 +156,13 @@ internal static class ViewModelDependencies
     {
         public bool IsInstalled => false;
         public Task InstallAsync(IProgress<VoicePackInstallProgress>? progress, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+    private sealed class NullNdlocrLiteModelInstaller : INdlocrLiteModelInstaller
+    {
+        public event EventHandler? AvailabilityChanged { add { } remove { } }
+        public bool IsInstalled => false;
+        public Task InstallAsync(IProgress<NdlocrLiteInstallProgress>? progress, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
     }
     private sealed class NullAnkiConnectClient : IAnkiConnectClient

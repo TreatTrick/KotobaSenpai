@@ -19,7 +19,8 @@ public sealed record AnalyzedToken(
     int BlockTokenIndex,
     Token Token,
     IReadOnlyList<ScreenRect> Boxes,
-    IReadOnlyList<LineBlockTokenizer.LineSegment> Segments);
+    IReadOnlyList<LineBlockTokenizer.LineSegment> Segments,
+    TextOrientation Orientation = TextOrientation.Horizontal);
 
 /// <summary>One locally resolved dictionary span within a sentence segment, with a single authoritative <see cref="SpanIndex"/>.</summary>
 public sealed record AnalyzedSpan(
@@ -34,7 +35,8 @@ public sealed record AnalyzedSegment(
     SentenceSegment Segment,
     string SegmentText,
     IReadOnlyList<AnalyzedToken> Tokens,
-    IReadOnlyList<AnalyzedSpan> Spans);
+    IReadOnlyList<AnalyzedSpan> Spans,
+    TextOrientation Orientation = TextOrientation.Horizontal);
 
 /// <summary>
 /// Tokenizes a sentence segment's merged lines and resolves dictionary spans once per segment so both overlay grouping
@@ -53,7 +55,7 @@ public sealed class LocalSegmentAnalyzer(ITokenizer tokenizer, ITokenSpanResolve
 
         var block = segment.LineIndices.Select(lineIndex => lines[lineIndex]).ToArray();
         var splitTokens = LineBlockTokenizer.Tokenize(_tokenizer, block);
-        return BuildAnalyzedTokens(splitTokens, out _);
+        return BuildAnalyzedTokens(block, splitTokens, out _);
     }
 
     /// <summary>Runs tokenization and optional dictionary span resolution once for a sentence segment.</summary>
@@ -65,7 +67,7 @@ public sealed class LocalSegmentAnalyzer(ITokenizer tokenizer, ITokenSpanResolve
         var block = segment.LineIndices.Select(lineIndex => lines[lineIndex]).ToArray();
         var segmentText = string.Concat(block.Select(line => line.Text));
         var splitTokens = LineBlockTokenizer.Tokenize(_tokenizer, block);
-        var analyzedTokens = BuildAnalyzedTokens(splitTokens, out var tokenIndexByToken);
+        var analyzedTokens = BuildAnalyzedTokens(block, splitTokens, out var tokenIndexByToken);
 
         var spans = new List<AnalyzedSpan>();
         if (_spanResolver is not null)
@@ -98,10 +100,12 @@ public sealed class LocalSegmentAnalyzer(ITokenizer tokenizer, ITokenSpanResolve
             }
         }
 
-        return new AnalyzedSegment(segment, segmentText, analyzedTokens, spans);
+        var orientation = block.Length > 0 ? block[0].Orientation : TextOrientation.Horizontal;
+        return new AnalyzedSegment(segment, segmentText, analyzedTokens, spans, orientation);
     }
 
     private static List<AnalyzedToken> BuildAnalyzedTokens(
+        IReadOnlyList<OcrLine> block,
         IReadOnlyList<LineBlockTokenizer.SplitToken> splitTokens,
         out Dictionary<Token, int> tokenIndexByToken)
     {
@@ -117,13 +121,18 @@ public sealed class LocalSegmentAnalyzer(ITokenizer tokenizer, ITokenSpanResolve
             if (boxes.Length == 0)
                 continue;
 
+            var lineIndex = splitToken.Segments[0].LineIndex;
+            var orientation = lineIndex >= 0 && lineIndex < block.Count
+                ? block[lineIndex].Orientation
+                : TextOrientation.Horizontal;
             tokens.Add(new AnalyzedToken(
                 tokenIndex,
-                splitToken.Segments[0].LineIndex,
+                lineIndex,
                 i,
                 splitToken.Token,
                 boxes,
-                splitToken.Segments));
+                splitToken.Segments,
+                orientation));
             tokenIndexByToken[splitToken.Token] = tokenIndex;
             tokenIndex++;
         }
@@ -133,7 +142,7 @@ public sealed class LocalSegmentAnalyzer(ITokenizer tokenizer, ITokenSpanResolve
 
     private static ScreenRect Union(IEnumerable<ScreenRect> boxes)
     {
-        int x1 = int.MaxValue, y1 = int.MaxValue, x2 = 0, y2 = 0;
+        int x1 = int.MaxValue, y1 = int.MaxValue, x2 = int.MinValue, y2 = int.MinValue;
         foreach (var box in boxes)
         {
             x1 = Math.Min(x1, box.X);

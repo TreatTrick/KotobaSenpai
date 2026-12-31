@@ -1,12 +1,13 @@
+using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Ocr;
 
 namespace KotobaSenpai.Core.Tokenization;
 
 /// <summary>
 /// Divides OCR lines into sentence segments. Adjacent lines are merged into one segment unless the previous line ends
-/// with sentence-final punctuation, a new quoted dialogue begins after a closing quote, or there is a paragraph gap.
-/// A wrapped sentence stays one segment so cross-line words are not split. Cross-segment token references are forbidden
-/// to avoid joining unrelated blocks.
+/// with sentence-final punctuation, a new quoted dialogue begins after a closing quote, orientations differ, or there is
+/// a paragraph/column gap. A wrapped sentence stays one segment so cross-line words are not split. Cross-segment token
+/// references are forbidden to avoid joining unrelated blocks.
 /// Closing quotation marks do not hide preceding sentence-final punctuation, including ASCII question/exclamation marks.
 /// </summary>
 public sealed class SentenceSegmenter
@@ -14,7 +15,7 @@ public sealed class SentenceSegmenter
     private static readonly string SentenceFinalPunctuation = "。！？…‥．?!";
     private static readonly string ClosingQuotationMarks = "」』”’\"'";
 
-    /// <summary>Vertical gap factor treated as a paragraph gap (relative to the previous line's height).</summary>
+    /// <summary>Gap factor treated as a paragraph/column break (relative to the previous line's cross-axis thickness).</summary>
     private const double ParagraphGapFactor = 1.5;
 
     public IReadOnlyList<SentenceSegment> Segment(IReadOnlyList<OcrLine> lines)
@@ -44,13 +45,27 @@ public sealed class SentenceSegmenter
 
     private static bool ShouldBreak(LineBounds previous, OcrLine previousLine, LineBounds next, OcrLine nextLine)
     {
-        if (previousLine.Words.Count == 0 || IsSentenceFinal(previousLine.Text)
+        if (previousLine.Words.Count == 0
+            || previousLine.Orientation != nextLine.Orientation
+            || IsSentenceFinal(previousLine.Text)
             || StartsNewDialogue(previousLine.Text, nextLine.Text))
             return true;
-        // ponytail: reading-order reversals are no longer a break — a wrapped line may start further left; only a
-        // paragraph gap separates unrelated blocks.
-        var gap = next.Top - previous.Bottom;
-        return gap > Math.Max(1, previous.Height) * ParagraphGapFactor;
+
+        if (previous.Width <= 0 || previous.Height <= 0 || next.Width <= 0 || next.Height <= 0)
+            return true;
+
+        var orientation = previousLine.Orientation;
+        var previousRect = previous.ToScreenRect();
+        var nextRect = next.ToScreenRect();
+        if (orientation == TextOrientation.Vertical
+            && TextFlowGeometry.HorizontalOverlapRatio(previousRect, nextRect) >= 0.35)
+        {
+            var verticalGap = nextRect.Y - previousRect.Bottom;
+            return verticalGap > Math.Max(1, previousRect.Width) * ParagraphGapFactor;
+        }
+        var gap = TextFlowGeometry.GetGap(previousRect, nextRect, orientation);
+        var thickness = TextFlowGeometry.GetLineThickness(previousRect, orientation);
+        return gap > Math.Max(1, thickness) * ParagraphGapFactor;
     }
 
     private static bool StartsNewDialogue(string previous, string next)
@@ -76,7 +91,10 @@ public sealed class SentenceSegmenter
 
     private static LineBounds ComputeBounds(OcrLine line)
     {
-        int x1 = int.MaxValue, y1 = int.MaxValue, x2 = 0, y2 = 0;
+        if (line.Words.Count == 0)
+            return new LineBounds(0, 0, 0, 0);
+
+        int x1 = int.MaxValue, y1 = int.MaxValue, x2 = int.MinValue, y2 = int.MinValue;
         foreach (var word in line.Words)
         {
             var b = word.FrameBounds;
@@ -90,7 +108,8 @@ public sealed class SentenceSegmenter
 
     private readonly record struct LineBounds(int Left, int Top, int Right, int Bottom)
     {
-        public int Width => Right - Left;
-        public int Height => Bottom - Top;
+        public int Width => Math.Max(0, Right - Left);
+        public int Height => Math.Max(0, Bottom - Top);
+        public ScreenRect ToScreenRect() => new(Left, Top, Width, Height);
     }
 }
