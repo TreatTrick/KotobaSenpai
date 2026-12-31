@@ -5,14 +5,14 @@ using KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 namespace KotobaSenpai.Platform.Windows.Ocr;
 
 /// <summary>
-/// Short-lived cache of the latest OCR result, keyed by target handle, resolved crop, frame size and pixel content.
+/// Short-lived cache of the latest OCR result, keyed by engine id, target handle, resolved crop, frame size and pixel content.
 /// <see cref="KotobaSenpai.Core.Ocr.StableWindowWordRecognizer"/> re-captures the same static frame several times inside
 /// its confirmation window; reusing the cached lines skips those redundant CPU ONNX passes for the price of one SIMD byte
 /// comparison. Frames that differ only inside a tiny localized region (a blinking click-to-continue icon, background
 /// shimmer) also reuse the cached lines, but only after the diff is classified as an in-place animation: a single newly
 /// settled character stays static on the next poll and still forces a fresh inference, so typewriter text is never lost.
 /// </summary>
-internal sealed class OcrFrameCache(TimeProvider? clock = null)
+internal class OcrFrameCache<TLine>(TimeProvider? clock = null)
 {
     /// <summary>How long one cached frame stays reusable.</summary>
     internal static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(2);
@@ -46,12 +46,12 @@ internal sealed class OcrFrameCache(TimeProvider? clock = null)
     /// Returns the cached lines when the captured frame matches the previous one inside the lifetime, either bit-exactly or
     /// as a localized micro-change classified as an oscillating animation instead of a newly settled character.
     /// </summary>
-    internal bool TryGet(nint handle, ScreenRect? crop, CapturedFrame frame, out IReadOnlyList<MeikiLine> lines, string engineId = "meikiocr")
+    internal bool TryGet(nint handle, ScreenRect? crop, CapturedFrame frame, out IReadOnlyList<TLine> lines, string engineId = "meikiocr")
     {
         ArgumentNullException.ThrowIfNull(frame);
         lock (_gate)
         {
-            lines = Array.Empty<MeikiLine>();
+            lines = Array.Empty<TLine>();
             if (_entry is not { } entry)
                 return false;
             if (!string.Equals(entry.EngineId, engineId, StringComparison.Ordinal)
@@ -145,7 +145,7 @@ internal sealed class OcrFrameCache(TimeProvider? clock = null)
     }
 
     /// <summary>Replaces the cached entry with the frame that was just recognized.</summary>
-    internal void Remember(nint handle, ScreenRect? crop, CapturedFrame frame, IReadOnlyList<MeikiLine> lines, string engineId = "meikiocr")
+    internal void Remember(nint handle, ScreenRect? crop, CapturedFrame frame, IReadOnlyList<TLine> lines, string engineId = "meikiocr")
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(lines);
@@ -317,5 +317,8 @@ internal sealed class OcrFrameCache(TimeProvider? clock = null)
         long Timestamp);
 
     private sealed record Entry(string EngineId, nint Handle, ScreenRect? Crop, int Width, int Height,
-        byte[] Bgra32, IReadOnlyList<MeikiLine> Lines, long Timestamp);
+        byte[] Bgra32, IReadOnlyList<TLine> Lines, long Timestamp);
 }
+
+/// <summary>Non-generic alias for <see cref="MeikiLine"/> frame caching used by meikiocr.</summary>
+internal sealed class OcrFrameCache(TimeProvider? clock = null) : OcrFrameCache<MeikiLine>(clock);

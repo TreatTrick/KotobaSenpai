@@ -29,7 +29,7 @@ internal static class OcrTextNormalizer
                 continue;
 
             cleaned ??= lines.ToArray();
-            cleaned[i] = new OcrLine(words.Skip(1).ToArray());
+            cleaned[i] = new OcrLine(words.Skip(1).ToArray(), lines[i].Orientation);
         }
         return cleaned ?? lines;
     }
@@ -110,7 +110,7 @@ internal static class OcrTextNormalizer
         var verticalSizes = new List<int>();
         foreach (var reference in references)
         {
-            var orientation = ResolveOrientation(reference.LineId, lineOrientations);
+            var orientation = ResolveOrientation(reference, lineOrientations);
             foreach (var box in reference.Boxes)
             {
                 var size = TextFlowGeometry.GetLineThickness(box, orientation);
@@ -132,7 +132,7 @@ internal static class OcrTextNormalizer
         return references.GroupBy(reference => reference.LineId)
             .Where(line =>
             {
-                var orientation = ResolveOrientation(line.Key, lineOrientations);
+                var orientation = ResolveOrientation(line.First(), lineOrientations);
                 var median = orientation == TextOrientation.Vertical ? verticalMedian : horizontalMedian;
                 if (median <= 0) return false;
                 return line.Where(reference => reference.Token.Surface.All(IsKana))
@@ -147,10 +147,10 @@ internal static class OcrTextNormalizer
             .Select(line => line.Key)
             .ToHashSet();
 
-        static TextOrientation ResolveOrientation(int lineId, IReadOnlyDictionary<int, TextOrientation>? map)
-            => map is not null && map.TryGetValue(lineId, out var orientation)
+        static TextOrientation ResolveOrientation(SentenceTokenReference reference, IReadOnlyDictionary<int, TextOrientation>? map)
+            => map is not null && map.TryGetValue(reference.LineId, out var orientation)
                 ? orientation
-                : TextOrientation.Horizontal;
+                : reference.Orientation;
     }
 
     public static string GetFuzzyMatchText(string text, bool ignorePunctuation)

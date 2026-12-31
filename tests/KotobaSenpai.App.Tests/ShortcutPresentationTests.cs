@@ -55,7 +55,8 @@ public sealed class ShortcutFocusRecordingTests
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), shortcuts: shortcutSettings,
             speech: ViewModelDependencies.Speech(settings, localizer),
             anki: ViewModelDependencies.Anki(settings, localizer),
-            diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(), logger: ViewModelDependencies.Logger);
+            diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(), logger: ViewModelDependencies.Logger,
+            ocr: ViewModelDependencies.Ocr(settings, localizer));
         var page = new SettingsPage { DataContext = viewModel };
         var frame = new Border { Background = (Brush)application.FindResource("SolidBackgroundFillColorBaseBrush"), Child = page };
         var preview = new Window

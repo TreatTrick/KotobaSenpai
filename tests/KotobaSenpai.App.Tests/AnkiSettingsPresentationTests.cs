@@ -49,7 +49,8 @@ public sealed class AnkiSettingsPresentationTests
             speech: ViewModelDependencies.Speech(settings, localizer),
             anki: anki,
             diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(),
-            logger: ViewModelDependencies.Logger);
+            logger: ViewModelDependencies.Logger,
+            ocr: ViewModelDependencies.Ocr(settings, localizer));
 
         Window? preview = null;
         try

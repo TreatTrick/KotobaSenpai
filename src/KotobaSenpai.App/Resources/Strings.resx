@@ -877,4 +877,21 @@ Meet your next word.</value>
   <data name="Anki_Hint_InstallAddOn" xml:space="preserve"><value>Install AnkiConnect using code 2055492159 and restart Anki (Step 2).</value></data>
   <data name="Anki_Hint_ApiKey" xml:space="preserve"><value>Check that your API key matches the key configured in AnkiConnect add-on config.</value></data>
   <data name="Anki_Hint_Endpoint" xml:space="preserve"><value>Use http://127.0.0.1:8765 or another valid HTTP/HTTPS endpoint URL.</value></data>
+  <data name="Ocr_SectionTitle" xml:space="preserve"><value>OCR</value></data>
+  <data name="Ocr_OrientationLabel" xml:space="preserve"><value>Text orientation</value></data>
+  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>Choose horizontal recognition (meikiocr) or vertical Japanese recognition (NDLOCR-Lite v2).</value></data>
+  <data name="Ocr_Orientation_Horizontal" xml:space="preserve"><value>Horizontal (meikiocr)</value></data>
+  <data name="Ocr_Orientation_Vertical" xml:space="preserve"><value>Vertical (NDLOCR-Lite)</value></data>
+  <data name="Ocr_SaveFailed" xml:space="preserve"><value>Could not save the OCR orientation setting. The previous value remains active.</value></data>
+  <data name="Ocr_VerticalModelTitle" xml:space="preserve"><value>NDLOCR-Lite vertical OCR models</value></data>
+  <data name="Ocr_VerticalModelDescription" xml:space="preserve"><value>Optional on-demand v2 weights (DEIMv2 + PARSeq 100-char + NDLmoji.yaml) downloaded into your user LocalAppData folder.</value></data>
+  <data name="Ocr_VerticalModelAttribution" xml:space="preserve"><value>Attribution: NDLOCR-Lite is licensed under CC BY 4.0 (NDL Lab); the layout detector is distilled from Meta DINOv3.</value></data>
+  <data name="Ocr_VerticalModelReady" xml:space="preserve"><value>Ready (offline)</value></data>
+  <data name="Ocr_VerticalModelMissing" xml:space="preserve"><value>Vertical OCR model files are missing. Download and install to enable NDLOCR-Lite.</value></data>
+  <data name="Ocr_InstallVerticalModel" xml:space="preserve"><value>Download &amp; install</value></data>
+  <data name="Ocr_Downloading" xml:space="preserve"><value>Downloading NDLOCR-Lite models…</value></data>
+  <data name="Ocr_Verifying" xml:space="preserve"><value>Verifying SHA-256 checksums…</value></data>
+  <data name="Ocr_Installing" xml:space="preserve"><value>Installing verified model files…</value></data>
+  <data name="Ocr_InstallCancelled" xml:space="preserve"><value>Installation cancelled.</value></data>
+  <data name="Ocr_InstallFailed" xml:space="preserve"><value>Could not install NDLOCR-Lite models. Check your connection and try again.</value></data>
 </root>

@@ -31,6 +31,7 @@ internal static class ViewModelRegistration
 
         services.AddScoped<LlmSettingsViewModel>();
         services.AddScoped<OverlayAppearanceViewModel>();
+        services.AddScoped<OcrSettingsViewModel>();
         services.AddScoped<SpeechSettingsViewModel>();
         services.AddScoped(sp => new AnkiConnectSettingsViewModel(
             sp.GetRequiredService<AnkiConnectPreferences>(),

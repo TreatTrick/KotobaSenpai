@@ -57,6 +57,12 @@ public sealed class SentenceSegmenter
         var orientation = previousLine.Orientation;
         var previousRect = previous.ToScreenRect();
         var nextRect = next.ToScreenRect();
+        if (orientation == TextOrientation.Vertical
+            && TextFlowGeometry.HorizontalOverlapRatio(previousRect, nextRect) >= 0.35)
+        {
+            var verticalGap = nextRect.Y - previousRect.Bottom;
+            return verticalGap > Math.Max(1, previousRect.Width) * ParagraphGapFactor;
+        }
         var gap = TextFlowGeometry.GetGap(previousRect, nextRect, orientation);
         var thickness = TextFlowGeometry.GetLineThickness(previousRect, orientation);
         return gap > Math.Max(1, thickness) * ParagraphGapFactor;
@@ -88,7 +94,7 @@ public sealed class SentenceSegmenter
         if (line.Words.Count == 0)
             return new LineBounds(0, 0, 0, 0);
 
-        int x1 = int.MaxValue, y1 = int.MaxValue, x2 = 0, y2 = 0;
+        int x1 = int.MaxValue, y1 = int.MaxValue, x2 = int.MinValue, y2 = int.MinValue;
         foreach (var word in line.Words)
         {
             var b = word.FrameBounds;

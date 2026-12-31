@@ -83,10 +83,19 @@ public sealed class OverlayAnnotation : FrameworkElement
         var height = formatted.Height;
         if (vertical && RequiresVerticalRotation(text))
         {
-            var cx = width / 2d;
-            var cy = height / 2d;
             var rotated = glyph.Clone();
-            rotated.Transform = new RotateTransform(90, cx, cy);
+            rotated.Transform = new RotateTransform(90);
+            var bounds = rotated.Bounds;
+            if (!bounds.IsEmpty && bounds.Width > 0 && bounds.Height > 0)
+            {
+                var transformGroup = new TransformGroup();
+                transformGroup.Children.Add(new RotateTransform(90));
+                transformGroup.Children.Add(new TranslateTransform(-bounds.Left, -bounds.Top));
+                transformGroup.Freeze();
+                rotated.Transform = transformGroup;
+                rotated.Freeze();
+                return new OverlayAnnotation(bounds.Width, bounds.Height, role, style) { Glyph = rotated };
+            }
             rotated.Freeze();
             return new OverlayAnnotation(width, height, role, style) { Glyph = rotated };
         }
@@ -116,9 +125,10 @@ public sealed class OverlayAnnotation : FrameworkElement
         else
         {
             var rect = new Rect(0, 0, Width, Height);
+            var radius = Math.Min(Width, Height) / 2;
             if (outline is not null)
-                drawingContext.DrawRoundedRectangle(null, outline, rect, Height / 2, Height / 2);
-            drawingContext.DrawRoundedRectangle(fill, null, rect, Height / 2, Height / 2);
+                drawingContext.DrawRoundedRectangle(null, outline, rect, radius, radius);
+            drawingContext.DrawRoundedRectangle(fill, null, rect, radius, radius);
         }
     }
 }

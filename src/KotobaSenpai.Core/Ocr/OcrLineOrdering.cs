@@ -47,7 +47,7 @@ public static class OcrLineOrdering
     public static OcrLine SortVerticalCharacters(OcrLine line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        if (line.Words.Count <= 1)
+        if (line.Orientation != TextOrientation.Vertical || line.Words.Count <= 1)
             return line;
 
         var sorted = line.Words
@@ -75,15 +75,16 @@ public static class OcrLineOrdering
             columns.Add(new VerticalColumn(item.Line, bounds, item.Index));
         }
 
-        // Cluster columns right-to-left using horizontal overlap tolerance for slight jitter or punctuation.
+        // Cluster columns right-to-left using horizontal overlap against each column's representative anchor
+        // so slightly jittered segments stay together without chaining across neighboring columns.
         var merged = new List<VerticalColumn>();
-        foreach (var single in columns.OrderByDescending(c => c.Bounds.Right).ThenBy(c => c.Bounds.Y).ThenBy(c => c.MinIndex))
+        foreach (var single in columns.OrderByDescending(c => c.AnchorBounds.Right).ThenBy(c => c.AnchorBounds.Y).ThenBy(c => c.MinIndex))
         {
             VerticalColumn? matched = null;
             double bestOverlap = 0;
             foreach (var column in merged)
             {
-                var overlap = TextFlowGeometry.HorizontalOverlapRatio(column.Bounds, single.Bounds);
+                var overlap = TextFlowGeometry.HorizontalOverlapRatio(column.AnchorBounds, single.AnchorBounds);
                 if (overlap >= ColumnOverlapThreshold && overlap > bestOverlap)
                 {
                     bestOverlap = overlap;
@@ -92,13 +93,13 @@ public static class OcrLineOrdering
             }
 
             if (matched is not null)
-                matched.Add(single.Items[0].Line, single.Bounds, single.MinIndex);
+                matched.Add(single.Items[0].Line, single.AnchorBounds, single.MinIndex);
             else
                 merged.Add(single);
         }
 
         var result = new List<OcrLine>(verticalLines.Count);
-        foreach (var column in merged.OrderByDescending(col => col.CenterX).ThenBy(col => col.MinIndex))
+        foreach (var column in merged.OrderByDescending(col => col.MeanCenterX).ThenBy(col => col.MinIndex))
         {
             foreach (var entry in column.Items.OrderBy(item => item.Bounds.Y).ThenBy(item => item.Index))
                 result.Add(entry.Line);
@@ -128,27 +129,26 @@ public static class OcrLineOrdering
 
     private sealed class VerticalColumn
     {
+        private double _sumCenterX;
+
         public VerticalColumn(OcrLine line, ScreenRect bounds, int index)
         {
             Items.Add((line, bounds, index));
-            Bounds = bounds;
+            AnchorBounds = bounds;
+            _sumCenterX = bounds.X + bounds.Width / 2d;
             MinIndex = index;
         }
 
         public List<(OcrLine Line, ScreenRect Bounds, int Index)> Items { get; } = [];
-        public ScreenRect Bounds { get; private set; }
+        public ScreenRect AnchorBounds { get; }
         public int MinIndex { get; private set; }
-        public double CenterX => Bounds.X + Bounds.Width / 2d;
+        public double MeanCenterX => _sumCenterX / Items.Count;
 
         public void Add(OcrLine line, ScreenRect bounds, int index)
         {
             Items.Add((line, bounds, index));
+            _sumCenterX += bounds.X + bounds.Width / 2d;
             MinIndex = Math.Min(MinIndex, index);
-            var x1 = Math.Min(Bounds.X, bounds.X);
-            var y1 = Math.Min(Bounds.Y, bounds.Y);
-            var x2 = Math.Max(Bounds.Right, bounds.Right);
-            var y2 = Math.Max(Bounds.Bottom, bounds.Bottom);
-            Bounds = new ScreenRect(x1, y1, x2 - x1, y2 - y1);
         }
     }
 }

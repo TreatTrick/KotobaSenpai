@@ -156,6 +156,14 @@ KotobaSenpai can export looked-up words, readings, pitch accents, context senten
 3. Keep Anki running in the background, open **Settings → AnkiConnect** in KotobaSenpai, enable export, and click **Test connection & refresh** to load your decks and note types.
 4. Map your fields and click the **+** button in any word lookup popup to add the card. (Optional: sign in to AnkiWeb inside Anki to sync to mobile for free.)
 
+## ↕️ Vertical Japanese OCR (NDLOCR-Lite v2)
+
+KotobaSenpai supports optional vertical Japanese text recognition powered by [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) v2 (CC BY 4.0; layout detector distilled from Meta DINOv3):
+
+1. Open **Settings → OCR** and switch **Text orientation** to **Vertical (NDLOCR-Lite)**.
+2. Click **Install NDLOCR-Lite models** to download and SHA-256-verify the required v2 files into `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite`.
+3. For offline development or testing, run `scripts/Prepare-NdlocrLite.ps1` (or point `KOTOBA_NDLOCR_MODEL_DIR` to an existing directory containing the verified v2 files).
+
 ## 🛠️ Build from source
 
 Prerequisites: **Windows 10/11 x64** and the **.NET 10 SDK** (pinned by `global.json`).

@@ -57,16 +57,26 @@ internal static class PlatformAdapterRegistration
             sp.GetRequiredService<ILogger>(),
             sp.GetRequiredService<ISettingsService>(),
             sp.GetRequiredService<LatestRecognizedFrame>()));
+        services.AddSingleton<NdlocrLiteModelAvailability>();
+        services.AddSingleton<NdlocrLiteHttpClientHandle>();
+        services.AddSingleton<INdlocrLiteModelInstaller>(sp => new NdlocrLiteModelInstaller(
+            sp.GetRequiredService<NdlocrLiteHttpClientHandle>().Client,
+            sp.GetRequiredService<NdlocrLiteModelAvailability>(),
+            sp.GetRequiredService<ILogger>()));
         services.AddScoped<NdlocrLiteWordRecognizer>(sp => new NdlocrLiteWordRecognizer(
             sp.GetRequiredService<IWindowFrameCapture>(),
-            sp.GetRequiredService<ILogger>()));
+            sp.GetRequiredService<ILogger>(),
+            modelDirectory: null,
+            sp.GetRequiredService<LatestRecognizedFrame>(),
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<NdlocrLiteModelAvailability>()));
         services.AddScoped<IWindowWordRecognizer>(sp =>
         {
-            var settings = sp.GetRequiredService<ISettingsService>();
+            var orientationPreferences = sp.GetRequiredService<OcrOrientationPreferences>();
             var router = new RoutingWindowWordRecognizer(
                 sp.GetRequiredService<MeikiOcrWordRecognizer>(),
                 sp.GetRequiredService<NdlocrLiteWordRecognizer>(),
-                () => OcrOrientationSettings.Load(settings));
+                () => orientationPreferences.Current);
             return new StableWindowWordRecognizer(router, logger: sp.GetRequiredService<ILogger>());
         });
         services.AddScoped<ITargetWindowTracker, WinEventTargetWindowTracker>();

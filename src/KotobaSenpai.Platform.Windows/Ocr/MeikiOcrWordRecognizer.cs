@@ -26,6 +26,8 @@ namespace KotobaSenpai.Platform.Windows.Ocr;
 /// </summary>
 public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
 {
+    public const string EngineId = "meikiocr";
+
     private readonly IWindowFrameCapture _capture;
     private readonly ISettingsService _settings;
     private readonly MeikiOcrEngine _engine;
@@ -71,7 +73,7 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
             var frame = await _capture.CaptureAsync(target, cancellationToken, crop).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (_frameCache.TryGet(target.Handle, crop, frame, out var cachedLines))
+            if (_frameCache.TryGet(target.Handle, crop, frame, out var cachedLines, engineId: EngineId))
             {
                 lines = cachedLines;
             }
@@ -96,7 +98,7 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
 
                 if (DiagnosticRecordingSettings.IsEnabled(_settings))
                     DumpDiagnostics(recognitionId, frame, lines, target);
-                _frameCache.Remember(target.Handle, crop, frame, lines);
+                _frameCache.Remember(target.Handle, crop, frame, lines, engineId: EngineId);
             }
 
             // Both paths recognized this exact frame, so auto-recognition may treat it as the settled baseline.
@@ -159,6 +161,40 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
                 CultureInfo.InvariantCulture,
                 "[{0}] chars={1} meanConf={2:F2} minConf={3:F2}",
                 l.Text, l.Chars.Count, meanConf, minConf);
+        }));
+        File.WriteAllLines(Path.Combine(dir, $"ocr-{runId}.txt"), text);
+        PruneToLatest(dir, "frame-");
+        PruneToLatest(dir, "ocr-");
+    }
+
+    /// <summary>Writes OCR frame and line diagnostics for any engine producing <see cref="OcrLine"/> results.</summary>
+    internal static void DumpOcrLineDiagnostics(
+        Guid recognitionId,
+        CapturedFrame frame,
+        IReadOnlyList<OcrLine> lines,
+        WindowTarget target,
+        string engineId,
+        string? diagnosticDirectory = null)
+    {
+        var dir = diagnosticDirectory ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "KotobaSenpai", "diag");
+        Directory.CreateDirectory(dir);
+        var runId = recognitionId.ToString("N");
+        SavePng(Path.Combine(dir, $"frame-{runId}.png"), frame);
+        var text = new List<string>
+        {
+            $"engine={engineId} target={target.Title} bounds={target.Bounds}",
+            $"frame={frame.Width}x{frame.Height} lines={lines.Count}",
+        };
+        text.AddRange(lines.Select(l =>
+        {
+            var meanConf = l.Words.Count == 0 ? 0f : l.Words.Average(w => w.Confidence);
+            var minConf = l.Words.Count == 0 ? 0f : l.Words.Min(w => w.Confidence);
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "[{0}] orientation={1} words={2} meanConf={3:F2} minConf={4:F2}",
+                l.Text, l.Orientation, l.Words.Count, meanConf, minConf);
         }));
         File.WriteAllLines(Path.Combine(dir, $"ocr-{runId}.txt"), text);
         PruneToLatest(dir, "frame-");

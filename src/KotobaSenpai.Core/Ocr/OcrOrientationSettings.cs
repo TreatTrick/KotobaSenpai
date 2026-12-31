@@ -1,5 +1,4 @@
 using KotobaSenpai.Core.Geometry;
-
 using KotobaSenpai.Core.Settings;
 
 namespace KotobaSenpai.Core.Ocr;

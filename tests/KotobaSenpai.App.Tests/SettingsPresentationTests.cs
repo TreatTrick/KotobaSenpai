@@ -59,7 +59,8 @@ public sealed class SettingsPresentationTests
             new OverlayAppearanceViewModel(settings, localizer), new CaptureBorderPreferences(settings), new SentenceTranslationPreferences(settings), shortcuts: shortcutSettings,
             speech: ViewModelDependencies.Speech(settings, localizer),
             anki: ViewModelDependencies.Anki(settings, localizer),
-            diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(), logger: ViewModelDependencies.Logger);
+            diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(), logger: ViewModelDependencies.Logger,
+            ocr: ViewModelDependencies.Ocr(settings, localizer));
         try
         {
             foreach (var culture in new[] { "en", "zh-CN" })

@@ -78,7 +78,8 @@ public sealed class SentenceTokenBuilder
                 token.Token.StartOffset,
                 token.Token,
                 token.Boxes,
-                token.Segments));
+                token.Segments,
+                token.Orientation));
         }
 
         return references;

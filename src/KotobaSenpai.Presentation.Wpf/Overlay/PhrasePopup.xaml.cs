@@ -155,10 +155,13 @@ public sealed partial class PhrasePopup : Window
     /// </summary>
     internal bool RefreshWordContent(
         WordMeaningView meaning, SentenceTranslation? sentence, bool hasMeaning,
-        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null)
+        SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null,
+        TextOrientation? orientation = null)
     {
         if (!IsVisible || _anchor is not { } anchor)
             return false;
+        if (orientation is { } resolvedOrientation)
+            _anchorOrientation = resolvedOrientation;
         var available = _speech?.IsAvailable == true;
         RefreshContent(anchor, hasMeaning
             ? PhrasePopupViewModel.ForWord(meaning, _localizer, sentence: sentence,
@@ -173,10 +176,13 @@ public sealed partial class PhrasePopup : Window
         string label, string meaning, string grammar,
         IReadOnlyList<WordMeaningView>? memberMeanings, string reading, SentenceTranslation? sentence,
         SpeechUtterance? headingUtterance = null, SpeechUtterance? sentenceUtterance = null,
-        IReadOnlyList<SpeechUtterance?>? memberUtterances = null)
+        IReadOnlyList<SpeechUtterance?>? memberUtterances = null,
+        TextOrientation? orientation = null)
     {
         if (!IsVisible || _anchor is not { } anchor)
             return false;
+        if (orientation is { } resolvedOrientation)
+            _anchorOrientation = resolvedOrientation;
         RefreshContent(anchor,
             PhrasePopupViewModel.ForPhrase(
                 label, meaning, grammar, memberMeanings, _localizer, reading, sentence,

@@ -1,0 +1,137 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using KotobaSenpai.App.Localization;
+using KotobaSenpai.App.Shortcuts;
+using KotobaSenpai.App.ViewModels;
+using KotobaSenpai.App.Views;
+using KotobaSenpai.Core.Anki;
+using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.Llm;
+using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Shortcuts;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
+
+namespace KotobaSenpai.App.Tests;
+
+[Collection("DesktopPresentation")]
+public sealed class OcrSettingsPresentationTests
+{
+    [Fact]
+    public Task Ocr_orientation_combobox_and_ndlocr_model_card_bind_properly()
+        => DesktopScenarioRunner.RunAsync("ocr-settings");
+
+    internal static void CheckOcrSettings(Application application)
+    {
+        var previousLocalization = application.Resources[LocalizationHost.ResourceKey];
+        var localizer = new ResourceManagerStringLocalizer();
+        localizer.ApplyCulture(new CultureInfo("en"));
+        using var localization = new LocalizationHost(localizer);
+        application.Resources[LocalizationHost.ResourceKey] = localization;
+
+        var settings = new DesktopPresentationFixture.MemorySettings();
+        var ocrPrefs = new OcrOrientationPreferences(settings);
+        using var ocr = new OcrSettingsViewModel(ocrPrefs, new NoOpInstaller(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger);
+        var language = new LanguageService(localizer, settings, applyGlobalCulture: _ => { });
+        using var llm = ViewModelDependencies.Llm(settings, new DesktopPresentationFixture.EmptyCatalog(), localizer);
+        using var shortcuts = new ReadingShortcutCoordinator(settings, new NoOpShortcutRegistrar());
+        shortcuts.Start();
+        using var shortcutSettings = new ShortcutSettingsViewModel(shortcuts, localizer);
+        using var anki = new AnkiConnectSettingsViewModel(new AnkiConnectPreferences(settings), new NoOpAnkiClient(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
+            new OverlayAppearanceViewModel(settings, localizer),
+            new CaptureBorderPreferences(settings),
+            new SentenceTranslationPreferences(settings),
+            shortcuts: shortcutSettings,
+            speech: ViewModelDependencies.Speech(settings, localizer),
+            anki: anki,
+            diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(),
+            logger: ViewModelDependencies.Logger,
+            ocr: ocr);
+
+        Window? preview = null;
+        try
+        {
+            ApplicationThemeManager.Apply(ApplicationTheme.Light, WindowBackdropType.Mica, true);
+            var page = new SettingsPage { DataContext = viewModel };
+            preview = new Window
+            {
+                Content = page,
+                Width = 1000,
+                Height = 800,
+                Left = -10000,
+                Top = -10000,
+                WindowStyle = WindowStyle.None,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+            };
+            preview.Show();
+            Pump();
+
+            var combo = Assert.IsType<ComboBox>(page.FindName("OcrOrientationComboBox"));
+            var status = Assert.IsType<System.Windows.Controls.TextBlock>(page.FindName("OcrVerticalModelStatusText"));
+            var attribution = Assert.IsType<System.Windows.Controls.TextBlock>(page.FindName("OcrVerticalModelAttributionText"));
+            var installButton = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("OcrInstallVerticalModelButton"));
+
+            Assert.Equal(TextOrientation.Horizontal, combo.SelectedValue);
+            combo.SelectedValue = TextOrientation.Vertical;
+            Pump();
+            Assert.Equal(TextOrientation.Vertical, ocrPrefs.Current);
+            Assert.Contains("missing", status.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("CC BY 4.0", attribution.Text, StringComparison.Ordinal);
+            Assert.Equal(Visibility.Visible, installButton.Visibility);
+        }
+        finally
+        {
+            preview?.Close();
+            application.Resources[LocalizationHost.ResourceKey] = previousLocalization;
+        }
+    }
+
+    private static void Pump()
+    {
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
+    }
+
+    private sealed class NoOpInstaller : INdlocrLiteModelInstaller
+    {
+        public event EventHandler? AvailabilityChanged { add { } remove { } }
+        public bool IsInstalled => false;
+        public Task InstallAsync(IProgress<NdlocrLiteInstallProgress>? progress, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    private sealed class NoOpShortcutRegistrar : IGlobalShortcutRegistrar
+    {
+        public event EventHandler<int>? Triggered { add { } remove { } }
+        public bool TryRegister(int registrationId, ShortcutGesture gesture, out int error) { error = 0; return true; }
+        public void Unregister(int registrationId) { }
+        public void Dispose() { }
+    }
+
+    private sealed class NoOpAnkiClient : IAnkiConnectClient
+    {
+        public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<int>.Success(6));
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetDeckNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
+        public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<string>.Success(filename));
+        public Task<AnkiConnectResult<IReadOnlyList<bool>>> CanAddNotesAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<bool>>.Success(notes.Select(_ => true).ToArray()));
+        public Task<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>> CanAddNotesWithErrorDetailAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success(notes.Select(_ => new CanAddNoteDetail(true)).ToArray()));
+        public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<long>.Success(1L));
+    }
+}

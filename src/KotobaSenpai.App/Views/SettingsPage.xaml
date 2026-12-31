@@ -16,6 +16,41 @@
       <TextBlock Text="{loc:Loc Key=Page_SettingsDescription}" Style="{StaticResource PageDescription}" />
       <TextBlock Text="{loc:Loc Key=Label_LlmSettings}" Style="{StaticResource SectionTitle}" />
       <views:ModelSettingsView x:Name="ModelSettings" />
+      <TextBlock Text="{loc:Loc Key=Ocr_SectionTitle}" Style="{StaticResource SectionTitle}" />
+      <controls:SettingsCard x:Name="OcrOrientationCard" Header="{loc:Loc Key=Ocr_OrientationLabel}"
+                             Description="{loc:Loc Key=Ocr_OrientationDescription}"
+                             Icon="{ui:SymbolIcon TextAlignLeft24}">
+        <controls:SettingsCard.DescriptionContent>
+          <TextBlock x:Name="OcrSaveErrorText" Text="{Binding Ocr.SaveError}" Style="{StaticResource ModelStatus}"
+                     Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
+        </controls:SettingsCard.DescriptionContent>
+        <ComboBox x:Name="OcrOrientationComboBox" Style="{StaticResource SettingInput}"
+                  ItemsSource="{Binding Ocr.Orientations}" DisplayMemberPath="DisplayLabel"
+                  SelectedValuePath="Orientation" SelectedValue="{Binding Ocr.SelectedOrientation, Mode=TwoWay}"
+                  AutomationProperties.Name="{loc:Loc Key=Ocr_OrientationLabel}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard x:Name="OcrVerticalModelCard" Header="{loc:Loc Key=Ocr_VerticalModelTitle}"
+                             Description="{loc:Loc Key=Ocr_VerticalModelDescription}"
+                             Icon="{ui:SymbolIcon ArrowDownload24}">
+        <controls:SettingsCard.DescriptionContent>
+          <StackPanel>
+            <TextBlock x:Name="OcrVerticalModelStatusText" Text="{Binding Ocr.ModelStatus}"
+                       Style="{StaticResource ModelStatus}" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="OcrVerticalModelAttributionText" Text="{Binding Ocr.AttributionNotice}"
+                       Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            <ProgressBar x:Name="OcrVerticalModelProgressBar" Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
+                         Value="{Binding Ocr.InstallProgress, Mode=OneWay}"
+                         IsIndeterminate="{Binding Ocr.IsInstallIndeterminate}"
+                         Visibility="{Binding Ocr.IsInstalling, Converter={StaticResource BoolToVisibility}}" />
+          </StackPanel>
+        </controls:SettingsCard.DescriptionContent>
+        <ui:Button x:Name="OcrInstallVerticalModelButton" Content="{loc:Loc Key=Ocr_InstallVerticalModel}"
+                   Icon="{ui:SymbolIcon ArrowDownload24}"
+                   Command="{Binding Ocr.InstallVerticalModelCommand}"
+                   Visibility="{Binding Ocr.ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
+                   Style="{StaticResource SettingsButton}"
+                   AutomationProperties.Name="{loc:Loc Key=Ocr_InstallVerticalModel}" />
+      </controls:SettingsCard>
       <TextBlock Text="{loc:Loc Key=Speech_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="SpeechVoiceCard" Header="{loc:Loc Key=Speech_VoiceLabel}"
                              Description="{loc:Loc Key=Speech_VoiceDescription}"

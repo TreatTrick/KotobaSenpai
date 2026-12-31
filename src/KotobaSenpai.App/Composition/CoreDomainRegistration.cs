@@ -64,7 +64,8 @@ internal static class CoreDomainRegistration
                 ExplanationLanguage: sp.GetRequiredService<IExplanationLanguagePreferences>(),
                 SentenceTranslation: sp.GetRequiredService<SentenceTranslationPreferences>(),
                 PitchResolver: sp.GetRequiredService<WordPitchResolver>(),
-                LineAuthenticityFilter: sp.GetRequiredService<IOcrLineAuthenticityFilter>())));
+                LineAuthenticityFilter: sp.GetRequiredService<IOcrLineAuthenticityFilter>(),
+                OcrOrientation: sp.GetRequiredService<OcrOrientationPreferences>())));
         services.AddScoped<RecognitionSessionController>();
 
         services.AddSingleton<IBatchDictionaryLookup, JmdictLookupService>();
@@ -77,6 +78,7 @@ internal static class CoreDomainRegistration
 
         services.AddSingleton<CaptureBorderPreferences>();
         services.AddSingleton<SentenceTranslationPreferences>();
+        services.AddSingleton<OcrOrientationPreferences>();
         services.AddSingleton<SpeechPreferences>();
         services.AddSingleton<SpeechPlaybackCoordinator>();
         services.AddSingleton<AnkiConnectPreferences>();

@@ -74,8 +74,9 @@ internal sealed class OverlayHoverController
             var phraseUtterance = SpeechProsodyBuilder.FromPhrase(coveredWords, memberMeanings, reading, group.Label);
             var sentence = session.GetSentenceTranslation(group.SegmentId);
             var sentenceUtterance = BuildSentenceUtterance(session, group.SegmentId, sentence?.SourceText);
+            var groupOrientation = coveredWords.FirstOrDefault()?.Orientation ?? TextOrientation.Horizontal;
             _phrasePopup.RefreshGroupContent(group.Label, group.Meaning, group.Grammar,
-                memberMeanings, reading, sentence, phraseUtterance, sentenceUtterance, memberUtterances);
+                memberMeanings, reading, sentence, phraseUtterance, sentenceUtterance, memberUtterances, groupOrientation);
             return;
         }
 
@@ -88,9 +89,9 @@ internal sealed class OverlayHoverController
         var wordUtterance = SpeechProsodyBuilder.FromWord(word);
         var wordSentenceUtterance = BuildSentenceUtterance(session, word.SegmentId, sentenceForWord?.SourceText);
         if (session.TryGetMeaning(word) is { } meaning)
-            _phrasePopup.RefreshWordContent(meaning, sentenceForWord, hasMeaning: true, wordUtterance, wordSentenceUtterance);
+            _phrasePopup.RefreshWordContent(meaning, sentenceForWord, hasMeaning: true, wordUtterance, wordSentenceUtterance, word.Orientation);
         else
-            _phrasePopup.RefreshWordContent(session.GetMeaningOrDefault(word), sentenceForWord, hasMeaning: false, wordUtterance, wordSentenceUtterance);
+            _phrasePopup.RefreshWordContent(session.GetMeaningOrDefault(word), sentenceForWord, hasMeaning: false, wordUtterance, wordSentenceUtterance, word.Orientation);
     }
 
     private static int IndexOfGroup(WordOverlaySession session, Guid sessionGroupId)

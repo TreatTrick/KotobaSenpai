@@ -3,18 +3,20 @@ using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Platform.Windows.Capture;
 using KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 
 /// <summary>
-/// Adapter skeleton for vertical Japanese OCR backed by NDLOCR-Lite via <c>Microsoft.ML.OnnxRuntime</c>.
-/// Binary ONNX weights are loaded lazily from <see cref="NdlocrLiteModelAssets.ResolveModelDirectory"/> and are never
-/// bundled in the git repository. When weights are missing, <see cref="RecognizeAsync"/> fails gracefully with
-/// <see cref="ErrorCodes.OcrModelMissing"/> and clear setup/download + license attribution guidance.
+/// Vertical Japanese OCR recognizer backed by NDLOCR-Lite v2 (DEIMv2 layout detector + PARSeq line recognizer)
+/// via <c>Microsoft.ML.OnnxRuntime</c> on CPU. Binary weights and <c>NDLmoji.yaml</c> are never committed to git;
+/// when missing, <see cref="RecognizeAsync"/> throws <see cref="WindowsPlatformException"/> with
+/// <see cref="ErrorCodes.OcrModelMissing"/> and setup/license guidance.
 /// </summary>
 public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposable
 {
@@ -23,24 +25,49 @@ public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposabl
     private readonly IWindowFrameCapture _capture;
     private readonly ILogger? _logger;
     private readonly string? _modelDirectory;
+    private readonly LatestRecognizedFrame? _latestRecognizedFrame;
+    private readonly ISettingsService? _settings;
+    private readonly NdlocrLiteModelAvailability? _availability;
+    private readonly OcrFrameCache<OcrLine> _frameCache = new();
     private readonly object _gate = new();
+
+    private string? _loadedModelDirectory;
     private InferenceSession? _layoutSession;
-    private InferenceSession? _recognizerSession;
+    private InferenceSession? _rec100Session;
+    private InferenceSession? _rec50Session;
+    private InferenceSession? _rec30Session;
+    private string[]? _charset;
+    private int _detInputWidth = 1024;
+    private int _detInputHeight = 1024;
+    private int _rec100InputWidth = 768;
+    private int _rec100InputHeight = 24;
+    private int _rec50InputWidth = 384;
+    private int _rec50InputHeight = 24;
+    private int _rec30InputWidth = 256;
+    private int _rec30InputHeight = 24;
     private bool _disposed;
 
     public NdlocrLiteWordRecognizer(
         IWindowFrameCapture capture,
         ILogger? logger = null,
-        string? modelDirectory = null)
+        string? modelDirectory = null,
+        LatestRecognizedFrame? latestRecognizedFrame = null,
+        ISettingsService? settings = null,
+        NdlocrLiteModelAvailability? availability = null)
     {
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         _logger = logger;
         _modelDirectory = modelDirectory;
+        _latestRecognizedFrame = latestRecognizedFrame;
+        _settings = settings;
+        _availability = availability;
     }
 
-    /// <summary>Checks whether optional NDLOCR-Lite ONNX weights are installed locally.</summary>
+    /// <summary>Checks whether required NDLOCR-Lite v2 assets are installed locally.</summary>
     public NdlocrLiteModelStatus GetModelStatus()
-        => NdlocrLiteModelAssets.CheckAvailability(_modelDirectory);
+        => _modelDirectory is null && _availability is not null
+            ? _availability.RefreshAvailability()
+            : NdlocrLiteModelAssets.CheckAvailability(_modelDirectory);
 
     public async Task<WordRecognitionResult> RecognizeAsync(
         Guid recognitionId,
@@ -56,6 +83,7 @@ public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposabl
         {
             var guidance = status.BuildSetupGuidance();
             _logger?.LogWarning("[OCR] {0}", guidance);
+            _latestRecognizedFrame?.Clear();
             throw new WindowsPlatformException(ErrorCodes.OcrModelMissing, guidance);
         }
 
@@ -63,22 +91,82 @@ public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposabl
 
         int frameWidth = target.Bounds.Width, frameHeight = target.Bounds.Height;
         var crop = CropRegion.Resolve(region, frameWidth, frameHeight);
-        var frame = await _capture.CaptureAsync(target, cancellationToken, crop).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
+        var offsetX = crop?.X ?? 0;
+        var offsetY = crop?.Y ?? 0;
 
-        IReadOnlyList<OcrLine> lines;
+        IReadOnlyList<OcrLine> ordered;
+        try
+        {
+            var frame = await _capture.CaptureAsync(target, cancellationToken, crop).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (_frameCache.TryGet(target.Handle, crop, frame, out var cachedLines, engineId: EngineId))
+            {
+                ordered = cachedLines;
+            }
+            else
+            {
+                ordered = RunInference(frame, frameWidth, frameHeight, offsetX, offsetY, cancellationToken);
+                if (_settings is not null && DiagnosticRecordingSettings.IsEnabled(_settings))
+                    MeikiOcrWordRecognizer.DumpOcrLineDiagnostics(recognitionId, frame, ordered, target, EngineId);
+                _frameCache.Remember(target.Handle, crop, frame, ordered, engineId: EngineId);
+            }
+
+            _latestRecognizedFrame?.Record(target.Handle, crop, frameWidth, frameHeight, frame);
+        }
+        catch
+        {
+            _latestRecognizedFrame?.Clear();
+            throw;
+        }
+
+        return new WordRecognitionResult(frameWidth, frameHeight, ordered);
+    }
+
+    private IReadOnlyList<OcrLine> RunInference(
+        CapturedFrame frame,
+        int frameWidth,
+        int frameHeight,
+        int offsetX,
+        int offsetY,
+        CancellationToken cancellationToken)
+    {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            var layoutSession = _layoutSession!;
+            var rec100Session = _rec100Session!;
+            var charset = _charset!;
+
             try
             {
-                lines = OnnxRunCancellation.Execute(cancellationToken, options =>
+                return OnnxRunCancellation.Execute(cancellationToken, options =>
                 {
-                    _ = options;
-                    _ = frame;
-                    // Runtime tensor preprocessing / PARSeq CTC-attention decoding is wired here once
-                    // the optional local NDLOCR-Lite weights are provisioned in a Windows GPU/CPU test environment.
-                    return Array.Empty<OcrLine>();
+                    var detections = RunDetection(layoutSession, frame, options, cancellationToken);
+                    var lines = new List<OcrLine>(detections.Count);
+
+                    foreach (var detection in detections)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var (recognized, meanConf) = RecognizeLineWithLongLineSplit(
+                            frame, detection, rec100Session, charset, options, cancellationToken);
+
+                        var line = NdlocrLitePostprocessor.BuildOcrLine(
+                            recognized,
+                            meanConf,
+                            detection.X1,
+                            detection.Y1,
+                            detection.X2,
+                            detection.Y2,
+                            frameWidth,
+                            frameHeight,
+                            offsetX,
+                            offsetY);
+                        if (line is not null)
+                            lines.Add(line);
+                    }
+
+                    return OcrLineOrdering.OrderForReading(lines);
                 });
             }
             catch (OperationCanceledException) { throw; }
@@ -91,45 +179,113 @@ public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposabl
                     ex);
             }
         }
-
-        var ordered = OcrLineOrdering.OrderForReading(lines);
-        return new WordRecognitionResult(frameWidth, frameHeight, ordered);
     }
 
-    /// <summary>
-    /// Converts raw vertical line boxes from frame-local coordinates into full-frame <see cref="OcrLine"/> objects
-    /// ordered right-to-left by column and top-to-bottom inside each column.
-    /// </summary>
-    internal static IReadOnlyList<OcrLine> NormalizeVerticalLines(
-        IReadOnlyList<OcrLine> rawLines,
-        int frameWidth,
-        int frameHeight,
-        int offsetX = 0,
-        int offsetY = 0)
+    private IReadOnlyList<NdlocrLiteDetection> RunDetection(
+        InferenceSession layoutSession,
+        CapturedFrame frame,
+        RunOptions options,
+        CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(rawLines);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameWidth);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameHeight);
-        var normalized = new List<OcrLine>(rawLines.Count);
-        foreach (var line in rawLines)
-        {
-            if (line.Words.Count == 0)
-                continue;
+        var (imageTensor, origSizes, maxWh) = NdlocrLitePreprocessor.CreateDetectionInput(
+            frame, _detInputWidth, _detInputHeight, cancellationToken);
 
-            var words = new List<OcrWord>(line.Words.Count);
-            foreach (var word in line.Words)
+        var inputNames = layoutSession.InputNames;
+        var inputs = new List<NamedOnnxValue>(2)
+        {
+            NamedOnnxValue.CreateFromTensor(inputNames[0], imageTensor),
+        };
+        if (inputNames.Count > 1)
+            inputs.Add(NamedOnnxValue.CreateFromTensor(inputNames[1], origSizes));
+
+        using var outputs = layoutSession.Run(inputs, layoutSession.OutputNames, options);
+        return NdlocrLitePostprocessor.ParseDetections(
+            outputs.ToArray(),
+            maxWh,
+            _detInputWidth,
+            _detInputHeight,
+            frame.Width,
+            frame.Height);
+    }
+
+    private (string Text, float Confidence) RecognizeLineWithLongLineSplit(
+        CapturedFrame frame,
+        NdlocrLiteDetection detection,
+        InferenceSession rec100Session,
+        IReadOnlyList<string> charset,
+        RunOptions options,
+        CancellationToken cancellationToken)
+    {
+        var boxW = detection.X2 - detection.X1;
+        var boxH = detection.Y2 - detection.Y1;
+        NdlocrLiteRecognitionResult result;
+
+        // Route short lines through optional cascade models when present and DEIMv2 reports char_counts.
+        if (detection.PredictedCharCount > 0f && detection.PredictedCharCount <= 25f && _rec30Session is not null)
+        {
+            result = RunRecognition(_rec30Session, _rec30InputWidth, _rec30InputHeight,
+                frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
+            if (result.RawCharacterCount >= 29)
             {
-                var x1 = Math.Max(0, word.FrameBounds.X + offsetX);
-                var y1 = Math.Max(0, word.FrameBounds.Y + offsetY);
-                var x2 = Math.Max(x1 + 1, Math.Min(frameWidth, word.FrameBounds.Right + offsetX));
-                var y2 = Math.Max(y1 + 1, Math.Min(frameHeight, word.FrameBounds.Bottom + offsetY));
-                words.Add(new OcrWord(word.Text, new ScreenRect(x1, y1, x2 - x1, y2 - y1), word.Confidence));
+                result = RunRecognition(rec100Session, _rec100InputWidth, _rec100InputHeight,
+                    frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
             }
-            if (words.Count > 0)
-                normalized.Add(new OcrLine(words, TextOrientation.Vertical));
+        }
+        else if (detection.PredictedCharCount > 0f && detection.PredictedCharCount <= 45f && _rec50Session is not null)
+        {
+            result = RunRecognition(_rec50Session, _rec50InputWidth, _rec50InputHeight,
+                frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
+            if (result.RawCharacterCount >= 49)
+            {
+                result = RunRecognition(rec100Session, _rec100InputWidth, _rec100InputHeight,
+                    frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
+            }
+        }
+        else
+        {
+            result = RunRecognition(rec100Session, _rec100InputWidth, _rec100InputHeight,
+                frame, detection.X1, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
         }
 
-        return OcrLineOrdering.OrderForReading(normalized);
+        // Upstream src/ocr.py splits very long horizontal lines in half when the 100-char decoder hits its limit.
+        if (result.RawCharacterCount >= NdlocrLitePostprocessor.LongLineSplitCharacterThreshold && boxH < boxW && boxW >= 4)
+        {
+            var midX = detection.X1 + boxW / 2;
+            var left = RunRecognition(rec100Session, _rec100InputWidth, _rec100InputHeight,
+                frame, detection.X1, detection.Y1, midX, detection.Y2, charset, options, cancellationToken);
+            var right = RunRecognition(rec100Session, _rec100InputWidth, _rec100InputHeight,
+                frame, midX, detection.Y1, detection.X2, detection.Y2, charset, options, cancellationToken);
+
+            var combinedText = left.Text + right.Text;
+            var combinedCount = left.RawCharacterCount + right.RawCharacterCount;
+            var combinedConf = combinedCount > 0
+                ? (left.MeanConfidence * left.RawCharacterCount + right.MeanConfidence * right.RawCharacterCount) / combinedCount
+                : result.MeanConfidence;
+            return (combinedText, combinedConf);
+        }
+
+        return (result.Text, result.MeanConfidence);
+    }
+
+    private static NdlocrLiteRecognitionResult RunRecognition(
+        InferenceSession session,
+        int inputWidth,
+        int inputHeight,
+        CapturedFrame frame,
+        int x1,
+        int y1,
+        int x2,
+        int y2,
+        IReadOnlyList<string> charset,
+        RunOptions options,
+        CancellationToken cancellationToken)
+    {
+        var inputTensor = NdlocrLitePreprocessor.CreateRecognitionInput(
+            frame, x1, y1, x2, y2, inputWidth, inputHeight, cancellationToken);
+        var inputName = session.InputNames[0];
+        using var outputs = session.Run([NamedOnnxValue.CreateFromTensor(inputName, inputTensor)], session.OutputNames, options);
+        var logits = outputs[0].AsTensor<float>();
+        return NdlocrLitePostprocessor.DecodeRecognitionOutput(logits, charset);
     }
 
     private void EnsureSessionsLoaded(string modelDirectory)
@@ -137,24 +293,59 @@ public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposabl
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_layoutSession is not null && _recognizerSession is not null)
+            if (_layoutSession is not null
+                && _rec100Session is not null
+                && _charset is not null
+                && string.Equals(_loadedModelDirectory, modelDirectory, StringComparison.OrdinalIgnoreCase))
+            {
                 return;
+            }
+
+            DisposeSessions();
 
             try
             {
-                using var sessionOptions = new SessionOptions();
-                var layoutPath = Path.Combine(modelDirectory, NdlocrLiteModelAssets.RequiredModelFiles[0]);
-                var recPath = Path.Combine(modelDirectory, NdlocrLiteModelAssets.RequiredModelFiles[1]);
+                using var sessionOptions = MeikiOcrInferenceSession.CreateSessionOptions();
+                var layoutPath = Path.Combine(modelDirectory, NdlocrLiteModelAssets.DetectionModelFileName);
+                var rec100Path = Path.Combine(modelDirectory, NdlocrLiteModelAssets.RecognitionModel100FileName);
+                var charsetPath = Path.Combine(modelDirectory, NdlocrLiteModelAssets.CharsetFileName);
 
+                var charset = NdlocrLiteCharset.LoadFromFile(charsetPath);
                 var layout = new InferenceSession(layoutPath, sessionOptions);
+                InferenceSession? rec100 = null;
+                InferenceSession? rec50 = null;
+                InferenceSession? rec30 = null;
                 try
                 {
-                    var rec = new InferenceSession(recPath, sessionOptions);
+                    rec100 = new InferenceSession(rec100Path, sessionOptions);
+
+                    var rec50Path = Path.Combine(modelDirectory, NdlocrLiteModelAssets.RecognitionModel50FileName);
+                    if (File.Exists(rec50Path))
+                        rec50 = new InferenceSession(rec50Path, sessionOptions);
+
+                    var rec30Path = Path.Combine(modelDirectory, NdlocrLiteModelAssets.RecognitionModel30FileName);
+                    if (File.Exists(rec30Path))
+                        rec30 = new InferenceSession(rec30Path, sessionOptions);
+
+                    (_detInputWidth, _detInputHeight) = ReadImageInputSize(layout, defaultWidth: 1024, defaultHeight: 1024);
+                    (_rec100InputWidth, _rec100InputHeight) = ReadImageInputSize(rec100, defaultWidth: 768, defaultHeight: 24);
+                    if (rec50 is not null)
+                        (_rec50InputWidth, _rec50InputHeight) = ReadImageInputSize(rec50, defaultWidth: 384, defaultHeight: 24);
+                    if (rec30 is not null)
+                        (_rec30InputWidth, _rec30InputHeight) = ReadImageInputSize(rec30, defaultWidth: 256, defaultHeight: 24);
+
                     _layoutSession = layout;
-                    _recognizerSession = rec;
+                    _rec100Session = rec100;
+                    _rec50Session = rec50;
+                    _rec30Session = rec30;
+                    _charset = charset;
+                    _loadedModelDirectory = modelDirectory;
                 }
                 catch
                 {
+                    rec30?.Dispose();
+                    rec50?.Dispose();
+                    rec100?.Dispose();
                     layout.Dispose();
                     throw;
                 }
@@ -169,6 +360,31 @@ public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposabl
         }
     }
 
+    private static (int Width, int Height) ReadImageInputSize(InferenceSession session, int defaultWidth, int defaultHeight)
+    {
+        var metadata = session.InputMetadata.FirstOrDefault().Value;
+        if (metadata is null || metadata.Dimensions.Length < 4)
+            return (defaultWidth, defaultHeight);
+
+        var height = metadata.Dimensions[2] > 0 ? metadata.Dimensions[2] : defaultHeight;
+        var width = metadata.Dimensions[3] > 0 ? metadata.Dimensions[3] : defaultWidth;
+        return (width, height);
+    }
+
+    private void DisposeSessions()
+    {
+        _layoutSession?.Dispose();
+        _layoutSession = null;
+        _rec100Session?.Dispose();
+        _rec100Session = null;
+        _rec50Session?.Dispose();
+        _rec50Session = null;
+        _rec30Session?.Dispose();
+        _rec30Session = null;
+        _charset = null;
+        _loadedModelDirectory = null;
+    }
+
     public void Dispose()
     {
         lock (_gate)
@@ -176,10 +392,8 @@ public sealed class NdlocrLiteWordRecognizer : IWindowWordRecognizer, IDisposabl
             if (_disposed)
                 return;
             _disposed = true;
-            _layoutSession?.Dispose();
-            _layoutSession = null;
-            _recognizerSession?.Dispose();
-            _recognizerSession = null;
+            _frameCache.Clear();
+            DisposeSessions();
         }
     }
 }
