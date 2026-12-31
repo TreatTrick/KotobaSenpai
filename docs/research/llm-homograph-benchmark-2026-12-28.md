@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This report investigates and resolves the `phraseGroups: 0` regression observed for `gemini-3.8-flash` (`thinking_level: low`) in the README benchmark table, updates the historical [2026-12-10 benchmark notes](llm-homograph-benchmark-2026-12-10.md), and records full per-segment results across both homograph disambiguation and split-grammar / idiom / proper-name phrase grouping.
+This report investigates and resolves the `phraseGroups: 0` regression observed for `gemini-3.8-flash` (`thinking_level: low`) in the README benchmark table, supersedes the historical 2026-12-10 benchmark baseline, and records full per-segment results across both homograph disambiguation and split-grammar / idiom / proper-name phrase grouping.
 
 ## Test Setup
 
