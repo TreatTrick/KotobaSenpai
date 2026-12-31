@@ -94,14 +94,36 @@ public sealed class CompositionBoundaryTests
 
         Assert.True(typeof(IDisposable).IsAssignableFrom(typeof(AppUpdateHttpClient)));
 
+        var services = BuildPlatformAdapterServices();
+        var descriptor = Assert.Single(services, d => d.ServiceType == typeof(AppUpdateHttpClient));
+        Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);
+    }
+
+    [Fact]
+    public void Ocr_orientation_detection_services_are_registered_as_scoped()
+    {
+        var services = BuildPlatformAdapterServices();
+
+        foreach (var serviceType in new[]
+                 {
+                     typeof(KotobaSenpai.Platform.Windows.Ocr.MeikiOcr.MeikiTextDetector),
+                     typeof(KotobaSenpai.Platform.Windows.Ocr.ITextBoxDetector),
+                     typeof(KotobaSenpai.Platform.Windows.Ocr.IOcrOrientationDetector),
+                 })
+        {
+            var ocrDescriptor = Assert.Single(services, d => d.ServiceType == serviceType);
+            Assert.Equal(ServiceLifetime.Scoped, ocrDescriptor.Lifetime);
+        }
+    }
+
+    private static ServiceCollection BuildPlatformAdapterServices()
+    {
         var registrationType = typeof(KotobaSenpai.App.App).Assembly.GetType(
             "KotobaSenpai.App.Composition.PlatformAdapterRegistration", throwOnError: true)!;
         var addAdapters = registrationType.GetMethod(
             "AddWindowsPlatformAdapters", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
         var services = new ServiceCollection();
         addAdapters.Invoke(null, [services]);
-
-        var descriptor = Assert.Single(services, d => d.ServiceType == typeof(AppUpdateHttpClient));
-        Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);
+        return services;
     }
 }

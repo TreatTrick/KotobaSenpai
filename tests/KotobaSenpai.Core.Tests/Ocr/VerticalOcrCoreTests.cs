@@ -310,6 +310,69 @@ public sealed class VerticalOcrCoreTests
         Assert.True(overlay.ShowCount > firstShows);
     }
 
+    [Fact]
+    public void OcrOrientationDecider_evaluates_horizontal_vertical_mixed_ambiguous_degenerate_and_empty_boxes()
+    {
+        Assert.Throws<ArgumentNullException>(() => OcrOrientationDecider.Evaluate(null!));
+
+        // Empty or degenerate-only boxes fall back to Vertical as a recall net.
+        var emptyDecision = OcrOrientationDecider.Evaluate([]);
+        Assert.Equal(TextOrientation.Vertical, emptyDecision.Orientation);
+        Assert.Equal(0, emptyDecision.HorizontalBoxCount);
+        Assert.Equal(0, emptyDecision.VerticalBoxCount);
+
+        var degenerate = OcrOrientationDecider.Evaluate([default(ScreenRect)]);
+        Assert.Equal(TextOrientation.Vertical, degenerate.Orientation);
+
+        // Horizontal-only (including square boxes: width == height) stays Horizontal.
+        var horizontal = OcrOrientationDecider.Evaluate([
+            new ScreenRect(0, 0, 200, 40),
+            new ScreenRect(0, 50, 40, 40),
+        ]);
+        Assert.Equal(TextOrientation.Horizontal, horizontal.Orientation);
+        Assert.Equal(2, horizontal.HorizontalBoxCount);
+        Assert.Equal(9600, horizontal.HorizontalArea);
+        Assert.Equal(0, horizontal.VerticalBoxCount);
+
+        // Ambiguous boxes (1.0 < height / width <= 1.25) are ignored; if all boxes are ambiguous, recall net picks Vertical.
+        var ambiguousOnly = OcrOrientationDecider.Evaluate([
+            new ScreenRect(0, 0, 100, 125),
+            new ScreenRect(120, 0, 40, 45),
+        ]);
+        Assert.Equal(TextOrientation.Vertical, ambiguousOnly.Orientation);
+        Assert.Equal(0, ambiguousOnly.HorizontalBoxCount);
+        Assert.Equal(0, ambiguousOnly.VerticalBoxCount);
+
+        // Mixed frames tie-break in favor of Horizontal (verticalArea > horizontalArea is required to switch).
+        var equalArea = OcrOrientationDecider.Evaluate([
+            new ScreenRect(0, 0, 200, 50),  // 10,000 horizontal
+            new ScreenRect(250, 0, 50, 200), // 10,000 vertical
+        ]);
+        Assert.Equal(TextOrientation.Horizontal, equalArea.Orientation);
+        Assert.Equal(10_000, equalArea.HorizontalArea);
+        Assert.Equal(10_000, equalArea.VerticalArea);
+
+        // Dominant vertical area switches to Vertical.
+        var verticalDominant = OcrOrientationDecider.Evaluate([
+            new ScreenRect(0, 0, 100, 40),   // 4,000 horizontal
+            new ScreenRect(200, 0, 50, 200), // 10,000 vertical
+        ]);
+        Assert.Equal(TextOrientation.Vertical, verticalDominant.Orientation);
+        Assert.Equal(TextOrientation.Vertical, OcrOrientationDecider.Decide([
+            new ScreenRect(0, 0, 100, 40),
+            new ScreenRect(200, 0, 50, 200),
+        ]));
+
+        // Ambiguous box alongside a horizontal box does not flip the decision to Vertical.
+        var horizontalWithAmbiguous = OcrOrientationDecider.Evaluate([
+            new ScreenRect(0, 0, 100, 40),
+            new ScreenRect(150, 0, 100, 125),
+        ]);
+        Assert.Equal(TextOrientation.Horizontal, horizontalWithAmbiguous.Orientation);
+        Assert.Equal(1, horizontalWithAmbiguous.HorizontalBoxCount);
+        Assert.Equal(0, horizontalWithAmbiguous.VerticalBoxCount);
+    }
+
     private static Token CreateToken(string surface, string reading, int startOffset)
         => new(surface, surface, surface, reading, reading, reading, new PartsOfSpeech("名詞", "*", "*", "*"), "", "", "", startOffset);
 

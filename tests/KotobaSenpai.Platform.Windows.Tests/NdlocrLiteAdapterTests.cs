@@ -16,6 +16,7 @@ using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Platform.Windows;
 using KotobaSenpai.Platform.Windows.Capture;
 using KotobaSenpai.Platform.Windows.Ocr;
+using KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 using KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 
 namespace KotobaSenpai.Platform.Windows.Tests;
@@ -160,6 +161,187 @@ public sealed class NdlocrLiteAdapterTests
 
         router.Dispose();
         await Assert.ThrowsAsync<ObjectDisposedException>(() => router.RecognizeAsync(Guid.NewGuid(), target));
+    }
+
+    [Fact]
+    public void MeikiTextDetector_validates_threshold_and_reports_missing_detection_model()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"kotoba-meiki-det-missing-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new MeikiTextDetector(tempDir, detectionThreshold: -0.1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new MeikiTextDetector(tempDir, detectionThreshold: 1.1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new MeikiTextDetector(tempDir, detectionThreshold: float.NaN));
+
+            var ex = Assert.Throws<WindowsPlatformException>(() => new MeikiTextDetector(tempDir));
+            Assert.Equal(ErrorCodes.OcrModelMissing, ex.ErrorCode);
+            Assert.Contains(MeikiTextDetector.DetectionModelFileName, ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TextBoxOrientationDetector_filters_blank_boxes_and_forwards_raw_boxes_for_reuse()
+    {
+        Assert.Throws<ArgumentNullException>(() => new TextBoxOrientationDetector(null!));
+
+        const int width = 240;
+        const int height = 240;
+        var frame = new CapturedFrame(width, height, new byte[width * height * 4], 1L);
+        var ambiguousBox = new ScreenRect(10, 60, 100, 120); // 1.2x height/width <= 1.25 threshold
+        IReadOnlyList<ScreenRect> rawBoxes =
+        [
+            new ScreenRect(10, 10, 160, 32), // horizontal
+            new ScreenRect(180, 10, 32, 180), // vertical
+            ambiguousBox,
+            default, // degenerate zero-sized box
+        ];
+        var boxDetector = new StubTextBoxDetector(rawBoxes);
+        var scannedBoxes = new List<ScreenRect>();
+        var detector = new TextBoxOrientationDetector(
+            boxDetector,
+            textPresencePredicate: (_, box) =>
+            {
+                scannedBoxes.Add(box);
+                return box.Width > box.Height;
+            });
+
+        Assert.Throws<ArgumentNullException>(() => detector.DetectOrientation(null!));
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => detector.DetectOrientation(frame, cts.Token));
+
+        var probe = detector.DetectOrientation(frame);
+        Assert.Equal(TextOrientation.Horizontal, probe.Orientation);
+        Assert.Equal(rawBoxes, probe.PreDetectedTextBoxes);
+        Assert.DoesNotContain(ambiguousBox, scannedBoxes);
+        Assert.DoesNotContain(default(ScreenRect), scannedBoxes);
+        Assert.Equal(2, scannedBoxes.Count);
+
+        // Blank boxes rejected by the default pixel text-presence filter fall back to Vertical recall net.
+        var defaultDetector = new TextBoxOrientationDetector(boxDetector);
+        var blankProbe = defaultDetector.DetectOrientation(frame);
+        Assert.Equal(TextOrientation.Vertical, blankProbe.Orientation);
+        Assert.Equal(rawBoxes, blankProbe.PreDetectedTextBoxes);
+    }
+
+    [Fact]
+    public async Task RoutingWindowWordRecognizer_decoupled_single_capture_shares_boxes_caches_and_handles_missing_vertical_gracefully()
+    {
+        const int width = 400;
+        const int height = 400;
+        var pixels = new byte[width * height * 4];
+        var capture = new CountingFrameCapture(width, height, pixels);
+        var latestFrame = new LatestRecognizedFrame();
+        var target = new WindowTarget(new nint(10), "Decoupled", new ScreenRect(0, 0, width, height));
+        IReadOnlyList<ScreenRect> preBoxes = [new ScreenRect(20, 20, 200, 40)];
+
+        var horizontal = new StubCapturedRecognizer("横", TextOrientation.Horizontal, latestFrame);
+        var vertical = new StubCapturedRecognizer("縦", TextOrientation.Vertical, latestFrame);
+        var orientationDetector = new StubOrientationDetector(TextOrientation.Horizontal, preBoxes);
+
+        // 1. Horizontal probe forwards PreDetectedTextBoxes with a single capture.
+        using var router = new RoutingWindowWordRecognizer(
+            horizontal,
+            vertical,
+            () => OcrOrientationMode.Auto,
+            ownsChildren: false,
+            capture: capture,
+            latestRecognizedFrame: latestFrame,
+            orientationDetector: orientationDetector);
+
+        var first = await router.RecognizeAsync(Guid.NewGuid(), target);
+        Assert.Equal("横", first.Lines[0].Text);
+        Assert.Equal(1, capture.CaptureCount);
+        Assert.Equal(1, orientationDetector.CallCount);
+        Assert.Equal(1, horizontal.CapturedCallCount);
+        Assert.Equal(0, vertical.CapturedCallCount);
+        Assert.Equal(preBoxes, horizontal.LastPreDetectedBoxes);
+        Assert.NotNull(latestFrame.Current);
+
+        // 2. Identical second frame hits auto cache without re-running detector or recognizer, and updates LatestRecognizedFrame.
+        latestFrame.Clear();
+        var second = await router.RecognizeAsync(Guid.NewGuid(), target);
+        Assert.Equal("横", second.Lines[0].Text);
+        Assert.Equal(1, orientationDetector.CallCount);
+        Assert.Equal(1, horizontal.CapturedCallCount);
+        Assert.NotNull(latestFrame.Current);
+
+        // 3. Vertical probe passes null PreDetectedTextBoxes and bypasses horizontal recognizer.
+        var vPixels = Enumerable.Repeat((byte)255, width * height * 4).ToArray();
+        var vCapture = new CountingFrameCapture(width, height, vPixels);
+        var vOrientation = new StubOrientationDetector(TextOrientation.Vertical, preBoxes);
+        var vHorizontal = new StubCapturedRecognizer("横", TextOrientation.Horizontal);
+        var vVertical = new StubCapturedRecognizer("縦", TextOrientation.Vertical);
+        using var vRouter = new RoutingWindowWordRecognizer(
+            vHorizontal,
+            vVertical,
+            () => OcrOrientationMode.Auto,
+            ownsChildren: false,
+            capture: vCapture,
+            orientationDetector: vOrientation);
+
+        var vResult = await vRouter.RecognizeAsync(Guid.NewGuid(), target);
+        Assert.Equal("縦", vResult.Lines[0].Text);
+        Assert.Equal(1, vVertical.CapturedCallCount);
+        Assert.Equal(0, vHorizontal.CapturedCallCount);
+        Assert.Null(vVertical.LastPreDetectedBoxes);
+
+        // 4. Vertical OcrModelMissing degrades to horizontal with PreDetectedTextBoxes and skips auto cache so next call retries vertical.
+        var fCapture = new CountingFrameCapture(width, height, vPixels);
+        var fOrientation = new StubOrientationDetector(TextOrientation.Vertical, preBoxes);
+        var fHorizontal = new StubCapturedRecognizer("横", TextOrientation.Horizontal);
+        var fVertical = new StubCapturedRecognizer("縦", TextOrientation.Vertical) { ThrowMissingOnFirstCall = true };
+        using var fRouter = new RoutingWindowWordRecognizer(
+            fHorizontal,
+            fVertical,
+            () => OcrOrientationMode.Auto,
+            ownsChildren: false,
+            capture: fCapture,
+            orientationDetector: fOrientation);
+
+        var degraded = await fRouter.RecognizeAsync(Guid.NewGuid(), target);
+        Assert.Equal("横", degraded.Lines[0].Text);
+        Assert.Equal(preBoxes, fHorizontal.LastPreDetectedBoxes);
+        Assert.Equal(1, fVertical.CapturedCallCount);
+
+        var recovered = await fRouter.RecognizeAsync(Guid.NewGuid(), target);
+        Assert.Equal("縦", recovered.Lines[0].Text);
+        Assert.Equal(2, fVertical.CapturedCallCount);
+
+        // 5. ICapturedFrameWordRecognizer.IsAvailable == false bypasses orientation detector cleanly without explicit callback.
+        var unavailableDetector = new StubOrientationDetector(TextOrientation.Vertical, preBoxes);
+        var unavailableHorizontal = new StubCapturedRecognizer("横", TextOrientation.Horizontal);
+        var unavailableVertical = new StubCapturedRecognizer("縦", TextOrientation.Vertical) { IsAvailable = false };
+        using var uRouter = new RoutingWindowWordRecognizer(
+            unavailableHorizontal,
+            unavailableVertical,
+            () => OcrOrientationMode.Auto,
+            ownsChildren: false,
+            capture: capture,
+            orientationDetector: unavailableDetector);
+
+        var uResult = await uRouter.RecognizeAsync(Guid.NewGuid(), target);
+        Assert.Equal("横", uResult.Lines[0].Text);
+        Assert.Equal(0, unavailableDetector.CallCount);
+        Assert.Equal(1, unavailableHorizontal.AsyncCallCount);
+
+        // 6. Dispose with ownsChildren disposes horizontal, vertical, and disposable orientation detector once.
+        var ownedH = new StubCapturedRecognizer("横", TextOrientation.Horizontal);
+        var ownedV = new StubCapturedRecognizer("縦", TextOrientation.Vertical);
+        var ownedD = new StubOrientationDetector(TextOrientation.Horizontal, preBoxes);
+        var ownedRouter = new RoutingWindowWordRecognizer(
+            ownedH, ownedV, () => OcrOrientationMode.Auto, ownsChildren: true, orientationDetector: ownedD);
+        ownedRouter.Dispose();
+        ownedRouter.Dispose();
+        Assert.Equal(1, ownedH.DisposeCount);
+        Assert.Equal(1, ownedV.DisposeCount);
+        Assert.Equal(1, ownedD.DisposeCount);
     }
 
     [Fact]
@@ -547,19 +729,21 @@ public sealed class NdlocrLiteAdapterTests
             var settings = new InMemorySettings();
             var logger = new NoOpLogger();
 
-            // 1. Horizontal frame routes to meikiocr in Auto mode with a single capture.
+            // 1. Horizontal frame routes to meikiocr in Auto mode with a single capture and shared detector.
             const int hWidth = 900;
             const int hHeight = 260;
             var hPixels = RenderHorizontalLinesBitmap(hWidth, hHeight, "人気が高い店だ。", "次の角を曲がる。");
             var hCapture = new CountingFrameCapture(hWidth, hHeight, hPixels);
             var hLatest = new LatestRecognizedFrame();
             var hTarget = new WindowTarget(new nint(101), "HorizontalGame", new ScreenRect(0, 0, hWidth, hHeight));
-            using var hMeiki = new MeikiOcrWordRecognizer(hCapture, logger, settings, hLatest);
+            using var hDetector = new MeikiTextDetector(meikiModelDir, logger: logger);
+            var hOrientation = new TextBoxOrientationDetector(hDetector, logger);
+            using var hMeiki = new MeikiOcrWordRecognizer(hCapture, logger, settings, hLatest, hDetector);
             using var hNdl = new NdlocrLiteWordRecognizer(hCapture, logger, ndlModelDir, hLatest, settings);
             using var hRouter = new RoutingWindowWordRecognizer(
                 hMeiki, hNdl, () => OcrOrientationMode.Auto, ownsChildren: false,
                 isVerticalAvailable: () => hNdl.GetModelStatus().IsAvailable,
-                capture: hCapture, latestRecognizedFrame: hLatest);
+                capture: hCapture, latestRecognizedFrame: hLatest, orientationDetector: hOrientation);
 
             var hResult = await hRouter.RecognizeAsync(Guid.NewGuid(), hTarget);
             Assert.NotEmpty(hResult.Lines);
@@ -573,19 +757,21 @@ public sealed class NdlocrLiteAdapterTests
             Assert.Equal(2, hCapture.CaptureCount);
             Assert.Equal(hResult.Lines.Select(l => l.Text).ToArray(), hSecond.Lines.Select(l => l.Text).ToArray());
 
-            // 2. Vertical frame routes to NDLOCR-Lite in Auto mode with a single capture.
+            // 2. Vertical frame routes to NDLOCR-Lite in Auto mode with a single capture and shared detector.
             const int vWidth = 640;
             const int vHeight = 760;
             var vPixels = RenderVerticalColumnsBitmap(vWidth, vHeight, "日本語の縦書き", "テスト文章です");
             var vCapture = new CountingFrameCapture(vWidth, vHeight, vPixels);
             var vLatest = new LatestRecognizedFrame();
             var vTarget = new WindowTarget(new nint(102), "VerticalNovel", new ScreenRect(0, 0, vWidth, vHeight));
-            using var vMeiki = new MeikiOcrWordRecognizer(vCapture, logger, settings, vLatest);
+            using var vDetector = new MeikiTextDetector(meikiModelDir, logger: logger);
+            var vOrientation = new TextBoxOrientationDetector(vDetector, logger);
+            using var vMeiki = new MeikiOcrWordRecognizer(vCapture, logger, settings, vLatest, vDetector);
             using var vNdl = new NdlocrLiteWordRecognizer(vCapture, logger, ndlModelDir, vLatest, settings);
             using var vRouter = new RoutingWindowWordRecognizer(
                 vMeiki, vNdl, () => OcrOrientationMode.Auto, ownsChildren: false,
                 isVerticalAvailable: () => vNdl.GetModelStatus().IsAvailable,
-                capture: vCapture, latestRecognizedFrame: vLatest);
+                capture: vCapture, latestRecognizedFrame: vLatest, orientationDetector: vOrientation);
 
             var vResult = await vRouter.RecognizeAsync(Guid.NewGuid(), vTarget);
             Assert.Equal(2, vResult.Lines.Count);
@@ -600,16 +786,27 @@ public sealed class NdlocrLiteAdapterTests
             var missingDir = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-auto-missing-{Guid.NewGuid():N}");
             var fCapture = new CountingFrameCapture(vWidth, vHeight, vPixels);
             var fLatest = new LatestRecognizedFrame();
-            using var fMeiki = new MeikiOcrWordRecognizer(fCapture, logger, settings, fLatest);
+            using var fDetector = new MeikiTextDetector(meikiModelDir, logger: logger);
+            var fOrientation = new TextBoxOrientationDetector(fDetector, logger);
+            using var fMeiki = new MeikiOcrWordRecognizer(fCapture, logger, settings, fLatest, fDetector);
             using var fNdl = new NdlocrLiteWordRecognizer(fCapture, logger, missingDir, fLatest, settings);
             using var fRouter = new RoutingWindowWordRecognizer(
                 fMeiki, fNdl, () => OcrOrientationMode.Auto, ownsChildren: false,
                 isVerticalAvailable: () => fNdl.GetModelStatus().IsAvailable,
-                capture: fCapture, latestRecognizedFrame: fLatest);
+                capture: fCapture, latestRecognizedFrame: fLatest, orientationDetector: fOrientation);
 
             var fallbackResult = await fRouter.RecognizeAsync(Guid.NewGuid(), vTarget);
             Assert.All(fallbackResult.Lines, line => Assert.Equal(TextOrientation.Horizontal, line.Orientation));
             Assert.NotNull(fLatest.Current);
+
+            // Guard checks on a real MeikiTextDetector instance (null frame, cancelled token, disposed).
+            var sampleFrame = new CapturedFrame(vWidth, vHeight, vPixels, 1L);
+            Assert.Throws<ArgumentNullException>(() => fDetector.DetectTextBoxes(null!));
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            Assert.Throws<OperationCanceledException>(() => fDetector.DetectTextBoxes(sampleFrame, cts.Token));
+            fDetector.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => fDetector.DetectTextBoxes(sampleFrame));
         }
         finally
         {
@@ -735,6 +932,71 @@ public sealed class NdlocrLiteAdapterTests
         }
 
         public void Dispose() => Disposed = true;
+    }
+
+    private sealed class StubTextBoxDetector(IReadOnlyList<ScreenRect> boxes) : ITextBoxDetector
+    {
+        public IReadOnlyList<ScreenRect> DetectTextBoxes(CapturedFrame frame, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return boxes;
+        }
+    }
+
+    private sealed class StubOrientationDetector(TextOrientation orientation, IReadOnlyList<ScreenRect>? boxes)
+        : IOcrOrientationDetector, IDisposable
+    {
+        public int CallCount { get; private set; }
+        public int DisposeCount { get; private set; }
+
+        public OcrOrientationProbeResult DetectOrientation(CapturedFrame frame, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CallCount++;
+            return new OcrOrientationProbeResult(orientation, boxes);
+        }
+
+        public void Dispose() => DisposeCount++;
+    }
+
+    private sealed class StubCapturedRecognizer(
+        string text,
+        TextOrientation orientation,
+        LatestRecognizedFrame? latestRecognizedFrame = null)
+        : ICapturedFrameWordRecognizer, IDisposable
+    {
+        public bool IsAvailable { get; set; } = true;
+        public bool ThrowMissingOnFirstCall { get; set; }
+        public int AsyncCallCount { get; private set; }
+        public int CapturedCallCount { get; private set; }
+        public int DisposeCount { get; private set; }
+        public IReadOnlyList<ScreenRect>? LastPreDetectedBoxes { get; private set; }
+
+        public Task<WordRecognitionResult> RecognizeAsync(Guid recognitionId, WindowTarget target, CancellationToken cancellationToken = default, ScreenRect? region = null)
+        {
+            AsyncCallCount++;
+            return Task.FromResult(BuildResult(target.Bounds.Width, target.Bounds.Height));
+        }
+
+        public WordRecognitionResult RecognizeCapturedFrame(
+            OcrFrameContext context,
+            IReadOnlyList<ScreenRect>? preDetectedBoxes = null,
+            bool updateFrameCache = true,
+            CancellationToken cancellationToken = default)
+        {
+            CapturedCallCount++;
+            LastPreDetectedBoxes = preDetectedBoxes;
+            if (ThrowMissingOnFirstCall && CapturedCallCount == 1)
+                throw new WindowsPlatformException(ErrorCodes.OcrModelMissing, "missing");
+            latestRecognizedFrame?.Record(
+                context.Target.Handle, context.Crop, context.FrameWidth, context.FrameHeight, context.Frame);
+            return BuildResult(context.FrameWidth, context.FrameHeight);
+        }
+
+        private WordRecognitionResult BuildResult(int width, int height)
+            => new(width, height, [new OcrLine([new OcrWord(text, new ScreenRect(10, 10, 20, 20))], orientation)]);
+
+        public void Dispose() => DisposeCount++;
     }
 
     private sealed class MissingModelStubRecognizer : IWindowWordRecognizer

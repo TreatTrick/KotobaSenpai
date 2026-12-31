@@ -114,6 +114,31 @@ public sealed class MeikiTextPresenceGateTests
         Assert.Equal([1], surviving);
     }
 
+    [Fact]
+    public void Degenerate_and_inverted_boxes_are_rejected_without_throwing()
+    {
+        var buffer = CreateFrame(120, 80, (_, _) => 200);
+        MeikiBox[] boxes =
+        [
+            new MeikiBox(10, 10, 10, 40),  // zero width
+            new MeikiBox(10, 10, 40, 10),  // zero height
+            new MeikiBox(10, 10, 11, 40),  // width < 2
+            new MeikiBox(10, 10, 40, 11),  // height < 2
+            new MeikiBox(40, 10, 10, 40),  // inverted X
+            new MeikiBox(10, 40, 40, 10),  // inverted Y
+            new MeikiBox(40, 40, 10, 10),  // inverted X and Y
+        ];
+
+        foreach (var box in boxes)
+            Assert.False(MeikiTextPresenceGate.HasTextPresence(buffer, 120, 80, box));
+
+        var indices = Enumerable.Range(0, boxes.Length).ToArray();
+        var surviving = MeikiTextPresenceGate.FilterBoxes(buffer, 120, 80, boxes, indices, out var rejected);
+
+        Assert.Empty(surviving);
+        Assert.Equal(boxes.Length, rejected);
+    }
+
     private static byte[] CreateFrame(int width, int height, Func<int, int, byte> lumaAt)
     {
         var pixels = new byte[width * height * 4];

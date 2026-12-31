@@ -24,7 +24,7 @@ namespace KotobaSenpai.Platform.Windows.Ocr;
 /// Recognized frames are published to the optional <see cref="LatestRecognizedFrame"/> so auto-recognition can adopt the
 /// settled frame as its next pixel-difference baseline.
 /// </summary>
-public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
+public sealed class MeikiOcrWordRecognizer : ICapturedFrameWordRecognizer, IDisposable
 {
     public const string EngineId = "meikiocr";
 
@@ -34,14 +34,23 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
     private readonly LatestRecognizedFrame? _latestRecognizedFrame;
     private readonly OcrFrameCache _frameCache = new();
 
-    public MeikiOcrWordRecognizer(IWindowFrameCapture capture, ILogger logger, ISettingsService settings,
-        LatestRecognizedFrame? latestRecognizedFrame = null)
+    public MeikiOcrWordRecognizer(
+        IWindowFrameCapture capture,
+        ILogger logger,
+        ISettingsService settings,
+        LatestRecognizedFrame? latestRecognizedFrame = null,
+        MeikiTextDetector? sharedDetector = null)
     {
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _latestRecognizedFrame = latestRecognizedFrame;
-        _engine = new MeikiOcrEngine(ResolveModelDirectory(), logger: logger);
+        var modelDirectory = ResolveModelDirectory();
+        _engine = sharedDetector is null
+            ? new MeikiOcrEngine(modelDirectory, logger: logger)
+            : new MeikiOcrEngine(modelDirectory, sharedDetector, logger: logger);
     }
+
+    public bool IsAvailable => true;
 
     public void Dispose()
     {
@@ -62,47 +71,15 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
         // The capture layer reads only the resolved client-relative region from the selected window.
         // A degenerate region falls back to the full client area; OCR boxes retain full-client coordinates.
         var crop = CropRegion.Resolve(region, frameWidth, frameHeight);
-        var offsetX = crop?.X ?? 0;
-        var offsetY = crop?.Y ?? 0;
 
         // StableWindowWordRecognizer polls a static frame several times while confirming it; a matching frame (identical or
         // micro-jitter only) reuses the previous inference result instead of paying another full CPU ONNX pass.
-        IReadOnlyList<MeikiLine> lines;
         try
         {
             var frame = await _capture.CaptureAsync(target, cancellationToken, crop).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-
-            if (_frameCache.TryGet(target.Handle, crop, frame, out var cachedLines, engineId: EngineId))
-            {
-                lines = cachedLines;
-            }
-            else
-            {
-                try
-                {
-                    lines = _engine.RunOcr(frame.Bgra32, frame.Width, frame.Height, cancellationToken: cancellationToken);
-                }
-                catch (OperationCanceledException) { throw; }
-                catch (WindowsPlatformException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    throw new WindowsPlatformException(
-                        ErrorCodes.OcrInferenceFailed,
-                        "meikiocr inference failed.",
-                        ex);
-                }
-
-                if (DiagnosticRecordingSettings.IsEnabled(_settings))
-                    DumpDiagnostics(recognitionId, frame, lines, target);
-                _frameCache.Remember(target.Handle, crop, frame, lines, engineId: EngineId);
-            }
-
-            // Both paths recognized this exact frame, so auto-recognition may treat it as the settled baseline.
-            _latestRecognizedFrame?.Record(target.Handle, crop, frameWidth, frameHeight, frame);
+            var context = new OcrFrameContext(recognitionId, target, frame, crop, frameWidth, frameHeight);
+            return RecognizeCapturedFrame(context, preDetectedBoxes: null, updateFrameCache: true, cancellationToken);
         }
         catch
         {
@@ -111,54 +88,58 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
             _latestRecognizedFrame?.Clear();
             throw;
         }
+    }
+
+    public WordRecognitionResult RecognizeCapturedFrame(
+        OcrFrameContext context,
+        IReadOnlyList<ScreenRect>? preDetectedBoxes = null,
+        bool updateFrameCache = true,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        IReadOnlyList<MeikiLine> lines;
+        if (updateFrameCache && _frameCache.TryGet(context.Target.Handle, context.Crop, context.Frame, out var cachedLines, engineId: EngineId))
+        {
+            lines = cachedLines;
+        }
+        else
+        {
+            try
+            {
+                lines = _engine.RunOcr(
+                    context.Frame.Bgra32,
+                    context.Frame.Width,
+                    context.Frame.Height,
+                    cancellationToken: cancellationToken,
+                    preDetectedBoxes: preDetectedBoxes);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (WindowsPlatformException) { throw; }
+            catch (Exception ex)
+            {
+                throw new WindowsPlatformException(
+                    ErrorCodes.OcrInferenceFailed,
+                    "meikiocr inference failed.",
+                    ex);
+            }
+
+            if (DiagnosticRecordingSettings.IsEnabled(_settings))
+                DumpDiagnostics(context.RecognitionId, context.Frame, lines, context.Target);
+            if (updateFrameCache)
+                _frameCache.Remember(context.Target.Handle, context.Crop, context.Frame, lines, engineId: EngineId);
+        }
+
+        // Both paths recognized this exact frame, so auto-recognition may treat it as the settled baseline.
+        _latestRecognizedFrame?.Record(context.Target.Handle, context.Crop, context.FrameWidth, context.FrameHeight, context.Frame);
 
         // Preserve line structure: one OcrLine per line, so the tokenizer service can re-assemble words line by line.
         // Boxes from a region OCR are offset back to full-frame coordinates by the crop origin.
-        return new WordRecognitionResult(frameWidth, frameHeight, ToOcrLines(lines, frameWidth, frameHeight, offsetX, offsetY));
-    }
-
-    /// <summary>
-    /// Runs a single-pass meikiocr auto-probe against an already-captured frame. Returns <c>(true, null)</c> without
-    /// modifying <see cref="LatestRecognizedFrame"/> when vertical OCR should handle the frame instead.
-    /// </summary>
-    internal (bool ShouldUseVertical, WordRecognitionResult? Result) TryAutoRecognizeCapturedFrame(
-        Guid recognitionId,
-        WindowTarget target,
-        CapturedFrame frame,
-        ScreenRect? crop,
-        int frameWidth,
-        int frameHeight,
-        int offsetX,
-        int offsetY,
-        bool allowVerticalRedirect,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        MeikiOcrEngine.MeikiAutoProbeResult probe;
-        try
-        {
-            probe = _engine.RunOcrWithAutoProbe(
-                frame.Bgra32, frame.Width, frame.Height, allowVerticalRedirect, cancellationToken: cancellationToken);
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (WindowsPlatformException) { throw; }
-        catch (Exception ex)
-        {
-            throw new WindowsPlatformException(
-                ErrorCodes.OcrInferenceFailed,
-                "meikiocr inference failed.",
-                ex);
-        }
-
-        if (probe.ShouldUseVertical)
-            return (true, null);
-
-        if (DiagnosticRecordingSettings.IsEnabled(_settings))
-            DumpDiagnostics(recognitionId, frame, probe.Lines, target);
-
-        _latestRecognizedFrame?.Record(target.Handle, crop, frameWidth, frameHeight, frame);
-        return (false, new WordRecognitionResult(frameWidth, frameHeight, ToOcrLines(probe.Lines, frameWidth, frameHeight, offsetX, offsetY)));
+        return new WordRecognitionResult(
+            context.FrameWidth,
+            context.FrameHeight,
+            ToOcrLines(lines, context.FrameWidth, context.FrameHeight, context.OffsetX, context.OffsetY));
     }
 
     private static OcrLine[] ToOcrLines(
@@ -290,7 +271,7 @@ public sealed class MeikiOcrWordRecognizer : IWindowWordRecognizer, IDisposable
         return new ScreenRect(x1, y1, x2 - x1, y2 - y1);
     }
 
-    private static string ResolveModelDirectory()
+    internal static string ResolveModelDirectory()
     {
         var overrideDir = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
         if (!string.IsNullOrWhiteSpace(overrideDir))

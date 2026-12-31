@@ -62,4 +62,38 @@ public sealed class InfrastructurePlacementTests
         Assert.True(result.IsSuccessful,
             $"Dictionary infrastructure must be independent of presentation: {string.Join(", ", result.FailingTypeNames ?? [])}");
     }
+
+    [Fact]
+    public void Ocr_orientation_routing_and_engines_remain_decoupled()
+    {
+        var platformAssembly = typeof(KotobaSenpai.Platform.Windows.Ocr.RoutingWindowWordRecognizer).Assembly;
+
+        var routerAndDetector = Types.InAssembly(platformAssembly)
+            .That().HaveName(nameof(KotobaSenpai.Platform.Windows.Ocr.RoutingWindowWordRecognizer))
+            .Or().HaveName(nameof(KotobaSenpai.Platform.Windows.Ocr.TextBoxOrientationDetector))
+            .ShouldNot().HaveDependencyOnAny(
+                "KotobaSenpai.Platform.Windows.Ocr.MeikiOcrWordRecognizer",
+                "KotobaSenpai.Platform.Windows.Ocr.MeikiOcr",
+                "KotobaSenpai.Platform.Windows.Ocr.NdlocrLite")
+            .GetResult();
+
+        Assert.True(routerAndDetector.IsSuccessful,
+            $"Orientation detection and routing must not depend on concrete OCR engines: {string.Join(", ", routerAndDetector.FailingTypeNames ?? [])}");
+
+        var engines = Types.InAssembly(platformAssembly)
+            .That().HaveName(nameof(KotobaSenpai.Platform.Windows.Ocr.MeikiOcr.MeikiOcrEngine))
+            .Or().HaveName(nameof(KotobaSenpai.Platform.Windows.Ocr.MeikiOcr.MeikiTextDetector))
+            .Or().HaveName(nameof(KotobaSenpai.Platform.Windows.Ocr.MeikiOcrWordRecognizer))
+            .Or().HaveName(nameof(KotobaSenpai.Platform.Windows.Ocr.NdlocrLite.NdlocrLiteWordRecognizer))
+            .ShouldNot().HaveDependencyOnAny(
+                "KotobaSenpai.Core.Ocr.OcrOrientationMode",
+                "KotobaSenpai.Core.Ocr.OcrOrientationDecider",
+                "KotobaSenpai.Platform.Windows.Ocr.IOcrOrientationDetector",
+                "KotobaSenpai.Platform.Windows.Ocr.TextBoxOrientationDetector",
+                "KotobaSenpai.Platform.Windows.Ocr.RoutingWindowWordRecognizer")
+            .GetResult();
+
+        Assert.True(engines.IsSuccessful,
+            $"OCR engines must not depend on orientation routing policy or orchestrators: {string.Join(", ", engines.FailingTypeNames ?? [])}");
+    }
 }

@@ -3,15 +3,14 @@ using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Platform.Windows.Capture;
-using KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 
 namespace KotobaSenpai.Platform.Windows.Ocr;
 
 /// <summary>
-/// Routes OCR requests between horizontal (meikiocr) and vertical (NDLOCR-Lite) recognizers according to the active
-/// <see cref="OcrOrientationMode"/>. In <see cref="OcrOrientationMode.Auto"/> mode, horizontal frames stay on meikiocr
-/// with zero extra detection overhead, vertical frames route to NDLOCR-Lite when installed, and missing vertical models
-/// gracefully stay on meikiocr without throwing <see cref="ErrorCodes.OcrModelMissing"/>.
+/// Engine-agnostic orchestrator routing OCR requests between horizontal and vertical recognizers according to the active
+/// <see cref="OcrOrientationMode"/>. In <see cref="OcrOrientationMode.Auto"/> mode, delegates orientation detection to
+/// an optional <see cref="IOcrOrientationDetector"/>, shares a single captured frame and reusable text boxes via
+/// <see cref="ICapturedFrameWordRecognizer"/>, and gracefully degrades to horizontal when vertical is unavailable.
 /// </summary>
 public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDisposable
 {
@@ -24,6 +23,7 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
     private readonly Func<bool>? _isVerticalAvailable;
     private readonly IWindowFrameCapture? _capture;
     private readonly LatestRecognizedFrame? _latestRecognizedFrame;
+    private readonly IOcrOrientationDetector? _orientationDetector;
     private readonly OcrFrameCache<OcrLine> _autoFrameCache = new();
     private int _disposed;
 
@@ -34,7 +34,8 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
         bool ownsChildren = false,
         Func<bool>? isVerticalAvailable = null,
         IWindowFrameCapture? capture = null,
-        LatestRecognizedFrame? latestRecognizedFrame = null)
+        LatestRecognizedFrame? latestRecognizedFrame = null,
+        IOcrOrientationDetector? orientationDetector = null)
     {
         _horizontal = horizontal ?? throw new ArgumentNullException(nameof(horizontal));
         _vertical = vertical;
@@ -43,6 +44,7 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
         _isVerticalAvailable = isVerticalAvailable;
         _capture = capture;
         _latestRecognizedFrame = latestRecognizedFrame;
+        _orientationDetector = orientationDetector;
     }
 
     public Task<WordRecognitionResult> RecognizeAsync(
@@ -74,15 +76,24 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
         if (!verticalAvailable)
             return await _horizontal.RecognizeAsync(recognitionId, target, cancellationToken, region).ConfigureAwait(false);
 
-        if (_horizontal is MeikiOcrWordRecognizer meiki
-            && _vertical is NdlocrLiteWordRecognizer ndlocr
-            && _capture is not null)
+        if (_orientationDetector is not null
+            && _capture is not null
+            && _horizontal is ICapturedFrameWordRecognizer horizontalFrame
+            && _vertical is ICapturedFrameWordRecognizer verticalFrame)
         {
             return await RecognizeAutoSingleCaptureAsync(
-                meiki, ndlocr, _capture, recognitionId, target, region, cancellationToken).ConfigureAwait(false);
+                horizontalFrame,
+                verticalFrame,
+                _orientationDetector,
+                _capture,
+                recognitionId,
+                target,
+                region,
+                cancellationToken).ConfigureAwait(false);
         }
 
-        // Generic fallback for custom/test recognizers: try horizontal first, then vertical only when no lines were found.
+        // Generic fallback when no orientation detector or captured-frame capability is supplied:
+        // try horizontal first, then vertical only when no lines were found.
         var horizontalResult = await _horizontal.RecognizeAsync(recognitionId, target, cancellationToken, region)
             .ConfigureAwait(false);
         if (horizontalResult.Lines.Count > 0)
@@ -100,8 +111,9 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
     }
 
     private async Task<WordRecognitionResult> RecognizeAutoSingleCaptureAsync(
-        MeikiOcrWordRecognizer meiki,
-        NdlocrLiteWordRecognizer ndlocr,
+        ICapturedFrameWordRecognizer horizontal,
+        ICapturedFrameWordRecognizer vertical,
+        IOcrOrientationDetector orientationDetector,
         IWindowFrameCapture capture,
         Guid recognitionId,
         WindowTarget target,
@@ -110,8 +122,6 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
     {
         int frameWidth = target.Bounds.Width, frameHeight = target.Bounds.Height;
         var crop = CropRegion.Resolve(region, frameWidth, frameHeight);
-        var offsetX = crop?.X ?? 0;
-        var offsetY = crop?.Y ?? 0;
 
         try
         {
@@ -124,30 +134,27 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
                 return new WordRecognitionResult(frameWidth, frameHeight, cachedLines);
             }
 
-            var probe = meiki.TryAutoRecognizeCapturedFrame(
-                recognitionId, target, frame, crop, frameWidth, frameHeight, offsetX, offsetY,
-                allowVerticalRedirect: true, cancellationToken);
+            var probe = orientationDetector.DetectOrientation(frame, cancellationToken);
+            var context = new OcrFrameContext(recognitionId, target, frame, crop, frameWidth, frameHeight);
 
             WordRecognitionResult result;
             var shouldCache = true;
-            if (!probe.ShouldUseVertical && probe.Result is not null)
+            if (probe.Orientation == TextOrientation.Horizontal)
             {
-                result = probe.Result;
+                result = horizontal.RecognizeCapturedFrame(
+                    context, probe.PreDetectedTextBoxes, updateFrameCache: false, cancellationToken);
             }
             else
             {
                 try
                 {
-                    result = ndlocr.RecognizeCapturedFrame(
-                        recognitionId, target, frame, crop, frameWidth, frameHeight, offsetX, offsetY,
-                        updateFrameCache: false, cancellationToken);
+                    result = vertical.RecognizeCapturedFrame(
+                        context, preDetectedBoxes: null, updateFrameCache: false, cancellationToken);
                 }
                 catch (WindowsPlatformException ex) when (ex.ErrorCode == ErrorCodes.OcrModelMissing)
                 {
-                    var fallback = meiki.TryAutoRecognizeCapturedFrame(
-                        recognitionId, target, frame, crop, frameWidth, frameHeight, offsetX, offsetY,
-                        allowVerticalRedirect: false, cancellationToken);
-                    result = fallback.Result ?? new WordRecognitionResult(frameWidth, frameHeight, []);
+                    result = horizontal.RecognizeCapturedFrame(
+                        context, probe.PreDetectedTextBoxes, updateFrameCache: false, cancellationToken);
                     // Do not cache the degraded fallback so newly installed vertical models take effect immediately.
                     shouldCache = false;
                 }
@@ -170,7 +177,7 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
             return false;
         if (_isVerticalAvailable is not null)
             return _isVerticalAvailable();
-        return _vertical is not NdlocrLiteWordRecognizer ndlocr || ndlocr.GetModelStatus().IsAvailable;
+        return _vertical is not ICapturedFrameWordRecognizer captured || captured.IsAvailable;
     }
 
     public void Dispose()
@@ -182,6 +189,7 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
         {
             (_horizontal as IDisposable)?.Dispose();
             (_vertical as IDisposable)?.Dispose();
+            (_orientationDetector as IDisposable)?.Dispose();
         }
     }
 }

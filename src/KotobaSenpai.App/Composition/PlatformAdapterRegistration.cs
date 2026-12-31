@@ -31,6 +31,7 @@ using KotobaSenpai.Platform.Windows.Japanese;
 using KotobaSenpai.Platform.Windows.Llm;
 using KotobaSenpai.Platform.Windows.Logging;
 using KotobaSenpai.Platform.Windows.Ocr;
+using KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 using KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 using KotobaSenpai.Platform.Windows.Overlay;
 using KotobaSenpai.Platform.Windows.Settings;
@@ -52,11 +53,20 @@ internal static class PlatformAdapterRegistration
         // One carrier per window scope: the recognizer publishes the frame it recognized and the poller adopts it as the
         // next pixel-difference baseline, so a settled dialogue is not recognized twice.
         services.AddScoped<LatestRecognizedFrame>();
+        // One shared text detector per window scope lets Auto orientation probing and horizontal meikiocr reuse one pass.
+        services.AddScoped<MeikiTextDetector>(sp => new MeikiTextDetector(
+            modelDirectory: null,
+            logger: sp.GetRequiredService<ILogger>()));
+        services.AddScoped<ITextBoxDetector>(sp => sp.GetRequiredService<MeikiTextDetector>());
+        services.AddScoped<IOcrOrientationDetector>(sp => new TextBoxOrientationDetector(
+            sp.GetRequiredService<ITextBoxDetector>(),
+            sp.GetRequiredService<ILogger>()));
         services.AddScoped<MeikiOcrWordRecognizer>(sp => new MeikiOcrWordRecognizer(
             sp.GetRequiredService<IWindowFrameCapture>(),
             sp.GetRequiredService<ILogger>(),
             sp.GetRequiredService<ISettingsService>(),
-            sp.GetRequiredService<LatestRecognizedFrame>()));
+            sp.GetRequiredService<LatestRecognizedFrame>(),
+            sp.GetRequiredService<MeikiTextDetector>()));
         services.AddSingleton<NdlocrLiteModelAvailability>();
         services.AddSingleton<NdlocrLiteHttpClientHandle>();
         services.AddSingleton<INdlocrLiteModelInstaller>(sp => new NdlocrLiteModelInstaller(
@@ -81,7 +91,8 @@ internal static class PlatformAdapterRegistration
                 ownsChildren: false,
                 isVerticalAvailable: () => availability.IsAvailable,
                 capture: sp.GetRequiredService<IWindowFrameCapture>(),
-                latestRecognizedFrame: sp.GetRequiredService<LatestRecognizedFrame>());
+                latestRecognizedFrame: sp.GetRequiredService<LatestRecognizedFrame>(),
+                orientationDetector: sp.GetRequiredService<IOcrOrientationDetector>());
             return new StableWindowWordRecognizer(router, logger: sp.GetRequiredService<ILogger>());
         });
         services.AddScoped<ITargetWindowTracker, WinEventTargetWindowTracker>();
