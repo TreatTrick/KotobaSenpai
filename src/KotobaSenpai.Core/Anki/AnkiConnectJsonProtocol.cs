@@ -88,6 +88,10 @@ public static class AnkiConnectJsonProtocol
             {
                 if (item is JsonValue val && val.TryGetValue<string>(out var text))
                     items.Add(text);
+                else
+                    return AnkiConnectResult<IReadOnlyList<string>>.Failure(
+                        AnkiErrorCode.ApiError,
+                        "AnkiConnect returned an invalid list response.");
             }
             return AnkiConnectResult<IReadOnlyList<string>>.Success(items);
         });

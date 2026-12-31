@@ -139,6 +139,7 @@ public sealed partial class PhrasePopup : Window
     public void HidePopup()
     {
         _hoverTracker.Reset();
+        ResetAnkiStatus();
         ResetTranslation();
         if (IsVisible)
             Hide();
@@ -389,6 +390,7 @@ public sealed partial class PhrasePopup : Window
     private void ShowAndPosition(ScreenRect anchor)
     {
         _anchor = anchor;
+        ResetAnkiStatus();
         ResetTranslation();
         _hoverTracker.Reset();
         PopupScrollViewer.ScrollToTop();
@@ -415,7 +417,6 @@ public sealed partial class PhrasePopup : Window
 
     private void ResetTranslation()
     {
-        ResetAnkiStatus();
         _translationVersion++;
         TranslationButton.Opacity = 1;
         TranslationButton.IsChecked = false;

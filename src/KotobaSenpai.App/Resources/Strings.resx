@@ -826,7 +826,7 @@ Meet your next word.</value>
   <data name="Speech_Voice_Male3" xml:space="preserve"><value>Male 3</value></data>
   <data name="Anki_SectionTitle" xml:space="preserve"><value>AnkiConnect</value></data>
   <data name="Anki_EnabledTitle" xml:space="preserve"><value>Enable AnkiConnect export</value></data>
-  <data name="Anki_EnabledDescription" xml:space="preserve"><value>Show the Add to Anki button in the word lookup popup.</value></data>
+  <data name="Anki_EnabledDescription" xml:space="preserve"><value>Enable the Add to Anki button in the word lookup popup.</value></data>
   <data name="Anki_EndpointTitle" xml:space="preserve"><value>AnkiConnect URL</value></data>
   <data name="Anki_EndpointDescription" xml:space="preserve"><value>Default is http://127.0.0.1:8765 for local Anki Desktop.</value></data>
   <data name="Anki_ApiKeyTitle" xml:space="preserve"><value>API Key (optional)</value></data>

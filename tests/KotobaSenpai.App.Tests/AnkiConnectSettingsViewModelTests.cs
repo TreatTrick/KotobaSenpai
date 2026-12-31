@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Resources;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Threading;
 
 namespace KotobaSenpai.App.Tests;
 
@@ -85,6 +87,8 @@ public sealed class AnkiConnectSettingsViewModelTests
         var prefs = new AnkiConnectPreferences(settings);
         var firstCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstGate = new TaskCompletionSource<AnkiConnectResult<IReadOnlyList<string>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var brokenCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var callCount = 0;
 
         var client = new StubAnkiClient
@@ -100,28 +104,303 @@ public sealed class AnkiConnectSettingsViewModelTests
                     return await firstGate.Task;
                 }
                 if (model == "Broken")
+                {
+                    brokenCompleted.TrySetResult();
                     return AnkiConnectResult<IReadOnlyList<string>>.Failure(AnkiErrorCode.ApiError, "boom");
+                }
+                secondCompleted.TrySetResult();
                 return AnkiConnectResult<IReadOnlyList<string>>.Success(["Expr", "Meaning"]);
             },
         };
 
+        var ui = new QueuedUiThread();
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         await vm.TestConnectionCommand.ExecuteAsync(null);
+        ui.Flush();
         Assert.Equal(["Front", "Back"], vm.ModelFields);
 
         // Start a slow fetch for Kaishi, then immediately switch back to Basic.
         vm.ModelName = "Kaishi";
         vm.ModelName = "Basic";
         await firstCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await secondCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // Complete the cancelled Kaishi call with stale data before flushing UI callbacks.
         firstGate.TrySetResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["StaleField"]));
-        await Task.Delay(50);
+        ui.Flush();
         Assert.Equal(["Expr", "Meaning"], vm.ModelFields);
 
         // Switching to a model whose field fetch fails clears ModelFields.
         vm.ModelName = "Broken";
-        await Task.Delay(50);
+        await brokenCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        ui.Flush();
+        Assert.Empty(vm.ModelFields);
+    }
+
+    [Fact]
+    public async Task Queued_ui_thread_applies_TestConnectionAsync_success_and_LoadModelFieldsAsync_after_finally()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var modelLoaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new StubAnkiClient
+        {
+            ModelNames = ["Basic", "Kaishi"],
+            FieldsHandler = (model, _) =>
+            {
+                if (model == "Kaishi")
+                    modelLoaded.TrySetResult();
+                return Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(
+                    model == "Kaishi" ? ["Expression", "Reading"] : ["Front", "Back"]));
+            },
+        };
+        var ui = new QueuedUiThread();
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+
+        // TestConnectionAsync finishes its finally block before queued WPF BeginInvoke callbacks execute.
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.IsConnected);
+        Assert.Empty(vm.Decks);
+
+        ui.Flush();
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.CanTestConnection);
+        Assert.True(vm.IsConnected);
+        Assert.Equal(["Default", "Mining"], vm.Decks);
+        Assert.Equal(["Basic", "Kaishi"], vm.Models);
+        Assert.Equal(["Front", "Back"], vm.ModelFields);
+        Assert.Equal("Front", vm.WordField);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Status_Connected, 6), vm.ConnectionStatus);
+
+        // LoadModelFieldsAsync also finishes its finally block before queued callbacks execute.
+        vm.WordField = string.Empty;
+        vm.ModelName = "Kaishi";
+        await modelLoaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        ui.Flush();
+        Assert.Equal(["Expression", "Reading"], vm.ModelFields);
+        Assert.Equal("Expression", vm.WordField);
+    }
+
+    [Theory]
+    [InlineData("version-fail", ResourceKeys.Anki_Status_InvalidApiKey)]
+    [InlineData("version-old", ResourceKeys.Anki_Status_AddOnMissing)]
+    [InlineData("decks-fail", ResourceKeys.Anki_Status_ConnectionFailed)]
+    [InlineData("models-fail", ResourceKeys.Anki_Status_AddOnMissing)]
+    [InlineData("version-throw", ResourceKeys.Anki_Status_ConnectionFailed)]
+    public async Task Queued_ui_thread_applies_early_TestConnectionAsync_failures_after_finally(string scenario, string expectedKey)
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var client = new StubAnkiClient();
+        switch (scenario)
+        {
+            case "version-fail":
+                client.VersionResult = AnkiConnectResult<int>.Failure(AnkiErrorCode.InvalidApiKey, "bad key");
+                break;
+            case "version-old":
+                client.VersionResult = AnkiConnectResult<int>.Success(5);
+                break;
+            case "decks-fail":
+                client.DecksResult = AnkiConnectResult<IReadOnlyList<string>>.Failure(AnkiErrorCode.Timeout, "timeout");
+                break;
+            case "models-fail":
+                client.ModelsResult = AnkiConnectResult<IReadOnlyList<string>>.Failure(AnkiErrorCode.AddOnMissing, "missing");
+                break;
+            case "version-throw":
+                client.VersionHandler = _ => throw new InvalidOperationException("unexpected socket error");
+                break;
+        }
+        var ui = new QueuedUiThread();
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        Assert.True(vm.IsBusy);
+
+        ui.Flush();
+        Assert.False(vm.IsBusy);
+        Assert.False(vm.IsConnected);
+        Assert.Empty(vm.ModelFields);
+        Assert.Equal(localizer.Get(expectedKey), vm.ConnectionStatus);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_clears_fields_on_field_fetch_failure_and_validates_endpoint_and_reentrancy()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var gate = new TaskCompletionSource<AnkiConnectResult<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var versionCalls = 0;
+        var client = new StubAnkiClient
+        {
+            VersionHandler = _ =>
+            {
+                Interlocked.Increment(ref versionCalls);
+                return gate.Task;
+            },
+            FieldsHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Failure(AnkiErrorCode.ApiError, "no fields")),
+        };
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+
+        // Invalid endpoint rejects immediately without hitting the client.
+        vm.EndpointUrl = "ftp://127.0.0.1:8765";
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        Assert.False(vm.IsConnected);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Error_InvalidEndpoint), vm.ConnectionStatus);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Hint_Endpoint), vm.ConnectionHint);
+        Assert.Equal(0, versionCalls);
+
+        // Busy re-entrancy guard ignores a second concurrent call.
+        vm.EndpointUrl = AnkiConnectConfiguration.DefaultEndpointUrl;
+        var first = vm.TestConnectionCommand.ExecuteAsync(null);
+        Assert.True(vm.IsBusy);
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        Assert.Equal(1, versionCalls);
+
+        gate.SetResult(AnkiConnectResult<int>.Success(6));
+        await first;
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.IsConnected);
+        Assert.Empty(vm.ModelFields);
+    }
+
+    [Fact]
+    public async Task Auto_populating_WordField_notifies_all_six_field_bindings_and_preserves_siblings()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            ReadingField = "MyReading",
+            PitchField = "MyPitch",
+            SentenceField = "MySentence",
+            MeaningField = "MyMeaning",
+            ScreenshotField = "MyImage",
+        });
+        var changedProps = new HashSet<string>(StringComparer.Ordinal);
+        var modelLoaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new StubAnkiClient
+        {
+            ModelNames = ["Basic", "Kaishi"],
+            FieldsHandler = (model, _) =>
+            {
+                if (model == "Kaishi")
+                    modelLoaded.TrySetResult();
+                return Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(
+                    model == "Kaishi" ? ["Expr", "Read"] : ["Front", "Back"]));
+            },
+        };
+        var ui = new QueuedUiThread();
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not null)
+                changedProps.Add(e.PropertyName);
+        };
+
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        ui.Flush();
+        Assert.Equal("Front", vm.WordField);
+        Assert.Equal("MyReading", vm.ReadingField);
+        Assert.Equal("MyPitch", vm.PitchField);
+        Assert.Equal("MySentence", vm.SentenceField);
+        Assert.Equal("MyMeaning", vm.MeaningField);
+        Assert.Equal("MyImage", vm.ScreenshotField);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.WordField), changedProps);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.ReadingField), changedProps);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.PitchField), changedProps);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.SentenceField), changedProps);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.MeaningField), changedProps);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.ScreenshotField), changedProps);
+
+        changedProps.Clear();
+        vm.WordField = string.Empty;
+        vm.ModelName = "Kaishi";
+        await modelLoaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        ui.Flush();
+        Assert.Equal("Expr", vm.WordField);
+        Assert.Equal("MyReading", vm.ReadingField);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.ReadingField), changedProps);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.PitchField), changedProps);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.SentenceField), changedProps);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.MeaningField), changedProps);
+        Assert.Contains(nameof(AnkiConnectSettingsViewModel.ScreenshotField), changedProps);
+    }
+
+    [Fact]
+    public async Task Editing_EndpointUrl_or_ApiKey_resets_connection_cancels_in_flight_and_drops_stale_callbacks()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var ui = new QueuedUiThread();
+        var client = new StubAnkiClient();
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        ui.Flush();
+        Assert.True(vm.IsConnected);
+        Assert.NotEmpty(vm.ModelFields);
+
+        vm.EndpointUrl = "http://127.0.0.1:9999";
+        Assert.False(vm.IsConnected);
+        Assert.Empty(vm.ModelFields);
+        Assert.Empty(vm.ConnectionStatus);
+        Assert.Empty(vm.ConnectionHint);
+
+        // Start a test, edit ApiKey before flushing queued callbacks; stale callbacks must be dropped.
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        Assert.True(vm.IsBusy);
+        vm.ApiKey = "new-key";
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.CanTestConnection);
+        Assert.False(vm.IsConnected);
+        ui.Flush();
+        Assert.False(vm.IsConnected);
+        Assert.Empty(vm.ModelFields);
+        Assert.Empty(vm.ConnectionStatus);
+    }
+
+    [Fact]
+    public void SaveCurrent_surfaces_CryptographicException_and_UnauthorizedAccessException()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, new StubAnkiClient(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+
+        settings.WriteException = new CryptographicException("DPAPI unavailable");
+        vm.ApiKey = "secret";
+        Assert.Equal(string.Empty, vm.ApiKey);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Error_SaveFailed), vm.SaveError);
+
+        settings.WriteException = new UnauthorizedAccessException("denied");
+        vm.Enabled = true;
+        Assert.False(vm.Enabled);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Error_SaveFailed), vm.SaveError);
+    }
+
+    [Fact]
+    public async Task Concurrent_Dispose_drops_pending_callbacks_and_never_throws()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var ui = new QueuedUiThread();
+        var client = new StubAnkiClient();
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+
+        var testTask = vm.TestConnectionCommand.ExecuteAsync(null);
+        var disposeTask = Task.Run(vm.Dispose);
+        await Task.WhenAll(testTask, disposeTask);
+        ui.Flush();
+
+        Assert.False(vm.IsConnected);
         Assert.Empty(vm.ModelFields);
     }
 
@@ -179,20 +458,54 @@ public sealed class AnkiConnectSettingsViewModelTests
         vm.Dispose();
     }
 
+    private sealed class QueuedUiThread : IUiThread
+    {
+        private readonly Queue<Action> _queue = new();
+        private readonly object _gate = new();
+
+        public bool CheckAccess() => true;
+
+        public void Post(Action action)
+        {
+            lock (_gate)
+                _queue.Enqueue(action);
+        }
+
+        public T Invoke<T>(Func<T> action) => action();
+
+        public void Flush()
+        {
+            while (true)
+            {
+                Action next;
+                lock (_gate)
+                {
+                    if (_queue.Count == 0)
+                        return;
+                    next = _queue.Dequeue();
+                }
+                next();
+            }
+        }
+    }
+
     private sealed class StubAnkiClient : IAnkiConnectClient
     {
         public AnkiConnectResult<int> VersionResult { get; set; } = AnkiConnectResult<int>.Success(6);
+        public Func<CancellationToken, Task<AnkiConnectResult<int>>>? VersionHandler { get; set; }
+        public AnkiConnectResult<IReadOnlyList<string>> DecksResult { get; set; } = AnkiConnectResult<IReadOnlyList<string>>.Success(["Default", "Mining"]);
+        public AnkiConnectResult<IReadOnlyList<string>>? ModelsResult { get; set; }
         public IReadOnlyList<string> ModelNames { get; set; } = ["Basic", "Kaishi"];
         public Func<string, CancellationToken, Task<AnkiConnectResult<IReadOnlyList<string>>>>? FieldsHandler { get; set; }
 
         public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
-            => Task.FromResult(VersionResult);
+            => VersionHandler is not null ? VersionHandler(cancellationToken) : Task.FromResult(VersionResult);
 
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetDeckNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
-            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Default", "Mining"]));
+            => Task.FromResult(DecksResult);
 
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
-            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(ModelNames));
+            => Task.FromResult(ModelsResult ?? AnkiConnectResult<IReadOnlyList<string>>.Success(ModelNames));
 
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
             => FieldsHandler is not null
@@ -216,11 +529,14 @@ public sealed class AnkiConnectSettingsViewModelTests
     {
         private readonly Dictionary<string, string?> _values = new(StringComparer.Ordinal);
         public bool ThrowOnWrite { get; set; }
+        public Exception? WriteException { get; set; }
 
         public string? GetValue(string key) => _values.GetValueOrDefault(key);
 
         public void SetValue(string key, string? value)
         {
+            if (WriteException is not null)
+                throw WriteException;
             if (ThrowOnWrite)
                 throw new IOException("disk full");
             if (value is null)
@@ -234,6 +550,8 @@ public sealed class AnkiConnectSettingsViewModelTests
 
         public bool TryUpdate(IReadOnlyDictionary<string, string?> expected, IReadOnlyDictionary<string, string?> changes)
         {
+            if (WriteException is not null)
+                throw WriteException;
             if (ThrowOnWrite)
                 throw new IOException("disk full");
             foreach (var (key, value) in changes)

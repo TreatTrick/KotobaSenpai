@@ -166,6 +166,24 @@ public sealed class AnkiConnectTests
         var nonStringError = AnkiConnectJsonProtocol.ParseVersionResponse("""{"result": null, "error": {"code": 500}}""");
         Assert.False(nonStringError.IsSuccess);
         Assert.Equal(AnkiErrorCode.ApiError, nonStringError.ErrorCode);
+
+        var nonArrayList = AnkiConnectJsonProtocol.ParseStringArrayResponse("""{"result": "not-an-array", "error": null}""");
+        Assert.False(nonArrayList.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, nonArrayList.ErrorCode);
+
+        var nonStringElement = AnkiConnectJsonProtocol.ParseStringArrayResponse("""{"result": ["Default", 42], "error": null}""");
+        Assert.False(nonStringElement.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, nonStringElement.ErrorCode);
+
+        var okString = AnkiConnectJsonProtocol.ParseStringResponse("""{"result": "saved.png", "error": null}""");
+        Assert.True(okString.IsSuccess);
+        Assert.Equal("saved.png", okString.Value);
+
+        var invalidString = AnkiConnectJsonProtocol.ParseStringResponse("""{"result": 123, "error": null}""");
+        Assert.False(invalidString.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, invalidString.ErrorCode);
+
+        Assert.Equal(AnkiErrorCode.AddOnMissing, AnkiConnectJsonProtocol.ClassifyError("unsupported action"));
     }
 
     [Fact]
@@ -481,6 +499,87 @@ public sealed class AnkiConnectTests
         Assert.Equal("<img src=\"only_shot.png\">", client.LastAddedNote!.Fields["Image"]);
     }
 
+    [Fact]
+    public async Task Coordinator_propagates_cancellation_and_rejects_invalid_endpoint()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            EndpointUrl = "ftp://127.0.0.1:8765",
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+        });
+
+        var client = new FakeAnkiConnectClient();
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+
+        var invalidEndpoint = await coordinator.AddCardAsync(new AnkiCardDraft("桜"));
+        Assert.Equal(AnkiExportStatus.ConnectionFailed, invalidEndpoint.Status);
+        Assert.Equal(0, client.CanAddCalls);
+
+        prefs.Update(c => c with { EndpointUrl = AnkiConnectConfiguration.DefaultEndpointUrl });
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        client.OnCanAddAsync = (_, ct) => Task.FromCanceled<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>>(ct);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => coordinator.AddCardAsync(new AnkiCardDraft("桜"), cts.Token));
+    }
+
+    [Fact]
+    public async Task Coordinator_still_adds_card_when_screenshot_upload_fails_and_uses_escaped_returned_filename()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            ScreenshotField = "Image",
+            IncludeScreenshot = true,
+        });
+
+        var client = new FakeAnkiConnectClient
+        {
+            StoreMediaResult = AnkiConnectResult<string>.Failure(AnkiErrorCode.ApiError, "disk full"),
+        };
+        var screenshotProvider = new FakeScreenshotProvider(new AnkiScreenshotData("shot.png", "AQID"));
+        var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider);
+
+        var fallbackResult = await coordinator.AddCardAsync(new AnkiCardDraft("桜"));
+        Assert.Equal(AnkiExportStatus.Added, fallbackResult.Status);
+        Assert.Equal(1, client.StoreMediaCalls);
+        Assert.Equal(1, client.AddNoteCalls);
+        Assert.False(client.LastAddedNote!.Fields.ContainsKey("Image"));
+
+        client.StoreMediaResult = AnkiConnectResult<string>.Success("renamed\"<shot>.png");
+        var renamedResult = await coordinator.AddCardAsync(new AnkiCardDraft("猫"));
+        Assert.Equal(AnkiExportStatus.Added, renamedResult.Status);
+        Assert.Equal("<img src=\"renamed&quot;&lt;shot&gt;.png\">", client.LastAddedNote!.Fields["Image"]);
+    }
+
+    [Fact]
+    public void Configuration_Read_applies_defaults_for_missing_or_invalid_values()
+    {
+        var settings = new DictionarySettingsStub();
+        var defaults = AnkiConnectConfiguration.Read(settings);
+        Assert.False(defaults.Enabled);
+        Assert.True(defaults.IncludeScreenshot);
+        Assert.Equal(AnkiConnectConfiguration.DefaultEndpointUrl, defaults.EndpointUrl);
+        Assert.Equal(AnkiConnectConfiguration.DefaultTags, defaults.Tags);
+
+        settings.SetValue(AnkiConnectSettingsKeys.Enabled, "not-a-bool");
+        settings.SetValue(AnkiConnectSettingsKeys.IncludeScreenshot, "not-a-bool");
+        var invalidBools = AnkiConnectConfiguration.Read(settings);
+        Assert.False(invalidBools.Enabled);
+        Assert.True(invalidBools.IncludeScreenshot);
+    }
+
     private sealed class DictionarySettingsStub : KotobaSenpai.Core.Settings.ISettingsService
     {
         private readonly object _gate = new();
@@ -539,6 +638,8 @@ public sealed class AnkiConnectTests
         public AnkiConnectResult<IReadOnlyList<bool>> CanAddResult { get; set; } = AnkiConnectResult<IReadOnlyList<bool>>.Success([true]);
         public AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>> CanAddDetailResult { get; set; }
             = AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]);
+        public AnkiConnectResult<string>? StoreMediaResult { get; set; }
+        public Func<IReadOnlyList<AnkiNotePayload>, CancellationToken, Task<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>>>? OnCanAddAsync { get; set; }
 
         public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<int>.Success(6));
@@ -555,7 +656,7 @@ public sealed class AnkiConnectTests
         public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
         {
             StoreMediaCalls++;
-            return Task.FromResult(AnkiConnectResult<string>.Success(filename));
+            return Task.FromResult(StoreMediaResult ?? AnkiConnectResult<string>.Success(filename));
         }
 
         public Task<AnkiConnectResult<IReadOnlyList<bool>>> CanAddNotesAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
@@ -567,7 +668,7 @@ public sealed class AnkiConnectTests
         public Task<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>> CanAddNotesWithErrorDetailAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)
         {
             CanAddCalls++;
-            return Task.FromResult(CanAddDetailResult);
+            return OnCanAddAsync is not null ? OnCanAddAsync(notes, cancellationToken) : Task.FromResult(CanAddDetailResult);
         }
 
         public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)

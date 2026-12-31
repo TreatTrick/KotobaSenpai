@@ -374,6 +374,23 @@ public sealed class SettingsServiceTests : IDisposable
         Assert.Equal(secret, new SettingsService(path).GetValue(Core.Anki.AnkiConnectSettingsKeys.ApiKey));
     }
 
+    [Fact]
+    public void Legacy_plaintext_anki_api_key_is_automatically_migrated_on_startup()
+    {
+        var path = NewPath();
+        const string secret = "anki-legacy-plaintext-key";
+        File.WriteAllText(path, $@"{{""{Core.Anki.AnkiConnectSettingsKeys.ApiKey}"":""{secret}"",""Theme"":""Dark""}}");
+
+        var svc = new SettingsService(path);
+
+        Assert.Equal(secret, svc.GetValue(Core.Anki.AnkiConnectSettingsKeys.ApiKey));
+        Assert.Equal("Dark", svc.GetValue("Theme"));
+        var rawJson = File.ReadAllText(path);
+        Assert.DoesNotContain(secret, rawJson, StringComparison.Ordinal);
+        Assert.Contains(DpapiPrefix, rawJson, StringComparison.Ordinal);
+        Assert.Equal(secret, new SettingsService(path).GetValue(Core.Anki.AnkiConnectSettingsKeys.ApiKey));
+    }
+
     public void Dispose()
     {
         foreach (var path in _tempPaths)

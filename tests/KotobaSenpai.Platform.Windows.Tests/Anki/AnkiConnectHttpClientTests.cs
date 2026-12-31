@@ -89,20 +89,21 @@ public sealed class AnkiConnectHttpClientTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var acceptTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var acceptTask = Task.Run(async () =>
         {
-            using var socket = await listener.AcceptTcpClientAsync();
+            using var socket = await listener.AcceptTcpClientAsync(acceptTimeout.Token);
             using var stream = socket.GetStream();
             var buffer = new byte[1024];
-            _ = await stream.ReadAsync(buffer);
+            _ = await stream.ReadAsync(buffer, acceptTimeout.Token);
             var response = Encoding.ASCII.GetBytes(
                 $"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:{port}/redirected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            await stream.WriteAsync(response);
+            await stream.WriteAsync(response, acceptTimeout.Token);
         });
 
         using var handle = new AnkiConnectHttpClientHandle();
         var client = new AnkiConnectHttpClient(handle.Client);
-        var result = await client.GetVersionAsync(new AnkiConnectEndpoint($"http://127.0.0.1:{port}"));
+        var result = await client.GetVersionAsync(new AnkiConnectEndpoint($"http://127.0.0.1:{port}"), acceptTimeout.Token);
         await acceptTask;
 
         Assert.False(result.IsSuccess);
@@ -193,9 +194,75 @@ public sealed class AnkiConnectHttpClientTests
         Assert.Contains("\"modelName\":\"Basic\"", bodies[1], StringComparison.Ordinal);
     }
 
-    private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    [Fact]
+    public async Task Caller_cancellation_is_rethrown_and_not_mapped_to_timeout()
     {
+        using var cts = new CancellationTokenSource();
+        using var http = new HttpClient(new StubHandler((_, ct) =>
+        {
+            cts.Cancel();
+            return Task.FromCanceled<HttpResponseMessage>(ct);
+        }));
+
+        var client = new AnkiConnectHttpClient(http);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => client.GetVersionAsync(AnkiConnectEndpoint.Default, cts.Token));
+    }
+
+    [Fact]
+    public async Task CanAddNotesWithErrorDetailAsync_returns_fallback_error_when_legacy_call_fails()
+    {
+        using var http = new HttpClient(new StubHandler(async request =>
+        {
+            var body = await request.Content!.ReadAsStringAsync();
+            var json = body.Contains("canAddNotesWithErrorDetail", StringComparison.Ordinal)
+                ? """{"result": null, "error": "unsupported action"}"""
+                : """{"result": null, "error": "valid api key must be provided"}""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+            };
+        }));
+
+        var client = new AnkiConnectHttpClient(http);
+        var note = new AnkiNotePayload("Default", "Basic", new Dictionary<string, string> { ["Word"] = "猫" }, []);
+        var result = await client.CanAddNotesWithErrorDetailAsync(AnkiConnectEndpoint.Default, [note]);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(AnkiErrorCode.InvalidApiKey, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task AddNoteAsync_classifies_error_response()
+    {
+        using var http = new HttpClient(new StubHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"result": null, "error": "cannot create note because it is a duplicate"}""",
+                    Encoding.UTF8,
+                    "application/json"),
+            })));
+
+        var client = new AnkiConnectHttpClient(http);
+        var note = new AnkiNotePayload("Default", "Basic", new Dictionary<string, string> { ["Word"] = "猫" }, []);
+        var result = await client.AddNoteAsync(AnkiConnectEndpoint.Default, note);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(AnkiErrorCode.DuplicateNote, result.ErrorCode);
+    }
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _handler;
+
+        public StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> handler)
+            => _handler = (request, _) => handler(request);
+
+        public StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler)
+            => _handler = handler;
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            => handler(request);
+            => _handler(request, cancellationToken);
     }
 }

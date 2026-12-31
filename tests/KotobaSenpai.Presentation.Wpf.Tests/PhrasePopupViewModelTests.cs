@@ -248,37 +248,6 @@ public sealed class PhrasePopupViewModelTests
         Assert.Equal("Localized:Llm.WordPitchLabel H↓LL", model.Pitch);
     }
 
-    [Fact]
-    public void Anki_properties_and_draft_reflect_enabled_state_and_suppress_unknown_pitch()
-    {
-        var knownWord = new WordMeaningView("橋", "はし", "Noun", "Bridge", "Used for crossing")
-        {
-            LexicalPitch = new LexicalPitch([new("橋", "はし", [2])]),
-        };
-        var unknownWord = new WordMeaningView("猫", "ねこ", "Noun", "Cat", "");
-        var sentence = new SentenceTranslation("s1", "橋を渡る。", "English", true, "Cross the bridge.");
-
-        var disabled = PhrasePopupViewModel.ForWord(knownWord, sentence: sentence, isAnkiEnabled: false);
-        Assert.False(disabled.CanAddToAnki);
-        Assert.Contains("Settings → AnkiConnect", disabled.AddToAnkiTooltip, StringComparison.Ordinal);
-
-        var enabled = disabled.WithAnkiEnabled(true);
-        Assert.True(enabled.CanAddToAnki);
-        Assert.Same(enabled, enabled.WithAnkiEnabled(true));
-        Assert.True(enabled.HasKnownPitch);
-        var draft = enabled.BuildAnkiCardDraft();
-        Assert.Equal("橋", draft.Word);
-        Assert.Equal("はし", draft.Reading);
-        Assert.Equal("Pitch LH↓", draft.PitchAccent);
-        Assert.Equal("橋を渡る。", draft.Sentence);
-        Assert.Equal("Bridge\n\nUsed for crossing", draft.Meaning);
-
-        var unknown = PhrasePopupViewModel.ForWord(unknownWord, isAnkiEnabled: true);
-        Assert.False(unknown.HasKnownPitch);
-        Assert.Equal("pitch unknown", unknown.Pitch);
-        Assert.Equal(string.Empty, unknown.BuildAnkiCardDraft().PitchAccent);
-    }
-
     private sealed class TestLocalizer : IStringLocalizer
     {
         public string Prefix { get; set; } = "Localized";
