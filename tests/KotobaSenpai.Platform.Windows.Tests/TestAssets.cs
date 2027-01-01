@@ -1,5 +1,6 @@
 using System.IO;
 using KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
+using KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 using KotobaSenpai.Platform.Windows.Speech;
 
 namespace KotobaSenpai.Platform.Windows.Tests;
@@ -17,6 +18,7 @@ internal enum TestAssetRequirement
     PitchTrainerParityFixtures = 1 << 6,
     PitchTrainerGalgameEval = 1 << 7,
     VoicevoxNemo = 1 << 8,
+    NdlocrLite = 1 << 9,
 
     DictionaryPipeline = UniDic | Jmdict | PitchAccent,
 }
@@ -70,6 +72,23 @@ internal static class TestAssetLocator
 
     internal static string? TryResolvePpOcrV5ModelDirectory()
         => ResolveModelDirectoryMatching(HasPpOcrV5Assets);
+
+    internal static string? TryResolveNdlocrLiteModelDirectory()
+    {
+        var env = Environment.GetEnvironmentVariable(NdlocrLiteModelAssets.ModelDirEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            var fullPath = Path.GetFullPath(env);
+            if (NdlocrLiteModelAssets.HasRequiredFiles(fullPath))
+                return fullPath;
+        }
+
+        if (NdlocrLiteModelAssets.HasRequiredFiles(NdlocrLiteModelAssets.BundledDirectory))
+            return NdlocrLiteModelAssets.BundledDirectory;
+
+        var repoDir = TryFindRepoRelativeDirectory("src", "KotobaSenpai.Platform.Windows", "Models", "ndlocr-lite");
+        return NdlocrLiteModelAssets.HasRequiredFiles(repoDir) ? repoDir : null;
+    }
 
     internal static bool HasMeikiModels(string? directory)
         => !string.IsNullOrWhiteSpace(directory)
@@ -144,6 +163,8 @@ internal static class TestAssetLocator
             missing.Add("PitchTrainerGalgameEval");
         if (required.HasFlag(TestAssetRequirement.VoicevoxNemo) && TryResolveVoicevoxNemoDir() is null)
             missing.Add("VoicevoxNemo");
+        if (required.HasFlag(TestAssetRequirement.NdlocrLite) && TryResolveNdlocrLiteModelDirectory() is null)
+            missing.Add("NdlocrLite");
 
         if (missing.Count == 0)
             return null;
@@ -152,7 +173,7 @@ internal static class TestAssetLocator
         if (IsCiAssetEnforcementEnabled() && (required & LocalTrainerOnlyAssets) == TestAssetRequirement.None)
             return null;
 
-        return $"Missing required test assets: {string.Join(", ", missing)}. Run scripts/Prepare-*.ps1 or set KOTOBA_UNIDIC_DIR / KOTOBA_MEIKIOCR_MODEL_DIR.";
+        return $"Missing required test assets: {string.Join(", ", missing)}. Run scripts/Prepare-*.ps1 or set KOTOBA_UNIDIC_DIR / KOTOBA_MEIKIOCR_MODEL_DIR / KOTOBA_NDLOCR_MODEL_DIR.";
     }
 
     private static string? ResolveModelDirectoryMatching(Func<string?, bool> predicate)

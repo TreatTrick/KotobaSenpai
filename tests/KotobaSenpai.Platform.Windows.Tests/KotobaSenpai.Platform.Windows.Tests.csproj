@@ -19,6 +19,7 @@
     <None Update="Fixtures\meikiocr-completed-block-resegmentation.png" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\meikiocr-completed-block-resegmentation-initial.png" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\meikiocr-ruby-incremental.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\ndlocr-portrait-vertical-novel.png" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
     <Compile Include="..\Shared\SettingsStub.cs" Link="SettingsStub.cs" />
   </ItemGroup>
