@@ -71,6 +71,8 @@ public sealed class AboutPagePresentationTests
                     Assert.Contains(DesktopPresentationFixture.Descendants(page).OfType<TextBlock>(), text => text.Text == localizer.Get("Tab_About"));
                     Assert.Contains(DesktopPresentationFixture.Descendants(page).OfType<TextBlock>(), text => text.Text == state.CurrentVersionText);
                     Assert.Contains(DesktopPresentationFixture.Descendants(page).OfType<TextBlock>(), text => text.Text == state.Status);
+                    var website = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("WebsiteButton"));
+                    Assert.Equal("https://kotobasenpai.com/", website.Tag);
                     var version = Assert.IsType<TextBlock>(page.FindName("LatestVersionLabel"));
                     var download = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("DownloadUpdateButton"));
                     var release = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("OpenReleaseButton"));

@@ -7,7 +7,6 @@
   <ScrollViewer Style="{StaticResource SettingsPageScrollViewer}">
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_About}" Style="{StaticResource PageTitle}" />
-      <TextBlock Text="{loc:Loc Key=About_Description}" Style="{StaticResource PageDescription}" />
       <Border x:Name="AppInfoCard" Padding="{StaticResource FluentCardPadding}" Margin="0,24,0,0"
               Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
               BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1"
@@ -24,7 +23,7 @@
         </Grid>
       </Border>
       <WrapPanel Margin="0,12,0,0">
-        <ui:Button Content="{loc:Loc Key=About_Website}" Tag="https://treattrick.github.io/KotobaSenpai/" Click="OpenLink"
+        <ui:Button x:Name="WebsiteButton" Content="{loc:Loc Key=About_Website}" Tag="https://kotobasenpai.com/" Click="OpenLink"
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
         <ui:Button Content="GitHub" Tag="https://github.com/TreatTrick/KotobaSenpai" Click="OpenLink"
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
