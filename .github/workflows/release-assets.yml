@@ -12,13 +12,28 @@ on:
         default: ''
         type: string
       only_packages:
-        description: 'Optional comma-separated package IDs to rebuild (blank builds all 10 packages; partial catalog.json must be merged locally with -BaseCatalogPath)'
+        description: 'Optional comma-separated package IDs to rebuild (blank builds all 10; merges automatically into live signed catalog.json)'
         required: false
         default: ''
         type: string
+      publish_target:
+        description: 'Publish destination for built assets (tag pushes always publish to both)'
+        required: false
+        default: 'none'
+        type: choice
+        options:
+          - none
+          - github
+          - modelscope
+          - both
+      prune_unreferenced:
+        description: 'Delete *.zip archives no longer referenced by any release in catalog.json'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   DOTNET_NOLOGO: true
@@ -27,7 +42,7 @@ env:
 
 jobs:
   build-assets:
-    name: Build, sign, and package modular assets
+    name: Build, sign, publish, and verify modular assets
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -42,6 +57,8 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_ONLY_PACKAGES: ${{ inputs.only_packages }}
+          INPUT_PUBLISH_TARGET: ${{ inputs.publish_target }}
+          INPUT_PRUNE_UNREFERENCED: ${{ inputs.prune_unreferenced }}
           REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -51,6 +68,8 @@ jobs:
             }
             $version = ''
             $onlyPackages = ''
+            $publishTarget = 'both'
+            $pruneUnreferenced = 'false'
             $tag = $env:REF_NAME
           }
           else {
@@ -59,23 +78,76 @@ jobs:
               throw "Asset version '$version' must match X.Y.Z."
             }
             $onlyPackages = if ($env:INPUT_ONLY_PACKAGES) { $env:INPUT_ONLY_PACKAGES.Trim() } else { '' }
+            $publishTarget = if ($env:INPUT_PUBLISH_TARGET) { $env:INPUT_PUBLISH_TARGET.Trim() } else { 'none' }
+            $pruneUnreferenced = if ($env:INPUT_PRUNE_UNREFERENCED -eq 'true') { 'true' } else { 'false' }
             $tag = if ($version) { "assets-v$version" } else { 'assets-manifest' }
           }
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "only_packages=$onlyPackages" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "publish_target=$publishTarget" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prune_unreferenced=$pruneUnreferenced" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Validate required secrets for publishing
+        if: steps.version.outputs.publish_target != 'none'
+        shell: pwsh
+        env:
+          PUBLISH_TARGET: ${{ steps.version.outputs.publish_target }}
+          HAS_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY_PEM != '' }}
+          HAS_ASSETS_PAT: ${{ secrets.ASSETS_REPO_PAT != '' }}
+          HAS_MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_SDK_TOKEN != '' }}
+        run: |
+          if ($env:HAS_SIGNING_KEY -ne 'true') {
+            throw 'Secret UPDATE_SIGNING_PRIVATE_KEY_PEM is required when publishing assets.'
+          }
+          if ($env:PUBLISH_TARGET -in @('github', 'both') -and $env:HAS_ASSETS_PAT -ne 'true') {
+            throw 'Secret ASSETS_REPO_PAT is required when publish_target is github or both.'
+          }
+          if ($env:PUBLISH_TARGET -in @('modelscope', 'both') -and $env:HAS_MODELSCOPE_TOKEN -ne 'true') {
+            throw 'Secret MODELSCOPE_SDK_TOKEN is required when publish_target is modelscope or both.'
+          }
 
       - name: Prepare pinned upstream assets
         shell: pwsh
+        env:
+          ONLY_PACKAGES: ${{ steps.version.outputs.only_packages }}
         run: |
-          ./scripts/Prepare-UniDic.ps1
-          ./scripts/Prepare-Jmdict.ps1
-          ./scripts/Prepare-PitchAccent.ps1
-          ./scripts/Prepare-MeikiOcr.ps1
-          ./scripts/Prepare-PpOcrV5.ps1
-          ./scripts/Prepare-PitchAccentModel.ps1
-          ./scripts/Prepare-VoicevoxNemo.ps1
-          ./scripts/Prepare-NdlocrLite.ps1
+          $scriptMap = [ordered]@{
+            'unidic' = './scripts/Prepare-UniDic.ps1'
+            'jmdict' = './scripts/Prepare-Jmdict.ps1'
+            'pitch-accent-dict' = './scripts/Prepare-PitchAccent.ps1'
+            'pitch-accent-model' = './scripts/Prepare-PitchAccentModel.ps1'
+            'ocr-meiki-detect' = './scripts/Prepare-MeikiOcr.ps1'
+            'ocr-meiki-rec' = './scripts/Prepare-MeikiOcr.ps1'
+            'ocr-ppocrv5' = './scripts/Prepare-PpOcrV5.ps1'
+            'tts-openjtalk-dic' = './scripts/Prepare-VoicevoxNemo.ps1'
+            'tts-voicevox-nemo' = './scripts/Prepare-VoicevoxNemo.ps1'
+            'ocr-vertical-ndlocr' = './scripts/Prepare-NdlocrLite.ps1'
+          }
+          $toRun = New-Object System.Collections.Generic.List[string]
+          if ($env:ONLY_PACKAGES) {
+            $ids = @($env:ONLY_PACKAGES -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            foreach ($id in $ids) {
+              if (-not $scriptMap.Contains($id)) {
+                throw "Unknown asset package id '$id'. Valid IDs: $($scriptMap.Keys -join ', ')"
+              }
+              $script = $scriptMap[$id]
+              if (-not $toRun.Contains($script)) {
+                $toRun.Add($script)
+              }
+            }
+          }
+          else {
+            foreach ($script in $scriptMap.Values) {
+              if (-not $toRun.Contains($script)) {
+                $toRun.Add($script)
+              }
+            }
+          }
+          foreach ($script in $toRun) {
+            Write-Host "Preparing $script..."
+            & $script
+          }
 
       - name: Build asset package ZIPs and catalog.json
         shell: pwsh
@@ -83,29 +155,41 @@ jobs:
           VERSION_OVERRIDE: ${{ steps.version.outputs.version }}
           ONLY_PACKAGES: ${{ steps.version.outputs.only_packages }}
         run: |
-          $buildParams = @{
-            ManifestPath = 'scripts/asset-packages.json'
-            OutputDirectory = 'artifacts/assets'
+          $tempBase = $null
+          try {
+            $buildParams = @{
+              ManifestPath = 'scripts/asset-packages.json'
+              OutputDirectory = 'artifacts/assets'
+            }
+            if ($env:VERSION_OVERRIDE) {
+              $buildParams['Version'] = $env:VERSION_OVERRIDE
+            }
+            if ($env:ONLY_PACKAGES) {
+              $buildParams['OnlyPackages'] = $env:ONLY_PACKAGES
+              $tempBase = Join-Path $env:RUNNER_TEMP 'live-base-catalog.json'
+              & ./scripts/Publish-Assets.ps1 -FetchBaseCatalogTo $tempBase
+              $buildParams['BaseCatalogPath'] = $tempBase
+            }
+            & ./scripts/Build-AssetPackages.ps1 @buildParams
           }
-          if ($env:VERSION_OVERRIDE) {
-            $buildParams['Version'] = $env:VERSION_OVERRIDE
+          finally {
+            if ($tempBase -and (Test-Path -LiteralPath $tempBase -PathType Leaf)) {
+              Remove-Item -LiteralPath $tempBase -Force -ErrorAction SilentlyContinue
+            }
           }
-          if ($env:ONLY_PACKAGES) {
-            $buildParams['OnlyPackages'] = $env:ONLY_PACKAGES
-          }
-          & ./scripts/Build-AssetPackages.ps1 @buildParams
 
       - name: Sign catalog.json
         shell: pwsh
         env:
           EVENT_NAME: ${{ github.event_name }}
+          PUBLISH_TARGET: ${{ steps.version.outputs.publish_target }}
           UPDATE_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY_PEM }}
         run: |
           if (-not $env:UPDATE_SIGNING_PRIVATE_KEY_PEM) {
-            if ($env:EVENT_NAME -eq 'push') {
-              throw 'Secret UPDATE_SIGNING_PRIVATE_KEY_PEM is required for tag-triggered asset releases.'
+            if ($env:EVENT_NAME -eq 'push' -or $env:PUBLISH_TARGET -ne 'none') {
+              throw 'Secret UPDATE_SIGNING_PRIVATE_KEY_PEM is required for tag-triggered releases and publishing.'
             }
-            Write-Warning 'UPDATE_SIGNING_PRIVATE_KEY_PEM not set; skipping catalog.json.sig generation for manual run.'
+            Write-Warning 'UPDATE_SIGNING_PRIVATE_KEY_PEM not set; skipping catalog.json.sig generation for dry run.'
             exit 0
           }
           $keyPath = Join-Path $env:RUNNER_TEMP 'kotobasenpai-asset-signing.pem'
@@ -118,6 +202,34 @@ jobs:
               Remove-Item -LiteralPath $keyPath -Force
             }
           }
+
+      - name: Publish assets to selected mirror(s)
+        if: steps.version.outputs.publish_target != 'none'
+        shell: pwsh
+        env:
+          PUBLISH_TARGET: ${{ steps.version.outputs.publish_target }}
+          ONLY_PACKAGES: ${{ steps.version.outputs.only_packages }}
+          PRUNE_UNREFERENCED: ${{ steps.version.outputs.prune_unreferenced }}
+          GH_TOKEN: ${{ secrets.ASSETS_REPO_PAT }}
+          MODELSCOPE_SDK_TOKEN: ${{ secrets.MODELSCOPE_SDK_TOKEN }}
+        run: |
+          $targetArg = switch ($env:PUBLISH_TARGET) {
+            'github' { 'GitHub' }
+            'modelscope' { 'ModelScope' }
+            'both' { 'All' }
+            default { throw "Unsupported publish_target '$env:PUBLISH_TARGET'." }
+          }
+          $publishParams = @{
+            Target = $targetArg
+            AssetsDirectory = 'artifacts/assets'
+          }
+          if ($env:ONLY_PACKAGES) {
+            $publishParams['OnlyPackages'] = $env:ONLY_PACKAGES
+          }
+          if ($env:PRUNE_UNREFERENCED -eq 'true') {
+            $publishParams['PruneUnreferencedArchives'] = $true
+          }
+          & ./scripts/Publish-Assets.ps1 @publishParams
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh
@@ -138,7 +250,7 @@ jobs:
           path: artifacts/assets/*
           retention-days: 14
 
-      # Intentionally do NOT run `gh release create` on TreatTrick/KotobaSenpai:
+      # Intentionally do NOT publish releases to TreatTrick/KotobaSenpai:
       # asset releases live in TreatTrick/KotobaSenpai-Assets (tag `assets-v1`) and
       # ModelScope (`master` root). Creating `assets-v*` releases on the main repo
       # would overwrite `/releases/latest` and break app auto-updates.

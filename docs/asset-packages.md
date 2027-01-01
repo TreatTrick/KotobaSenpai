@@ -131,19 +131,40 @@ KotobaSenpai 将大体积词典与模型拆分为独立的版本化资源包，�
    ```powershell
    pwsh -File .\scripts\Sign-AssetCatalog.ps1 -CatalogPath artifacts\assets\catalog.json -PrivateKeyPath C:\Keys\kotobasenpai-update.pem
    ```
-   将生成的 10 个 `.zip`、`catalog.json` 与 `catalog.json.sig` 上传至对应的 ModelScope 数据集与 GitHub Releases 标签（默认 `assets-v1`）。
+4. 使用统一发布脚本 [`scripts/Publish-Assets.ps1`](../scripts/Publish-Assets.ps1)（需要 **PowerShell 7+**、`gh` CLI 与 Git LFS）上传并执行在线校验：
+   ```powershell
+   # 同时发布至 GitHub Releases 与 ModelScope Git LFS，并执行线上校验
+   # （若未设置 MODELSCOPE_SDK_TOKEN，交互式终端会通过安全提示读取）
+   $env:MODELSCOPE_SDK_TOKEN = '<your-sdk-token>'
+   pwsh -NoProfile -File .\scripts\Publish-Assets.ps1 -Target All -AssetsDirectory artifacts\assets
+
+   # 仅发布到单个镜像
+   pwsh -NoProfile -File .\scripts\Publish-Assets.ps1 -Target GitHub -AssetsDirectory artifacts\assets
+   pwsh -NoProfile -File .\scripts\Publish-Assets.ps1 -Target ModelScope -AssetsDirectory artifacts\assets
+
+   # 一键增量构建、合并线上签名 catalog.json、重签、发布并校验单个包
+   pwsh -NoProfile -File .\scripts\Publish-Assets.ps1 -Build -OnlyPackages ocr-ppocrv5 -SigningKeyPath C:\Keys\kotobasenpai-update.pem -Target All
+
+   # 可选：在上传新 catalog.json 后清理未被任何 release 引用的旧 *.zip（绝不会删除历史 formatVersion 仍引用的归档）
+   pwsh -NoProfile -File .\scripts\Publish-Assets.ps1 -Target All -PruneUnreferencedArchives
+
+   # 仅校验线上镜像（签名、字节一致、HEAD 200/Content-Length/Accept-Ranges 与 Range 206 ZIP 魔数）
+   pwsh -NoProfile -File .\scripts\Publish-Assets.ps1 -Target VerifyOnly -VerifyMirrors All -AssetsDirectory artifacts\assets
+   ```
+   `Publish-Assets.ps1` 会拒绝将资源发布到主仓库 `TreatTrick/KotobaSenpai`，并直接从 `UpdateSignatureVerifier.cs` 解析生产公钥执行 fail-closed 验签；GitHub 端始终先上传 `.zip`，最后上传 `catalog.json` 与 `catalog.json.sig`；ModelScope 端使用临时 `oauth2` Git 令牌推送，不会将凭据写入 `.git/config`。
 
 ### GitHub Actions 工作流
 
-[`.github/workflows/release-assets.yml`](../.github/workflows/release-assets.yml) 监听 `assets-v*` 标签推送（或手动 `workflow_dispatch`，支持可选的 `version` 覆盖和 `only_packages` 过滤）：
+[`.github/workflows/release-assets.yml`](../.github/workflows/release-assets.yml) 监听 `assets-v*` 标签推送（自动发布到双源 `both`），也支持手动 `workflow_dispatch`（可选 `version`、`only_packages`、`publish_target`: `none|github|modelscope|both`、`prune_unreferenced`）：
 
-1. 校验版本格式（`assets-vX.Y.Z` 或清单默认版本）。
-2. 执行全部 8 个 `scripts/Prepare-*.ps1` 脚本拉取并校验上游固定资产。
-3. 运行 `scripts/Build-AssetPackages.ps1 -ManifestPath scripts/asset-packages.json` 生成 10 个 ZIP 与 `catalog.json`（含来自清单 `upstream` 的 `notes` 字段）。
-4. 使用仓库 Secret `UPDATE_SIGNING_PRIVATE_KEY_PEM` 运行 `scripts/Sign-AssetCatalog.ps1` 生成 `catalog.json.sig`（tag 触发缺少密钥会直接失败；手动触发无密钥时仅跳过签名）。
-5. 生成 `SHA256SUMS.txt` 并通过 `actions/upload-artifact@v4` 上传所有打包产物。
+1. 校验输入参数与发布所需 Secrets（`UPDATE_SIGNING_PRIVATE_KEY_PEM`；发布 GitHub 需要 `ASSETS_REPO_PAT`；发布 ModelScope 需要 `MODELSCOPE_SDK_TOKEN`）。
+2. 根据 `only_packages` 仅执行所需的 `scripts/Prepare-*.ps1` 脚本（留空则运行全部 8 个）。
+3. 若指定了 `only_packages`，先通过 `Publish-Assets.ps1 -FetchBaseCatalogTo` 拉取并验签线上 `catalog.json` 作为合并基线，再运行 `scripts/Build-AssetPackages.ps1` 生成完整的合并目录（含来自清单 `upstream` 的 `notes` 字段）。
+4. 使用 `UPDATE_SIGNING_PRIVATE_KEY_PEM` 运行 `scripts/Sign-AssetCatalog.ps1` 生成 `catalog.json.sig`（tag 触发或 `publish_target != 'none'` 时缺少密钥直接失败）。
+5. 当 `publish_target != 'none'` 时，调用 `scripts/Publish-Assets.ps1` 上传至目标镜像、按需清理未引用旧归档，并执行线上 `HEAD`/`Range` 校验。
+6. 生成 `SHA256SUMS.txt` 并通过 `actions/upload-artifact@v4` 上传所有打包产物。
 
-> **切勿在主仓库 `TreatTrick/KotobaSenpai` 上创建 `assets-v*` GitHub Release**，否则会覆盖主仓库的 `/releases/latest` 并破坏应用内自动更新与官网下载链接。请从 workflow 工件下载产物后，手动上传至独立的资源仓库 **`TreatTrick/KotobaSenpai-Assets`**（标签 `assets-v1`）以及 ModelScope 数据集（默认 `TreatTrick/KotobaSenpai-Assets`）的 `master` 分支根目录，确认双源均可访问后再对外生效。
+> **切勿在主仓库 `TreatTrick/KotobaSenpai` 上创建 `assets-v*` GitHub Release**，否则会覆盖主仓库的 `/releases/latest` 并破坏应用内自动更新与官网下载链接。资源发布目标始终为独立的资源仓库 **`TreatTrick/KotobaSenpai-Assets`**（标签 `assets-v1`）以及 ModelScope 数据集（默认 `TreatTrick/KotobaSenpai-Assets`）的 `master` 分支根目录。
 
 ## 5. `v1.4.0` 零重下自动迁移与智能场景推荐
 

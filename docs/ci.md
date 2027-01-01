@@ -1,6 +1,6 @@
 # CI 与发布运维指南
 
-门禁流水线定义在 `.github/workflows/ci.yml`（仅在针对 `main` 的 PR 上自动触发，也支持 `workflow_dispatch` 手动触发；不会在普通分支 `push` 上自动触发，且不设路径过滤）。`Gate` 汇总 .NET 构建、单元测试、含资产集成测试、发布 CLI 契约以及 `Website` 静态站点检查（`pnpm check`、`pnpm test`、`pnpm build`）。主程序发布流水线定义在 `.github/workflows/release.yml`（推送 `v*` 标签或手动 `workflow_dispatch` 时触发，构建精简安装包并生成 GitHub Release 草稿）。独立资源包发布流水线定义在 `.github/workflows/release-assets.yml`（推送 `assets-v*` 标签或手动触发时构建、签名 10 个独立上游模块化资源包并上传工件，供人工发布至独立资源仓库 `TreatTrick/KotobaSenpai-Assets` 的 `assets-v1` Release 与 ModelScope `master` 根目录，不会在主仓库创建 Release，详见[模块化资源包指南](asset-packages.md)）。本文件仅保留无法由工作流或测试自动检查的离线资产、仓库保护配置与排障步骤。
+门禁流水线定义在 `.github/workflows/ci.yml`（仅在针对 `main` 的 PR 上自动触发，也支持 `workflow_dispatch` 手动触发；不会在普通分支 `push` 上自动触发，且不设路径过滤）。`Gate` 汇总 .NET 构建、单元测试、含资产集成测试、发布 CLI 契约以及 `Website` 静态站点检查（`pnpm check`、`pnpm test`、`pnpm build`）。主程序发布流水线定义在 `.github/workflows/release.yml`（推送 `v*` 标签或手动 `workflow_dispatch` 时触发，构建精简安装包并生成 GitHub Release 草稿）。独立资源包发布流水线定义在 `.github/workflows/release-assets.yml`（推送 `assets-v*` 标签时默认构建、签名、发布到双源并执行线上校验；手动 `workflow_dispatch` 支持 `only_packages`、`publish_target`: `none|github|modelscope|both` 与 `prune_unreferenced`，通过 `scripts/Publish-Assets.ps1` 发布至独立资源仓库 `TreatTrick/KotobaSenpai-Assets` 的 `assets-v1` Release 与 ModelScope `master` 根目录，绝不会在主仓库创建 Release，详见[模块化资源包指南](asset-packages.md)）。本文件仅保留无法由工作流或测试自动检查的离线资产、仓库保护配置与排障步骤。
 
 ## 1. 离线词典与安装包资产
 
@@ -133,7 +133,9 @@ gh pr checks <PR编号>     # 应看到 Gate 为 required
 
 `.github/workflows/release.yml` 与 `.github/workflows/release-assets.yml` 使用以下仓库 Secrets：
 
-- `UPDATE_SIGNING_PRIVATE_KEY_PEM`（tag 正式发版必需）：离线生成的 ECDSA P-256 私钥 PEM（对应 `UpdateTrustPolicy.Production` 中嵌入的公钥），用于生成安装包 `.exe.sig` 及资源目录 `catalog.json.sig` 分离签名（后者额外拼接 `kotobasenpai-asset-catalog-v1\n` 域分离前缀）。
+- `UPDATE_SIGNING_PRIVATE_KEY_PEM`（tag 正式发版及资源发布必需）：离线生成的 ECDSA P-256 私钥 PEM（对应 `UpdateTrustPolicy.Production` 中嵌入的公钥），用于生成安装包 `.exe.sig` 及资源目录 `catalog.json.sig` 分离签名（后者额外拼接 `kotobasenpai-asset-catalog-v1\n` 域分离前缀）。
+- `ASSETS_REPO_PAT`（资源发布到 `github` 或 `both` 必需）：仅对独立资源仓库 `TreatTrick/KotobaSenpai-Assets` 具备 `contents: write` 权限的 Fine-grained PAT，供 `scripts/Publish-Assets.ps1` 上传 Release 归档与签名目录。
+- `MODELSCOPE_SDK_TOKEN`（资源发布到 `modelscope` 或 `both` 必需）：ModelScope SDK Token，脚本会通过登录接口换取临时 Git 令牌并在 GitHub Actions 中自动 mask，绝不写入 `.git/config`。
 - `AUTHENTICODE_PFX_BASE64` 与 `AUTHENTICODE_PFX_PASSWORD`（可选）：Authenticode 代码签名证书（Base64 编码的 `.pfx` 与密码）。
 
 ## 3. 失败排查
