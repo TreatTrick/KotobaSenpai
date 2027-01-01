@@ -14,6 +14,126 @@
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_Settings}" Style="{StaticResource PageTitle}" />
       <TextBlock Text="{loc:Loc Key=Page_SettingsDescription}" Style="{StaticResource PageDescription}" />
+      <Grid x:Name="AssetsSectionCard" Margin="{StaticResource FluentSectionHeadingSpacing}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+          <TextBlock Text="{loc:Loc Key=Assets_SectionTitle}" Style="{StaticResource SectionTitle}" Margin="0" />
+          <TextBlock Text="{loc:Loc Key=Assets_SectionDescription}" Style="{StaticResource Description}" Margin="0,2,0,0" />
+          <TextBlock x:Name="AssetsUpdateSummaryText" Text="{Binding Assets.UpdateCheckStatusText}"
+                     Style="{StaticResource ModelStatus}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <ui:Button x:Name="AssetsCheckUpdatesButton" Grid.Column="1" VerticalAlignment="Center"
+                   Content="{loc:Loc Key=Assets_CheckForUpdates}"
+                   Icon="{ui:SymbolIcon ArrowCounterclockwise24}"
+                   Command="{Binding Assets.CheckForUpdatesCommand}"
+                   IsEnabled="{Binding Assets.CanCheckForUpdates}"
+                   Style="{StaticResource SettingsButton}"
+                   AutomationProperties.Name="{loc:Loc Key=Assets_CheckForUpdates}" />
+      </Grid>
+      <controls:SettingsCard x:Name="CoreAssetCard" Header="{Binding Assets.CoreTitle}"
+                             Description="{Binding Assets.CoreDescription}"
+                             Icon="{ui:SymbolIcon Database24}">
+        <controls:SettingsCard.DescriptionContent>
+          <StackPanel>
+            <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
+              <Border CornerRadius="4" Padding="6,2" Margin="0,0,8,0"
+                      Background="{DynamicResource AccentFillColorDefaultBrush}">
+                <TextBlock Text="{Binding Assets.CoreRequiredBadge}" FontSize="11" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+              </Border>
+              <TextBlock x:Name="CoreAssetStatusText" Text="{Binding Assets.CoreStatusText}"
+                         Style="{StaticResource ModelStatus}" Margin="0,0,10,0" VerticalAlignment="Center"
+                         AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="CoreAssetSizeText" Text="{Binding Assets.CoreSizeText}"
+                         Style="{StaticResource Description}" Margin="0" VerticalAlignment="Center"
+                         Visibility="{Binding Assets.HasCoreSizeText, Converter={StaticResource BoolToVisibility}}" />
+            </WrapPanel>
+            <ProgressBar x:Name="CoreAssetProgressBar" Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
+                         Value="{Binding Assets.CoreInstallProgress, Mode=OneWay}"
+                         IsIndeterminate="{Binding Assets.IsCoreInstallIndeterminate}"
+                         Visibility="{Binding Assets.IsCoreInstalling, Converter={StaticResource BoolToVisibility}}"
+                         AutomationProperties.Name="{Binding Assets.CoreTitle}" />
+            <TextBlock x:Name="CoreAssetErrorText" Text="{Binding Assets.CoreError}"
+                       Style="{StaticResource ModelStatus}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                       Visibility="{Binding Assets.HasCoreError, Converter={StaticResource BoolToVisibility}}"
+                       AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+        </controls:SettingsCard.DescriptionContent>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <ui:Button x:Name="CoreAssetActionButton" Content="{Binding Assets.CoreActionText}"
+                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Command="{Binding Assets.InstallOrUpdateCoreCommand}"
+                     Visibility="{Binding Assets.ShowCoreActionButton, Converter={StaticResource BoolToVisibility}}"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{Binding Assets.CoreActionText}" />
+          <ui:Button x:Name="CoreAssetCancelButton" Content="{loc:Loc Key=Assets_ActionCancel}"
+                     Command="{Binding Assets.CancelCoreInstallCommand}"
+                     Visibility="{Binding Assets.ShowCoreCancelButton, Converter={StaticResource BoolToVisibility}}"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
+        </StackPanel>
+      </controls:SettingsCard>
+      <ItemsControl x:Name="OptionalAssetsList" ItemsSource="{Binding Assets.OptionalPackages}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <controls:SettingsCard Header="{Binding Title}" Description="{Binding Description}"
+                                   Icon="{ui:SymbolIcon ArrowDownload24}">
+              <controls:SettingsCard.DescriptionContent>
+                <StackPanel>
+                  <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
+                    <TextBlock Text="{Binding StatusText}" Style="{StaticResource ModelStatus}"
+                               Margin="0,0,10,0" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Text="{Binding SizeText}" Style="{StaticResource Description}"
+                               Margin="0" VerticalAlignment="Center"
+                               Visibility="{Binding HasSizeText, Converter={StaticResource BoolToVisibility}}" />
+                  </WrapPanel>
+                  <TextBlock Text="{Binding AttributionNotice}" Style="{StaticResource Description}"
+                             TextWrapping="Wrap" Margin="0,2,0,0"
+                             Visibility="{Binding HasAttributionNotice, Converter={StaticResource BoolToVisibility}}" />
+                  <ProgressBar Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
+                               Value="{Binding InstallProgress, Mode=OneWay}"
+                               IsIndeterminate="{Binding IsInstallIndeterminate}"
+                               Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVisibility}}"
+                               AutomationProperties.Name="{Binding Title}" />
+                  <TextBlock Text="{Binding Error}" Style="{StaticResource ModelStatus}" TextWrapping="Wrap"
+                             Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                             Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"
+                             AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+              </controls:SettingsCard.DescriptionContent>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ui:Button Content="{loc:Loc Key=Assets_ActionInstall}"
+                           Icon="{ui:SymbolIcon ArrowDownload24}"
+                           Command="{Binding InstallCommand}"
+                           Visibility="{Binding ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
+                           Style="{StaticResource SettingsButton}"
+                           AutomationProperties.Name="{loc:Loc Key=Assets_ActionInstall}" />
+                <ui:Button Content="{loc:Loc Key=Assets_ActionUpdate}"
+                           Icon="{ui:SymbolIcon ArrowDownload24}"
+                           Command="{Binding UpdateCommand}"
+                           Visibility="{Binding ShowUpdateButton, Converter={StaticResource BoolToVisibility}}"
+                           Style="{StaticResource SettingsButton}"
+                           AutomationProperties.Name="{loc:Loc Key=Assets_ActionUpdate}" />
+                <ui:Button Content="{loc:Loc Key=Assets_ActionCancel}"
+                           Command="{Binding CancelCommand}"
+                           Visibility="{Binding ShowCancelButton, Converter={StaticResource BoolToVisibility}}"
+                           Style="{StaticResource SettingsButton}"
+                           AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
+                <ui:Button Content="{loc:Loc Key=Assets_ActionUninstall}"
+                           Command="{Binding UninstallCommand}"
+                           Visibility="{Binding ShowUninstallButton, Converter={StaticResource BoolToVisibility}}"
+                           Style="{StaticResource SettingsButton}" Margin="8,0,0,0"
+                           AutomationProperties.Name="{loc:Loc Key=Assets_ActionUninstall}" />
+              </StackPanel>
+            </controls:SettingsCard>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
       <TextBlock Text="{loc:Loc Key=Label_LlmSettings}" Style="{StaticResource SectionTitle}" />
       <views:ModelSettingsView x:Name="ModelSettings" />
       <TextBlock Text="{loc:Loc Key=Ocr_SectionTitle}" Style="{StaticResource SectionTitle}" />

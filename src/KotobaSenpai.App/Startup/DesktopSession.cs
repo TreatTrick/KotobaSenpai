@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using KotobaSenpai.App.Navigation;
 using KotobaSenpai.App.Shortcuts;
 using KotobaSenpai.App.Support;
 using KotobaSenpai.App.Themes;
@@ -13,7 +14,7 @@ namespace KotobaSenpai.App.Startup;
 /// <summary>Owns window startup, interaction wiring and orderly shutdown for one desktop scope.</summary>
 internal sealed class DesktopSession(MainWindowViewModel main, ReadingShortcutCoordinator shortcuts,
     RecognitionStartup recognition, FluentThemeService theme, IStringLocalizer localizer, ILogger logger,
-    ISupportWindowHost supportWindowHost) : IDisposable
+    ISupportWindowHost supportWindowHost, WpfAssetSettingsNavigator assetNavigator) : IDisposable
 {
     private SupportCoordinator? _support;
     private MainWindow? _window;
@@ -33,6 +34,7 @@ internal sealed class DesktopSession(MainWindowViewModel main, ReadingShortcutCo
         main.Settings.OverlayAppearance.Changed += OnOverlayAppearanceChanged;
         main.About.InstallStarted += OnUpdateInstallStarted;
         _window = new MainWindow { ThemeService = theme, DataContext = main };
+        assetNavigator.AttachWindow(_window);
         application.MainWindow = _window;
         _support = new SupportCoordinator(main.Support!, main, _window, localizer, logger, supportWindowHost);
         _window.Closing += OnMainWindowClosing;
@@ -67,6 +69,7 @@ internal sealed class DesktopSession(MainWindowViewModel main, ReadingShortcutCo
         e.Cancel = true;
         if (_closing || sender is not Window window) return;
         _closing = true;
+        assetNavigator.DetachWindow();
         recognition.Dispose();
         shortcuts.Detach();
         _support?.Dispose();
@@ -98,6 +101,7 @@ internal sealed class DesktopSession(MainWindowViewModel main, ReadingShortcutCo
         main.About.InstallStarted -= OnUpdateInstallStarted;
         if (main.Selection is not null) main.Selection.PropertyChanged -= OnReadinessChanged;
         if (_window is not null) _window.Closing -= OnMainWindowClosing;
+        assetNavigator.DetachWindow();
         main.Dispose();
     }
 }

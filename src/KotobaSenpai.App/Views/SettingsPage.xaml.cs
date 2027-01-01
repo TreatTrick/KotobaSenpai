@@ -3,17 +3,78 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Navigation;
+using System.Windows.Threading;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Resources;
 using KotobaSenpai.App.ViewModels;
+using KotobaSenpai.Core.Assets;
 using Microsoft.Win32;
 
 namespace KotobaSenpai.App.Views;
 
 public partial class SettingsPage : UserControl
 {
-    public SettingsPage() => InitializeComponent();
+    private SettingsSection? _pendingSection;
+
+    public SettingsPage()
+    {
+        InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            if (_pendingSection is SettingsSection pending)
+            {
+                _pendingSection = null;
+                _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => ScrollToSectionCore(pending));
+            }
+        };
+    }
+
+    public void ScrollToSection(SettingsSection section)
+    {
+        if (!IsLoaded)
+        {
+            _pendingSection = section;
+            return;
+        }
+
+        _pendingSection = null;
+        ScrollToSectionCore(section);
+    }
+
+    private void ScrollToSectionCore(SettingsSection section)
+    {
+        FrameworkElement? target = section switch
+        {
+            SettingsSection.Assets => AssetsSectionCard,
+            SettingsSection.SpeechVoicePack => SpeechVoicePackCard,
+            SettingsSection.VerticalOcr => OcrVerticalModelCard,
+            _ => AssetsSectionCard,
+        };
+        if (target is null)
+            return;
+
+        UpdateLayout();
+        if (SettingsScrollViewer.Content is Visual scrollContent)
+        {
+            try
+            {
+                var bounds = target.TransformToAncestor(scrollContent)
+                    .TransformBounds(new Rect(0, 0, target.ActualWidth, target.ActualHeight));
+                SettingsScrollViewer.ScrollToVerticalOffset(Math.Max(0, bounds.Top - 24));
+                UpdateLayout();
+            }
+            catch (InvalidOperationException)
+            {
+                target.BringIntoView();
+            }
+        }
+        else
+        {
+            target.BringIntoView();
+        }
+    }
 
     private void ExportDiagnosticBundle_OnClick(object sender, RoutedEventArgs e)
         => _ = ExportDiagnosticBundleAsync();

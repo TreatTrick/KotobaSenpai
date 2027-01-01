@@ -576,7 +576,8 @@ public sealed class SettingsPageViewModelTests
             ViewModelDependencies.Speech(settings, localizer),
             ViewModelDependencies.Anki(settings, localizer),
             ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger,
-            ViewModelDependencies.Ocr(settings, localizer));
+            ViewModelDependencies.Ocr(settings, localizer),
+            ViewModelDependencies.Assets(localizer));
         var choice = viewModel.ThemeModes.Single(option => option.Mode == AppThemeMode.Dark);
         var originalName = choice.Name;
 
@@ -603,8 +604,9 @@ public sealed class SettingsPageViewModelTests
             ViewModelDependencies.Speech(settings, localizer),
             ViewModelDependencies.Anki(settings, localizer),
             ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger,
-            ViewModelDependencies.Ocr(settings, localizer));
-        Assert.Equal(2, localizer.SubscriberCount);
+            ViewModelDependencies.Ocr(settings, localizer),
+            ViewModelDependencies.Assets(localizer));
+        Assert.Equal(3, localizer.SubscriberCount);
 
         viewModel.Dispose();
         viewModel.Dispose();
@@ -623,7 +625,8 @@ public sealed class SettingsPageViewModelTests
             ViewModelDependencies.Speech(settings, localizer),
             ViewModelDependencies.Anki(settings, localizer),
             ViewModelDependencies.DiagnosticBundleExporter(), ViewModelDependencies.Logger,
-            ViewModelDependencies.Ocr(settings, localizer));
+            ViewModelDependencies.Ocr(settings, localizer),
+            ViewModelDependencies.Assets(localizer));
     }
 
     private sealed class RecordingSettings : KotobaSenpai.TestSupport.SettingsStub

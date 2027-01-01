@@ -4,11 +4,12 @@ using KotobaSenpai.Core.Settings;
 namespace KotobaSenpai.App.Onboarding;
 
 public enum OnboardingStep { Model, Window, Ready, Main }
-public enum OnboardingPhase { NotStarted, Preparing, PreparationFailed, Repairing, RepairFailed, Active, Starting, Main, Closed }
+public enum OnboardingPhase { NotStarted, AssetsRequired, Preparing, PreparationFailed, Repairing, RepairFailed, Active, Starting, Main, Closed }
 public enum OnboardingAction { Next, Back }
 
 public sealed record OnboardingReadiness(bool DictionaryReady, bool ModelReady,
-    bool HasTarget = false, bool TargetReady = false, bool TargetBusy = false, bool ModelBusy = false);
+    bool HasTarget = false, bool TargetReady = false, bool TargetBusy = false, bool ModelBusy = false,
+    bool AssetsRequireDownload = false);
 
 public sealed record OnboardingState(OnboardingPhase Phase, OnboardingStep Step, string? ErrorKey = null);
 
@@ -22,7 +23,8 @@ public sealed class OnboardingStateMachine(ISettingsService settings, Func<Onboa
     public bool IsBusy => State.Phase is OnboardingPhase.Preparing or OnboardingPhase.Repairing or OnboardingPhase.Starting;
     public bool IsMain => State.Step == OnboardingStep.Main;
     public bool IsGuideVisible => State.Phase == OnboardingPhase.Active;
-    public bool CanInitialize => State.Phase is OnboardingPhase.NotStarted or OnboardingPhase.PreparationFailed or OnboardingPhase.RepairFailed;
+    public bool IsAssetsSetupVisible => State.Phase == OnboardingPhase.AssetsRequired;
+    public bool CanInitialize => State.Phase is OnboardingPhase.NotStarted or OnboardingPhase.AssetsRequired or OnboardingPhase.PreparationFailed or OnboardingPhase.RepairFailed;
     public bool IsPreparingRuntime => (State.Phase is OnboardingPhase.Preparing or OnboardingPhase.Repairing) && readiness().DictionaryReady;
     public bool IsPreparingDictionary => (State.Phase is OnboardingPhase.Preparing or OnboardingPhase.Repairing) && !readiness().DictionaryReady;
     private bool IsClosed => State.Phase == OnboardingPhase.Closed;
@@ -30,11 +32,22 @@ public sealed class OnboardingStateMachine(ISettingsService settings, Func<Onboa
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         if (!CanInitialize) return;
+        var ready = readiness();
+        if (ready.AssetsRequireDownload)
+        {
+            SetState(new(OnboardingPhase.AssetsRequired, OnboardingStep.Model));
+            return;
+        }
         SetState(State with { Phase = OnboardingPhase.Preparing, ErrorKey = null });
         try
         {
             var checkpoint = settings.GetValue(CheckpointKey);
-            var ready = readiness();
+            ready = readiness();
+            if (ready.AssetsRequireDownload)
+            {
+                SetState(new(OnboardingPhase.AssetsRequired, OnboardingStep.Model));
+                return;
+            }
             var migrate = checkpoint is null && ready.DictionaryReady && ready.ModelReady;
             var completed = checkpoint == "completed" || migrate;
             var step = ResolveStartupStep(checkpoint, ready);

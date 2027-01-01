@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KotobaSenpai.App.Logging;
 using KotobaSenpai.App.Resources;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
@@ -49,13 +50,21 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         ShortcutSettingsViewModel shortcuts, SpeechSettingsViewModel speech,
         AnkiConnectSettingsViewModel anki,
         IDiagnosticBundleExporter diagnosticBundleExporter, ILogger logger,
-        OcrSettingsViewModel ocr)
+        OcrSettingsViewModel ocr,
+        AssetManagementViewModel assets)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         Shortcuts = shortcuts ?? throw new ArgumentNullException(nameof(shortcuts));
         Speech = speech ?? throw new ArgumentNullException(nameof(speech));
         Anki = anki ?? throw new ArgumentNullException(nameof(anki));
         Ocr = ocr ?? throw new ArgumentNullException(nameof(ocr));
+        Assets = assets ?? throw new ArgumentNullException(nameof(assets));
+        var voiceItem = Assets.OptionalPackages.FirstOrDefault(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
+        if (voiceItem is not null)
+            Speech.AttachAssetPackage(voiceItem);
+        var ocrItem = Assets.OptionalPackages.FirstOrDefault(p => p.PackageId == AssetPackageIds.OcrVerticalNdlocr);
+        if (ocrItem is not null)
+            Ocr.AttachAssetPackage(ocrItem);
         _localizer = localizer;
         _explanationPreferences = explanationLanguage;
         _captureBorder = captureBorder ?? throw new ArgumentNullException(nameof(captureBorder));
@@ -82,6 +91,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
     public SpeechSettingsViewModel Speech { get; }
     public AnkiConnectSettingsViewModel Anki { get; }
     public OcrSettingsViewModel Ocr { get; }
+    public AssetManagementViewModel Assets { get; }
 
     public bool SentenceTranslationEnabled
     {
@@ -334,6 +344,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         Speech.Dispose();
         Anki.Dispose();
         Ocr.Dispose();
+        Assets.Dispose();
         Llm.Dispose();
     }
 }

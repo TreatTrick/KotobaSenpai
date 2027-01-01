@@ -7,6 +7,8 @@ public interface IAssetPackageManager
 {
     event EventHandler<string>? PackageChanged;
 
+    event EventHandler? CatalogRefreshed;
+
     IReadOnlyList<AssetPackageStatus> GetStatuses();
 
     AssetPackageStatus GetStatus(string packageId);

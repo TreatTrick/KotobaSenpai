@@ -41,6 +41,8 @@ internal static class DesktopPresentationFixture
         "native-shortcuts",
         "anki-settings",
         "ocr-settings",
+        "onboarding-assets",
+        "settings-assets",
     ];
 
     private static string _activeScenario = string.Empty;
@@ -397,6 +399,12 @@ internal static class DesktopPresentationFixture
                 break;
             case "ocr-settings":
                 OcrSettingsPresentationTests.CheckOcrSettings(application);
+                break;
+            case "onboarding-assets":
+                AssetSettingsNavigationTests.CheckOnboardingAssets(application);
+                break;
+            case "settings-assets":
+                AssetSettingsNavigationTests.CheckSettingsAssets(application);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario, "Unknown desktop presentation scenario.");

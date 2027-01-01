@@ -280,7 +280,8 @@ public sealed class OnboardingViewModelTests
         var refreshes = 0;
         using var vm = new OnboardingViewModel(settings, new ResourceManagerStringLocalizer(), () => readiness,
             _ => Task.CompletedTask, () => throw new InvalidOperationException("Recognition must not start."),
-            () => { if (++refreshes == 2) readiness = readiness with { HasTarget = false, TargetReady = false }; });
+            () => { if (++refreshes == 2) readiness = readiness with { HasTarget = false, TargetReady = false }; },
+            ViewModelDependencies.Assets());
         await vm.InitializeCommand.ExecuteAsync(null);
         await vm.NextCommand.ExecuteAsync(null);
         await vm.NextCommand.ExecuteAsync(null);
@@ -310,7 +311,8 @@ public sealed class OnboardingViewModelTests
     private static OnboardingViewModel Create(MemorySettings settings, Func<OnboardingReadiness> readiness,
         Func<CancellationToken, Task>? prepare = null, Func<Task>? start = null)
         => new(settings, new ResourceManagerStringLocalizer(), readiness,
-            prepare ?? (_ => Task.CompletedTask), start ?? (() => Task.CompletedTask), static () => { });
+            prepare ?? (_ => Task.CompletedTask), start ?? (() => Task.CompletedTask), static () => { },
+            ViewModelDependencies.Assets());
 
     private sealed class MemorySettings : SettingsStub
     {

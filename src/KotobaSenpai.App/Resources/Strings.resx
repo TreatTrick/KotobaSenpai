@@ -902,4 +902,45 @@ Meet your next word.</value>
   <data name="AssetInstallFailed" xml:space="preserve"><value>Could not install the asset package. Check available disk space and folder permissions, then try again.</value></data>
   <data name="AssetPackageIncompatible" xml:space="preserve"><value>No compatible release is available for this version of KotobaSenpai. Please update the application.</value></data>
   <data name="AssetUninstallNotAllowed" xml:space="preserve"><value>Core asset packages are required and cannot be uninstalled.</value></data>
+  <data name="Assets_SectionTitle" xml:space="preserve"><value>Models &amp; Resources</value></data>
+  <data name="Assets_SectionDescription" xml:space="preserve"><value>Manage required offline dictionaries and OCR models, plus optional voice and vertical OCR packs.</value></data>
+  <data name="Assets_CheckForUpdates" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="Assets_CheckingUpdates" xml:space="preserve"><value>Checking resource updates…</value></data>
+  <data name="Assets_UpdatesAvailableSummary" xml:space="preserve"><value>Resource updates are available.</value></data>
+  <data name="Assets_UpToDateSummary" xml:space="preserve"><value>All installed resources are up to date.</value></data>
+  <data name="Assets_CoreTitle" xml:space="preserve"><value>Core Resource Pack</value></data>
+  <data name="Assets_CoreDescription" xml:space="preserve"><value>Required offline bundle: UniDic, JMdict, pitch-accent dictionary, and horizontal OCR models.</value></data>
+  <data name="Assets_CoreUpgradeDescription" xml:space="preserve"><value>Some required core resources use an older format. Only the incompatible components will be downloaded.</value></data>
+  <data name="Assets_RequiredBadge" xml:space="preserve"><value>Required</value></data>
+  <data name="Assets_OptionalSectionTitle" xml:space="preserve"><value>Optional extensions</value></data>
+  <data name="Assets_OptionalSectionDescription" xml:space="preserve"><value>You can download or remove these optional packs at any time in Settings.</value></data>
+  <data name="Assets_VoicePackTitle" xml:space="preserve"><value>VOICEVOX Nemo Voice Pack</value></data>
+  <data name="Assets_VoicePackDescription" xml:space="preserve"><value>Offline Japanese pronunciation with all 9 VOICEVOX Nemo voices.</value></data>
+  <data name="Assets_VerticalOcrTitle" xml:space="preserve"><value>NDLOCR-Lite Vertical/Manga OCR Pack</value></data>
+  <data name="Assets_VerticalOcrDescription" xml:space="preserve"><value>Optional vertical text recognition for manga and vertical novels.</value></data>
+  <data name="Assets_StateInstalled" xml:space="preserve"><value>Ready (offline)</value></data>
+  <data name="Assets_StateNotInstalled" xml:space="preserve"><value>Not installed</value></data>
+  <data name="Assets_StateUpdateAvailable" xml:space="preserve"><value>Update available</value></data>
+  <data name="Assets_StateUpdateAvailableVersion" xml:space="preserve"><value>Update available ({0} → {1})</value></data>
+  <data name="Assets_StateUpgradeRequired" xml:space="preserve"><value>Upgrade required</value></data>
+  <data name="Assets_ActionDownload" xml:space="preserve"><value>Download</value></data>
+  <data name="Assets_ActionInstall" xml:space="preserve"><value>Install</value></data>
+  <data name="Assets_ActionUpdate" xml:space="preserve"><value>Update</value></data>
+  <data name="Assets_ActionCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Assets_ActionUninstall" xml:space="preserve"><value>Uninstall</value></data>
+  <data name="Assets_DownloadAndContinue" xml:space="preserve"><value>Download &amp; Continue</value></data>
+  <data name="Assets_UpdateAndContinue" xml:space="preserve"><value>Update &amp; Continue</value></data>
+  <data name="Assets_Continue" xml:space="preserve"><value>Continue</value></data>
+  <data name="Assets_OnboardingTitle" xml:space="preserve"><value>Download offline resources</value></data>
+  <data name="Assets_OnboardingDescription" xml:space="preserve"><value>Download the required Core Resource Pack once to enable offline Japanese lookup and OCR. Optional packs can be added now or later in Settings.</value></data>
+  <data name="Assets_OnboardingUpgradeTitle" xml:space="preserve"><value>Core resource upgrade required</value></data>
+  <data name="Assets_OnboardingUpgradeDescription" xml:space="preserve"><value>This version of KotobaSenpai requires an updated format for part of the Core Resource Pack. Only the incompatible components will be downloaded.</value></data>
+  <data name="Assets_StagePreparing" xml:space="preserve"><value>Preparing…</value></data>
+  <data name="Assets_StageProbing" xml:space="preserve"><value>Connecting to mirror…</value></data>
+  <data name="Assets_StageDownloading" xml:space="preserve"><value>Downloading…</value></data>
+  <data name="Assets_StageVerifying" xml:space="preserve"><value>Verifying integrity…</value></data>
+  <data name="Assets_StageExtracting" xml:space="preserve"><value>Extracting…</value></data>
+  <data name="Assets_StageInstalling" xml:space="preserve"><value>Installing…</value></data>
+  <data name="Assets_InstallCancelled" xml:space="preserve"><value>Download cancelled.</value></data>
+  <data name="Assets_UpdateAvailableBadge" xml:space="preserve"><value>Resource updates available</value></data>
 </root>

@@ -17,6 +17,8 @@ public sealed class AssetPackageManager : IAssetPackageManager
 
     public event EventHandler<string>? PackageChanged;
 
+    public event EventHandler? CatalogRefreshed;
+
     public AssetPackageManager(
         IAssetPackageStore store,
         IAssetCatalogSource catalogSource,
@@ -56,8 +58,13 @@ public sealed class AssetPackageManager : IAssetPackageManager
         return AssetCatalogRegistry.ResolveStatus(definition, installed, catalog);
     }
 
-    public Task<AssetCatalog> RefreshCatalogAsync(CancellationToken cancellationToken = default) =>
-        _catalogSource.GetCatalogAsync(forceRefresh: true, throwOnSignatureError: false, cancellationToken);
+    public async Task<AssetCatalog> RefreshCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        var catalog = await _catalogSource.GetCatalogAsync(
+            forceRefresh: true, throwOnSignatureError: false, cancellationToken).ConfigureAwait(false);
+        CatalogRefreshed?.Invoke(this, EventArgs.Empty);
+        return catalog;
+    }
 
     public async Task InstallCoreBundleAsync(
         IProgress<CoreBundleInstallProgress>? progress = null,

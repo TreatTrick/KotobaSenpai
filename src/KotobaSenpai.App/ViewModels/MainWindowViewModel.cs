@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using KotobaSenpai.App.Japanese;
 using KotobaSenpai.App.Support;
 using KotobaSenpai.App.Guidance;
+using KotobaSenpai.Core.Assets;
 
 namespace KotobaSenpai.App.ViewModels;
 
@@ -10,6 +11,8 @@ public sealed partial class MainWindowViewModel(SettingsPageViewModel settings, 
     OnboardingViewModel onboarding, SupportService support, ContextualGuidance guidance, AboutPageViewModel about) : ObservableObject, IDisposable
 {
     private bool _disposed;
+    private SettingsSection? _pendingSettingsSection;
+    public event EventHandler<SettingsSection>? SettingsSectionRequested;
     public SettingsPageViewModel Settings { get; } = settings;
     public UniDicInstallController Dictionary { get; } = dictionary;
     public OnboardingViewModel Onboarding { get; } = onboarding;
@@ -20,17 +23,43 @@ public sealed partial class MainWindowViewModel(SettingsPageViewModel settings, 
     private RecognitionPageViewModel? _recognition;
     public TargetSelectionViewModel? Selection => Recognition?.Selection;
 
+    public void RequestSettingsSection(SettingsSection section)
+    {
+        if (_disposed) return;
+        _pendingSettingsSection = section;
+        SettingsSectionRequested?.Invoke(this, section);
+    }
+
+    public SettingsSection? ConsumePendingSettingsSection()
+    {
+        var section = _pendingSettingsSection;
+        _pendingSettingsSection = null;
+        return section;
+    }
+
     public async Task StopAsync()
     {
         var operations = new[]
         {
-            Onboarding.InitializeCommand.ExecutionTask, Onboarding.NextCommand.ExecutionTask,
+            Onboarding.InitializeCommand.ExecutionTask,
+            Onboarding.DownloadAssetsCommand.ExecutionTask,
+            Onboarding.ContinueAfterAssetsCommand.ExecutionTask,
+            Onboarding.NextCommand.ExecutionTask,
             Selection?.SelectWindowCommand.ExecutionTask, Selection?.RetryPreviewCommand.ExecutionTask,
             Recognition?.RecognizeCommand.ExecutionTask, Settings.Llm.CheckConfigurationCommand.ExecutionTask,
+            Settings.Assets.CheckForUpdatesCommand.ExecutionTask,
+            Settings.Assets.InstallOrUpdateCoreCommand.ExecutionTask,
             Recognition?.StopAsync(),
             Settings.Llm.FetchModelsCommand.ExecutionTask,
             About.CheckCommand.ExecutionTask, About.DownloadCommand.ExecutionTask, About.InstallCommand.ExecutionTask,
-        }.OfType<Task>().Where(task => !task.IsCompleted).ToArray();
+        }
+        .Concat(Settings.Assets.OptionalPackages.SelectMany(item => new Task?[]
+        {
+            item.InstallCommand.ExecutionTask,
+            item.UpdateCommand.ExecutionTask,
+            item.UninstallCommand.ExecutionTask,
+        }))
+        .OfType<Task>().Where(task => !task.IsCompleted).ToArray();
         Dispose();
         await Task.WhenAll(operations);
     }

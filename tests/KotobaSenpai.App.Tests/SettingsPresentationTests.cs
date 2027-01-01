@@ -60,7 +60,8 @@ public sealed class SettingsPresentationTests
             speech: ViewModelDependencies.Speech(settings, localizer),
             anki: ViewModelDependencies.Anki(settings, localizer),
             diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(), logger: ViewModelDependencies.Logger,
-            ocr: ViewModelDependencies.Ocr(settings, localizer));
+            ocr: ViewModelDependencies.Ocr(settings, localizer),
+            assets: ViewModelDependencies.Assets(localizer));
         try
         {
             foreach (var culture in new[] { "en", "zh-CN" })

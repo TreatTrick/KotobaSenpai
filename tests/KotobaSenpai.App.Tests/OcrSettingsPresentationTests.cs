@@ -50,7 +50,8 @@ public sealed class OcrSettingsPresentationTests
             anki: anki,
             diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(),
             logger: ViewModelDependencies.Logger,
-            ocr: ocr);
+            ocr: ocr,
+            assets: ViewModelDependencies.Assets(localizer));
 
         Window? preview = null;
         try

@@ -902,4 +902,45 @@ API Key：YOUR_API_KEY
   <data name="AssetInstallFailed" xml:space="preserve"><value>无法安装资源包，请检查磁盘空间和目录权限后重试。</value></data>
   <data name="AssetPackageIncompatible" xml:space="preserve"><value>当前版本没有兼容的资源包，请先更新应用。</value></data>
   <data name="AssetUninstallNotAllowed" xml:space="preserve"><value>核心资源包为必需组件，无法卸载。</value></data>
+  <data name="Assets_SectionTitle" xml:space="preserve"><value>模型与资源</value></data>
+  <data name="Assets_SectionDescription" xml:space="preserve"><value>管理必需的离线词典与 OCR 模型，以及可选的语音包和竖排 OCR 模型。</value></data>
+  <data name="Assets_CheckForUpdates" xml:space="preserve"><value>检查更新</value></data>
+  <data name="Assets_CheckingUpdates" xml:space="preserve"><value>正在检查资源更新…</value></data>
+  <data name="Assets_UpdatesAvailableSummary" xml:space="preserve"><value>发现可用的资源更新。</value></data>
+  <data name="Assets_UpToDateSummary" xml:space="preserve"><value>所有已安装资源均为最新版本。</value></data>
+  <data name="Assets_CoreTitle" xml:space="preserve"><value>核心资源包</value></data>
+  <data name="Assets_CoreDescription" xml:space="preserve"><value>必需的离线组件：UniDic、JMdict、声调词典与横排 OCR 模型。</value></data>
+  <data name="Assets_CoreUpgradeDescription" xml:space="preserve"><value>部分核心资源格式已更新，仅会下载不兼容的组件。</value></data>
+  <data name="Assets_RequiredBadge" xml:space="preserve"><value>必需</value></data>
+  <data name="Assets_OptionalSectionTitle" xml:space="preserve"><value>可选扩展</value></data>
+  <data name="Assets_OptionalSectionDescription" xml:space="preserve"><value>你也可以随时在「设置」中安装或移除这些可选资源包。</value></data>
+  <data name="Assets_VoicePackTitle" xml:space="preserve"><value>VOICEVOX Nemo 语音包</value></data>
+  <data name="Assets_VoicePackDescription" xml:space="preserve"><value>离线日语发音朗读（含全部 9 种 VOICEVOX Nemo 音色）。</value></data>
+  <data name="Assets_VerticalOcrTitle" xml:space="preserve"><value>NDLOCR-Lite 竖排 / 漫画 OCR 包</value></data>
+  <data name="Assets_VerticalOcrDescription" xml:space="preserve"><value>用于漫画与竖排文本的可选识别引擎。</value></data>
+  <data name="Assets_StateInstalled" xml:space="preserve"><value>已就绪（离线可用）</value></data>
+  <data name="Assets_StateNotInstalled" xml:space="preserve"><value>未安装</value></data>
+  <data name="Assets_StateUpdateAvailable" xml:space="preserve"><value>有可用更新</value></data>
+  <data name="Assets_StateUpdateAvailableVersion" xml:space="preserve"><value>有可用更新（{0} → {1}）</value></data>
+  <data name="Assets_StateUpgradeRequired" xml:space="preserve"><value>需要升级</value></data>
+  <data name="Assets_ActionDownload" xml:space="preserve"><value>下载</value></data>
+  <data name="Assets_ActionInstall" xml:space="preserve"><value>安装</value></data>
+  <data name="Assets_ActionUpdate" xml:space="preserve"><value>更新</value></data>
+  <data name="Assets_ActionCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Assets_ActionUninstall" xml:space="preserve"><value>卸载</value></data>
+  <data name="Assets_DownloadAndContinue" xml:space="preserve"><value>下载并继续</value></data>
+  <data name="Assets_UpdateAndContinue" xml:space="preserve"><value>更新并继续</value></data>
+  <data name="Assets_Continue" xml:space="preserve"><value>继续</value></data>
+  <data name="Assets_OnboardingTitle" xml:space="preserve"><value>下载离线资源</value></data>
+  <data name="Assets_OnboardingDescription" xml:space="preserve"><value>首次使用需下载核心资源包以启用离线日语解析与 OCR。可选扩展可现在勾选，也可稍后在设置中添加。</value></data>
+  <data name="Assets_OnboardingUpgradeTitle" xml:space="preserve"><value>需要升级核心资源</value></data>
+  <data name="Assets_OnboardingUpgradeDescription" xml:space="preserve"><value>当前版本需要更新部分核心资源的格式，仅会下载不兼容的组件。</value></data>
+  <data name="Assets_StagePreparing" xml:space="preserve"><value>准备中…</value></data>
+  <data name="Assets_StageProbing" xml:space="preserve"><value>正在连接镜像…</value></data>
+  <data name="Assets_StageDownloading" xml:space="preserve"><value>正在下载…</value></data>
+  <data name="Assets_StageVerifying" xml:space="preserve"><value>正在校验完整性…</value></data>
+  <data name="Assets_StageExtracting" xml:space="preserve"><value>正在解压…</value></data>
+  <data name="Assets_StageInstalling" xml:space="preserve"><value>正在安装…</value></data>
+  <data name="Assets_InstallCancelled" xml:space="preserve"><value>已取消下载。</value></data>
+  <data name="Assets_UpdateAvailableBadge" xml:space="preserve"><value>有可用的资源更新</value></data>
 </root>

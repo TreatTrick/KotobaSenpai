@@ -12,7 +12,7 @@ internal sealed record RecognitionRuntime(RecognitionPageViewModel Page, WpfOver
 /// <summary>Prepares recognition lazily and publishes it without depending on the window shell or a container.</summary>
 internal sealed class RecognitionStartup(UniDicInstallController dictionary, LlmSettingsViewModel llm,
     LlmConfigurationService configuration, Func<CancellationToken, Task<RecognitionRuntime>> createRuntime,
-    ILogger logger) : IDisposable
+    ILogger logger, AssetManagementViewModel? assets = null) : IDisposable
 {
     private bool _disposed;
     public RecognitionRuntime? Current { get; private set; }
@@ -21,11 +21,13 @@ internal sealed class RecognitionStartup(UniDicInstallController dictionary, Llm
     public OnboardingReadiness ReadReadiness()
     {
         var target = Current?.Page.Selection;
+        var assetsRequireDownload = assets is not null && !assets.IsCoreReady;
         return new(dictionary.CheckInstalled(), llm.IsConfigurationUsable && configuration.GetStatus().Verified
             && !string.IsNullOrWhiteSpace(llm.Endpoint) && !string.IsNullOrWhiteSpace(llm.ApiKey)
             && !string.IsNullOrWhiteSpace(llm.Model),
             target?.SelectedWindow is not null, target?.IsTargetReady == true,
-            target?.IsSelectingWindow == true, llm.IsCheckingConfiguration || llm.IsFetchingModels);
+            target?.IsSelectingWindow == true, llm.IsCheckingConfiguration || llm.IsFetchingModels,
+            AssetsRequireDownload: assetsRequireDownload);
     }
 
     public async Task PrepareAsync(CancellationToken cancellationToken)

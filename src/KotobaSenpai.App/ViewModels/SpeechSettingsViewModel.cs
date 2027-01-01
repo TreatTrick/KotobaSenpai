@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KotobaSenpai.App.Resources;
@@ -29,9 +30,13 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
     private readonly IStringLocalizer _localizer;
     private readonly IUiThread _uiThread;
     private readonly ILogger _logger;
+    private OptionalAssetPackageItemViewModel? _assetPackage;
     private CancellationTokenSource? _installCts;
     private VoicePackInstallStage? _installStage;
     private string? _statusKey;
+    private bool _isInstallingLocal;
+    private double _installProgressLocal;
+    private bool _isInstallIndeterminateLocal;
     private bool _disposed;
 
     public SpeechSettingsViewModel(
@@ -70,15 +75,29 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
         }
     }
 
-    public bool IsVoicePackAvailable => _speech.IsAvailable;
+    internal void AttachAssetPackage(OptionalAssetPackageItemViewModel assetPackage)
+    {
+        ArgumentNullException.ThrowIfNull(assetPackage);
+        if (ReferenceEquals(_assetPackage, assetPackage))
+            return;
+        if (_assetPackage is not null)
+            _assetPackage.PropertyChanged -= OnAssetPackageChanged;
+        _assetPackage = assetPackage;
+        _assetPackage.PropertyChanged += OnAssetPackageChanged;
+        NotifyInstallState();
+    }
 
-    public bool ShowInstallButton => !IsVoicePackAvailable && !IsInstalling;
+    public bool IsVoicePackAvailable => _assetPackage is not null ? _assetPackage.IsInstalled : _speech.IsAvailable;
 
-    public bool IsInstalling { get; private set; }
+    public bool ShowInstallButton => _assetPackage is not null
+        ? _assetPackage.ShowInstallButton
+        : !IsVoicePackAvailable && !IsInstalling;
 
-    public double InstallProgress { get; private set; }
+    public bool IsInstalling => _assetPackage is not null ? _assetPackage.IsInstalling : _isInstallingLocal;
 
-    public bool IsInstallIndeterminate { get; private set; }
+    public double InstallProgress => _assetPackage is not null ? _assetPackage.InstallProgress : _installProgressLocal;
+
+    public bool IsInstallIndeterminate => _assetPackage is not null ? _assetPackage.IsInstallIndeterminate : _isInstallIndeterminateLocal;
 
     public string PreviewTooltip => _localizer.Get(IsVoicePackAvailable
         ? ResourceKeys.Speech_SpeakTooltip
@@ -88,6 +107,17 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
     {
         get
         {
+            if (_assetPackage is not null)
+            {
+                if (_assetPackage.IsInstalling)
+                    return _assetPackage.StatusText;
+                if (_assetPackage.HasError)
+                    return _assetPackage.Error;
+                return _localizer.Get(_assetPackage.IsInstalled
+                    ? ResourceKeys.Speech_VoicePackReady
+                    : ResourceKeys.Speech_VoicePackMissing);
+            }
+
             if (IsInstalling)
             {
                 return _localizer.Get(_installStage switch
@@ -116,7 +146,15 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
     [RelayCommand]
     private async Task InstallVoicePackAsync()
     {
-        if (IsInstalling || IsVoicePackAvailable)
+        if (_assetPackage is not null)
+        {
+            if (_assetPackage.IsBusy || _assetPackage.IsInstalled)
+                return;
+            await _assetPackage.InstallCommand.ExecuteAsync(null);
+            return;
+        }
+
+        if (_isInstallingLocal || IsVoicePackAvailable)
             return;
 
         _installCts?.Cancel();
@@ -124,28 +162,28 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
         var cts = new CancellationTokenSource();
         _installCts = cts;
 
-        IsInstalling = true;
+        _isInstallingLocal = true;
         _statusKey = null;
         _installStage = VoicePackInstallStage.Downloading;
-        InstallProgress = 0;
-        IsInstallIndeterminate = true;
+        _installProgressLocal = 0;
+        _isInstallIndeterminateLocal = true;
         NotifyInstallState();
 
         var progress = new Progress<VoicePackInstallProgress>(update =>
         {
             _uiThread.Post(() =>
             {
-                if (_disposed || !IsInstalling)
+                if (_disposed || !_isInstallingLocal)
                     return;
                 _installStage = update.Stage;
                 if (update.ProgressPercent is double pct)
                 {
-                    IsInstallIndeterminate = false;
-                    InstallProgress = Math.Clamp(pct, 0, 100);
+                    _isInstallIndeterminateLocal = false;
+                    _installProgressLocal = Math.Clamp(pct, 0, 100);
                 }
                 else
                 {
-                    IsInstallIndeterminate = true;
+                    _isInstallIndeterminateLocal = true;
                 }
                 OnPropertyChanged(nameof(InstallProgress));
                 OnPropertyChanged(nameof(IsInstallIndeterminate));
@@ -172,10 +210,10 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
             if (ReferenceEquals(_installCts, cts))
                 _installCts = null;
             cts.Dispose();
-            IsInstalling = false;
+            _isInstallingLocal = false;
             _installStage = null;
-            IsInstallIndeterminate = false;
-            InstallProgress = 0;
+            _isInstallIndeterminateLocal = false;
+            _installProgressLocal = 0;
             NotifyInstallState();
         }
     }
@@ -195,9 +233,30 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
         _disposed = true;
         _speech.AvailabilityChanged -= OnAvailabilityChanged;
         _preferences.Changed -= OnPreferenceChanged;
+        if (_assetPackage is not null)
+        {
+            _assetPackage.PropertyChanged -= OnAssetPackageChanged;
+            _assetPackage = null;
+        }
         _installCts?.Cancel();
         _installCts?.Dispose();
         _installCts = null;
+    }
+
+    private void OnAssetPackageChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(OptionalAssetPackageItemViewModel.IsInstalled)
+            or nameof(OptionalAssetPackageItemViewModel.IsInstalling)
+            or nameof(OptionalAssetPackageItemViewModel.IsBusy)
+            or nameof(OptionalAssetPackageItemViewModel.ShowInstallButton)
+            or nameof(OptionalAssetPackageItemViewModel.InstallProgress)
+            or nameof(OptionalAssetPackageItemViewModel.IsInstallIndeterminate)
+            or nameof(OptionalAssetPackageItemViewModel.StatusText)
+            or nameof(OptionalAssetPackageItemViewModel.Error)
+            or nameof(OptionalAssetPackageItemViewModel.HasError))
+        {
+            NotifyInstallState();
+        }
     }
 
     private void OnAvailabilityChanged(object? sender, EventArgs e)

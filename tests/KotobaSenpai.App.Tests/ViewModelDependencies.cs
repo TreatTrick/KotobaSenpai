@@ -61,9 +61,15 @@ internal static class ViewModelDependencies
         => new(settings, new Detector(), catalog);
     public static LlmSettingsViewModel Llm(ISettingsService settings, ILlmModelCatalog catalog, IStringLocalizer localizer)
         => new(settings, catalog, localizer, Configuration(settings, catalog));
+    public static AssetManagementViewModel Assets(IStringLocalizer? localizer = null, FakeAssetPackageManager? manager = null)
+    {
+        var effectiveLocalizer = localizer ?? Localizer();
+        return new(manager ?? new FakeAssetPackageManager(), effectiveLocalizer, new UserMessageResolver(effectiveLocalizer), UiThread(), Logger);
+    }
     public static OnboardingViewModel Onboarding(ISettingsService settings, IStringLocalizer localizer,
-        Func<OnboardingReadiness> readiness, Func<CancellationToken, Task> prepare, Func<Task> start)
-        => new(settings, localizer, readiness, prepare, start, static () => { });
+        Func<OnboardingReadiness> readiness, Func<CancellationToken, Task> prepare, Func<Task> start,
+        AssetManagementViewModel? assets = null)
+        => new(settings, localizer, readiness, prepare, start, static () => { }, assets ?? Assets(localizer));
     public static ITargetWindowTracker Tracker() => new TrackerStub();
     public static IWindowFrameCapture Capture() => new CaptureStub();
     public static IAppElevationService Elevation() => new ElevationStub();

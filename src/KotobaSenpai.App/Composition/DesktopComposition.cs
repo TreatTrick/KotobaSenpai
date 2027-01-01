@@ -210,15 +210,14 @@ internal sealed class DesktopComposition : IDisposable
 
     private static void StartBackgroundCatalogRefresh(IServiceProvider provider, ShutdownTracker shutdown, ILogger logger)
     {
-        var catalogSource = provider.GetRequiredService<IAssetCatalogSource>();
+        var packageManager = provider.GetRequiredService<IAssetPackageManager>();
         // Register synchronously inside ShutdownTracker before returning so CancelAndDrain() always sees this task.
         _ = shutdown.RunTrackedAsync<bool>(
             token => Task.Run(async () =>
             {
                 try
                 {
-                    await catalogSource.GetCatalogAsync(forceRefresh: true, throwOnSignatureError: false, token)
-                        .ConfigureAwait(false);
+                    await packageManager.RefreshCatalogAsync(token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {

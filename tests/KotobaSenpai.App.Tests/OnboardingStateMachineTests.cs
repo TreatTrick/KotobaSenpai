@@ -160,6 +160,67 @@ public sealed class OnboardingStateMachineTests
         Assert.Equal(OnboardingStep.Model, machine.State.Step);
     }
 
+    [Fact]
+    public async Task Missing_core_assets_stop_at_AssetsRequired_without_saving_checkpoint_until_ready()
+    {
+        var settings = new MemorySettings("model");
+        var missing = true;
+        var prepared = 0;
+        using var machine = new OnboardingStateMachine(
+            settings,
+            () => new(true, false, AssetsRequireDownload: missing),
+            _ => { prepared++; return Task.CompletedTask; },
+            () => Task.CompletedTask);
+
+        await machine.InitializeAsync();
+        Assert.Equal(OnboardingPhase.AssetsRequired, machine.State.Phase);
+        Assert.True(machine.IsAssetsSetupVisible);
+        Assert.True(machine.CanInitialize);
+        Assert.Equal(0, prepared);
+        Assert.Equal("model", settings.GetValue(OnboardingStateMachine.CheckpointKey));
+
+        missing = false;
+        await machine.InitializeAsync();
+        Assert.Equal(new(OnboardingPhase.Active, OnboardingStep.Model), machine.State);
+        Assert.Equal(1, prepared);
+    }
+
+    [Fact]
+    public async Task Incompatible_core_upgrade_preserves_completed_checkpoint_and_resumes_to_Main()
+    {
+        var settings = new MemorySettings("completed");
+        var needsUpgrade = true;
+        using var machine = new OnboardingStateMachine(
+            settings,
+            () => new(true, true, AssetsRequireDownload: needsUpgrade),
+            _ => Task.CompletedTask,
+            () => Task.CompletedTask);
+
+        await machine.InitializeAsync();
+        Assert.Equal(OnboardingPhase.AssetsRequired, machine.State.Phase);
+        Assert.Equal("completed", settings.GetValue(OnboardingStateMachine.CheckpointKey));
+
+        needsUpgrade = false;
+        await machine.InitializeAsync();
+        Assert.Equal(new(OnboardingPhase.Main, OnboardingStep.Main), machine.State);
+        Assert.Equal("completed", settings.GetValue(OnboardingStateMachine.CheckpointKey));
+    }
+
+    [Fact]
+    public async Task Ready_core_assets_skip_AssetsRequired_and_proceed_normally()
+    {
+        var settings = new MemorySettings("completed");
+        using var machine = new OnboardingStateMachine(
+            settings,
+            () => new(true, true, AssetsRequireDownload: false),
+            _ => Task.CompletedTask,
+            () => Task.CompletedTask);
+
+        await machine.InitializeAsync();
+        Assert.Equal(new(OnboardingPhase.Main, OnboardingStep.Main), machine.State);
+        Assert.False(machine.IsAssetsSetupVisible);
+    }
+
     private sealed class MemorySettings(string checkpoint) : SettingsStub
     {
         private readonly Dictionary<string, string?> _values = new() { [OnboardingStateMachine.CheckpointKey] = checkpoint };

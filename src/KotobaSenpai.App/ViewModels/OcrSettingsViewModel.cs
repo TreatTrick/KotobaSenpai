@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -28,6 +29,7 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
     private readonly ILogger _logger;
     private readonly LatestOperationSlot _installSlot = new();
     private readonly object _gate = new();
+    private OptionalAssetPackageItemViewModel? _assetPackage;
     private NdlocrLiteInstallStage? _installStage;
     private string? _statusKey;
     private string? _saveErrorKey;
@@ -83,15 +85,33 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
 
     public string SaveError => _saveErrorKey is null ? string.Empty : _localizer.Get(_saveErrorKey);
 
-    public bool IsVerticalModelAvailable => _installer.IsInstalled;
+    internal void AttachAssetPackage(OptionalAssetPackageItemViewModel assetPackage)
+    {
+        ArgumentNullException.ThrowIfNull(assetPackage);
+        if (ReferenceEquals(_assetPackage, assetPackage))
+            return;
+        if (_assetPackage is not null)
+            _assetPackage.PropertyChanged -= OnAssetPackageChanged;
+        _assetPackage = assetPackage;
+        _assetPackage.PropertyChanged += OnAssetPackageChanged;
+        NotifyInstallState();
+    }
 
-    public bool ShowInstallButton => !IsVerticalModelAvailable && !IsInstalling;
+    public bool IsVerticalModelAvailable => _assetPackage is not null ? _assetPackage.IsInstalled : _installer.IsInstalled;
 
-    public bool IsInstalling { get; private set; }
+    public bool ShowInstallButton => _assetPackage is not null
+        ? _assetPackage.ShowInstallButton
+        : !IsVerticalModelAvailable && !IsInstalling;
 
-    public double InstallProgress { get; private set; }
+    public bool IsInstalling => _assetPackage is not null ? _assetPackage.IsInstalling : _isInstallingLocal;
 
-    public bool IsInstallIndeterminate { get; private set; }
+    public double InstallProgress => _assetPackage is not null ? _assetPackage.InstallProgress : _installProgressLocal;
+
+    public bool IsInstallIndeterminate => _assetPackage is not null ? _assetPackage.IsInstallIndeterminate : _isInstallIndeterminateLocal;
+
+    private bool _isInstallingLocal;
+    private double _installProgressLocal;
+    private bool _isInstallIndeterminateLocal;
 
     public string AttributionNotice => _localizer.Get(ResourceKeys.Ocr_VerticalModelAttribution);
 
@@ -99,12 +119,23 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
     {
         get
         {
+            if (_assetPackage is not null)
+            {
+                if (_assetPackage.IsInstalling)
+                    return _assetPackage.StatusText;
+                if (_assetPackage.HasError)
+                    return _assetPackage.Error;
+                return _localizer.Get(_assetPackage.IsInstalled
+                    ? ResourceKeys.Ocr_VerticalModelReady
+                    : ResourceKeys.Ocr_VerticalModelMissing);
+            }
+
             bool isInstalling;
             NdlocrLiteInstallStage? installStage;
             string? statusKey;
             lock (_gate)
             {
-                isInstalling = IsInstalling;
+                isInstalling = _isInstallingLocal;
                 installStage = _installStage;
                 statusKey = _statusKey;
             }
@@ -129,16 +160,24 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task InstallVerticalModelAsync()
     {
+        if (_assetPackage is not null)
+        {
+            if (_assetPackage.IsBusy || _assetPackage.IsInstalled)
+                return;
+            await _assetPackage.InstallCommand.ExecuteAsync(null);
+            return;
+        }
+
         lock (_gate)
         {
-            if (_disposed || IsInstalling || IsVerticalModelAvailable)
+            if (_disposed || _isInstallingLocal || IsVerticalModelAvailable)
                 return;
 
-            IsInstalling = true;
+            _isInstallingLocal = true;
             _statusKey = null;
             _installStage = NdlocrLiteInstallStage.Downloading;
-            InstallProgress = 0;
-            IsInstallIndeterminate = true;
+            _installProgressLocal = 0;
+            _isInstallIndeterminateLocal = true;
         }
 
         using var lease = _installSlot.BeginNext();
@@ -146,10 +185,10 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
         {
             lock (_gate)
             {
-                IsInstalling = false;
+                _isInstallingLocal = false;
                 _installStage = null;
-                IsInstallIndeterminate = false;
-                InstallProgress = 0;
+                _isInstallIndeterminateLocal = false;
+                _installProgressLocal = 0;
             }
             return;
         }
@@ -162,17 +201,17 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
             {
                 lock (_gate)
                 {
-                    if (_disposed || !lease.IsCurrent || !IsInstalling)
+                    if (_disposed || !lease.IsCurrent || !_isInstallingLocal)
                         return;
                     _installStage = update.Stage;
                     if (update.ProgressPercent is double pct)
                     {
-                        IsInstallIndeterminate = false;
-                        InstallProgress = Math.Clamp(pct, 0, 100);
+                        _isInstallIndeterminateLocal = false;
+                        _installProgressLocal = Math.Clamp(pct, 0, 100);
                     }
                     else
                     {
-                        IsInstallIndeterminate = true;
+                        _isInstallIndeterminateLocal = true;
                     }
                 }
                 OnPropertyChanged(nameof(InstallProgress));
@@ -214,10 +253,10 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
             {
                 if (lease.IsCurrent)
                 {
-                    IsInstalling = false;
+                    _isInstallingLocal = false;
                     _installStage = null;
-                    IsInstallIndeterminate = false;
-                    InstallProgress = 0;
+                    _isInstallIndeterminateLocal = false;
+                    _installProgressLocal = 0;
                     shouldNotify = !_disposed;
                 }
             }
@@ -256,7 +295,28 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
 
         _preferences.Changed -= OnPreferenceChanged;
         _installer.AvailabilityChanged -= OnAvailabilityChanged;
+        if (_assetPackage is not null)
+        {
+            _assetPackage.PropertyChanged -= OnAssetPackageChanged;
+            _assetPackage = null;
+        }
         _installSlot.Dispose();
+    }
+
+    private void OnAssetPackageChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(OptionalAssetPackageItemViewModel.IsInstalled)
+            or nameof(OptionalAssetPackageItemViewModel.IsInstalling)
+            or nameof(OptionalAssetPackageItemViewModel.IsBusy)
+            or nameof(OptionalAssetPackageItemViewModel.ShowInstallButton)
+            or nameof(OptionalAssetPackageItemViewModel.InstallProgress)
+            or nameof(OptionalAssetPackageItemViewModel.IsInstallIndeterminate)
+            or nameof(OptionalAssetPackageItemViewModel.StatusText)
+            or nameof(OptionalAssetPackageItemViewModel.Error)
+            or nameof(OptionalAssetPackageItemViewModel.HasError))
+        {
+            NotifyInstallState();
+        }
     }
 
     private void OnPreferenceChanged(object? sender, EventArgs e)

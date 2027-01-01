@@ -1,16 +1,19 @@
 using KotobaSenpai.App.Japanese;
+using KotobaSenpai.App.Navigation;
 using KotobaSenpai.App.Reading;
 using KotobaSenpai.App.Shortcuts;
 using KotobaSenpai.App.Startup;
 using KotobaSenpai.App.Support;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.Core.Anki;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
+using KotobaSenpai.Core.Threading;
 using KotobaSenpai.Core.Updates;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -33,11 +36,12 @@ internal static class ViewModelRegistration
         services.AddScoped<OverlayAppearanceViewModel>();
         services.AddScoped<OcrSettingsViewModel>();
         services.AddScoped<SpeechSettingsViewModel>();
+        services.AddScoped<AssetManagementViewModel>();
         services.AddScoped(sp => new AnkiConnectSettingsViewModel(
             sp.GetRequiredService<AnkiConnectPreferences>(),
             sp.GetRequiredService<IAnkiConnectClient>(),
             sp.GetRequiredService<IStringLocalizer>(),
-            sp.GetRequiredService<KotobaSenpai.Core.Threading.IUiThread>(),
+            sp.GetRequiredService<IUiThread>(),
             sp.GetRequiredService<ILogger>(),
             text => System.Windows.Clipboard.SetText(text)));
         services.AddScoped<SettingsPageViewModel>();
@@ -63,12 +67,15 @@ internal static class ViewModelRegistration
         services.AddScoped<RecognitionPageViewModel>();
         services.AddScoped<SupportService>();
         services.AddScoped<MainWindowViewModel>();
+        services.AddScoped<WpfAssetSettingsNavigator>();
+        services.AddScoped<IAssetSettingsNavigator>(sp => sp.GetRequiredService<WpfAssetSettingsNavigator>());
         services.AddScoped(sp => new RecognitionStartup(
             sp.GetRequiredService<UniDicInstallController>(),
             sp.GetRequiredService<LlmSettingsViewModel>(),
             sp.GetRequiredService<LlmConfigurationService>(),
             ct => createRecognitionRuntimeAsync(sp, ct),
-            sp.GetRequiredService<ILogger>()));
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<AssetManagementViewModel>()));
         services.AddScoped(sp =>
         {
             var startup = sp.GetRequiredService<RecognitionStartup>();
@@ -78,7 +85,8 @@ internal static class ViewModelRegistration
                 startup.ReadReadiness,
                 startup.PrepareAsync,
                 startup.StartRecognitionAsync,
-                startup.RefreshTarget);
+                startup.RefreshTarget,
+                sp.GetRequiredService<AssetManagementViewModel>());
         });
         services.AddScoped<DesktopSession>();
         return services;

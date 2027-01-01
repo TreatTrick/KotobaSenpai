@@ -50,7 +50,8 @@ public sealed class AnkiSettingsPresentationTests
             anki: anki,
             diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(),
             logger: ViewModelDependencies.Logger,
-            ocr: ViewModelDependencies.Ocr(settings, localizer));
+            ocr: ViewModelDependencies.Ocr(settings, localizer),
+            assets: ViewModelDependencies.Assets(localizer));
 
         Window? preview = null;
         try

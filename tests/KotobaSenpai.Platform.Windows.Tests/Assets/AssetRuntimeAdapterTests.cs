@@ -514,6 +514,12 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
     {
         public event EventHandler<string>? PackageChanged;
 
+        public event EventHandler? CatalogRefreshed
+        {
+            add { }
+            remove { }
+        }
+
         public int SubscriberCount => PackageChanged?.GetInvocationList().Length ?? 0;
 
         public Func<string, IProgress<AssetInstallProgress>?, CancellationToken, Task>? OnInstall { get; set; }

@@ -131,6 +131,9 @@
           <Border Grid.Row="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
           <DockPanel Grid.Row="2" Margin="0,19,0,22">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <ui:Button x:Name="CancelAssetDownloadButton" Content="{loc:Loc Key=Assets_ActionCancel}" Command="{Binding Onboarding.CancelAssetDownloadCommand}" Style="{StaticResource OnboardingButton}" Visibility="{Binding Onboarding.ShowAssetCancelAction, Converter={StaticResource BoolToVisibility}}" />
+              <ui:Button x:Name="DownloadAssetsButton" Content="{Binding Onboarding.AssetsPrimaryActionText}" Command="{Binding Onboarding.DownloadAssetsCommand}" Style="{StaticResource OnboardingPrimaryButton}" Visibility="{Binding Onboarding.ShowAssetDownloadAction, Converter={StaticResource BoolToVisibility}}" />
+              <ui:Button x:Name="ContinueAfterAssetsButton" Content="{loc:Loc Key=Assets_Continue}" Command="{Binding Onboarding.ContinueAfterAssetsCommand}" Style="{StaticResource OnboardingPrimaryButton}" Visibility="{Binding Onboarding.ShowAssetContinueAction, Converter={StaticResource BoolToVisibility}}" />
               <ui:Button Content="{loc:Loc Key=Install_Retry}" Command="{Binding Onboarding.InitializeCommand}" Style="{StaticResource OnboardingButton}" Margin="0,0,12,0" Visibility="{Binding Onboarding.ShowRetry, Converter={StaticResource BoolToVisibility}}" />
               <ui:Button x:Name="NextButton" Content="{Binding Onboarding.PrimaryActionText}" Command="{Binding Onboarding.NextCommand}" Style="{StaticResource OnboardingPrimaryButton}" Visibility="{Binding Onboarding.IsGuideVisible, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>

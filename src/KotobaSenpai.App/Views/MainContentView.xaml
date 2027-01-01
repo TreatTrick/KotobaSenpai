@@ -107,11 +107,16 @@
                                Appearance="{Binding DataContext.Settings.OverlayAppearance.Appearance, RelativeSource={RelativeSource AncestorType=views:MainContentView}}" />
       </TabItem>
 
-      <TabItem AutomationProperties.Name="{loc:Loc Key=Tab_Settings}">
+      <TabItem x:Name="SettingsTab" AutomationProperties.Name="{loc:Loc Key=Tab_Settings}">
         <TabItem.Header>
           <StackPanel Orientation="Horizontal">
             <Image Source="{StaticResource SettingsColorIcon}" Width="24" Height="24" Margin="0,0,12,0" />
             <TextBlock Text="{loc:Loc Key=Tab_Settings}" VerticalAlignment="Center" />
+            <Image x:Name="SettingsUpdateIndicator" Source="{StaticResource UpdateAvailableColorIcon}"
+                   Width="18" Height="18" Margin="8,0,0,0" VerticalAlignment="Center"
+                   Visibility="{Binding Settings.Assets.HasAnyUpdates, Converter={StaticResource BoolToVisibility}}"
+                   ToolTip="{loc:Loc Key=Assets_UpdateAvailableBadge}"
+                   AutomationProperties.Name="{loc:Loc Key=Assets_UpdateAvailableBadge}" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </TabItem.Header>
         <views:SettingsPage x:Name="SettingsView" DataContext="{Binding Settings}" />

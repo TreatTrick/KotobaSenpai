@@ -56,7 +56,8 @@ public sealed class ShortcutFocusRecordingTests
             speech: ViewModelDependencies.Speech(settings, localizer),
             anki: ViewModelDependencies.Anki(settings, localizer),
             diagnosticBundleExporter: ViewModelDependencies.DiagnosticBundleExporter(), logger: ViewModelDependencies.Logger,
-            ocr: ViewModelDependencies.Ocr(settings, localizer));
+            ocr: ViewModelDependencies.Ocr(settings, localizer),
+            assets: ViewModelDependencies.Assets(localizer));
         var page = new SettingsPage { DataContext = viewModel };
         var frame = new Border { Background = (Brush)application.FindResource("SolidBackgroundFillColorBaseBrush"), Child = page };
         var preview = new Window
