@@ -230,6 +230,38 @@ public sealed class AssetCatalogVerificationTests : IDisposable
         Assert.False(AssetCatalogDefaults.IsAllowedUrl("ftp://example.com/catalog.json", out _));
     }
 
+    [Fact]
+    public async Task Remote_catalog_fetch_sends_default_user_agent_header()
+    {
+        var expected = CreateSampleCatalog("1.0.0");
+        var payload = JsonSerializer.SerializeToUtf8Bytes(expected, AssetCatalogDefaults.JsonOptions);
+        var signature = UpdateSignatureVerifier.CreateDetachedPayloadSignatureJson(
+            payload, _trustedKey, AssetCatalogDefaults.DomainPrefix);
+
+        var catalogUrl = "https://catalog.example.test/catalog.json";
+        var responses = new Dictionary<string, (HttpStatusCode Status, byte[] Body)>(StringComparer.OrdinalIgnoreCase)
+        {
+            [catalogUrl] = (HttpStatusCode.OK, payload),
+            [catalogUrl + ".sig"] = (HttpStatusCode.OK, Encoding.UTF8.GetBytes(signature)),
+        };
+
+        var capturedUserAgents = new List<string>();
+        using var httpClient = new HttpClient(new StubHandler(responses, req =>
+        {
+            capturedUserAgents.Add(req.Headers.UserAgent.ToString());
+        }));
+        var source = new RemoteAssetCatalogSource(
+            httpClient,
+            _tempDir,
+            _verifier,
+            catalogUrls: [catalogUrl],
+            catalogUrlOverride: () => null);
+
+        await source.GetCatalogAsync(forceRefresh: true);
+        Assert.Equal(2, capturedUserAgents.Count);
+        Assert.All(capturedUserAgents, ua => Assert.Contains("KotobaSenpai/", ua, StringComparison.Ordinal));
+    }
+
     private static AssetCatalog CreateSampleCatalog(string jmdictVersion) =>
         new(
             SchemaVersion: 1,
@@ -249,12 +281,14 @@ public sealed class AssetCatalogVerificationTests : IDisposable
             ]);
 
     private sealed class StubHandler(
-        IReadOnlyDictionary<string, (HttpStatusCode Status, byte[] Body)> responses) : HttpMessageHandler
+        IReadOnlyDictionary<string, (HttpStatusCode Status, byte[] Body)> responses,
+        Action<HttpRequestMessage>? onRequest = null) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
+            onRequest?.Invoke(request);
             var url = request.RequestUri?.ToString() ?? string.Empty;
             if (!responses.TryGetValue(url, out var entry))
                 throw new HttpRequestException($"Simulated offline failure for {url}");

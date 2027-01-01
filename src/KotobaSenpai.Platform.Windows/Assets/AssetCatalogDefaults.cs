@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using KotobaSenpai.Core.Assets;
 
@@ -33,6 +34,21 @@ public static class AssetCatalogDefaults
     public const string GitHubCatalogUrl = GitHubReleasesBaseUrl + CatalogFileName;
 
     public const long MaxCatalogFileBytes = 4L * 1024 * 1024;
+
+    /// <summary>
+    /// Product User-Agent sent with asset catalog and download requests so CDN UA ACLs
+    /// (such as ModelScope LFS) accept the client.
+    /// </summary>
+    internal static ProductInfoHeaderValue DefaultUserAgent { get; } = CreateDefaultUserAgent();
+
+    private static ProductInfoHeaderValue CreateDefaultUserAgent()
+    {
+        var version = typeof(AssetCatalogDefaults).Assembly.GetName().Version;
+        var versionText = version is null
+            ? "1.0.0"
+            : $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
+        return new ProductInfoHeaderValue("KotobaSenpai", versionText);
+    }
 
     /// <summary>
     /// Placeholder digest for fallback zip entries until Build-AssetPackages.ps1 publishes real release archives.

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using KotobaSenpai.Platform.Windows.Assets;
 
 namespace KotobaSenpai.Platform.Windows.Updates;
 
@@ -14,6 +15,8 @@ public sealed class AppUpdateHttpClient : IDisposable
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
         };
         Client = new HttpClient(handler, disposeHandler: true);
+        // ModelScope LFS CDN rejects requests without a User-Agent header (HTTP 403 UA ACL).
+        Client.DefaultRequestHeaders.UserAgent.Add(AssetCatalogDefaults.DefaultUserAgent);
     }
 
     public HttpClient Client { get; }

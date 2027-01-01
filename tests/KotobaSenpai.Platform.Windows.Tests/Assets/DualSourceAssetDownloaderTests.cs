@@ -365,6 +365,60 @@ public sealed class DualSourceAssetDownloaderTests : IDisposable
         Assert.Equal(shaHex, result.Sha256Hex);
     }
 
+    [Fact]
+    public async Task Probe_and_download_attach_default_user_agent_without_duplicating_existing_header()
+    {
+        var zipBytes = CreateZipBytes(("jmdict.db", Encoding.UTF8.GetBytes("ua-header-test")));
+        var shaHex = Convert.ToHexStringLower(SHA256.HashData(zipBytes));
+
+        var bareAgents = new List<(HttpMethod Method, string UserAgent)>();
+        using (var bareClient = new HttpClient(new DelegateHandler((req, _) =>
+        {
+            bareAgents.Add((req.Method, req.Headers.UserAgent.ToString()));
+            if (req.Method == HttpMethod.Head)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(zipBytes),
+            });
+        })))
+        {
+            var downloader = new DualSourceAssetDownloader(bareClient, _tempDir);
+            var release = new AssetPackageRelease(
+                1, "1.0.0", shaHex, zipBytes.Length,
+                ["https://modelscope.cn/a/jmdict.zip", "https://github.com/a/jmdict.zip"]);
+            await downloader.DownloadAndExtractAsync(_jmdictDef, release);
+        }
+
+        Assert.Contains(bareAgents, entry => entry.Method == HttpMethod.Head && entry.UserAgent.Contains("KotobaSenpai/", StringComparison.Ordinal));
+        Assert.Contains(bareAgents, entry => entry.Method == HttpMethod.Get && entry.UserAgent.Contains("KotobaSenpai/", StringComparison.Ordinal));
+
+        var presetAgents = new List<string>();
+        using (var presetClient = new HttpClient(new DelegateHandler((req, _) =>
+        {
+            presetAgents.Add(req.Headers.UserAgent.ToString());
+            if (req.Method == HttpMethod.Head)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(zipBytes),
+            });
+        })))
+        {
+            presetClient.DefaultRequestHeaders.UserAgent.ParseAdd("CustomClient/2.0");
+            var downloader = new DualSourceAssetDownloader(presetClient, _tempDir);
+            var release = new AssetPackageRelease(
+                1, "1.0.0", shaHex, zipBytes.Length,
+                ["https://modelscope.cn/a/jmdict.zip", "https://github.com/a/jmdict.zip"]);
+            await downloader.DownloadAndExtractAsync(_jmdictDef, release);
+        }
+
+        Assert.NotEmpty(presetAgents);
+        Assert.All(presetAgents, ua => Assert.Equal("CustomClient/2.0", ua));
+    }
+
     private static byte[] CreateZipBytes(params (string Name, byte[] Content)[] entries)
     {
         using var ms = new MemoryStream();

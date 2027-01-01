@@ -212,8 +212,12 @@ public sealed class RemoteAssetCatalogSource : IAssetCatalogSource
         long maxBytes,
         CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.GetAsync(
-            uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        if (_httpClient.DefaultRequestHeaders.UserAgent.Count == 0)
+            request.Headers.UserAgent.Add(AssetCatalogDefaults.DefaultUserAgent);
+
+        using var response = await _httpClient.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength is long contentLength && contentLength > maxBytes)

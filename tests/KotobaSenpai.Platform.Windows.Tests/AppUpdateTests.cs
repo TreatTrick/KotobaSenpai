@@ -46,6 +46,15 @@ public sealed class AppUpdateTests : IDisposable
         Assert.Equal(available, release is not null);
     }
 
+    [Fact]
+    public void Shared_http_client_includes_kotobasenpai_user_agent()
+    {
+        using var handle = new AppUpdateHttpClient();
+        Assert.Contains(
+            handle.Client.DefaultRequestHeaders.UserAgent,
+            token => string.Equals(token.Product?.Name, "KotobaSenpai", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("preview")]
     [InlineData("draft")]

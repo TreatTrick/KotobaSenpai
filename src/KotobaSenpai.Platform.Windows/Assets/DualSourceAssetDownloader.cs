@@ -191,6 +191,8 @@ public sealed class DualSourceAssetDownloader : IAssetPackageDownloader
             timeoutCts.CancelAfter(_probeTimeout);
 
             using var request = new HttpRequestMessage(HttpMethod.Head, uri);
+            if (_httpClient.DefaultRequestHeaders.UserAgent.Count == 0)
+                request.Headers.UserAgent.Add(AssetCatalogDefaults.DefaultUserAgent);
             using var response = await _httpClient.SendAsync(
                 request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
             stopwatch.Stop();
@@ -360,6 +362,8 @@ public sealed class DualSourceAssetDownloader : IAssetPackageDownloader
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Get, mirrorUri);
+            if (_httpClient.DefaultRequestHeaders.UserAgent.Count == 0)
+                request.Headers.UserAgent.Add(AssetCatalogDefaults.DefaultUserAgent);
             if (existingBytes > 0)
                 request.Headers.Range = new RangeHeaderValue(existingBytes, null);
 
