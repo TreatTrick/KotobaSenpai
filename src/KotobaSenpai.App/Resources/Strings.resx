@@ -950,4 +950,8 @@ Meet your next word.</value>
   <data name="Recommendation_Vertical_OptOut" xml:space="preserve"><value>Don't Remind Again</value></data>
   <data name="Recommendation_Vertical_Dismiss" xml:space="preserve"><value>Dismiss</value></data>
   <data name="Recommendation_Vertical_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="SettingsNav_GroupCore" xml:space="preserve"><value>Core &amp; Recognition</value></data>
+  <data name="SettingsNav_GroupAppearance" xml:space="preserve"><value>Interaction &amp; Appearance</value></data>
+  <data name="SettingsNav_GroupAdvanced" xml:space="preserve"><value>Integrations &amp; Diagnostics</value></data>
+  <data name="SettingsNav_AutomationName" xml:space="preserve"><value>Settings sections</value></data>
 </root>

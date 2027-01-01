@@ -43,6 +43,7 @@ internal static class DesktopPresentationFixture
         "ocr-settings",
         "onboarding-assets",
         "settings-assets",
+        "settings-middle-nav",
         "phrase-popup-speech-missing",
         "overlay-vertical-recommendation",
     ];
@@ -407,6 +408,9 @@ internal static class DesktopPresentationFixture
                 break;
             case "settings-assets":
                 AssetSettingsNavigationTests.CheckSettingsAssets(application);
+                break;
+            case "settings-middle-nav":
+                SettingsMiddleNavigationTests.CheckSettingsMiddleNavigation(application);
                 break;
             case "phrase-popup-speech-missing":
                 SmartRecommendationPresentationTests.CheckPhrasePopupSpeechMissing(application);

@@ -950,4 +950,8 @@ API Key：YOUR_API_KEY
   <data name="Recommendation_Vertical_OptOut" xml:space="preserve"><value>不再提醒</value></data>
   <data name="Recommendation_Vertical_Dismiss" xml:space="preserve"><value>关闭</value></data>
   <data name="Recommendation_Vertical_Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="SettingsNav_GroupCore" xml:space="preserve"><value>核心与识别</value></data>
+  <data name="SettingsNav_GroupAppearance" xml:space="preserve"><value>交互与外观</value></data>
+  <data name="SettingsNav_GroupAdvanced" xml:space="preserve"><value>集成与诊断</value></data>
+  <data name="SettingsNav_AutomationName" xml:space="preserve"><value>设置分组导航</value></data>
 </root>

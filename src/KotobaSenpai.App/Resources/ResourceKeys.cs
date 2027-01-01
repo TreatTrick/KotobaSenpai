@@ -409,4 +409,8 @@ public static class ResourceKeys
     public const string Recommendation_Vertical_OptOut = nameof(Recommendation_Vertical_OptOut);
     public const string Recommendation_Vertical_Dismiss = nameof(Recommendation_Vertical_Dismiss);
     public const string Recommendation_Vertical_Cancel = nameof(Recommendation_Vertical_Cancel);
+    public const string SettingsNav_GroupCore = nameof(SettingsNav_GroupCore);
+    public const string SettingsNav_GroupAppearance = nameof(SettingsNav_GroupAppearance);
+    public const string SettingsNav_GroupAdvanced = nameof(SettingsNav_GroupAdvanced);
+    public const string SettingsNav_AutomationName = nameof(SettingsNav_AutomationName);
 }

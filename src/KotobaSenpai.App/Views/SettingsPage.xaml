@@ -9,8 +9,170 @@
              xmlns:controls="clr-namespace:KotobaSenpai.App.Controls">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <Style x:Key="SettingsNavGroupHeader" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="{StaticResource FluentCaptionFontSize}" />
+      <Setter Property="LineHeight" Value="{StaticResource FluentCaptionLineHeight}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+      <Setter Property="Margin" Value="12,16,6,4" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="SettingsNavItem" TargetType="RadioButton">
+      <Setter Property="GroupName" Value="SettingsMiddleNav" />
+      <Setter Property="controls:FluentLight.Kind" Value="Surface" />
+      <Setter Property="controls:FluentLight.CornerRadius" Value="4" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="FontSize" Value="{StaticResource FluentBodyFontSize}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="NavItemBackground" Background="{TemplateBinding Background}"
+                    CornerRadius="4" MinHeight="34">
+              <Grid>
+                <Border x:Name="SelectionIndicator" Width="3" Height="16" CornerRadius="2"
+                        Background="{DynamicResource AccentFillColorDefaultBrush}"
+                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Visibility="Collapsed" />
+                <ContentPresenter Margin="12,7,8,7"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  RecognizesAccessKey="True" />
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="NavItemBackground" Property="Background"
+                        Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="NavItemBackground" Property="Background"
+                        Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                <Setter TargetName="SelectionIndicator" Property="Visibility" Value="Visible" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </UserControl.Resources>
-  <ScrollViewer x:Name="SettingsScrollViewer" Style="{StaticResource SettingsPageScrollViewer}">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="204" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <Border x:Name="SettingsMiddleNavBorder"
+            Grid.Column="0"
+            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,0,1,0">
+      <ScrollViewer x:Name="SettingsMiddleNavScrollViewer"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled"
+                    Padding="8,24,8,24"
+                    AutomationProperties.Name="{loc:Loc Key=SettingsNav_AutomationName}">
+        <StackPanel x:Name="SettingsMiddleNavPanel">
+          <TextBlock Text="{loc:Loc Key=SettingsNav_GroupCore}"
+                     Style="{StaticResource SettingsNavGroupHeader}"
+                     Margin="12,4,8,4"
+                     ToolTip="{loc:Loc Key=SettingsNav_GroupCore}" />
+          <RadioButton x:Name="NavAssetsButton"
+                       Style="{StaticResource SettingsNavItem}"
+                       Checked="NavItem_OnChecked"
+                       Click="NavItem_OnClick"
+                       ToolTip="{loc:Loc Key=Assets_SectionTitle}"
+                       AutomationProperties.Name="{loc:Loc Key=Assets_SectionTitle}">
+            <TextBlock Text="{loc:Loc Key=Assets_SectionTitle}" TextTrimming="CharacterEllipsis" />
+          </RadioButton>
+          <RadioButton x:Name="NavLlmButton"
+                       Style="{StaticResource SettingsNavItem}"
+                       Checked="NavItem_OnChecked"
+                       Click="NavItem_OnClick"
+                       ToolTip="{loc:Loc Key=Label_LlmSettings}"
+                       AutomationProperties.Name="{loc:Loc Key=Label_LlmSettings}">
+            <TextBlock Text="{loc:Loc Key=Label_LlmSettings}" TextTrimming="CharacterEllipsis" />
+          </RadioButton>
+          <RadioButton x:Name="NavOcrButton"
+                       Style="{StaticResource SettingsNavItem}"
+                       Checked="NavItem_OnChecked"
+                       Click="NavItem_OnClick"
+                       ToolTip="{loc:Loc Key=Ocr_SectionTitle}"
+                       AutomationProperties.Name="{loc:Loc Key=Ocr_SectionTitle}">
+            <TextBlock Text="{loc:Loc Key=Ocr_SectionTitle}" TextTrimming="CharacterEllipsis" />
+          </RadioButton>
+          <RadioButton x:Name="NavSpeechButton"
+                       Style="{StaticResource SettingsNavItem}"
+                       Checked="NavItem_OnChecked"
+                       Click="NavItem_OnClick"
+                       ToolTip="{loc:Loc Key=Speech_SectionTitle}"
+                       AutomationProperties.Name="{loc:Loc Key=Speech_SectionTitle}">
+            <TextBlock Text="{loc:Loc Key=Speech_SectionTitle}" TextTrimming="CharacterEllipsis" />
+          </RadioButton>
+
+          <TextBlock Text="{loc:Loc Key=SettingsNav_GroupAppearance}"
+                     Style="{StaticResource SettingsNavGroupHeader}"
+                     ToolTip="{loc:Loc Key=SettingsNav_GroupAppearance}" />
+          <RadioButton x:Name="NavShortcutsButton"
+                       Style="{StaticResource SettingsNavItem}"
+                       Checked="NavItem_OnChecked"
+                       Click="NavItem_OnClick"
+                       ToolTip="{loc:Loc Key=Shortcut_Title}"
+                       AutomationProperties.Name="{loc:Loc Key=Shortcut_Title}">
+            <TextBlock Text="{loc:Loc Key=Shortcut_Title}" TextTrimming="CharacterEllipsis" />
+          </RadioButton>
+          <RadioButton x:Name="NavAppearanceButton"
+                       Style="{StaticResource SettingsNavItem}"
+                       Checked="NavItem_OnChecked"
+                       Click="NavItem_OnClick"
+                       ToolTip="{loc:Loc Key=Label_Appearance}"
+                       AutomationProperties.Name="{loc:Loc Key=Label_Appearance}">
+            <TextBlock Text="{loc:Loc Key=Label_Appearance}" TextTrimming="CharacterEllipsis" />
+          </RadioButton>
+          <RadioButton x:Name="NavOverlayAppearanceButton"
+                       Style="{StaticResource SettingsNavItem}"
+                       Checked="NavItem_OnChecked"
+                       Click="NavItem_OnClick"
+                       ToolTip="{loc:Loc Key=OverlayAppearance_Title}"
+                       AutomationProperties.Name="{loc:Loc Key=OverlayAppearance_Title}">
+            <TextBlock Text="{loc:Loc Key=OverlayAppearance_Title}" TextTrimming="CharacterEllipsis" />
+          </RadioButton>
+
+          <TextBlock Text="{loc:Loc Key=SettingsNav_GroupAdvanced}"
+                     Style="{StaticResource SettingsNavGroupHeader}"
+                     ToolTip="{loc:Loc Key=SettingsNav_GroupAdvanced}" />
+          <RadioButton x:Name="NavAnkiButton"
+                       Style="{StaticResource SettingsNavItem}"
+                       Checked="NavItem_OnChecked"
+                       Click="NavItem_OnClick"
+                       ToolTip="{loc:Loc Key=Anki_SectionTitle}"
+                       AutomationProperties.Name="{loc:Loc Key=Anki_SectionTitle}">
+            <TextBlock Text="{loc:Loc Key=Anki_SectionTitle}" TextTrimming="CharacterEllipsis" />
+          </RadioButton>
+          <RadioButton x:Name="NavLoggingButton"
+                       Style="{StaticResource SettingsNavItem}"
+                       Checked="NavItem_OnChecked"
+                       Click="NavItem_OnClick"
+                       ToolTip="{loc:Loc Key=Label_Logging}"
+                       AutomationProperties.Name="{loc:Loc Key=Label_Logging}">
+            <TextBlock Text="{loc:Loc Key=Label_Logging}" TextTrimming="CharacterEllipsis" />
+          </RadioButton>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+    <ScrollViewer x:Name="SettingsScrollViewer"
+                  Grid.Column="1"
+                  Style="{StaticResource SettingsPageScrollViewer}"
+                  Padding="24,24,24,24"
+                  ScrollChanged="SettingsScrollViewer_OnScrollChanged"
+                  PreviewMouseWheel="SettingsScrollViewer_OnPreviewMouseWheel">
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_Settings}" Style="{StaticResource PageTitle}" />
       <TextBlock Text="{loc:Loc Key=Page_SettingsDescription}" Style="{StaticResource PageDescription}" />
@@ -77,9 +239,9 @@
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
         </StackPanel>
       </controls:SettingsCard>
-      <TextBlock Text="{loc:Loc Key=Label_LlmSettings}" Style="{StaticResource SectionTitle}" />
+      <TextBlock x:Name="LlmSectionHeading" Text="{loc:Loc Key=Label_LlmSettings}" Style="{StaticResource SectionTitle}" />
       <views:ModelSettingsView x:Name="ModelSettings" />
-      <TextBlock Text="{loc:Loc Key=Ocr_SectionTitle}" Style="{StaticResource SectionTitle}" />
+      <TextBlock x:Name="OcrSectionHeading" Text="{loc:Loc Key=Ocr_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="OcrOrientationCard" Header="{loc:Loc Key=Ocr_OrientationLabel}"
                              Description="{loc:Loc Key=Ocr_OrientationDescription}"
                              Icon="{ui:SymbolIcon TextAlignLeft24}">
@@ -155,16 +317,16 @@
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionUninstall}" />
         </StackPanel>
       </controls:SettingsCard>
-      <TextBlock Text="{loc:Loc Key=Speech_SectionTitle}" Style="{StaticResource SectionTitle}" />
+      <TextBlock x:Name="SpeechSectionHeading" Text="{loc:Loc Key=Speech_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="SpeechVoiceCard" Header="{loc:Loc Key=Speech_VoiceLabel}"
                              Description="{loc:Loc Key=Speech_VoiceDescription}"
                              Icon="{ui:SymbolIcon Speaker224}">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel Width="{StaticResource SettingsInputWidth}" VerticalAlignment="Center">
           <ComboBox x:Name="SpeechVoiceComboBox" Style="{StaticResource SettingInput}"
                     ItemsSource="{Binding Speech.Voices}" DisplayMemberPath="DisplayLabel"
                     SelectedValuePath="StyleId" SelectedValue="{Binding Speech.SelectedStyleId, Mode=TwoWay}"
                     AutomationProperties.Name="{loc:Loc Key=Speech_VoiceLabel}" />
-          <ui:Button x:Name="SpeechPreviewButton" Margin="8,0,0,0"
+          <ui:Button x:Name="SpeechPreviewButton" HorizontalAlignment="Right" Margin="0,8,0,0"
                      Content="{loc:Loc Key=Speech_Preview}" Icon="{ui:SymbolIcon Play24}"
                      Command="{Binding Speech.PreviewVoiceCommand}"
                      IsEnabled="{Binding Speech.IsVoicePackAvailable}"
@@ -235,7 +397,7 @@
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionUninstall}" />
         </StackPanel>
       </controls:SettingsCard>
-      <TextBlock Text="{loc:Loc Key=Shortcut_Title}" Style="{StaticResource SectionTitle}" />
+      <TextBlock x:Name="ShortcutsSectionHeading" Text="{loc:Loc Key=Shortcut_Title}" Style="{StaticResource SectionTitle}" />
       <TextBlock Text="{loc:Loc Key=Shortcut_Description}" Style="{StaticResource Description}" />
       <ItemsControl x:Name="KeyboardShortcutsList" ItemsSource="{Binding Shortcuts.Items}">
         <ItemsControl.ItemTemplate>
@@ -260,7 +422,7 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Text="{loc:Loc Key=Label_Appearance}" Style="{StaticResource SectionTitle}" />
+      <TextBlock x:Name="AppearanceSectionHeading" Text="{loc:Loc Key=Label_Appearance}" Style="{StaticResource SectionTitle}" />
 
       <controls:SettingsCard Header="{loc:Loc Key=Label_Theme}" Description="{loc:Loc Key=Description_Theme}"
                              Icon="{ui:SymbolIcon PaintBrush24}">
@@ -304,7 +466,7 @@
         <ui:ToggleSwitch x:Name="CaptureBorderSwitch" IsChecked="{Binding ShowCaptureBorder, Mode=TwoWay}"
                          Style="{StaticResource SettingsToggle}" AutomationProperties.Name="{loc:Loc Key=Label_CaptureBorder}" />
       </controls:SettingsCard>
-      <TextBlock Text="{loc:Loc Key=OverlayAppearance_Title}" Style="{StaticResource SectionTitle}" />
+      <TextBlock x:Name="OverlayAppearanceSectionHeading" Text="{loc:Loc Key=OverlayAppearance_Title}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="PopupTransparencyCard" Header="{loc:Loc Key=PhrasePopup_BackgroundTransparency}"
                              Description="{loc:Loc Key=PhrasePopup_BackgroundTransparencyDescription}" Icon="{ui:SymbolIcon PaintBrush24}">
         <controls:SettingsCard.DescriptionContent>
@@ -394,7 +556,7 @@
         </StackPanel>
       </ui:Card>
 
-      <TextBlock Text="{loc:Loc Key=Anki_SectionTitle}" Style="{StaticResource SectionTitle}" />
+      <TextBlock x:Name="AnkiSectionHeading" Text="{loc:Loc Key=Anki_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="AnkiEnabledCard" Header="{loc:Loc Key=Anki_EnabledTitle}"
                              Description="{loc:Loc Key=Anki_EnabledDescription}"
                              Icon="{ui:SymbolIcon BookOpen24}">
@@ -446,12 +608,12 @@
                        TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </controls:SettingsCard.DescriptionContent>
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel Width="{StaticResource SettingsInputWidth}" VerticalAlignment="Center">
           <ui:TextBox x:Name="AnkiEndpointTextBox" Width="{StaticResource SettingsInputWidth}"
                       Text="{Binding Anki.EndpointUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                       PlaceholderText="http://127.0.0.1:8765"
                       AutomationProperties.Name="{loc:Loc Key=Anki_EndpointTitle}" />
-          <ui:Button x:Name="AnkiTestConnectionButton" Margin="8,0,0,0"
+          <ui:Button x:Name="AnkiTestConnectionButton" HorizontalAlignment="Right" Margin="0,8,0,0"
                      Content="{loc:Loc Key=Anki_TestAndRefresh}"
                      Command="{Binding Anki.TestConnectionCommand}"
                      IsEnabled="{Binding Anki.CanTestConnection}"
@@ -535,7 +697,7 @@
                     AutomationProperties.Name="{loc:Loc Key=Anki_TagsTitle}" />
       </controls:SettingsCard>
 
-      <TextBlock Text="{loc:Loc Key=Label_Logging}" Style="{StaticResource SectionTitle}" />
+      <TextBlock x:Name="LoggingSectionHeading" Text="{loc:Loc Key=Label_Logging}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard Header="{loc:Loc Key=Label_LogLevel}" Description="{loc:Loc Key=Description_LogLevel}"
                              Icon="{ui:SymbolIcon Settings24}">
         <controls:SettingsCard.DescriptionContent>
@@ -570,4 +732,5 @@
 
     </StackPanel>
   </ScrollViewer>
+  </Grid>
 </UserControl>
