@@ -7,7 +7,6 @@
              xmlns:controls="clr-namespace:KotobaSenpai.App.Controls">
       <controls:SettingsCard x:Name="TargetWindowCard" Header="{loc:Loc Key=Label_TargetWindow}"
                              Description="{loc:Loc Key=Description_TargetWindow}"
-                             Icon="{controls:ColorIcon LaptopColorIcon}"
                              AutomationProperties.Name="{Binding TargetTitle}">
         <controls:SettingsCard.Style>
           <Style TargetType="controls:SettingsCard" BasedOn="{StaticResource {x:Type controls:SettingsCard}}">
