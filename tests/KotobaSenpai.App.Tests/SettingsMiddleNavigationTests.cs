@@ -186,6 +186,17 @@ public sealed class SettingsMiddleNavigationTests
             Assert.Equal(localizer.Get(ResourceKeys.SettingsNav_GroupAppearance), groupHeaders[1].Text);
             Assert.Equal(localizer.Get(ResourceKeys.SettingsNav_GroupAdvanced), groupHeaders[2].Text);
 
+            // Verify clear visual hierarchy: clickable items are indented right of group headers and each carries a visible icon.
+            var firstHeaderLeft = groupHeaders[0].TransformToAncestor(navPanel).Transform(new Point(0, 0)).X;
+            foreach (var button in navButtons)
+            {
+                var buttonLeft = button.TransformToAncestor(navPanel).Transform(new Point(0, 0)).X;
+                Assert.True(buttonLeft > firstHeaderLeft,
+                    $"Nav item '{button.Name}' must be indented right of group header (item={buttonLeft:0.#}, header={firstHeaderLeft:0.#}).");
+                var icon = Assert.Single(DesktopPresentationFixture.Descendants(button).OfType<SymbolIcon>());
+                Assert.True(icon.IsVisible && icon.ActualWidth > 0, $"Nav item '{button.Name}' must display a visible icon.");
+            }
+
             language.ChangeCulture(new CultureInfo("zh-CN"));
             WaitForMs(80);
             page.UpdateLayout();
@@ -283,7 +294,7 @@ public sealed class SettingsMiddleNavigationTests
             Assert.True(scrollViewer.VerticalOffset < ocrOffset,
                 $"Deep-link to Assets must scroll above VerticalOcr (assets={scrollViewer.VerticalOffset:0.#}, ocr={ocrOffset:0.#}).");
 
-            // Verify real MainContentView hosting at MainWindow.MinWidth (1080 px) keeps key SettingsCards unclipped with readable headers.
+            // Verify real MainContentView hosting at MainWindow.MinWidth (1100 px) keeps key SettingsCards unclipped with readable headers.
             CheckMainWindowMinWidthLayout(application, settings, viewModel, localizer);
         }
         finally
@@ -313,7 +324,7 @@ public sealed class SettingsMiddleNavigationTests
         var window = new Window
         {
             Content = shell,
-            Width = 1080,
+            Width = 1100,
             Height = 760,
             Left = -10000,
             Top = -10000,

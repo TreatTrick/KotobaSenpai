@@ -10,12 +10,33 @@
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     <Style x:Key="SettingsNavGroupHeader" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="{StaticResource FluentCaptionFontSize}" />
-      <Setter Property="LineHeight" Value="{StaticResource FluentCaptionLineHeight}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="LineHeight" Value="16" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-      <Setter Property="Margin" Value="12,16,6,4" />
+      <Setter Property="Opacity" Value="0.65" />
+      <Setter Property="Margin" Value="6,2,8,6" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="SettingsNavGroupDivider" TargetType="Border">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+      <Setter Property="Opacity" Value="0.7" />
+      <Setter Property="Margin" Value="6,10,6,10" />
+    </Style>
+    <Style x:Key="SettingsNavItemIcon" TargetType="ui:SymbolIcon">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="Margin" Value="0,0,9,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=RadioButton}}" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        </DataTrigger>
+      </Style.Triggers>
     </Style>
     <Style x:Key="SettingsNavItem" TargetType="RadioButton">
       <Setter Property="GroupName" Value="SettingsMiddleNav" />
@@ -26,7 +47,7 @@
       <Setter Property="FontSize" Value="{StaticResource FluentBodyFontSize}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="Margin" Value="8,0,0,2" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
       <Setter Property="Template">
@@ -39,7 +60,7 @@
                         Background="{DynamicResource AccentFillColorDefaultBrush}"
                         HorizontalAlignment="Left" VerticalAlignment="Center"
                         Visibility="Collapsed" />
-                <ContentPresenter Margin="12,7,8,7"
+                <ContentPresenter Margin="10,7,8,7"
                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                   RecognizesAccessKey="True" />
@@ -67,7 +88,7 @@
   </UserControl.Resources>
   <Grid>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="204" />
+      <ColumnDefinition Width="224" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
     <Border x:Name="SettingsMiddleNavBorder"
@@ -82,7 +103,7 @@
         <StackPanel x:Name="SettingsMiddleNavPanel">
           <TextBlock Text="{loc:Loc Key=SettingsNav_GroupCore}"
                      Style="{StaticResource SettingsNavGroupHeader}"
-                     Margin="12,4,8,4"
+                     Margin="6,0,8,6"
                      ToolTip="{loc:Loc Key=SettingsNav_GroupCore}" />
           <RadioButton x:Name="NavAssetsButton"
                        Style="{StaticResource SettingsNavItem}"
@@ -90,7 +111,14 @@
                        Click="NavItem_OnClick"
                        ToolTip="{loc:Loc Key=Assets_SectionTitle}"
                        AutomationProperties.Name="{loc:Loc Key=Assets_SectionTitle}">
-            <TextBlock Text="{loc:Loc Key=Assets_SectionTitle}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="Database24" Style="{StaticResource SettingsNavItemIcon}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Assets_SectionTitle}" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </RadioButton>
           <RadioButton x:Name="NavLlmButton"
                        Style="{StaticResource SettingsNavItem}"
@@ -98,7 +126,14 @@
                        Click="NavItem_OnClick"
                        ToolTip="{loc:Loc Key=Label_LlmSettings}"
                        AutomationProperties.Name="{loc:Loc Key=Label_LlmSettings}">
-            <TextBlock Text="{loc:Loc Key=Label_LlmSettings}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="Sparkle24" Style="{StaticResource SettingsNavItemIcon}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Label_LlmSettings}" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </RadioButton>
           <RadioButton x:Name="NavOcrButton"
                        Style="{StaticResource SettingsNavItem}"
@@ -106,7 +141,14 @@
                        Click="NavItem_OnClick"
                        ToolTip="{loc:Loc Key=Ocr_SectionTitle}"
                        AutomationProperties.Name="{loc:Loc Key=Ocr_SectionTitle}">
-            <TextBlock Text="{loc:Loc Key=Ocr_SectionTitle}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="TextAlignLeft24" Style="{StaticResource SettingsNavItemIcon}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Ocr_SectionTitle}" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </RadioButton>
           <RadioButton x:Name="NavSpeechButton"
                        Style="{StaticResource SettingsNavItem}"
@@ -114,9 +156,17 @@
                        Click="NavItem_OnClick"
                        ToolTip="{loc:Loc Key=Speech_SectionTitle}"
                        AutomationProperties.Name="{loc:Loc Key=Speech_SectionTitle}">
-            <TextBlock Text="{loc:Loc Key=Speech_SectionTitle}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="Speaker224" Style="{StaticResource SettingsNavItemIcon}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Speech_SectionTitle}" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </RadioButton>
 
+          <Border Style="{StaticResource SettingsNavGroupDivider}" />
           <TextBlock Text="{loc:Loc Key=SettingsNav_GroupAppearance}"
                      Style="{StaticResource SettingsNavGroupHeader}"
                      ToolTip="{loc:Loc Key=SettingsNav_GroupAppearance}" />
@@ -126,7 +176,14 @@
                        Click="NavItem_OnClick"
                        ToolTip="{loc:Loc Key=Shortcut_Title}"
                        AutomationProperties.Name="{loc:Loc Key=Shortcut_Title}">
-            <TextBlock Text="{loc:Loc Key=Shortcut_Title}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="Keyboard24" Style="{StaticResource SettingsNavItemIcon}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Shortcut_Title}" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </RadioButton>
           <RadioButton x:Name="NavAppearanceButton"
                        Style="{StaticResource SettingsNavItem}"
@@ -134,7 +191,14 @@
                        Click="NavItem_OnClick"
                        ToolTip="{loc:Loc Key=Label_Appearance}"
                        AutomationProperties.Name="{loc:Loc Key=Label_Appearance}">
-            <TextBlock Text="{loc:Loc Key=Label_Appearance}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="PaintBrush24" Style="{StaticResource SettingsNavItemIcon}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Label_Appearance}" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </RadioButton>
           <RadioButton x:Name="NavOverlayAppearanceButton"
                        Style="{StaticResource SettingsNavItem}"
@@ -142,9 +206,17 @@
                        Click="NavItem_OnClick"
                        ToolTip="{loc:Loc Key=OverlayAppearance_Title}"
                        AutomationProperties.Name="{loc:Loc Key=OverlayAppearance_Title}">
-            <TextBlock Text="{loc:Loc Key=OverlayAppearance_Title}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="TextEffects24" Style="{StaticResource SettingsNavItemIcon}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=OverlayAppearance_Title}" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </RadioButton>
 
+          <Border Style="{StaticResource SettingsNavGroupDivider}" />
           <TextBlock Text="{loc:Loc Key=SettingsNav_GroupAdvanced}"
                      Style="{StaticResource SettingsNavGroupHeader}"
                      ToolTip="{loc:Loc Key=SettingsNav_GroupAdvanced}" />
@@ -154,7 +226,14 @@
                        Click="NavItem_OnClick"
                        ToolTip="{loc:Loc Key=Anki_SectionTitle}"
                        AutomationProperties.Name="{loc:Loc Key=Anki_SectionTitle}">
-            <TextBlock Text="{loc:Loc Key=Anki_SectionTitle}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="BookOpen24" Style="{StaticResource SettingsNavItemIcon}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Anki_SectionTitle}" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </RadioButton>
           <RadioButton x:Name="NavLoggingButton"
                        Style="{StaticResource SettingsNavItem}"
@@ -162,7 +241,14 @@
                        Click="NavItem_OnClick"
                        ToolTip="{loc:Loc Key=Label_Logging}"
                        AutomationProperties.Name="{loc:Loc Key=Label_Logging}">
-            <TextBlock Text="{loc:Loc Key=Label_Logging}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="Settings24" Style="{StaticResource SettingsNavItemIcon}" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Label_Logging}" TextTrimming="CharacterEllipsis" />
+            </Grid>
           </RadioButton>
         </StackPanel>
       </ScrollViewer>
