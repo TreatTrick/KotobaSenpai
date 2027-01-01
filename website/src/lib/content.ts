@@ -4,7 +4,11 @@ export type DemoName = 'furigana' | `${'hero' | 'analysis' | 'setup' | 'onboardi
 export const REPOSITORY_URL = 'https://github.com/TreatTrick/KotobaSenpai';
 export const RELEASE_URL = `${REPOSITORY_URL}/releases/latest`;
 export const DOWNLOAD_URL = `${RELEASE_URL}/download/KotobaSenpai-win-x64-Setup.exe`;
-export const SITE_URL = 'https://treattrick.github.io/KotobaSenpai';
+const configuredSiteUrl =
+  typeof import.meta.env?.VITE_SITE_URL === 'string'
+    ? import.meta.env.VITE_SITE_URL.trim().replace(/\/+$/, '')
+    : '';
+export const SITE_URL = configuredSiteUrl || 'https://treattrick.github.io/KotobaSenpai';
 export const INTRODUCTION_VIDEO_URL = 'https://www.bilibili.com/video/BV1cdsV6zEcE/';
 
 export const LANGUAGES = [
