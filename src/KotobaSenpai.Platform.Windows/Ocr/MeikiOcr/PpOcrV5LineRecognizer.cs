@@ -61,11 +61,24 @@ internal sealed class PpOcrV5LineRecognizer : IDisposable
     private readonly ILogger? _logger;
     private bool _disabled;
 
-    private PpOcrV5LineRecognizer(InferenceSession session, string[] dictionary, ILogger? logger)
+    private PpOcrV5LineRecognizer(InferenceSession session, string[] dictionary, string modelDirectory, ILogger? logger)
     {
         _session = session;
         _dictionary = dictionary;
+        ModelDirectory = modelDirectory;
         _logger = logger;
+    }
+
+    internal string ModelDirectory { get; }
+
+    /// <summary>
+    /// Opens the optional fallback model from a dynamic directory resolver, or returns <c>null</c> when absent or unusable.
+    /// </summary>
+    internal static PpOcrV5LineRecognizer? TryOpen(Func<string?> modelDirectoryResolver, ILogger? logger)
+    {
+        ArgumentNullException.ThrowIfNull(modelDirectoryResolver);
+        var resolved = modelDirectoryResolver();
+        return string.IsNullOrWhiteSpace(resolved) ? null : TryOpen(resolved, logger);
     }
 
     /// <summary>
@@ -99,7 +112,7 @@ internal sealed class PpOcrV5LineRecognizer : IDisposable
 
             using var options = MeikiOcrInferenceSession.CreateSessionOptions();
             session = new InferenceSession(modelPath, options);
-            var recognizer = new PpOcrV5LineRecognizer(session, dictionary, logger);
+            var recognizer = new PpOcrV5LineRecognizer(session, dictionary, Path.GetFullPath(modelDirectory), logger);
             logger?.LogInformation(
                 "PP-OCRv5 fallback enabled from '{0}' ({1} dictionary entries).",
                 modelDirectory,

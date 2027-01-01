@@ -4,6 +4,7 @@ using System.Windows;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Logging;
 using KotobaSenpai.Core.Anki;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Dictionary;
 using KotobaSenpai.Core.Japanese;
@@ -23,6 +24,7 @@ using KotobaSenpai.Core.Updates;
 using KotobaSenpai.Core.WordGrouping;
 using KotobaSenpai.Core.Workflow;
 using KotobaSenpai.Platform.Windows.Anki;
+using KotobaSenpai.Platform.Windows.Assets;
 using KotobaSenpai.Platform.Windows.AutoRecognition;
 using KotobaSenpai.Platform.Windows.Capture;
 using KotobaSenpai.Platform.Windows.Diagnostics;
@@ -53,10 +55,33 @@ internal static class PlatformAdapterRegistration
         // One carrier per window scope: the recognizer publishes the frame it recognized and the poller adopts it as the
         // next pixel-difference baseline, so a settled dialogue is not recognized twice.
         services.AddScoped<LatestRecognizedFrame>();
+        var appDataRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "KotobaSenpai");
+        var logsDirectory = Path.Combine(appDataRoot, "logs");
+        var diagnosticsDirectory = Path.Combine(appDataRoot, "diag");
+        var assetCacheDirectory = Path.Combine(appDataRoot, "assets");
+
+        services.AddSingleton<AppUpdateHttpClient>();
+        services.AddSingleton<IAssetPackageStore>(_ => new VersionedAssetPackageStore());
+        services.AddSingleton<IAssetMigrationService>(sp => new LegacyAssetMigrator(
+            sp.GetRequiredService<IAssetPackageStore>()));
+        services.AddSingleton<IAssetCatalogSource>(sp => new RemoteAssetCatalogSource(
+            sp.GetRequiredService<AppUpdateHttpClient>().Client,
+            assetCacheDirectory));
+        services.AddSingleton<DualSourceAssetDownloader>(sp => new DualSourceAssetDownloader(
+            sp.GetRequiredService<AppUpdateHttpClient>().Client,
+            sp.GetRequiredService<IAssetPackageStore>().RootDirectory));
+        services.AddSingleton<IAssetPackageManager>(sp => new AssetPackageManager(
+            sp.GetRequiredService<IAssetPackageStore>(),
+            sp.GetRequiredService<IAssetCatalogSource>(),
+            sp.GetRequiredService<DualSourceAssetDownloader>()));
+
         // One shared text detector per window scope lets Auto orientation probing and horizontal meikiocr reuse one pass.
         services.AddScoped<MeikiTextDetector>(sp => new MeikiTextDetector(
-            modelDirectory: null,
-            logger: sp.GetRequiredService<ILogger>()));
+            () => MeikiOcrWordRecognizer.ResolveModelDirectory(sp.GetRequiredService<IAssetPackageStore>()),
+            logger: sp.GetRequiredService<ILogger>(),
+            packageManager: sp.GetRequiredService<IAssetPackageManager>()));
         services.AddScoped<ITextBoxDetector>(sp => sp.GetRequiredService<MeikiTextDetector>());
         services.AddScoped<IOcrOrientationDetector>(sp => new TextBoxOrientationDetector(
             sp.GetRequiredService<ITextBoxDetector>(),
@@ -65,12 +90,16 @@ internal static class PlatformAdapterRegistration
             sp.GetRequiredService<IWindowFrameCapture>(),
             sp.GetRequiredService<ILogger>(),
             sp.GetRequiredService<ISettingsService>(),
+            () => MeikiOcrWordRecognizer.ResolveModelDirectory(sp.GetRequiredService<IAssetPackageStore>()),
             sp.GetRequiredService<LatestRecognizedFrame>(),
-            sp.GetRequiredService<MeikiTextDetector>()));
-        services.AddSingleton<NdlocrLiteModelAvailability>();
+            sp.GetRequiredService<MeikiTextDetector>(),
+            sp.GetRequiredService<IAssetPackageManager>()));
+        services.AddSingleton<NdlocrLiteModelAvailability>(sp => new NdlocrLiteModelAvailability(
+            sp.GetRequiredService<IAssetPackageStore>(),
+            sp.GetRequiredService<IAssetPackageManager>()));
         services.AddSingleton<NdlocrLiteHttpClientHandle>();
         services.AddSingleton<INdlocrLiteModelInstaller>(sp => new NdlocrLiteModelInstaller(
-            sp.GetRequiredService<NdlocrLiteHttpClientHandle>().Client,
+            sp.GetRequiredService<IAssetPackageManager>(),
             sp.GetRequiredService<NdlocrLiteModelAvailability>(),
             sp.GetRequiredService<ILogger>()));
         services.AddScoped<NdlocrLiteWordRecognizer>(sp => new NdlocrLiteWordRecognizer(
@@ -129,12 +158,6 @@ internal static class PlatformAdapterRegistration
             sp.GetRequiredService<PhrasePromptBuilder>(),
             sp.GetRequiredService<PhraseResponseParser>()));
 
-        var appDataRoot = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "KotobaSenpai");
-        var logsDirectory = Path.Combine(appDataRoot, "logs");
-        var diagnosticsDirectory = Path.Combine(appDataRoot, "diag");
-
         // Persistent per-language basic-particle glossaries: the store keeps them across restarts, the generator warms an
         // unknown custom language once through the configured provider.
         services.AddSingleton<IParticleGlossaryStore>(sp => new JsonFileParticleGlossaryStore(
@@ -150,18 +173,26 @@ internal static class PlatformAdapterRegistration
         services.AddSingleton<IDiagnosticBundleExporter>(_ => new DiagnosticBundleExporter(
             logsDirectory, diagnosticsDirectory));
 
-        var jmdictDbPath = Path.Combine(AppContext.BaseDirectory, "jmdict.db");
-        services.AddSingleton<IJmdictRepository>(sp => new JmdictSqliteRepository(jmdictDbPath, sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<IJmdictRepository>(sp => new JmdictSqliteRepository(
+            () => JmdictSqliteRepository.ResolveDatabasePath(sp.GetRequiredService<IAssetPackageStore>()),
+            sp.GetRequiredService<ILogger>()));
         services.AddSingleton<IPitchAccentDictionary>(sp => new PitchAccentSqliteRepository(
-            Path.Combine(AppContext.BaseDirectory, "pitch-accent.db"), sp.GetRequiredService<ILogger>()));
+            () => PitchAccentSqliteRepository.ResolveDatabasePath(sp.GetRequiredService<IAssetPackageStore>()),
+            sp.GetRequiredService<ILogger>()));
 
-        services.AddSingleton<UniDicTokenizer>();
+        services.AddSingleton<UniDicTokenizer>(sp => new UniDicTokenizer(
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<IAssetPackageStore>(),
+            sp.GetRequiredService<IAssetPackageManager>()));
         services.AddSingleton<ITokenizer>(sp => sp.GetRequiredService<UniDicTokenizer>());
         services.AddSingleton<IWordPitchLookup>(sp => sp.GetRequiredService<UniDicTokenizer>());
-        services.AddSingleton<OnnxPitchAccentPredictor>(sp =>
-            OnnxPitchAccentPredictor.CreateOrDisabled(sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<OnnxPitchAccentPredictor>(sp => OnnxPitchAccentPredictor.CreateOrDisabled(
+            sp.GetRequiredService<ILogger>(),
+            () => OnnxPitchAccentPredictor.ResolveModelDirectory(null, sp.GetRequiredService<IAssetPackageStore>()),
+            sp.GetRequiredService<IAssetPackageManager>()));
         services.AddSingleton<INeuralPitchPredictor>(sp => sp.GetRequiredService<OnnxPitchAccentPredictor>());
-        services.AddSingleton<IUniDicDictionaryInstaller>(_ => new UniDicDictionaryInstaller());
+        services.AddSingleton<IUniDicDictionaryInstaller>(sp => new UniDicDictionaryInstaller(
+            sp.GetRequiredService<IAssetPackageStore>()));
 
         services.AddSingleton<ISettingsService>(_ => new SettingsService());
 
@@ -174,18 +205,20 @@ internal static class PlatformAdapterRegistration
         });
         services.AddSingleton<ILogger>(sp => sp.GetRequiredService<FileLogger>());
 
-        services.AddSingleton<AppUpdateHttpClient>();
         services.AddSingleton<AnkiConnectHttpClientHandle>();
         services.AddSingleton<IAnkiConnectClient>(sp => new AnkiConnectHttpClient(
             sp.GetRequiredService<AnkiConnectHttpClientHandle>().Client));
         services.AddScoped<IAnkiScreenshotProvider>(sp => new LatestFrameAnkiScreenshotProvider(
             sp.GetRequiredService<LatestRecognizedFrame>(),
             sp.GetRequiredService<ILogger>()));
-        services.AddSingleton<VoicevoxNemoSynthesizer>(sp => new VoicevoxNemoSynthesizer(sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<VoicevoxNemoSynthesizer>(sp => new VoicevoxNemoSynthesizer(
+            sp.GetRequiredService<ILogger>(),
+            sp.GetRequiredService<IAssetPackageStore>(),
+            sp.GetRequiredService<IAssetPackageManager>()));
         services.AddSingleton<ISpeechSynthesizer>(sp => sp.GetRequiredService<VoicevoxNemoSynthesizer>());
         services.AddSingleton<IAudioPlayer, WaveOutAudioPlayer>();
         services.AddSingleton<IVoicePackInstaller>(sp => new VoicevoxVoicePackInstaller(
-            sp.GetRequiredService<AppUpdateHttpClient>().Client,
+            sp.GetRequiredService<IAssetPackageManager>(),
             sp.GetRequiredService<VoicevoxNemoSynthesizer>(),
             sp.GetRequiredService<ILogger>()));
         services.AddScoped<IAppUpdateSource>(sp => new GitHubAppUpdateSource(

@@ -1,16 +1,41 @@
 using System.Globalization;
 using System.IO;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.WordGrouping;
 using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Platform.Windows.Assets;
 using Microsoft.Data.Sqlite;
 
 namespace KotobaSenpai.Platform.Windows.Dictionary;
 
-public sealed class PitchAccentSqliteRepository(string databasePath, ILogger? logger = null) : IPitchAccentDictionary
+public sealed class PitchAccentSqliteRepository : IPitchAccentDictionary
 {
     private const int KeysPerChunk = 400;
-    private int _unavailableLogged;
+    private readonly Func<string?> _databasePathResolver;
+    private readonly ILogger? _logger;
+    private string? _lastLoggedUnavailablePath;
+
+    public PitchAccentSqliteRepository(string databasePath, ILogger? logger = null)
+        : this(() => databasePath, logger)
+    {
+        ArgumentNullException.ThrowIfNull(databasePath);
+    }
+
+    public PitchAccentSqliteRepository(Func<string?> databasePathResolver, ILogger? logger = null)
+    {
+        _databasePathResolver = databasePathResolver ?? throw new ArgumentNullException(nameof(databasePathResolver));
+        _logger = logger;
+    }
+
+    public static string ResolveDatabasePath(IAssetPackageStore? store)
+        => AssetPathResolution.ResolvePackageFilePath(
+            explicitFilePath: null,
+            store: store,
+            packageId: AssetPackageIds.PitchAccent,
+            fileName: "pitch-accent.db",
+            legacyFallbackFilePath: Path.Combine(AppContext.BaseDirectory, "pitch-accent.db"))
+            ?? Path.Combine(AppContext.BaseDirectory, "pitch-accent.db");
 
     public IReadOnlyDictionary<(string Surface, string Reading), IReadOnlyList<int>> FindByKeys(
         IReadOnlyCollection<(string Surface, string Reading)> keys)
@@ -18,9 +43,10 @@ public sealed class PitchAccentSqliteRepository(string databasePath, ILogger? lo
         var matches = new Dictionary<(string Surface, string Reading), IReadOnlyList<int>>();
         if (keys.Count == 0)
             return matches;
-        if (!File.Exists(databasePath))
+        var databasePath = _databasePathResolver();
+        if (string.IsNullOrWhiteSpace(databasePath) || !File.Exists(databasePath))
         {
-            Warn("Pitch accent index is missing at {0}.");
+            Warn(databasePath, "Pitch accent index is missing at {0}.");
             return matches;
         }
 
@@ -63,18 +89,21 @@ public sealed class PitchAccentSqliteRepository(string databasePath, ILogger? lo
                         matches.Add(key, positions);
                 }
             }
+            Interlocked.Exchange(ref _lastLoggedUnavailablePath, null);
         }
         catch (SqliteException exception)
         {
-            Warn("Pitch accent index query failed at {0}.", exception);
+            Warn(databasePath, "Pitch accent index query failed at {0}.", exception);
             matches.Clear();
         }
         return matches;
     }
 
-    private void Warn(string message, Exception? exception = null)
+    private void Warn(string? databasePath, string message, Exception? exception = null)
     {
-        if (logger is not null && Interlocked.Exchange(ref _unavailableLogged, 1) == 0)
-            logger.Log(LogLevel.Warning, exception, message, databasePath);
+        var key = databasePath ?? string.Empty;
+        var previous = Interlocked.Exchange(ref _lastLoggedUnavailablePath, key);
+        if (_logger is not null && !string.Equals(previous, key, StringComparison.OrdinalIgnoreCase))
+            _logger.Log(LogLevel.Warning, exception, message, string.IsNullOrEmpty(key) ? "(unresolved)" : key);
     }
 }

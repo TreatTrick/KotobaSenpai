@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Logging;
@@ -20,7 +21,11 @@ public sealed class MeikiTextDetector : ITextBoxDetector, IDisposable
     public const string DetectionModelFileName = "meiki.text.detect.v0.1.960x544.onnx";
     public const float DefaultDetectionThreshold = 0.75f;
 
-    private readonly InferenceSession _detSession;
+    private readonly Func<string?> _directoryResolver;
+    private readonly IAssetPackageManager? _packageManager;
+    private readonly bool _lazyLoad;
+    private InferenceSession? _detSession;
+    private string? _loadedDirectory;
     private readonly float _detectionThreshold;
     private readonly ILogger? _logger;
     private readonly object _gate = new();
@@ -37,17 +42,140 @@ public sealed class MeikiTextDetector : ITextBoxDetector, IDisposable
         var resolvedDirectory = string.IsNullOrWhiteSpace(modelDirectory)
             ? MeikiOcrWordRecognizer.ResolveModelDirectory()
             : Path.GetFullPath(modelDirectory);
+        _directoryResolver = () => resolvedDirectory;
+        _detectionThreshold = detectionThreshold;
+        _logger = logger;
+        _detSession = OpenDetectionSession(resolvedDirectory);
+        _loadedDirectory = resolvedDirectory;
+    }
+
+    /// <summary>
+    /// Creates a lazily initialized, hot-reloadable detector backed by a dynamic model directory resolver.
+    /// Does not throw during construction when <c>ocr-core</c> is not yet installed.
+    /// </summary>
+    public MeikiTextDetector(
+        Func<string?> modelDirectoryResolver,
+        float detectionThreshold = DefaultDetectionThreshold,
+        ILogger? logger = null,
+        IAssetPackageManager? packageManager = null)
+    {
+        ArgumentNullException.ThrowIfNull(modelDirectoryResolver);
+        if (!float.IsFinite(detectionThreshold) || detectionThreshold < 0f || detectionThreshold > 1f)
+            throw new ArgumentOutOfRangeException(nameof(detectionThreshold), detectionThreshold, "Detection threshold must be between 0 and 1.");
+
+        _directoryResolver = modelDirectoryResolver;
+        _detectionThreshold = detectionThreshold;
+        _logger = logger;
+        _packageManager = packageManager;
+        _lazyLoad = true;
+        if (_packageManager is not null)
+            _packageManager.PackageChanged += OnPackageChanged;
+    }
+
+    /// <summary>Reloads the detection session if the resolved model directory has changed.</summary>
+    public void RefreshFromStore()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+
+            var resolved = ResolveCurrentDirectory();
+            if (string.Equals(_loadedDirectory, resolved, StringComparison.OrdinalIgnoreCase) && _detSession is not null)
+                return;
+
+            ReloadLocked(resolved);
+        }
+    }
+
+    /// <summary>Reloads the detection session from the currently resolved model directory.</summary>
+    public void Reload()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+
+            ReloadLocked(ResolveCurrentDirectory());
+        }
+    }
+
+    private void OnPackageChanged(object? sender, string packageId)
+    {
+        if (string.Equals(packageId, AssetPackageIds.OcrCore, StringComparison.Ordinal))
+            RefreshFromStore();
+    }
+
+    private string? ResolveCurrentDirectory()
+    {
+        var dir = _directoryResolver();
+        return string.IsNullOrWhiteSpace(dir) ? null : Path.GetFullPath(dir);
+    }
+
+    private void ReloadLocked(string? resolvedDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(resolvedDirectory)
+            || !File.Exists(Path.Combine(resolvedDirectory, DetectionModelFileName)))
+        {
+            _detSession?.Dispose();
+            _detSession = null;
+            _loadedDirectory = null;
+            return;
+        }
+
+        try
+        {
+            var next = OpenDetectionSession(resolvedDirectory);
+            var previous = _detSession;
+            _detSession = next;
+            _loadedDirectory = resolvedDirectory;
+            previous?.Dispose();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning("MeikiTextDetector: reload from '{0}' failed ({1}).", resolvedDirectory, ex.Message);
+        }
+    }
+
+    private InferenceSession EnsureSessionLoadedLocked()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_lazyLoad)
+        {
+            var resolved = ResolveCurrentDirectory();
+            if (_detSession is null || !string.Equals(_loadedDirectory, resolved, StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(resolved))
+                {
+                    throw new WindowsPlatformException(
+                        ErrorCodes.OcrModelMissing,
+                        $"meikiocr model directory is not configured. Missing: {DetectionModelFileName}");
+                }
+
+                var next = OpenDetectionSession(resolved);
+                var previous = _detSession;
+                _detSession = next;
+                _loadedDirectory = resolved;
+                previous?.Dispose();
+            }
+        }
+
+        return _detSession ?? throw new WindowsPlatformException(
+            ErrorCodes.OcrModelMissing,
+            $"meikiocr detection session is not loaded. Missing: {DetectionModelFileName}");
+    }
+
+    private static InferenceSession OpenDetectionSession(string resolvedDirectory)
+    {
         var detPath = Path.Combine(resolvedDirectory, DetectionModelFileName);
         if (!File.Exists(detPath))
             throw new WindowsPlatformException(
                 ErrorCodes.OcrModelMissing,
                 $"meikiocr model files not found in '{resolvedDirectory}'. Missing: {DetectionModelFileName}");
 
-        _detectionThreshold = detectionThreshold;
-        _logger = logger;
         // CPU instead of DirectML: measured DML crushes detection-model confidence well below threshold.
         using var options = MeikiOcrInferenceSession.CreateSessionOptions();
-        _detSession = new InferenceSession(detPath, options);
+        return new InferenceSession(detPath, options);
     }
 
     public IReadOnlyList<ScreenRect> DetectTextBoxes(CapturedFrame frame, CancellationToken cancellationToken = default)
@@ -100,18 +228,18 @@ public sealed class MeikiTextDetector : ITextBoxDetector, IDisposable
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            var detSession = EnsureSessionLoadedLocked();
             var (tensor, scale) = MeikiOcrPreprocessor.CreateDetectionInput(image, cancellationToken);
 
-            var inputNames = _detSession.InputNames.ToArray();
+            var inputNames = detSession.InputNames.ToArray();
             var origSizes = new DenseTensor<long>(new[] { 1, 2 });
             origSizes[0, 0] = (long)(MeikiOcrPreprocessor.InputDetWidth / scale);
             origSizes[0, 1] = (long)(MeikiOcrPreprocessor.InputDetHeight / scale);
-            using var outputs = _detSession.Run(new[]
+            using var outputs = detSession.Run(new[]
             {
                 NamedOnnxValue.CreateFromTensor(inputNames[0], tensor),
                 NamedOnnxValue.CreateFromTensor(inputNames[1], origSizes),
-            }, _detSession.OutputNames, options);
+            }, detSession.OutputNames, options);
 
             var boxes = outputs[1].AsTensor<float>();
             var scores = outputs[2].AsTensor<float>();
@@ -169,12 +297,16 @@ public sealed class MeikiTextDetector : ITextBoxDetector, IDisposable
 
     public void Dispose()
     {
+        if (_packageManager is not null)
+            _packageManager.PackageChanged -= OnPackageChanged;
+
         lock (_gate)
         {
             if (_disposed)
                 return;
             _disposed = true;
-            _detSession.Dispose();
+            _detSession?.Dispose();
+            _detSession = null;
         }
     }
 

@@ -1,4 +1,6 @@
 using System.IO;
+using KotobaSenpai.Core.Assets;
+using KotobaSenpai.Platform.Windows.Assets;
 
 namespace KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 
@@ -103,9 +105,19 @@ public static class NdlocrLiteModelAssets
 
     /// <summary>
     /// Resolves the NDLOCR-Lite model directory with priority:
-    /// explicit directory &gt; <c>KOTOBA_NDLOCR_MODEL_DIR</c> &gt; bundled directory (when complete) &gt; user LocalAppData directory.
+    /// explicit directory &gt; <c>KOTOBA_NDLOCR_MODEL_DIR</c> &gt; compatible store package &gt; bundled directory (when complete) &gt; user LocalAppData directory.
     /// </summary>
     public static string ResolveModelDirectory(string? explicitDirectory = null)
+        => ResolveModelDirectory(explicitDirectory, store: null);
+
+    public static string ResolveModelDirectory(string? explicitDirectory, IAssetPackageStore? store)
+        => ResolveModelDirectory(explicitDirectory, store, BundledDirectory, UserInstallDirectory);
+
+    internal static string ResolveModelDirectory(
+        string? explicitDirectory,
+        IAssetPackageStore? store,
+        string bundledDirectory,
+        string userInstallDirectory)
     {
         if (!string.IsNullOrWhiteSpace(explicitDirectory))
             return Path.GetFullPath(explicitDirectory);
@@ -114,15 +126,32 @@ public static class NdlocrLiteModelAssets
         if (!string.IsNullOrWhiteSpace(overrideDir))
             return Path.GetFullPath(overrideDir);
 
-        if (HasRequiredFiles(BundledDirectory))
-            return BundledDirectory;
+        var fromStore = AssetPathResolution.ResolveCompatiblePackageDirectory(
+            store,
+            AssetPackageIds.OcrVerticalNdlocr,
+            HasRequiredFiles);
+        if (fromStore is not null)
+            return fromStore;
 
-        return UserInstallDirectory;
+        if (HasRequiredFiles(bundledDirectory))
+            return bundledDirectory;
+
+        return userInstallDirectory;
     }
 
     public static NdlocrLiteModelStatus CheckAvailability(string? explicitDirectory = null)
+        => CheckAvailability(explicitDirectory, store: null);
+
+    public static NdlocrLiteModelStatus CheckAvailability(string? explicitDirectory, IAssetPackageStore? store)
+        => CheckAvailability(explicitDirectory, store, BundledDirectory, UserInstallDirectory);
+
+    internal static NdlocrLiteModelStatus CheckAvailability(
+        string? explicitDirectory,
+        IAssetPackageStore? store,
+        string bundledDirectory,
+        string userInstallDirectory)
     {
-        var dir = ResolveModelDirectory(explicitDirectory);
+        var dir = ResolveModelDirectory(explicitDirectory, store, bundledDirectory, userInstallDirectory);
         var missing = RequiredModelFiles
             .Where(file => !File.Exists(Path.Combine(dir, file)))
             .ToArray();

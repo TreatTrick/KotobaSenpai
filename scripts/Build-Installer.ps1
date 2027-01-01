@@ -3,11 +3,11 @@
 Builds a self-contained Windows installer for KotobaSenpai.
 
 .DESCRIPTION
-Requires the .NET 10 SDK, Inno Setup 6 or 7, and the two required meikiocr ONNX models.
-The pinned PP-OCRv5 fallback recognizer assets (ppocrv5_mobile_rec.onnx + ppocrv5_dict.txt) are
-prepared automatically through Prepare-PpOcrV5.ps1 and bundled with the installer.
-Bundles UniDic, JMdict, and the Kanjium pitch accent index. Pass -UniDicArchive,
--JmdictDatabase, -PitchAccentDatabase, -PpOcrV5Model, or -PpOcrV5Dictionary to use existing local assets.
+Requires the .NET 10 SDK and Inno Setup 6 or 7.
+Stages only the bundled VOICEVOX native runtime DLLs (voicevox_core.dll, voicevox_onnxruntime.dll,
+and VOICEVOX-ONNXRUNTIME-TERMS.txt) via Prepare-VoicevoxNemo.ps1 -NativeRuntimeOnly.
+Dictionaries, OCR models, neural pitch-accent weights, and VOICEVOX voice data are decoupled into
+downloadable asset packages built by scripts/Build-AssetPackages.ps1 and are excluded from publish.
 The installer is written to artifacts/installer. Build intermediates are removed
 from the system temporary directory when the script exits.
 
@@ -154,17 +154,6 @@ if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$' -or
     throw "The application version must contain three numbers between 0 and 65534, for example 1.0.3."
 }
 $project = Join-Path $script:RepositoryRoot "src\KotobaSenpai.App\KotobaSenpai.App.csproj"
-$modelsDirectory = Join-Path $script:RepositoryRoot "src\KotobaSenpai.Platform.Windows\Models"
-$requiredModels = @(
-    "meiki.text.detect.v0.1.960x544.onnx",
-    "meiki.text.rec.v0.960x32.onnx"
-)
-# Optional PP-OCRv5 fallback assets (Apache-2.0): only bundled when both files exist. The engine disables the fallback
-# at runtime when either is missing, so the installer must never require them.
-$optionalModels = @(
-    "ppocrv5_mobile_rec.onnx",
-    "ppocrv5_dict.txt"
-)
 $notices = Join-Path $script:RepositoryRoot "THIRD-PARTY-NOTICES"
 
 if (-not $OutputDirectory) {
@@ -183,34 +172,11 @@ if (-not (Get-Command "dotnet" -ErrorAction SilentlyContinue)) {
 }
 
 $compiler = Find-InnoSetupCompiler -ExplicitPath $InnoSetupCompiler
-$bundledArchive = & (Join-Path $PSScriptRoot "Prepare-UniDic.ps1") -ArchivePath $UniDicArchive
-$null = & (Join-Path $PSScriptRoot "Prepare-Jmdict.ps1") -DatabasePath $JmdictDatabase
-$null = & (Join-Path $PSScriptRoot "Prepare-PitchAccent.ps1") -DatabasePath $PitchAccentDatabase
-$meikiArguments = @{}
-if ($MeikiDetectModel) { $meikiArguments.DetectModelPath = $MeikiDetectModel }
-if ($MeikiRecognitionModel) { $meikiArguments.RecognitionModelPath = $MeikiRecognitionModel }
-$null = & (Join-Path $PSScriptRoot "Prepare-MeikiOcr.ps1") @meikiArguments
-foreach ($model in $requiredModels) {
-    $modelPath = Join-Path $modelsDirectory $model
-    if (-not (Test-Path -LiteralPath $modelPath -PathType Leaf)) {
-        throw "Required OCR model not found: $modelPath"
-    }
+$ttsArguments = @{
+    NativeRuntimeOnly = $true
 }
-$ppOcrV5Arguments = @{}
-if ($PpOcrV5Model) { $ppOcrV5Arguments.ModelPath = $PpOcrV5Model }
-if ($PpOcrV5Dictionary) { $ppOcrV5Arguments.DictionaryPath = $PpOcrV5Dictionary }
-$null = & (Join-Path $PSScriptRoot "Prepare-PpOcrV5.ps1") @ppOcrV5Arguments
-if ($PitchAccentModelDirectory) {
-    $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccentModel.ps1") -SourceDirectory $PitchAccentModelDirectory
-}
-else {
-    $null = & (Join-Path $PSScriptRoot "Prepare-PitchAccentModel.ps1")
-}
-$ttsArguments = @{}
 if ($VoicevoxCoreArchive) { $ttsArguments.VoicevoxCoreArchive = $VoicevoxCoreArchive }
 if ($VoicevoxOnnxRuntimeArchive) { $ttsArguments.VoicevoxOnnxRuntimeArchive = $VoicevoxOnnxRuntimeArchive }
-if ($OpenJtalkDicArchive) { $ttsArguments.OpenJtalkDicArchive = $OpenJtalkDicArchive }
-if ($NemoVvmPath) { $ttsArguments.NemoVvmPath = $NemoVvmPath }
 $null = & (Join-Path $PSScriptRoot "Prepare-VoicevoxNemo.ps1") @ttsArguments
 $installerName = "KotobaSenpai-$Version-win-x64-Setup.exe"
 $tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
@@ -236,65 +202,44 @@ try {
         throw ".NET publish failed with exit code $LASTEXITCODE."
     }
 
-    foreach ($model in $requiredModels) {
-        $publishedModel = Join-Path (Join-Path $publishDirectory "Models") $model
-        if (-not (Test-Path -LiteralPath $publishedModel -PathType Leaf)) {
-            throw "Required OCR model is missing from the published application: $publishedModel"
-        }
-    }
-    $bundledOptionalModels = @($optionalModels | Where-Object {
-        Test-Path -LiteralPath (Join-Path (Join-Path $publishDirectory "Models") $_) -PathType Leaf
-    })
-    if ($bundledOptionalModels.Count -eq $optionalModels.Count) {
-        Write-Host "Bundled pinned PP-OCRv5 fallback assets."
-    }
-    elseif ($bundledOptionalModels.Count -eq 0) {
-        Write-Warning "PP-OCRv5 fallback assets are missing from the published application; the fallback recognizer stays disabled at runtime. Run scripts/Prepare-PpOcrV5.ps1 and build the installer again."
-    }
-    else {
-        Write-Warning ("PP-OCRv5 fallback assets are incomplete in the published application ({0}); the fallback recognizer stays disabled at runtime. Expected both: {1}." -f ($bundledOptionalModels -join ", "), ($optionalModels -join ", "))
-    }
-    $requiredPitchFiles = @("pitch-accent.onnx", "vocab.json", "model_config.json")
-    $publishedPitchDir = Join-Path (Join-Path $publishDirectory "Models") "pitch-accent"
-    $missingPitchFiles = @($requiredPitchFiles | Where-Object {
-        -not (Test-Path -LiteralPath (Join-Path $publishedPitchDir $_) -PathType Leaf)
-    })
-    if ($missingPitchFiles.Count -gt 0) {
-        throw ("Required neural pitch-accent fallback assets are missing from the published application ({0}). Run scripts/Prepare-PitchAccentModel.ps1 before building the installer." -f ($missingPitchFiles -join ", "))
-    }
-    Write-Host "Bundled pinned neural pitch-accent fallback assets."
     $publishedTtsDir = Join-Path (Join-Path $publishDirectory "Models") "tts"
-    $requiredTtsFiles = @(
+    $requiredNativeTtsFiles = @(
         "voicevox_core.dll",
         "voicevox_onnxruntime.dll",
-        "n0.vvm",
-        "open_jtalk_dic_utf_8-1.11\sys.dic"
+        "VOICEVOX-ONNXRUNTIME-TERMS.txt"
     )
-    $missingTtsFiles = @($requiredTtsFiles | Where-Object {
+    $missingNativeTtsFiles = @($requiredNativeTtsFiles | Where-Object {
         -not (Test-Path -LiteralPath (Join-Path $publishedTtsDir $_) -PathType Leaf)
     })
-    if ($missingTtsFiles.Count -gt 0) {
-        throw ("Required VOICEVOX Nemo TTS assets are missing from the published application ({0}). Run scripts/Prepare-VoicevoxNemo.ps1 before building the installer." -f ($missingTtsFiles -join ", "))
+    if ($missingNativeTtsFiles.Count -gt 0) {
+        throw ("Required VOICEVOX native runtime assets are missing from the published application ({0}). Run scripts/Prepare-VoicevoxNemo.ps1 -NativeRuntimeOnly before building the installer." -f ($missingNativeTtsFiles -join ", "))
     }
-    Write-Host "Bundled pinned VOICEVOX Nemo TTS assets."
-    $publishedArchive = Join-Path $publishDirectory ("Assets\UniDic\" + [System.IO.Path]::GetFileName($bundledArchive))
-    if (-not (Test-Path -LiteralPath $publishedArchive -PathType Leaf)) {
-        throw "Required offline UniDic archive is missing from the published application: $publishedArchive"
+    Write-Host "Bundled VOICEVOX native runtime DLLs and terms."
+
+    $forbiddenRelativePaths = @(
+        "Assets\UniDic\unidic-3.1.0.zip",
+        "jmdict.db",
+        "pitch-accent.db",
+        "Models\meiki.text.detect.v0.1.960x544.onnx",
+        "Models\meiki.text.rec.v0.960x32.onnx",
+        "Models\ppocrv5_mobile_rec.onnx",
+        "Models\ppocrv5_dict.txt",
+        "Models\pitch-accent\pitch-accent.onnx",
+        "Models\pitch-accent\vocab.json",
+        "Models\pitch-accent\model_config.json",
+        "Models\tts\n0.vvm",
+        "Models\tts\open_jtalk_dic_utf_8-1.11",
+        "Models\ndlocr-lite\deim-s-1024x1024-261124.onnx",
+        "Models\ndlocr-lite\parseq-ndl-24x768-100-tiny-153epoch-261124.onnx",
+        "Models\ndlocr-lite\NDLmoji.yaml"
+    )
+    $presentForbidden = @($forbiddenRelativePaths | Where-Object {
+        Test-Path -LiteralPath (Join-Path $publishDirectory $_)
+    })
+    if ($presentForbidden.Count -gt 0) {
+        throw ("Detached asset(s) must not be bundled in the slim installer publish output: {0}" -f ($presentForbidden -join ", "))
     }
-    if ((Get-FileHash -LiteralPath $publishedArchive -Algorithm SHA256).Hash -ne
-        (Get-FileHash -LiteralPath $bundledArchive -Algorithm SHA256).Hash) {
-        throw "Published UniDic archive does not match the verified release asset."
-    }
-    $publishedDictionary = Join-Path $publishDirectory "jmdict.db"
-    if (-not (Test-Path -LiteralPath $publishedDictionary -PathType Leaf)) {
-        throw "Required offline JMdict index is missing from the published application: $publishedDictionary"
-    }
-    foreach ($asset in @("pitch-accent.db", "Kanjium-NOTICE.txt", "Kanjium-LICENSE.txt")) {
-        $publishedAsset = Join-Path $publishDirectory $asset
-        if (-not (Test-Path -LiteralPath $publishedAsset -PathType Leaf)) {
-            throw "Required pitch accent asset is missing from the published application: $publishedAsset"
-        }
-    }
+    Write-Host "Verified detached assets are excluded from the published application."
     & (Join-Path $script:RepositoryRoot "tests\Check-AgentCli.ps1") -PublishDirectory $publishDirectory
 
     $resolvedSignTool = $null

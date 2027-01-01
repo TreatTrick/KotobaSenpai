@@ -27,7 +27,10 @@ public sealed class MeikiOcrEngine : IDisposable
     internal const float DefaultRecognitionThreshold = 0.2f;
 
     private readonly MeikiOcrInferenceSession _session;
-    private readonly PpOcrV5LineRecognizer? _ppRecognizer;
+    private readonly Func<string?> _directoryResolver;
+    private readonly bool _dynamicResolution;
+    private PpOcrV5LineRecognizer? _ppRecognizer;
+    private string? _loadedDirectory;
     private readonly int _maxBatchSize;
     private readonly ILogger? _logger;
     private readonly object _gate = new();
@@ -36,22 +39,129 @@ public sealed class MeikiOcrEngine : IDisposable
     public MeikiOcrEngine(string modelDirectory, int maxBatchSize = 8, ILogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelDirectory);
+        var fullDir = Path.GetFullPath(modelDirectory);
         _maxBatchSize = maxBatchSize;
         _logger = logger;
-        _session = MeikiOcrInferenceSession.Open(modelDirectory);
+        _directoryResolver = () => fullDir;
+        _loadedDirectory = fullDir;
+        _session = MeikiOcrInferenceSession.Open(fullDir);
         // Optional asset: when PP-OCRv5 is absent or unusable this only logs a notice and disables the fallback path.
-        _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(modelDirectory, logger);
+        _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(fullDir, logger);
     }
 
     public MeikiOcrEngine(string modelDirectory, MeikiTextDetector sharedDetector, int maxBatchSize = 8, ILogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelDirectory);
         ArgumentNullException.ThrowIfNull(sharedDetector);
+        var fullDir = Path.GetFullPath(modelDirectory);
         _maxBatchSize = maxBatchSize;
         _logger = logger;
-        _session = MeikiOcrInferenceSession.Open(modelDirectory, sharedDetector);
+        _directoryResolver = () => fullDir;
+        _loadedDirectory = fullDir;
+        _session = MeikiOcrInferenceSession.Open(fullDir, sharedDetector);
         // Optional asset: when PP-OCRv5 is absent or unusable this only logs a notice and disables the fallback path.
-        _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(modelDirectory, logger);
+        _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(fullDir, logger);
+    }
+
+    /// <summary>
+    /// Creates a lazily initialized, hot-reloadable engine backed by a dynamic model directory resolver.
+    /// </summary>
+    public MeikiOcrEngine(
+        Func<string?> modelDirectoryResolver,
+        MeikiTextDetector sharedDetector,
+        int maxBatchSize = 8,
+        ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(modelDirectoryResolver);
+        ArgumentNullException.ThrowIfNull(sharedDetector);
+        _maxBatchSize = maxBatchSize;
+        _logger = logger;
+        _directoryResolver = modelDirectoryResolver;
+        _dynamicResolution = true;
+        _session = MeikiOcrInferenceSession.OpenLazy(modelDirectoryResolver, sharedDetector);
+    }
+
+    internal bool HasRequiredModels()
+    {
+        var dir = ResolveCurrentDirectory();
+        return !string.IsNullOrWhiteSpace(dir)
+            && File.Exists(Path.Combine(dir, MeikiTextDetector.DetectionModelFileName))
+            && File.Exists(Path.Combine(dir, MeikiOcrInferenceSession.RecModelName));
+    }
+
+    internal bool RefreshFromStore()
+    {
+        lock (_gate)
+        {
+            if (_disposed || !_dynamicResolution)
+                return false;
+
+            var resolved = ResolveCurrentDirectory();
+            if (string.Equals(_loadedDirectory, resolved, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            ReloadLocked(resolved);
+            return true;
+        }
+    }
+
+    internal void Reload()
+    {
+        lock (_gate)
+        {
+            if (_disposed || !_dynamicResolution)
+                return;
+
+            ReloadLocked(ResolveCurrentDirectory());
+        }
+    }
+
+    private string? ResolveCurrentDirectory()
+    {
+        var dir = _directoryResolver();
+        return string.IsNullOrWhiteSpace(dir) ? null : Path.GetFullPath(dir);
+    }
+
+    private void ReloadLocked(string? resolvedDirectory)
+    {
+        try
+        {
+            var previousPp = _ppRecognizer;
+            if (_session.TryReloadIfChanged(resolvedDirectory, out _))
+            {
+                _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(resolvedDirectory!, _logger);
+                _loadedDirectory = resolvedDirectory;
+            }
+            else
+            {
+                _ppRecognizer = null;
+                _loadedDirectory = null;
+            }
+            previousPp?.Dispose();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning("MeikiOcrEngine: reload from '{0}' failed ({1}).", resolvedDirectory ?? "(unresolved)", ex.Message);
+        }
+    }
+
+    private void EnsureModelsLoadedLocked()
+    {
+        if (!_dynamicResolution)
+            return;
+
+        var resolved = ResolveCurrentDirectory();
+        if (_loadedDirectory is not null
+            && string.Equals(_loadedDirectory, resolved, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _session.EnsureLoaded(resolved);
+        var previousPp = _ppRecognizer;
+        _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(resolved!, _logger);
+        _loadedDirectory = resolved;
+        previousPp?.Dispose();
     }
 
     /// <summary>
@@ -72,6 +182,7 @@ public sealed class MeikiOcrEngine : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            EnsureModelsLoadedLocked();
             return OnnxRunCancellation.Execute(cancellationToken, options =>
             {
                 using var image = OcrBitmap.FromBgra(bgra32, width, height);
@@ -351,6 +462,7 @@ public sealed class MeikiOcrEngine : IDisposable
         {
             if (_disposed) return;
             _ppRecognizer?.Dispose();
+            _ppRecognizer = null;
             _session.Dispose();
             _disposed = true;
         }

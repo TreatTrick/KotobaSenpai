@@ -17,7 +17,8 @@ param(
     [string]$VoicevoxCoreArchive,
     [string]$VoicevoxOnnxRuntimeArchive,
     [string]$OpenJtalkDicArchive,
-    [string]$NemoVvmPath
+    [string]$NemoVvmPath,
+    [switch]$NativeRuntimeOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -51,9 +52,14 @@ function Assert-Sha256 {
     }
 }
 
-function Test-AssetsComplete {
+function Test-NativeRuntimeComplete {
     return (Test-Path -LiteralPath $coreDllDestination -PathType Leaf) -and
         (Test-Path -LiteralPath $ortDllDestination -PathType Leaf) -and
+        (Test-Path -LiteralPath $ortTermsDestination -PathType Leaf)
+}
+
+function Test-AssetsComplete {
+    return (Test-NativeRuntimeComplete) -and
         (Test-Path -LiteralPath $vvmDestination -PathType Leaf) -and
         (Test-Path -LiteralPath $dicSentinelDestination -PathType Leaf)
 }
@@ -76,7 +82,15 @@ function Get-OrDownload {
 New-Item -ItemType Directory -Path $assetDirectory -Force | Out-Null
 
 $explicitAny = [bool]($VoicevoxCoreArchive -or $VoicevoxOnnxRuntimeArchive -or $OpenJtalkDicArchive -or $NemoVvmPath)
-if (-not $explicitAny -and (Test-AssetsComplete)) {
+if ($NativeRuntimeOnly) {
+    $explicitNativeAny = [bool]($VoicevoxCoreArchive -or $VoicevoxOnnxRuntimeArchive)
+    if (-not $explicitNativeAny -and (Test-NativeRuntimeComplete)) {
+        Write-Host "Verified existing VOICEVOX Nemo native runtime assets at: $assetDirectory"
+        Write-Output $assetDirectory
+        return
+    }
+}
+elseif (-not $explicitAny -and (Test-AssetsComplete)) {
     Assert-Sha256 $vvmDestination $vvmSha256 "VOICEVOX Nemo n0.vvm"
     Write-Host "Verified existing VOICEVOX Nemo TTS assets at: $assetDirectory"
     Write-Output $assetDirectory
@@ -90,8 +104,6 @@ New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 try {
     $coreZip = Get-OrDownload $VoicevoxCoreArchive $coreUrl (Join-Path $tempRoot "voicevox_core.zip") $coreSha256 "voicevox_core 0.17.2"
     $ortTgz = Get-OrDownload $VoicevoxOnnxRuntimeArchive $ortUrl (Join-Path $tempRoot "voicevox_onnxruntime.tgz") $ortSha256 "voicevox_onnxruntime 1.23.2"
-    $dicTgz = Get-OrDownload $OpenJtalkDicArchive $dicUrl (Join-Path $tempRoot "open_jtalk_dic.tar.gz") $dicSha256 "open_jtalk_dic_utf_8-1.11"
-    $vvmFile = Get-OrDownload $NemoVvmPath $vvmUrl (Join-Path $tempRoot "n0.vvm") $vvmSha256 "VOICEVOX Nemo n0.vvm 0.18.0"
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $coreExtract = Join-Path $tempRoot "core"
@@ -111,6 +123,21 @@ try {
     if ($ortTerms) {
         Copy-Item -LiteralPath $ortTerms.FullName -Destination $ortTermsDestination -Force
     }
+
+    if ($NativeRuntimeOnly) {
+        if (-not (Test-NativeRuntimeComplete)) {
+            throw "VOICEVOX Nemo native runtime staging is incomplete under '$assetDirectory'."
+        }
+        Write-Host "Prepared pinned VOICEVOX Nemo native runtime assets:"
+        Write-Host "  $coreDllDestination"
+        Write-Host "  $ortDllDestination"
+        Write-Host "  $ortTermsDestination"
+        Write-Output $assetDirectory
+        return
+    }
+
+    $dicTgz = Get-OrDownload $OpenJtalkDicArchive $dicUrl (Join-Path $tempRoot "open_jtalk_dic.tar.gz") $dicSha256 "open_jtalk_dic_utf_8-1.11"
+    $vvmFile = Get-OrDownload $NemoVvmPath $vvmUrl (Join-Path $tempRoot "n0.vvm") $vvmSha256 "VOICEVOX Nemo n0.vvm 0.18.0"
 
     $dicExtract = Join-Path $tempRoot "dic"
     New-Item -ItemType Directory -Path $dicExtract -Force | Out-Null

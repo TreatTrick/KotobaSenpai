@@ -1,9 +1,11 @@
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Errors;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using KotobaSenpai.Core.Japanese;
+using KotobaSenpai.Platform.Windows.Assets;
 
 namespace KotobaSenpai.Platform.Windows.Japanese;
 
@@ -24,6 +26,7 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller, IDis
     private readonly string _archivePath;
     private readonly UniDicManifest _manifest;
     private readonly Func<string?> _dictionaryOverride;
+    private readonly IAssetPackageStore? _store;
     private readonly SemaphoreSlim _inProcessLock = new(1, 1);
     private readonly CancellationTokenSource _disposeCts = new();
     private readonly object _lifecycleGate = new();
@@ -38,7 +41,17 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller, IDis
     public UniDicDictionaryInstaller()
         : this(Path.Combine(AppContext.BaseDirectory, "Assets", "UniDic", UniDicAssets.ArchiveFileName),
             DefaultCacheRoot(), DefaultManifest(),
-            () => Environment.GetEnvironmentVariable("KOTOBA_UNIDIC_DIR"))
+            () => Environment.GetEnvironmentVariable("KOTOBA_UNIDIC_DIR"),
+            store: null)
+    {
+    }
+
+    /// <summary>Uses the versioned asset package store alongside env var and legacy cache fallbacks.</summary>
+    public UniDicDictionaryInstaller(IAssetPackageStore store)
+        : this(Path.Combine(AppContext.BaseDirectory, "Assets", "UniDic", UniDicAssets.ArchiveFileName),
+            DefaultCacheRoot(), DefaultManifest(),
+            () => Environment.GetEnvironmentVariable("KOTOBA_UNIDIC_DIR"),
+            store ?? throw new ArgumentNullException(nameof(store)))
     {
     }
 
@@ -47,28 +60,58 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller, IDis
     /// </summary>
     public UniDicDictionaryInstaller(string archivePath, string cacheRoot, UniDicManifest manifest,
         Func<string?>? dictionaryOverride = null)
+        : this(archivePath, cacheRoot, manifest, dictionaryOverride, store: null)
+    {
+    }
+
+    /// <summary>
+    /// The archive path, cache root, manifest, override, and asset package store can be injected for tests.
+    /// </summary>
+    public UniDicDictionaryInstaller(string archivePath, string cacheRoot, UniDicManifest manifest,
+        Func<string?>? dictionaryOverride, IAssetPackageStore? store)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
         _archivePath = archivePath;
         _cacheRoot = cacheRoot ?? throw new ArgumentNullException(nameof(cacheRoot));
         _manifest = manifest;
         _dictionaryOverride = dictionaryOverride ?? (() => null);
+        _store = store;
         _dicDir = Path.Combine(_cacheRoot, "dicdir");
     }
 
-    /// <summary>Checks the explicit runtime override, or the validated default installation when no override is set.</summary>
+    /// <summary>Checks the explicit runtime override, the active store package, or the validated legacy cache.</summary>
     public bool IsInstalled
     {
         get
         {
             var directory = _dictionaryOverride();
-            if (string.IsNullOrWhiteSpace(directory)) return IsCacheInstalled;
-            try
-            {
-                UniDicTokenizer.ValidateDictionary(directory, requireInstalledManifest: false);
+            if (!string.IsNullOrWhiteSpace(directory))
+                return IsValidExternalDirectory(directory);
+
+            var storeDirectory = ResolveStoreDirectory();
+            if (storeDirectory is not null)
                 return true;
-            }
-            catch (Exception) { return false; }
+
+            return IsCacheInstalled;
+        }
+    }
+
+    private string? ResolveStoreDirectory()
+        => AssetPathResolution.ResolveCompatiblePackageDirectory(
+            _store,
+            AssetPackageIds.UniDic,
+            IsValidExternalDirectory);
+
+    private static bool IsValidExternalDirectory(string directory)
+    {
+        try
+        {
+            UniDicTokenizer.ValidateDictionary(directory, requireInstalledManifest: false);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 
@@ -104,7 +147,7 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller, IDis
         var linkedCt = lockScope.Token;
         try
         {
-            if (IsCacheInstalled)
+            if (IsInstalled)
                 return;
 
             if (!File.Exists(_archivePath))

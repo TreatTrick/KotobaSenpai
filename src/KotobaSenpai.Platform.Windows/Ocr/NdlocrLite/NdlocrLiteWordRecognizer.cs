@@ -342,6 +342,7 @@ public sealed class NdlocrLiteWordRecognizer : ICapturedFrameWordRecognizer, IDi
             }
 
             DisposeSessions();
+            _frameCache.Clear();
 
             try
             {

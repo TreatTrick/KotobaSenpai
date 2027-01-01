@@ -2,6 +2,7 @@ using System.Windows;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Startup;
 using KotobaSenpai.App.ViewModels;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
@@ -74,11 +75,14 @@ internal sealed class DesktopComposition : IDisposable
             resources[LocalizationHost.ResourceKey] = localization;
             provider.GetRequiredService<LogRetentionPolicy>().Cleanup();
             var logger = provider.GetRequiredService<ILogger>();
+            RunStartupAssetMaintenance(provider, logger);
+            StartBackgroundCatalogRefresh(provider, shutdown, logger);
             scope = provider.CreateScope();
             return new DesktopComposition(provider, scope, resources, localization, logger, shutdown);
         }
         catch
         {
+            shutdown.CancelAndDrain();
             if (ReferenceEquals(resources[LocalizationHost.ResourceKey], localization)) resources.Remove(LocalizationHost.ResourceKey);
             scope?.Dispose();
             provider.Dispose();
@@ -177,6 +181,56 @@ internal sealed class DesktopComposition : IDisposable
         }
 
         public void Dispose() => _cts.Dispose();
+    }
+
+    private static void RunStartupAssetMaintenance(IServiceProvider provider, ILogger logger)
+    {
+        try
+        {
+            var removed = provider.GetRequiredService<IAssetPackageStore>().CleanupInactiveVersions();
+            if (removed > 0)
+                logger.LogInformation("Startup asset GC removed {0} inactive package version folder(s).", removed);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Startup asset GC failed: {0}", ex.Message);
+        }
+
+        try
+        {
+            var migrated = provider.GetRequiredService<IAssetMigrationService>().MigrateLegacyAssets();
+            if (migrated.Count > 0)
+                logger.LogInformation("Migrated legacy asset package(s): {0}.", string.Join(", ", migrated));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Startup legacy asset migration failed: {0}", ex.Message);
+        }
+    }
+
+    private static void StartBackgroundCatalogRefresh(IServiceProvider provider, ShutdownTracker shutdown, ILogger logger)
+    {
+        var catalogSource = provider.GetRequiredService<IAssetCatalogSource>();
+        // Register synchronously inside ShutdownTracker before returning so CancelAndDrain() always sees this task.
+        _ = shutdown.RunTrackedAsync<bool>(
+            token => Task.Run(async () =>
+            {
+                try
+                {
+                    await catalogSource.GetCatalogAsync(forceRefresh: true, throwOnSignatureError: false, token)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected during shutdown teardown.
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning("Background asset catalog refresh failed: {0}", ex.Message);
+                }
+                return true;
+            }, token),
+            CancellationToken.None);
     }
 
     private static async Task<RecognitionRuntime> CreateRecognitionRuntimeAsync(IServiceProvider services, CancellationToken cancellationToken)

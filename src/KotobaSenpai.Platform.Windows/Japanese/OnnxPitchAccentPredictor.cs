@@ -1,9 +1,11 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.WordGrouping;
+using KotobaSenpai.Platform.Windows.Assets;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -27,69 +29,140 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
     // Legacy v1 model_config.json bundles omit group_compound_confidence_threshold; use the calibrated 85%-precision point.
     private const double DefaultLegacyGroupCompoundConfidenceThreshold = 0.50;
 
-    private readonly InferenceSession? _session;
-    private readonly OnnxPitchFeatureEncoder? _encoder;
+    private sealed record LoadedModelState(
+        InferenceSession Session,
+        OnnxPitchFeatureEncoder Encoder,
+        double BoundaryTemperature,
+        double NucleusTemperature,
+        double BoundaryThreshold,
+        float PhraseConfidenceThreshold,
+        float CompoundConfidenceThreshold,
+        float GroupCompoundConfidenceThreshold,
+        string ModelDirectory);
+
     private readonly ILogger? _logger;
-    private readonly double _boundaryTemperature;
-    private readonly double _nucleusTemperature;
-    private readonly double _boundaryThreshold;
+    private readonly Func<string?> _directoryResolver;
+    private readonly IAssetPackageManager? _packageManager;
     private readonly object _gate = new();
+    private readonly object _reloadGate = new();
+    private LoadedModelState? _state;
     private volatile bool _disposed;
     private bool _runtimeFailureLogged;
 
     private OnnxPitchAccentPredictor(
-        InferenceSession? session,
-        OnnxPitchFeatureEncoder? encoder,
+        LoadedModelState? initialState,
         ILogger? logger,
-        double boundaryTemperature,
-        double nucleusTemperature,
-        double boundaryThreshold,
-        float phraseConfidenceThreshold,
-        float compoundConfidenceThreshold,
-        float groupCompoundConfidenceThreshold)
+        Func<string?> directoryResolver,
+        IAssetPackageManager? packageManager = null)
     {
-        _session = session;
-        _encoder = encoder;
+        _state = initialState;
         _logger = logger;
-        _boundaryTemperature = boundaryTemperature;
-        _nucleusTemperature = nucleusTemperature;
-        _boundaryThreshold = boundaryThreshold;
-        PhraseConfidenceThreshold = phraseConfidenceThreshold;
-        CompoundConfidenceThreshold = compoundConfidenceThreshold;
-        GroupCompoundConfidenceThreshold = groupCompoundConfidenceThreshold;
+        _directoryResolver = directoryResolver;
+        _packageManager = packageManager;
+        if (_packageManager is not null)
+            _packageManager.PackageChanged += OnPackageChanged;
     }
 
-    public bool IsAvailable => _session is not null && _encoder is not null && !_disposed;
+    public bool IsAvailable => Volatile.Read(ref _state) is not null && !_disposed;
 
-    public float PhraseConfidenceThreshold { get; }
+    public float PhraseConfidenceThreshold => Volatile.Read(ref _state)?.PhraseConfidenceThreshold ?? 1.0f;
 
-    public float CompoundConfidenceThreshold { get; }
+    public float CompoundConfidenceThreshold => Volatile.Read(ref _state)?.CompoundConfidenceThreshold ?? 1.0f;
 
-    public float GroupCompoundConfidenceThreshold { get; }
+    public float GroupCompoundConfidenceThreshold => Volatile.Read(ref _state)?.GroupCompoundConfidenceThreshold ?? 1.0f;
 
-    internal double BoundaryTemperature => _boundaryTemperature;
+    internal double BoundaryTemperature => Volatile.Read(ref _state)?.BoundaryTemperature ?? 1.0;
 
-    internal double NucleusTemperature => _nucleusTemperature;
+    internal double NucleusTemperature => Volatile.Read(ref _state)?.NucleusTemperature ?? 1.0;
 
-    internal double BoundaryThreshold => _boundaryThreshold;
+    internal double BoundaryThreshold => Volatile.Read(ref _state)?.BoundaryThreshold ?? 0.5;
+
+    internal string? LoadedModelDirectory => Volatile.Read(ref _state)?.ModelDirectory;
 
     /// <summary>Opens the optional neural pitch-accent fallback model, or returns a disabled instance on failure.</summary>
     public static OnnxPitchAccentPredictor CreateOrDisabled(ILogger? logger = null, string? modelDirectory = null)
+        => CreateOrDisabled(logger, () => ResolveModelDirectory(modelDirectory), packageManager: null);
+
+    /// <summary>Opens the optional neural pitch-accent fallback model using a dynamic directory resolver.</summary>
+    public static OnnxPitchAccentPredictor CreateOrDisabled(
+        ILogger? logger,
+        Func<string?> modelDirectoryResolver,
+        IAssetPackageManager? packageManager = null)
     {
-        var resolvedDir = ResolveModelDirectory(modelDirectory);
-        var modelPath = Path.Combine(resolvedDir, ModelFileName);
-        var vocabPath = Path.Combine(resolvedDir, VocabFileName);
-        var configPath = Path.Combine(resolvedDir, ConfigFileName);
+        ArgumentNullException.ThrowIfNull(modelDirectoryResolver);
+        var resolvedDir = modelDirectoryResolver();
+        var initialState = TryLoadState(resolvedDir, logger);
+        return new OnnxPitchAccentPredictor(initialState, logger, modelDirectoryResolver, packageManager);
+    }
+
+    /// <summary>Checks the store/resolver for a directory change and reloads the model session if needed.</summary>
+    public void RefreshFromStore()
+    {
+        if (_disposed)
+            return;
+
+        var resolvedDir = _directoryResolver();
+        var currentDir = Volatile.Read(ref _state)?.ModelDirectory;
+        if (string.Equals(resolvedDir, currentDir, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        Reload();
+    }
+
+    /// <summary>Reloads the ONNX session from the currently resolved directory, swapping atomically under lock.</summary>
+    public void Reload()
+    {
+        lock (_reloadGate)
+        {
+            if (_disposed)
+                return;
+
+            var resolvedDir = _directoryResolver();
+            var nextState = TryLoadState(resolvedDir, _logger);
+            LoadedModelState? previous;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    nextState?.Session.Dispose();
+                    return;
+                }
+                previous = _state;
+                _state = nextState;
+                _runtimeFailureLogged = false;
+            }
+            previous?.Session.Dispose();
+        }
+    }
+
+    private void OnPackageChanged(object? sender, string packageId)
+    {
+        if (string.Equals(packageId, AssetPackageIds.PitchAccent, StringComparison.Ordinal))
+            RefreshFromStore();
+    }
+
+    private static LoadedModelState? TryLoadState(string? resolvedDir, ILogger? logger)
+    {
+        if (string.IsNullOrWhiteSpace(resolvedDir))
+        {
+            logger?.LogInformation("Neural pitch fallback disabled: model directory is unresolved.");
+            return null;
+        }
+
+        var fullDir = Path.GetFullPath(resolvedDir);
+        var modelPath = Path.Combine(fullDir, ModelFileName);
+        var vocabPath = Path.Combine(fullDir, VocabFileName);
+        var configPath = Path.Combine(fullDir, ConfigFileName);
 
         if (!File.Exists(modelPath) || !File.Exists(vocabPath) || !File.Exists(configPath))
         {
             logger?.LogInformation(
                 "Neural pitch fallback disabled: optional assets are absent in '{0}' (expected {1}, {2}, {3}).",
-                resolvedDir,
+                fullDir,
                 ModelFileName,
                 VocabFileName,
                 ConfigFileName);
-            return CreateDisabled(logger);
+            return null;
         }
 
         InferenceSession? session = null;
@@ -110,93 +183,108 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
 
             logger?.LogInformation(
                 "Neural pitch fallback enabled from '{0}' (T_b={1:F4}, T_n={2:F4}, phrase_th={3:F2}, comp_th={4:F2}, group_th={5:F2}).",
-                resolvedDir,
+                fullDir,
                 config.BoundaryTemperature,
                 config.NucleusTemperature,
                 config.PhraseConfidenceThreshold,
                 config.CompoundConfidenceThreshold,
                 config.GroupCompoundConfidenceThreshold);
 
-            return new OnnxPitchAccentPredictor(
+            return new LoadedModelState(
                 session,
                 encoder,
-                logger,
                 config.BoundaryTemperature,
                 config.NucleusTemperature,
                 config.BoundaryThreshold,
                 (float)config.PhraseConfidenceThreshold,
                 (float)config.CompoundConfidenceThreshold,
-                (float)config.GroupCompoundConfidenceThreshold);
+                (float)config.GroupCompoundConfidenceThreshold,
+                fullDir);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             session?.Dispose();
-            logger?.LogWarning("Neural pitch fallback disabled: failed to load optional assets from '{0}' ({1}).", resolvedDir, ex.Message);
-            return CreateDisabled(logger);
+            logger?.LogWarning("Neural pitch fallback disabled: failed to load optional assets from '{0}' ({1}).", fullDir, ex.Message);
+            return null;
         }
     }
 
     public NeuralSentencePrediction? PredictSentence(IReadOnlyList<Token> tokens)
     {
-        if (tokens is null || tokens.Count == 0 || !IsAvailable)
+        if (tokens is null || tokens.Count == 0 || _disposed)
             return null;
 
-        EncodedMoraSequence encoded;
-        try
-        {
-            encoded = _encoder!.Encode(tokens);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            LogRuntimeFailureOnce(ex);
-            return null;
-        }
-
-        if (encoded.SequenceLength == 0 || encoded.SequenceLength > MaxSentenceMorae)
-            return null;
-
-        var raw = RunRawLogits(encoded.FeatureIds, encoded.SequenceLength);
-        if (raw is not var (boundaryLogits, nucleusLogits))
+        var result = RunEncodedInference(tokens, MaxSentenceMorae);
+        if (result is not var (state, encoded, boundaryLogits, nucleusLogits))
             return null;
 
         var (phrases, boundaryProbs) = OnnxPitchDecoder.DecodeSentence(
             boundaryLogits,
             nucleusLogits,
             encoded.PrevGaps,
-            _boundaryTemperature,
-            _nucleusTemperature,
-            _boundaryThreshold);
+            state.BoundaryTemperature,
+            state.NucleusTemperature,
+            state.BoundaryThreshold);
         return new NeuralSentencePrediction(encoded.MoraTokenIndices, phrases, boundaryProbs);
     }
 
     public NeuralCompoundPrediction? PredictCompound(IReadOnlyList<Token> tokens)
     {
-        if (tokens is null || tokens.Count < 2 || !IsAvailable)
+        if (tokens is null || tokens.Count < 2 || _disposed)
             return null;
 
-        EncodedMoraSequence encoded;
-        try
+        var result = RunEncodedInference(tokens, MaxCompoundMorae);
+        if (result is not var (state, _, _, nucleusLogits))
+            return null;
+
+        return OnnxPitchDecoder.DecodeForcedSinglePhrase(nucleusLogits, state.NucleusTemperature);
+    }
+
+    private (LoadedModelState State, EncodedMoraSequence Encoded, float[] BoundaryLogits, float[] NucleusLogits)? RunEncodedInference(
+        IReadOnlyList<Token> tokens,
+        int maxMorae)
+    {
+        // Retry once if Reload() swaps _state between encoding and locking _gate, ensuring
+        // encoder, session, and decoder parameters always belong to the exact same model version.
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            encoded = _encoder!.Encode(tokens);
+            var state = Volatile.Read(ref _state);
+            if (state is null || _disposed)
+                return null;
+
+            EncodedMoraSequence encoded;
+            try
+            {
+                encoded = state.Encoder.Encode(tokens);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogRuntimeFailureOnce(ex);
+                return null;
+            }
+
+            if (encoded.SequenceLength == 0 || encoded.SequenceLength > maxMorae)
+                return null;
+
+            lock (_gate)
+            {
+                if (_disposed || _state is null)
+                    return null;
+                if (!ReferenceEquals(_state, state))
+                    continue;
+
+                var raw = RunRawLogitsLocked(state.Session, encoded.FeatureIds, encoded.SequenceLength);
+                if (raw is not var (boundary, nucleus))
+                    return null;
+                return (state, encoded, boundary, nucleus);
+            }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            LogRuntimeFailureOnce(ex);
-            return null;
-        }
 
-        if (encoded.SequenceLength == 0 || encoded.SequenceLength > MaxCompoundMorae)
-            return null;
-
-        var raw = RunRawLogits(encoded.FeatureIds, encoded.SequenceLength);
-        if (raw is not var (_, nucleusLogits))
-            return null;
-
-        return OnnxPitchDecoder.DecodeForcedSinglePhrase(nucleusLogits, _nucleusTemperature);
+        return null;
     }
 
     internal EncodedMoraSequence? EncodeTokens(IReadOnlyList<Token> tokens)
-        => _encoder?.Encode(tokens);
+        => Volatile.Read(ref _state)?.Encoder.Encode(tokens);
 
     internal (float[] BoundaryLogits, float[] NucleusLogits)? RunRawLogits(long[] featureIds, int sequenceLength)
     {
@@ -205,47 +293,61 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
 
         lock (_gate)
         {
-            if (_disposed || _session is null)
+            if (_disposed || _state is null)
                 return null;
 
-            try
+            return RunRawLogitsLocked(_state.Session, featureIds, sequenceLength);
+        }
+    }
+
+    private (float[] BoundaryLogits, float[] NucleusLogits)? RunRawLogitsLocked(
+        InferenceSession session,
+        long[] featureIds,
+        int sequenceLength)
+    {
+        try
+        {
+            var tensor = new DenseTensor<long>(featureIds, [1, sequenceLength, OnnxPitchFeatureEncoder.FeatureCount]);
+            var inputs = new List<NamedOnnxValue>(1) { NamedOnnxValue.CreateFromTensor("feature_ids", tensor) };
+            using var results = session.Run(inputs);
+
+            float[]? boundary = null;
+            float[]? nucleus = null;
+            foreach (var result in results)
             {
-                var tensor = new DenseTensor<long>(featureIds, [1, sequenceLength, OnnxPitchFeatureEncoder.FeatureCount]);
-                var inputs = new List<NamedOnnxValue>(1) { NamedOnnxValue.CreateFromTensor("feature_ids", tensor) };
-                using var results = _session.Run(inputs);
-
-                float[]? boundary = null;
-                float[]? nucleus = null;
-                foreach (var result in results)
-                {
-                    if (string.Equals(result.Name, "boundary_logits", StringComparison.Ordinal))
-                        boundary = result.AsTensor<float>().ToArray();
-                    else if (string.Equals(result.Name, "nucleus_logits", StringComparison.Ordinal))
-                        nucleus = result.AsTensor<float>().ToArray();
-                }
-
-                if (boundary is null || nucleus is null || boundary.Length != sequenceLength || nucleus.Length != sequenceLength)
-                    return null;
-
-                return (boundary, nucleus);
+                if (string.Equals(result.Name, "boundary_logits", StringComparison.Ordinal))
+                    boundary = result.AsTensor<float>().ToArray();
+                else if (string.Equals(result.Name, "nucleus_logits", StringComparison.Ordinal))
+                    nucleus = result.AsTensor<float>().ToArray();
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                LogRuntimeFailureOnce(ex);
+
+            if (boundary is null || nucleus is null || boundary.Length != sequenceLength || nucleus.Length != sequenceLength)
                 return null;
-            }
+
+            return (boundary, nucleus);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogRuntimeFailureOnce(ex);
+            return null;
         }
     }
 
     public void Dispose()
     {
+        if (_packageManager is not null)
+            _packageManager.PackageChanged -= OnPackageChanged;
+
+        LoadedModelState? previous;
         lock (_gate)
         {
             if (_disposed)
                 return;
             _disposed = true;
-            _session?.Dispose();
+            previous = _state;
+            _state = null;
         }
+        previous?.Session.Dispose();
     }
 
     private void LogRuntimeFailureOnce(Exception ex)
@@ -259,20 +361,24 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
         _logger?.LogWarning("Neural pitch fallback inference failed: {0}", ex.Message);
     }
 
-    private static OnnxPitchAccentPredictor CreateDisabled(ILogger? logger)
-        => new(null, null, logger, 1.0, 1.0, 0.5, 1.0f, 1.0f, 1.0f);
+    public static string ResolveModelDirectory(string? explicitDirectory, IAssetPackageStore? store)
+        => AssetPathResolution.ResolveDirectory(
+            explicitDirectory,
+            EnvironmentVariableName,
+            store,
+            AssetPackageIds.PitchAccent,
+            HasRequiredModelFiles,
+            Path.Combine(AppContext.BaseDirectory, DefaultRelativeDirectory))
+            ?? Path.Combine(AppContext.BaseDirectory, DefaultRelativeDirectory);
+
+    internal static bool HasRequiredModelFiles(string directory)
+        => !string.IsNullOrWhiteSpace(directory)
+            && File.Exists(Path.Combine(directory, ModelFileName))
+            && File.Exists(Path.Combine(directory, VocabFileName))
+            && File.Exists(Path.Combine(directory, ConfigFileName));
 
     private static string ResolveModelDirectory(string? explicitDirectory)
-    {
-        if (!string.IsNullOrWhiteSpace(explicitDirectory))
-            return Path.GetFullPath(explicitDirectory);
-
-        var env = Environment.GetEnvironmentVariable(EnvironmentVariableName);
-        if (!string.IsNullOrWhiteSpace(env))
-            return Path.GetFullPath(env);
-
-        return Path.Combine(AppContext.BaseDirectory, DefaultRelativeDirectory);
-    }
+        => ResolveModelDirectory(explicitDirectory, store: null);
 
     private sealed record ModelConfigPayload(
         string OnnxSha256,

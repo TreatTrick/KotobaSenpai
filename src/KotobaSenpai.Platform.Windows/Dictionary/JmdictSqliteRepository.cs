@@ -1,5 +1,7 @@
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Dictionary;
+using KotobaSenpai.Platform.Windows.Assets;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -15,15 +17,30 @@ namespace KotobaSenpai.Platform.Windows.Dictionary;
 public sealed class JmdictSqliteRepository : IJmdictRepository
 {
     private const int BatchParameterChunkSize = 400;
-    private readonly string _dbPath;
+    private readonly Func<string?> _dbPathResolver;
     private readonly ILogger? _logger;
-    private int _missingIndexLogged;
+    private string? _lastLoggedMissingPath;
 
     public JmdictSqliteRepository(string dbPath, ILogger? logger = null)
+        : this(() => dbPath ?? throw new ArgumentNullException(nameof(dbPath)), logger)
     {
-        _dbPath = dbPath ?? throw new ArgumentNullException(nameof(dbPath));
+        ArgumentNullException.ThrowIfNull(dbPath);
+    }
+
+    public JmdictSqliteRepository(Func<string?> dbPathResolver, ILogger? logger = null)
+    {
+        _dbPathResolver = dbPathResolver ?? throw new ArgumentNullException(nameof(dbPathResolver));
         _logger = logger;
     }
+
+    public static string ResolveDatabasePath(IAssetPackageStore? store)
+        => AssetPathResolution.ResolvePackageFilePath(
+            explicitFilePath: null,
+            store: store,
+            packageId: AssetPackageIds.Jmdict,
+            fileName: "jmdict.db",
+            legacyFallbackFilePath: Path.Combine(AppContext.BaseDirectory, "jmdict.db"))
+            ?? Path.Combine(AppContext.BaseDirectory, "jmdict.db");
 
     public IReadOnlyList<DictionaryEntry> FindByKanji(string kanji) => Query("kanji", kanji);
 
@@ -37,12 +54,12 @@ public sealed class JmdictSqliteRepository : IJmdictRepository
             .Where(form => !string.IsNullOrEmpty(form))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        if (requested.Length == 0 || !HasIndex())
+        if (requested.Length == 0 || !TryResolveExistingIndex(out var dbPath))
             return new Dictionary<string, IReadOnlyList<DictionaryEntry>>(StringComparer.Ordinal);
 
         try
         {
-            using var connection = new SqliteConnection($"Data Source={_dbPath};Pooling=False");
+            using var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False");
             connection.Open();
             var hasReadingsColumn = HasReadingsColumn(connection);
             var buckets = new Dictionary<string, List<DictionaryEntry>>(StringComparer.Ordinal);
@@ -125,25 +142,38 @@ public sealed class JmdictSqliteRepository : IJmdictRepository
         }
     }
 
-    private bool HasIndex()
+    private bool TryResolveExistingIndex(out string dbPath)
     {
-        if (File.Exists(_dbPath))
+        var resolved = _dbPathResolver();
+        if (!string.IsNullOrWhiteSpace(resolved) && File.Exists(resolved))
+        {
+            dbPath = resolved;
+            Interlocked.Exchange(ref _lastLoggedMissingPath, null);
             return true;
+        }
 
-        if (_logger is not null && Interlocked.Exchange(ref _missingIndexLogged, 1) == 0)
-            _logger.LogWarning("JMdict index is missing at {0}. Dictionary lookups will return no results until it is available.", _dbPath);
+        var missingKey = resolved ?? string.Empty;
+        var previous = Interlocked.Exchange(ref _lastLoggedMissingPath, missingKey);
+        if (_logger is not null && !string.Equals(previous, missingKey, StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogWarning(
+                "JMdict index is missing at {0}. Dictionary lookups will return no results until it is available.",
+                string.IsNullOrEmpty(missingKey) ? "(unresolved)" : missingKey);
+        }
+
+        dbPath = string.Empty;
         return false;
     }
 
     private IReadOnlyList<DictionaryEntry> Query(string table, string form)
     {
-        if (string.IsNullOrEmpty(form) || !HasIndex())
+        if (string.IsNullOrEmpty(form) || !TryResolveExistingIndex(out var dbPath))
             return Array.Empty<DictionaryEntry>();
 
         try
         {
             // Pooling=False: open/close per query, avoiding long-held handles on the .db file.
-            using var connection = new SqliteConnection($"Data Source={_dbPath};Pooling=False");
+            using var connection = new SqliteConnection($"Data Source={dbPath};Pooling=False");
             connection.Open();
             var hasReadingsColumn = HasReadingsColumn(connection);
             var readingsSelect = hasReadingsColumn ? "e.readings" : "NULL";

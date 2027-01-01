@@ -22,7 +22,9 @@
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
   </ItemGroup>
   <ItemGroup>
-    <!-- 模型仅随发布打包，不入 git；开发/测试用 KOTOBA_MEIKIOCR_MODEL_DIR 覆盖。 -->
-    <None Include="Models\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Detached models stay out of git and publish; keep them in build output for RequiresAssets tests. -->
+    <None Include="Models\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <None Update="Models\tts\voicevox_core.dll;Models\tts\voicevox_onnxruntime.dll;Models\tts\VOICEVOX-ONNXRUNTIME-TERMS.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

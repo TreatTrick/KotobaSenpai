@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
 
@@ -22,7 +23,8 @@ public sealed class NdlocrLiteModelInstaller : INdlocrLiteModelInstaller, IDispo
     private static readonly string[] TempDirPrefixes = [DownloadDirPrefix, StagingDirPrefix, BackupDirPrefix];
     private static readonly TimeSpan MutexWaitTimeout = TimeSpan.FromMinutes(5);
 
-    private readonly HttpClient _httpClient;
+    private readonly HttpClient? _httpClient;
+    private readonly IAssetPackageManager? _packageManager;
     private readonly NdlocrLiteModelAvailability _availability;
     private readonly ILogger? _logger;
     private readonly string? _targetDirectory;
@@ -42,6 +44,22 @@ public sealed class NdlocrLiteModelInstaller : INdlocrLiteModelInstaller, IDispo
     {
     }
 
+    /// <summary>
+    /// Bridges <see cref="INdlocrLiteModelInstaller"/> to <see cref="IAssetPackageManager"/>
+    /// for the <c>ocr-vertical-ndlocr</c> package and forwards <c>PackageChanged</c> notifications.
+    /// </summary>
+    public NdlocrLiteModelInstaller(
+        IAssetPackageManager packageManager,
+        NdlocrLiteModelAvailability availability,
+        ILogger? logger = null)
+    {
+        _packageManager = packageManager ?? throw new ArgumentNullException(nameof(packageManager));
+        _availability = availability ?? throw new ArgumentNullException(nameof(availability));
+        _logger = logger;
+        _requiredAssets = NdlocrLiteModelAssets.RequiredAssets;
+        _packageManager.PackageChanged += OnPackageChanged;
+    }
+
     internal NdlocrLiteModelInstaller(
         HttpClient httpClient,
         NdlocrLiteModelAvailability availability,
@@ -56,6 +74,12 @@ public sealed class NdlocrLiteModelInstaller : INdlocrLiteModelInstaller, IDispo
         _requiredAssets = requiredAssets ?? throw new ArgumentNullException(nameof(requiredAssets));
     }
 
+    private void OnPackageChanged(object? sender, string packageId)
+    {
+        if (string.Equals(packageId, AssetPackageIds.OcrVerticalNdlocr, StringComparison.Ordinal))
+            _availability.RefreshAvailability();
+    }
+
     public event EventHandler? AvailabilityChanged
     {
         add => _availability.AvailabilityChanged += value;
@@ -66,6 +90,21 @@ public sealed class NdlocrLiteModelInstaller : INdlocrLiteModelInstaller, IDispo
 
     public async Task InstallAsync(IProgress<NdlocrLiteInstallProgress>? progress, CancellationToken cancellationToken = default)
     {
+        if (_packageManager is not null)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            cancellationToken.ThrowIfCancellationRequested();
+            IProgress<AssetInstallProgress>? bridged = progress is null
+                ? null
+                : new SynchronousProgress<AssetInstallProgress>(p => progress.Report(MapProgress(p)));
+            await _packageManager.InstallOrUpgradePackageAsync(
+                AssetPackageIds.OcrVerticalNdlocr,
+                bridged,
+                cancellationToken).ConfigureAwait(false);
+            _availability.RefreshAvailability();
+            return;
+        }
+
         lock (_lifecycleGate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -109,6 +148,9 @@ public sealed class NdlocrLiteModelInstaller : INdlocrLiteModelInstaller, IDispo
 
     public void Dispose()
     {
+        if (_packageManager is not null)
+            _packageManager.PackageChanged -= OnPackageChanged;
+
         lock (_lifecycleGate)
         {
             if (_disposed)
@@ -502,7 +544,7 @@ public sealed class NdlocrLiteModelInstaller : INdlocrLiteModelInstaller, IDispo
         IProgress<NdlocrLiteInstallProgress>? progress,
         CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+        using var response = await _httpClient!.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
@@ -556,6 +598,35 @@ public sealed class NdlocrLiteModelInstaller : INdlocrLiteModelInstaller, IDispo
         await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
         var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
         return Convert.ToHexString(hash);
+    }
+
+    private sealed class SynchronousProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
+
+    private static NdlocrLiteInstallProgress MapProgress(AssetInstallProgress progress)
+    {
+        var (stage, fallbackPercent) = progress.Stage switch
+        {
+            AssetInstallStage.Probing => (NdlocrLiteInstallStage.Downloading, 0.0),
+            AssetInstallStage.Downloading => (NdlocrLiteInstallStage.Downloading, 0.0),
+            AssetInstallStage.Verifying => (NdlocrLiteInstallStage.Verifying, 90.0),
+            AssetInstallStage.Extracting => (NdlocrLiteInstallStage.Installing, 95.0),
+            AssetInstallStage.Installing => (NdlocrLiteInstallStage.Installing, 97.0),
+            AssetInstallStage.Completed => (NdlocrLiteInstallStage.Completed, 100.0),
+            _ => (NdlocrLiteInstallStage.Downloading, 0.0),
+        };
+
+        double? percent = fallbackPercent;
+        if (progress.Stage == AssetInstallStage.Downloading)
+        {
+            percent = progress.TotalBytes is > 0
+                ? 90.0 * Math.Clamp((double)progress.BytesReceived / progress.TotalBytes.Value, 0.0, 1.0)
+                : null;
+        }
+
+        return new NdlocrLiteInstallProgress(stage, percent);
     }
 
     private static void TryDeleteDirectory(string path)

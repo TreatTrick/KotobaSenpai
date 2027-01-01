@@ -25,17 +25,17 @@
     <Content Include="..\..\LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\Support\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\UniDic\unidic-3.1.0.zip" Condition="Exists('Assets\UniDic\unidic-3.1.0.zip')"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <Content Include="Assets\Dictionary\jmdict.db" Condition="Exists('Assets\Dictionary\jmdict.db')"
-             TargetPath="jmdict.db" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+             TargetPath="jmdict.db" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <Content Include="Assets\Dictionary\JMdict-NOTICE.txt;Assets\Dictionary\JMdict-LICENSE.txt"
              Condition="Exists('Assets\Dictionary\jmdict.db')"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <Content Include="Assets\Dictionary\pitch-accent.db" Condition="Exists('Assets\Dictionary\pitch-accent.db')"
-             TargetPath="pitch-accent.db" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+             TargetPath="pitch-accent.db" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <Content Include="Assets\Dictionary\Kanjium-NOTICE.txt;Assets\Dictionary\Kanjium-LICENSE.txt"
              Condition="Exists('Assets\Dictionary\pitch-accent.db')"
-             TargetPath="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+             TargetPath="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <Content Include="Assets\FluentIcons\LICENSE.txt"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\Licenses\**\*"
@@ -45,18 +45,6 @@
     <Resource Include="Assets\Branding\app-icon.ico" />
     <Resource Include="Assets\Branding\app-icon.png" />
   </ItemGroup>
-  <Target Name="RequireBundledUniDic" BeforeTargets="PrepareForPublish">
-    <Error Condition="!Exists('$(MSBuildProjectDirectory)\Assets\UniDic\unidic-3.1.0.zip')"
-           Text="The offline UniDic archive is required for publishing. Run scripts/Prepare-UniDic.ps1, optionally with -ArchivePath pointing to the pinned ZIP." />
-  </Target>
-  <Target Name="RequireBundledJmdict" BeforeTargets="PrepareForPublish">
-    <Error Condition="!Exists('$(MSBuildProjectDirectory)\Assets\Dictionary\jmdict.db')"
-           Text="The offline JMdict index is required for publishing. Run scripts/Prepare-Jmdict.ps1, optionally with -DatabasePath pointing to an existing jmdict.db." />
-  </Target>
-  <Target Name="RequireBundledPitchAccent" BeforeTargets="PrepareForPublish">
-    <Error Condition="!Exists('$(MSBuildProjectDirectory)\Assets\Dictionary\pitch-accent.db')"
-           Text="The offline pitch accent index is required for publishing. Run scripts/Prepare-PitchAccent.ps1." />
-  </Target>
   <Target Name="GetAgentCliFiles">
     <MSBuild Projects="..\KotobaSenpai.Cli\KotobaSenpai.Cli.csproj" Targets="GetTargetPath"
              Properties="Configuration=$(Configuration)">

@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Errors;
 using System.IO;
@@ -5,6 +6,7 @@ using System.Text.Json;
 using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Platform.Windows.Assets;
 using KotobaSenpai.Platform.Windows.Ocr;
 using NMeCab;
 using NMeCab.Specialized;
@@ -23,9 +25,15 @@ namespace KotobaSenpai.Platform.Windows.Japanese;
 public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
 {
     private readonly ILogger _logger;
-    private readonly string _dictionaryDirectory;
-    private readonly bool _requireInstalledManifest;
-    private readonly MeCabUniDic22Tagger _tagger;
+    private readonly string? _explicitDirectory;
+    private readonly IAssetPackageStore? _store;
+    private readonly IAssetPackageManager? _packageManager;
+    private readonly Func<string?>? _envOverride;
+    private readonly string? _legacyCacheDirectory;
+    private readonly bool _lazyLoad;
+    private string? _loadedDirectory;
+    private bool _loadedRequireManifest;
+    private MeCabUniDic22Tagger? _tagger;
     private readonly object _gate = new();
     private bool _disposed;
 
@@ -37,10 +45,113 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
     public UniDicTokenizer(ILogger logger, string? dictionaryDirectory = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _dictionaryDirectory = dictionaryDirectory ?? ResolveDictionaryDirectory();
-        _requireInstalledManifest = dictionaryDirectory is null
-            && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KOTOBA_UNIDIC_DIR"));
-        _tagger = CreateTagger();
+        _explicitDirectory = dictionaryDirectory;
+        var (resolved, requireManifest) = ResolveDictionaryTarget();
+        _loadedDirectory = resolved;
+        _loadedRequireManifest = requireManifest;
+        _tagger = CreateTagger(resolved, requireManifest);
+    }
+
+    /// <summary>
+    /// Dynamic store-backed constructor with precedence: <c>KOTOBA_UNIDIC_DIR</c> &gt; active compatible store package
+    /// &gt; legacy cache directory. Defers loading until first tokenization so startup succeeds on slim installs.
+    /// </summary>
+    public UniDicTokenizer(
+        ILogger logger,
+        IAssetPackageStore store,
+        IAssetPackageManager? packageManager = null,
+        Func<string?>? envOverride = null)
+        : this(logger, store, packageManager, envOverride, legacyCacheDirectory: null)
+    {
+    }
+
+    internal UniDicTokenizer(
+        ILogger logger,
+        IAssetPackageStore store,
+        IAssetPackageManager? packageManager,
+        Func<string?>? envOverride,
+        string? legacyCacheDirectory)
+    {
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _packageManager = packageManager;
+        _envOverride = envOverride;
+        _legacyCacheDirectory = legacyCacheDirectory;
+        _lazyLoad = true;
+        if (_packageManager is not null)
+            _packageManager.PackageChanged += OnPackageChanged;
+    }
+
+    /// <summary>
+    /// Reloads the tokenizer immediately if the resolved dictionary directory has changed or was previously unloaded.
+    /// </summary>
+    public void Reload()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+
+            var (resolved, requireManifest) = ResolveDictionaryTarget();
+            if (_tagger is not null
+                && string.Equals(_loadedDirectory, resolved, StringComparison.OrdinalIgnoreCase)
+                && _loadedRequireManifest == requireManifest)
+            {
+                return;
+            }
+
+            if (!HasCandidateRuntimeFiles(resolved))
+            {
+                _tagger?.Dispose();
+                _tagger = null;
+                _loadedDirectory = null;
+                return;
+            }
+
+            try
+            {
+                var replacement = CreateTagger(resolved, requireManifest);
+                var previous = _tagger;
+                _tagger = replacement;
+                _loadedDirectory = resolved;
+                _loadedRequireManifest = requireManifest;
+                previous?.Dispose();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning("UniDicTokenizer: reload from '{0}' failed ({1}).", resolved, ex.Message);
+            }
+        }
+    }
+
+    private void OnPackageChanged(object? sender, string packageId)
+    {
+        if (string.Equals(packageId, AssetPackageIds.UniDic, StringComparison.Ordinal))
+            Reload();
+    }
+
+    private MeCabUniDic22Tagger EnsureTaggerLocked()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_lazyLoad)
+        {
+            var (resolved, requireManifest) = ResolveDictionaryTarget();
+            if (_tagger is null
+                || !string.Equals(_loadedDirectory, resolved, StringComparison.OrdinalIgnoreCase)
+                || _loadedRequireManifest != requireManifest)
+            {
+                var replacement = CreateTagger(resolved, requireManifest);
+                var previous = _tagger;
+                _tagger = replacement;
+                _loadedDirectory = resolved;
+                _loadedRequireManifest = requireManifest;
+                previous?.Dispose();
+            }
+        }
+
+        return _tagger ?? throw new WindowsPlatformException(
+            ErrorCodes.UniDicDictionaryMissing,
+            "UniDic dictionary is not loaded.");
     }
 
     /// <inheritdoc />
@@ -52,10 +163,10 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
         // Parse and node projection run under the same sync guard, so concurrent calls on the singleton adapter don't pollute each other's results.
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            var tagger = EnsureTaggerLocked();
             try
             {
-                var nodes = _tagger.Parse(text).ToArray();
+                var nodes = tagger.Parse(text).ToArray();
                 var result = new List<Token>(nodes.Length);
                 foreach (var node in nodes)
                 {
@@ -122,8 +233,8 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
 
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            var lattice = _tagger.ParseToLattice(source.Surface, new MeCabParam());
+            var tagger = EnsureTaggerLocked();
+            var lattice = tagger.ParseToLattice(source.Surface, new MeCabParam());
             var candidates = CollectWordPitchCandidates(lattice, source, normalizedReading, requireExactConjugationType: true);
             if (candidates.Count == 0
                 && source.PartsOfSpeech.Pos1 is "動詞" or "形容詞" or "助動詞"
@@ -205,22 +316,26 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
 
     public void Dispose()
     {
+        if (_packageManager is not null)
+            _packageManager.PackageChanged -= OnPackageChanged;
+
         lock (_gate)
         {
             if (_disposed) return;
-            _tagger.Dispose();
+            _tagger?.Dispose();
+            _tagger = null;
             _disposed = true;
         }
     }
 
-    private MeCabUniDic22Tagger CreateTagger()
+    private MeCabUniDic22Tagger CreateTagger(string dictionaryDirectory, bool requireInstalledManifest)
     {
-        _logger.LogInformation("UniDicTokenizer: loading dictionary from '{0}'", _dictionaryDirectory);
-        ValidateDictionary(_dictionaryDirectory, _requireInstalledManifest);
+        _logger.LogInformation("UniDicTokenizer: loading dictionary from '{0}'", dictionaryDirectory);
+        ValidateDictionary(dictionaryDirectory, requireInstalledManifest);
         try
         {
-            var tagger = MeCabUniDic22Tagger.Create(_dictionaryDirectory);
-            _logger.LogInformation("UniDicTokenizer: dictionary loaded from '{0}'", _dictionaryDirectory);
+            var tagger = MeCabUniDic22Tagger.Create(dictionaryDirectory);
+            _logger.LogInformation("UniDicTokenizer: dictionary loaded from '{0}'", dictionaryDirectory);
             return tagger;
         }
         catch (WindowsPlatformException)
@@ -231,7 +346,7 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
         {
             throw new WindowsPlatformException(
                 ErrorCodes.UniDicDictionaryInvalid,
-                $"Failed to load UniDic dictionary at '{_dictionaryDirectory}'.",
+                $"Failed to load UniDic dictionary at '{dictionaryDirectory}'.",
                 ex);
         }
     }
@@ -285,13 +400,34 @@ public sealed class UniDicTokenizer : ITokenizer, IWordPitchLookup, IDisposable
         }
     }
 
-    private static string ResolveDictionaryDirectory()
+    private (string Directory, bool RequireInstalledManifest) ResolveDictionaryTarget()
     {
-        var overrideDir = Environment.GetEnvironmentVariable("KOTOBA_UNIDIC_DIR");
-        if (!string.IsNullOrWhiteSpace(overrideDir))
-            return Path.GetFullPath(overrideDir);
-        return Path.Combine(
+        if (_explicitDirectory is not null)
+            return (_explicitDirectory, false);
+
+        var envOverride = _envOverride is not null
+            ? _envOverride()
+            : Environment.GetEnvironmentVariable("KOTOBA_UNIDIC_DIR");
+        if (!string.IsNullOrWhiteSpace(envOverride))
+            return (Path.GetFullPath(envOverride), false);
+
+        var storeDirectory = AssetPathResolution.ResolveCompatiblePackageDirectory(
+            _store,
+            AssetPackageIds.UniDic,
+            HasCandidateRuntimeFiles);
+        if (storeDirectory is not null)
+            return (storeDirectory, false);
+
+        return (_legacyCacheDirectory ?? ResolveLegacyCacheDirectory(), true);
+    }
+
+    private static bool HasCandidateRuntimeFiles(string directory)
+        => !string.IsNullOrWhiteSpace(directory)
+            && Directory.Exists(directory)
+            && UniDicAssets.RequiredRuntimeFiles.All(f => File.Exists(Path.Combine(directory, f)));
+
+    private static string ResolveLegacyCacheDirectory()
+        => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "KotobaSenpai", "UniDic", "dicdir");
-    }
 }

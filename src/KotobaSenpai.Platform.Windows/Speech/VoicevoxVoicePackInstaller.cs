@@ -3,27 +3,71 @@ using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Speech;
 
 namespace KotobaSenpai.Platform.Windows.Speech;
 
 /// <summary>
-/// Fallback installer that downloads and verifies the 4 pinned VOICEVOX Nemo assets into
-/// <c>%LocalAppData%/KotobaSenpai/tts</c> when bundled assets are absent (e.g., dev builds).
+/// Installer for VOICEVOX Nemo TTS assets. Bridges to <see cref="IAssetPackageManager"/>
+/// for the decoupled <c>tts-voicevox-nemo</c> voice data package when supplied; retains the legacy
+/// direct-download path for standalone callers and tests.
 /// </summary>
-public sealed class VoicevoxVoicePackInstaller(
-    HttpClient httpClient,
-    VoicevoxNemoSynthesizer synthesizer,
-    ILogger? logger = null) : IVoicePackInstaller
+public sealed class VoicevoxVoicePackInstaller : IVoicePackInstaller, IDisposable
 {
-    private readonly HttpClient _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-    private readonly VoicevoxNemoSynthesizer _synthesizer = synthesizer ?? throw new ArgumentNullException(nameof(synthesizer));
+    private readonly HttpClient? _httpClient;
+    private readonly IAssetPackageManager? _packageManager;
+    private readonly VoicevoxNemoSynthesizer _synthesizer;
+    private readonly ILogger? _logger;
+    private bool _disposed;
 
-    public bool IsInstalled => VoicevoxAssetPaths.TryResolveAvailableDirectory(null, out _);
+    public VoicevoxVoicePackInstaller(
+        HttpClient httpClient,
+        VoicevoxNemoSynthesizer synthesizer,
+        ILogger? logger = null)
+    {
+        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _synthesizer = synthesizer ?? throw new ArgumentNullException(nameof(synthesizer));
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Bridges <see cref="IVoicePackInstaller"/> to <see cref="IAssetPackageManager"/> for
+    /// <c>tts-voicevox-nemo</c> and refreshes the synthesizer when the package changes.
+    /// </summary>
+    public VoicevoxVoicePackInstaller(
+        IAssetPackageManager packageManager,
+        VoicevoxNemoSynthesizer synthesizer,
+        ILogger? logger = null)
+    {
+        _packageManager = packageManager ?? throw new ArgumentNullException(nameof(packageManager));
+        _synthesizer = synthesizer ?? throw new ArgumentNullException(nameof(synthesizer));
+        _logger = logger;
+        _packageManager.PackageChanged += OnPackageChanged;
+    }
+
+    public bool IsInstalled => _packageManager is not null
+        ? _synthesizer.IsAvailable
+        : VoicevoxAssetPaths.TryResolveAvailableDirectory(null, out _);
 
     public async Task InstallAsync(IProgress<VoicePackInstallProgress>? progress, CancellationToken cancellationToken = default)
     {
+        if (_packageManager is not null)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            cancellationToken.ThrowIfCancellationRequested();
+            IProgress<AssetInstallProgress>? bridged = progress is null
+                ? null
+                : new SynchronousProgress<AssetInstallProgress>(p => progress.Report(MapProgress(p)));
+            await _packageManager.InstallOrUpgradePackageAsync(
+                AssetPackageIds.TtsVoicevoxNemo,
+                bridged,
+                cancellationToken).ConfigureAwait(false);
+            _synthesizer.RefreshAvailability();
+            return;
+        }
+
         if (IsInstalled)
         {
             _synthesizer.RefreshAvailability();
@@ -99,7 +143,7 @@ public sealed class VoicevoxVoicePackInstaller(
                 Directory.Delete(backupDir, recursive: true);
 
             _synthesizer.RefreshAvailability();
-            logger?.LogInformation("Installed VOICEVOX Nemo TTS voice pack to '{0}'.", targetRoot);
+            _logger?.LogInformation("Installed VOICEVOX Nemo TTS voice pack to '{0}'.", targetRoot);
             progress?.Report(new VoicePackInstallProgress(VoicePackInstallStage.Completed, 100));
         }
         catch
@@ -127,7 +171,7 @@ public sealed class VoicevoxVoicePackInstaller(
         IProgress<VoicePackInstallProgress>? progress,
         CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        using var response = await _httpClient!.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         var totalBytes = response.Content.Headers.ContentLength;
@@ -195,6 +239,50 @@ public sealed class VoicevoxVoicePackInstaller(
         var actualHex = Convert.ToHexString(SHA256.HashData(stream));
         if (!string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA-256 mismatch for '{label}' (got {actualHex}, expected {expectedHex}).");
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        if (_packageManager is not null)
+            _packageManager.PackageChanged -= OnPackageChanged;
+    }
+
+    private void OnPackageChanged(object? sender, string packageId)
+    {
+        if (string.Equals(packageId, AssetPackageIds.TtsVoicevoxNemo, StringComparison.Ordinal))
+            _synthesizer.RefreshAvailability();
+    }
+
+    private sealed class SynchronousProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
+
+    private static VoicePackInstallProgress MapProgress(AssetInstallProgress progress)
+    {
+        var (stage, fallbackPercent) = progress.Stage switch
+        {
+            AssetInstallStage.Probing => (VoicePackInstallStage.Downloading, 0.0),
+            AssetInstallStage.Downloading => (VoicePackInstallStage.Downloading, 0.0),
+            AssetInstallStage.Verifying => (VoicePackInstallStage.Verifying, 90.0),
+            AssetInstallStage.Extracting => (VoicePackInstallStage.Extracting, 95.0),
+            AssetInstallStage.Installing => (VoicePackInstallStage.Extracting, 97.0),
+            AssetInstallStage.Completed => (VoicePackInstallStage.Completed, 100.0),
+            _ => (VoicePackInstallStage.Downloading, 0.0),
+        };
+
+        double? percent = fallbackPercent;
+        if (progress.Stage == AssetInstallStage.Downloading)
+        {
+            percent = progress.TotalBytes is > 0
+                ? 88.0 * Math.Clamp((double)progress.BytesReceived / progress.TotalBytes.Value, 0.0, 1.0)
+                : null;
+        }
+
+        return new VoicePackInstallProgress(stage, percent);
     }
 
     private static void TryDeleteDirectory(string path)

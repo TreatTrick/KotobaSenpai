@@ -1,0 +1,128 @@
+name: Release Assets
+
+on:
+  push:
+    tags:
+      - 'assets-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Asset package version X.Y.Z (e.g. 1.0.0)'
+        required: false
+        default: '1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build-assets:
+    name: Build, sign, and package modular assets
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Resolve and validate asset version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if ($env:EVENT_NAME -eq 'push') {
+            if ($env:REF_NAME -notmatch '^assets-v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$') {
+              throw "Asset release tag '$env:REF_NAME' must match assets-vX.Y.Z."
+            }
+            $version = $Matches[1]
+            $tag = $env:REF_NAME
+          }
+          else {
+            $version = if ($env:INPUT_VERSION) { $env:INPUT_VERSION } else { '1.0.0' }
+            if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+              throw "Asset version '$version' must match X.Y.Z."
+            }
+            $tag = "assets-v$version"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Prepare pinned upstream assets
+        shell: pwsh
+        run: |
+          ./scripts/Prepare-UniDic.ps1
+          ./scripts/Prepare-Jmdict.ps1
+          ./scripts/Prepare-PitchAccent.ps1
+          ./scripts/Prepare-MeikiOcr.ps1
+          ./scripts/Prepare-PpOcrV5.ps1
+          ./scripts/Prepare-PitchAccentModel.ps1
+          ./scripts/Prepare-VoicevoxNemo.ps1
+          ./scripts/Prepare-NdlocrLite.ps1
+
+      - name: Build asset package ZIPs and catalog.json
+        shell: pwsh
+        run: |
+          ./scripts/Build-AssetPackages.ps1 -Version '${{ steps.version.outputs.version }}' -OutputDirectory 'artifacts/assets'
+
+      - name: Sign catalog.json
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          UPDATE_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY_PEM }}
+        run: |
+          if (-not $env:UPDATE_SIGNING_PRIVATE_KEY_PEM) {
+            if ($env:EVENT_NAME -eq 'push') {
+              throw 'Secret UPDATE_SIGNING_PRIVATE_KEY_PEM is required for tag-triggered asset releases.'
+            }
+            Write-Warning 'UPDATE_SIGNING_PRIVATE_KEY_PEM not set; skipping catalog.json.sig generation for manual run.'
+            exit 0
+          }
+          $keyPath = Join-Path $env:RUNNER_TEMP 'kotobasenpai-asset-signing.pem'
+          try {
+            [IO.File]::WriteAllText($keyPath, $env:UPDATE_SIGNING_PRIVATE_KEY_PEM, [Text.UTF8Encoding]::new($false))
+            ./scripts/Sign-AssetCatalog.ps1 -CatalogPath 'artifacts/assets/catalog.json' -PrivateKeyPath $keyPath
+          }
+          finally {
+            if (Test-Path -LiteralPath $keyPath -PathType Leaf) {
+              Remove-Item -LiteralPath $keyPath -Force
+            }
+          }
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $dir = 'artifacts/assets'
+          $files = Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          [IO.File]::WriteAllLines((Join-Path $dir 'SHA256SUMS.txt'), $lines, [Text.UTF8Encoding]::new($false))
+          Get-Content -LiteralPath (Join-Path $dir 'SHA256SUMS.txt')
+
+      - name: Upload asset package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: assets-${{ steps.version.outputs.tag }}
+          path: artifacts/assets/*
+          retention-days: 14
+
+      - name: Create GitHub Release draft
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ steps.version.outputs.tag }}'
+          $files = Get-ChildItem -LiteralPath 'artifacts/assets' -File | Select-Object -ExpandProperty FullName
+          gh release create $tag --draft --verify-tag --title $tag --generate-notes @files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

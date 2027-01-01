@@ -12,35 +12,48 @@ namespace KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 /// </summary>
 internal sealed class MeikiOcrInferenceSession : IDisposable
 {
-    private const string RecModelName = "meiki.text.rec.v0.960x32.onnx";
+    internal const string RecModelName = "meiki.text.rec.v0.960x32.onnx";
 
     private readonly MeikiTextDetector _detector;
     private readonly bool _ownsDetector;
-    private readonly InferenceSession _recSession;
+    private readonly Func<string?> _directoryResolver;
+    private readonly bool _lazyLoad;
+    private InferenceSession? _recSession;
+    private string? _loadedDirectory;
 
-    private MeikiOcrInferenceSession(MeikiTextDetector detector, bool ownsDetector, InferenceSession recSession)
+    private MeikiOcrInferenceSession(
+        MeikiTextDetector detector,
+        bool ownsDetector,
+        InferenceSession? recSession,
+        string? loadedDirectory,
+        Func<string?> directoryResolver,
+        bool lazyLoad)
     {
         _detector = detector;
         _ownsDetector = ownsDetector;
         _recSession = recSession;
+        _loadedDirectory = loadedDirectory;
+        _directoryResolver = directoryResolver;
+        _lazyLoad = lazyLoad;
     }
 
     /// <summary>Validates both model files and opens standalone detection and recognition sessions.</summary>
     /// <exception cref="WindowsPlatformException">A required model file is missing (<c>OcrModelMissing</c>).</exception>
     public static MeikiOcrInferenceSession Open(string modelDirectory)
     {
-        var detPath = Path.Combine(modelDirectory, MeikiTextDetector.DetectionModelFileName);
-        var recPath = Path.Combine(modelDirectory, RecModelName);
+        var fullDir = Path.GetFullPath(modelDirectory);
+        var detPath = Path.Combine(fullDir, MeikiTextDetector.DetectionModelFileName);
+        var recPath = Path.Combine(fullDir, RecModelName);
         var missing = new[] { detPath, recPath }.Where(path => !File.Exists(path)).Select(Path.GetFileName);
         if (missing.Any())
             throw new WindowsPlatformException(
                 ErrorCodes.OcrModelMissing,
-                $"meikiocr model files not found in '{modelDirectory}'. Missing: {string.Join(", ", missing)}");
+                $"meikiocr model files not found in '{fullDir}'. Missing: {string.Join(", ", missing)}");
 
-        var detector = new MeikiTextDetector(modelDirectory);
+        var detector = new MeikiTextDetector(fullDir);
         try
         {
-            return new MeikiOcrInferenceSession(detector, ownsDetector: true, CreateSession(recPath));
+            return new MeikiOcrInferenceSession(detector, ownsDetector: true, CreateSession(recPath), fullDir, () => fullDir, lazyLoad: false);
         }
         catch
         {
@@ -54,13 +67,73 @@ internal sealed class MeikiOcrInferenceSession : IDisposable
     public static MeikiOcrInferenceSession Open(string modelDirectory, MeikiTextDetector sharedDetector)
     {
         ArgumentNullException.ThrowIfNull(sharedDetector);
-        var recPath = Path.Combine(modelDirectory, RecModelName);
+        var fullDir = Path.GetFullPath(modelDirectory);
+        var recPath = Path.Combine(fullDir, RecModelName);
         if (!File.Exists(recPath))
             throw new WindowsPlatformException(
                 ErrorCodes.OcrModelMissing,
-                $"meikiocr model files not found in '{modelDirectory}'. Missing: {RecModelName}");
+                $"meikiocr model files not found in '{fullDir}'. Missing: {RecModelName}");
 
-        return new MeikiOcrInferenceSession(sharedDetector, ownsDetector: false, CreateSession(recPath));
+        return new MeikiOcrInferenceSession(sharedDetector, ownsDetector: false, CreateSession(recPath), fullDir, () => fullDir, lazyLoad: false);
+    }
+
+    /// <summary>Creates a lazily loaded, hot-reloadable session backed by a dynamic directory resolver.</summary>
+    public static MeikiOcrInferenceSession OpenLazy(Func<string?> modelDirectoryResolver, MeikiTextDetector sharedDetector)
+    {
+        ArgumentNullException.ThrowIfNull(modelDirectoryResolver);
+        ArgumentNullException.ThrowIfNull(sharedDetector);
+        return new MeikiOcrInferenceSession(sharedDetector, ownsDetector: false, recSession: null, loadedDirectory: null, modelDirectoryResolver, lazyLoad: true);
+    }
+
+    public bool TryReloadIfChanged(string? resolvedDirectory, out bool directoryChanged)
+    {
+        directoryChanged = !string.Equals(_loadedDirectory, resolvedDirectory, StringComparison.OrdinalIgnoreCase);
+        if (!directoryChanged && _recSession is not null)
+            return true;
+
+        if (string.IsNullOrWhiteSpace(resolvedDirectory)
+            || !File.Exists(Path.Combine(resolvedDirectory, RecModelName)))
+        {
+            _recSession?.Dispose();
+            _recSession = null;
+            _loadedDirectory = null;
+            return false;
+        }
+
+        var next = CreateSession(Path.Combine(resolvedDirectory, RecModelName));
+        var previous = _recSession;
+        _recSession = next;
+        _loadedDirectory = resolvedDirectory;
+        previous?.Dispose();
+        if (_ownsDetector)
+            _detector.RefreshFromStore();
+        return true;
+    }
+
+    public void EnsureLoaded(string? resolvedDirectory)
+    {
+        if (!_lazyLoad && _recSession is not null)
+            return;
+
+        if (_recSession is not null && string.Equals(_loadedDirectory, resolvedDirectory, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (string.IsNullOrWhiteSpace(resolvedDirectory))
+            throw new WindowsPlatformException(
+                ErrorCodes.OcrModelMissing,
+                $"meikiocr model directory is not configured. Missing: {RecModelName}");
+
+        var recPath = Path.Combine(resolvedDirectory, RecModelName);
+        if (!File.Exists(recPath))
+            throw new WindowsPlatformException(
+                ErrorCodes.OcrModelMissing,
+                $"meikiocr model files not found in '{resolvedDirectory}'. Missing: {RecModelName}");
+
+        var next = CreateSession(recPath);
+        var previous = _recSession;
+        _recSession = next;
+        _loadedDirectory = resolvedDirectory;
+        previous?.Dispose();
     }
 
     /// <summary>Resolves the intra-op CPU thread count for OCR inference sessions.</summary>
@@ -105,15 +178,18 @@ internal sealed class MeikiOcrInferenceSession : IDisposable
         DenseTensor<float> batch,
         RunOptions options)
     {
-        var inputNames = _recSession.InputNames.ToArray();
+        var recSession = _recSession ?? throw new WindowsPlatformException(
+            ErrorCodes.OcrModelMissing,
+            $"meikiocr recognition session is not loaded. Missing: {RecModelName}");
+        var inputNames = recSession.InputNames.ToArray();
         var origSizes = new DenseTensor<long>(new[] { 1, 2 });
         origSizes[0, 0] = MeikiOcrPreprocessor.InputRecWidth;
         origSizes[0, 1] = MeikiOcrPreprocessor.InputRecHeight;
-        using var outputs = _recSession.Run(new[]
+        using var outputs = recSession.Run(new[]
         {
             NamedOnnxValue.CreateFromTensor(inputNames[0], batch),
             NamedOnnxValue.CreateFromTensor(inputNames[1], origSizes),
-        }, _recSession.OutputNames, options);
+        }, recSession.OutputNames, options);
         // char_codes output is Int32 (see the rec model's output metadata).
         var labels = outputs[0].AsTensor<int>();
         var boxes = outputs[1].AsTensor<float>();
@@ -126,7 +202,8 @@ internal sealed class MeikiOcrInferenceSession : IDisposable
 
     public void Dispose()
     {
-        _recSession.Dispose();
+        _recSession?.Dispose();
+        _recSession = null;
         if (_ownsDetector)
             _detector.Dispose();
     }

@@ -161,11 +161,12 @@ jobs:
             "STAGED_AUTHENTICODE_PFX_PATH=$pfxPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           }
 
-      - name: Build and verify installer
+      - name: Build and verify slim installer
         shell: pwsh
         env:
           AUTHENTICODE_PFX_PASSWORD: ${{ secrets.AUTHENTICODE_PFX_PASSWORD }}
         run: |
+          # Detached dictionaries/models/voice data are excluded from publish; full assets stay staged only for the test gate above.
           $installerArgs = @{
             Version = '${{ steps.version.outputs.version }}'
           }

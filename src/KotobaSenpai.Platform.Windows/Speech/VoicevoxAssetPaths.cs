@@ -1,4 +1,6 @@
 using System.IO;
+using KotobaSenpai.Core.Assets;
+using KotobaSenpai.Platform.Windows.Assets;
 
 namespace KotobaSenpai.Platform.Windows.Speech;
 
@@ -45,15 +47,137 @@ public static class VoicevoxAssetPaths
         "KotobaSenpai",
         "tts");
 
-    public static bool HasRequiredAssets(string? directory)
+    public static bool HasNativeRuntimeAssets(string? directory)
     {
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
             return false;
 
         return File.Exists(Path.Combine(directory, CoreDllFileName))
-            && File.Exists(Path.Combine(directory, OnnxRuntimeDllFileName))
-            && File.Exists(Path.Combine(directory, NemoVvmFileName))
+            && File.Exists(Path.Combine(directory, OnnxRuntimeDllFileName));
+    }
+
+    public static bool HasVoiceDataAssets(string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            return false;
+
+        return File.Exists(Path.Combine(directory, NemoVvmFileName))
             && File.Exists(Path.Combine(directory, OpenJtalkDicDirectoryName, OpenJtalkSentinelFileName));
+    }
+
+    public static bool HasRequiredAssets(string? directory)
+        => HasNativeRuntimeAssets(directory) && HasVoiceDataAssets(directory);
+
+    public static bool TryResolveNativeRuntimeDirectory(string? explicitDirectory, out string resolvedDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitDirectory))
+        {
+            var full = Path.GetFullPath(explicitDirectory);
+            if (HasNativeRuntimeAssets(full))
+            {
+                resolvedDirectory = full;
+                return true;
+            }
+            resolvedDirectory = string.Empty;
+            return false;
+        }
+
+        var env = Environment.GetEnvironmentVariable(EnvironmentVariableName);
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            var fullEnv = Path.GetFullPath(env);
+            if (HasNativeRuntimeAssets(fullEnv))
+            {
+                resolvedDirectory = fullEnv;
+                return true;
+            }
+        }
+
+        if (HasNativeRuntimeAssets(BundledDirectory))
+        {
+            resolvedDirectory = BundledDirectory;
+            return true;
+        }
+
+        if (HasNativeRuntimeAssets(UserInstallDirectory))
+        {
+            resolvedDirectory = UserInstallDirectory;
+            return true;
+        }
+
+        resolvedDirectory = string.Empty;
+        return false;
+    }
+
+    public static bool TryResolveVoiceDataDirectory(
+        string? explicitDirectory,
+        out string resolvedDirectory,
+        IAssetPackageStore? store = null)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitDirectory))
+        {
+            var full = Path.GetFullPath(explicitDirectory);
+            if (HasVoiceDataAssets(full))
+            {
+                resolvedDirectory = full;
+                return true;
+            }
+            resolvedDirectory = string.Empty;
+            return false;
+        }
+
+        var env = Environment.GetEnvironmentVariable(EnvironmentVariableName);
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            var fullEnv = Path.GetFullPath(env);
+            if (HasVoiceDataAssets(fullEnv))
+            {
+                resolvedDirectory = fullEnv;
+                return true;
+            }
+        }
+
+        var fromStore = AssetPathResolution.ResolveCompatiblePackageDirectory(
+            store,
+            AssetPackageIds.TtsVoicevoxNemo,
+            HasVoiceDataAssets);
+        if (fromStore is not null)
+        {
+            resolvedDirectory = fromStore;
+            return true;
+        }
+
+        if (HasVoiceDataAssets(BundledDirectory))
+        {
+            resolvedDirectory = BundledDirectory;
+            return true;
+        }
+
+        if (HasVoiceDataAssets(UserInstallDirectory))
+        {
+            resolvedDirectory = UserInstallDirectory;
+            return true;
+        }
+
+        resolvedDirectory = string.Empty;
+        return false;
+    }
+
+    public static bool TryResolveSplitDirectories(
+        string? explicitDirectory,
+        IAssetPackageStore? store,
+        out string nativeDllDirectory,
+        out string voiceDataDirectory)
+    {
+        if (TryResolveNativeRuntimeDirectory(explicitDirectory, out nativeDllDirectory)
+            && TryResolveVoiceDataDirectory(explicitDirectory, out voiceDataDirectory, store))
+        {
+            return true;
+        }
+
+        nativeDllDirectory = string.Empty;
+        voiceDataDirectory = string.Empty;
+        return false;
     }
 
     public static bool TryResolveAvailableDirectory(string? explicitDirectory, out string resolvedDirectory)
