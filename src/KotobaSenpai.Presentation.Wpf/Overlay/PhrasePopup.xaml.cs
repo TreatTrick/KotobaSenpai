@@ -384,7 +384,40 @@ public sealed partial class PhrasePopup : Window
             && current.NoMeaningHint == model.NoMeaningHint
             && current.OriginalText == model.OriginalText
             && current.TranslationText == model.TranslationText
+            && current.Sentence?.State == model.Sentence?.State
+            && HasSameUtterance(current.SentenceUtterance, model.SentenceUtterance)
+            && HasSameUtterance(current.HeadingUtterance, model.HeadingUtterance)
             && current.Words.SequenceEqual(model.Words);
+
+    private static bool HasSameUtterance(SpeechUtterance? left, SpeechUtterance? right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left is null || right is null)
+            return false;
+        if (!string.Equals(left.DisplayText, right.DisplayText, StringComparison.Ordinal)
+            || left.Phrases.Count != right.Phrases.Count)
+            return false;
+
+        for (var i = 0; i < left.Phrases.Count; i++)
+        {
+            var lp = left.Phrases[i];
+            var rp = right.Phrases[i];
+            if (lp.AccentPosition != rp.AccentPosition
+                || lp.HasPauseAfter != rp.HasPauseAfter
+                || lp.IsInterrogative != rp.IsInterrogative
+                || lp.Morae.Count != rp.Morae.Count)
+                return false;
+
+            for (var j = 0; j < lp.Morae.Count; j++)
+            {
+                if (lp.Morae[j] != rp.Morae[j])
+                    return false;
+            }
+        }
+
+        return true;
+    }
 
     internal void ApplyAppearance(OverlayAppearance appearance)
         => PopupFrame.Opacity = 1 - appearance.PopupBackgroundTransparency;

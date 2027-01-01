@@ -788,6 +788,82 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
         Dispatcher.PushFrame(frame);
     }
 
+    [Fact]
+    public Task Pending_translation_collapses_translation_section_and_reveals_on_inplace_refresh() => RunSta(() =>
+    {
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
+        try
+        {
+            var word = new WordMeaningView("友達", "ともだち", "名詞", "friend", "");
+            var pendingSentence = new SentenceTranslation("s1", "友達は学校へ行く。", "English", Requested: true, Translation: null)
+            {
+                State = SentenceTranslationState.Pending,
+            };
+            popup.ShowWordMeaning(word, new ScreenRect(100, 100, 80, 30), pendingSentence);
+
+            var toggle = Assert.IsType<ToggleButton>(popup.FindName("TranslationButton"));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonDown, true, toggle));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonUp, true, toggle));
+            Pump();
+            Assert.True(toggle.IsChecked);
+
+            var translationSection = Assert.IsType<ContentControl>(popup.FindName("TranslationSection"));
+            var content = Assert.IsType<StackPanel>(popup.FindName("SentenceTranslationContent"));
+            Assert.Equal(Visibility.Visible, content.Visibility);
+            Assert.Equal(Visibility.Collapsed, translationSection.Visibility);
+            Assert.Contains("友達は学校へ行く。", VisibleText(content));
+
+            var readySentence = new SentenceTranslation("s1", "友達は学校へ行く。", "English", Requested: true, Translation: "My friend goes to school.")
+            {
+                State = SentenceTranslationState.Ready,
+            };
+            Assert.True(popup.RefreshWordContent(word, readySentence, hasMeaning: true));
+            Pump();
+
+            Assert.True(toggle.IsChecked);
+            Assert.Equal(Visibility.Visible, content.Visibility);
+            Assert.Equal(Visibility.Visible, translationSection.Visibility);
+            Assert.Contains("My friend goes to school.", VisibleText(translationSection));
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Group_inplace_refresh_reveals_pending_translation_without_collapsing() => RunSta(() =>
+    {
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
+        try
+        {
+            var members = new[] { new WordMeaningView("学校", "がっこう", "名詞", "school", "") };
+            var pendingSentence = new SentenceTranslation("s1", "学校へ行く。", "English", Requested: true, Translation: null)
+            {
+                State = SentenceTranslationState.Pending,
+            };
+            popup.ShowResult("学校へ", "to school", "", new ScreenRect(100, 100, 80, 30), members, "がっこうへ", pendingSentence);
+
+            var toggle = Assert.IsType<ToggleButton>(popup.FindName("TranslationButton"));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonDown, true, toggle));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonUp, true, toggle));
+            Pump();
+            var translationSection = Assert.IsType<ContentControl>(popup.FindName("TranslationSection"));
+            Assert.Equal(Visibility.Collapsed, translationSection.Visibility);
+
+            var readySentence = new SentenceTranslation("s1", "学校へ行く。", "English", Requested: true, Translation: "Go to school.")
+            {
+                State = SentenceTranslationState.Ready,
+            };
+            Assert.True(popup.RefreshGroupContent("学校へ", "to school", "", members, "がっこうへ", readySentence));
+            Pump();
+
+            Assert.True(toggle.IsChecked);
+            Assert.Equal(Visibility.Visible, translationSection.Visibility);
+            Assert.Contains("Go to school.", VisibleText(translationSection));
+        }
+        finally { popup.Close(); }
+    });
+
     private static IEnumerable<string> VisibleText(DependencyObject root)
     {
         if (root is UIElement { Visibility: not Visibility.Visible })

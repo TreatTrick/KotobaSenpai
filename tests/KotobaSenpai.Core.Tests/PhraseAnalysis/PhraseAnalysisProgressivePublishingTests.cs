@@ -32,7 +32,9 @@ public sealed class PhraseAnalysisProgressivePublishingTests
         var run = await runTask.WaitAsync(TimeSpan.FromSeconds(10));
 
         var partial = Assert.Single(progress);
-        Assert.Equal(["一。"], partial.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal(["一。", "二。"], partial.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal([SentenceTranslationState.Ready, SentenceTranslationState.Pending],
+            partial.Sentences.Select(sentence => sentence.State));
         Assert.Single(partial.SuccessfulSegmentIds);
         Assert.Equal(["一。", "二。"], run.Sentences.Select(sentence => sentence.SourceText));
         Assert.Null(run.Warning);
@@ -74,7 +76,10 @@ public sealed class PhraseAnalysisProgressivePublishingTests
         var run = await runTask.WaitAsync(TimeSpan.FromSeconds(10));
 
         var partial = Assert.Single(progress);
-        Assert.Equal(["一。", "三。"], partial.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal(["一。", "三。", "二。"], partial.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal([SentenceTranslationState.Ready, SentenceTranslationState.Ready, SentenceTranslationState.Pending],
+            partial.Sentences.Select(sentence => sentence.State));
+        Assert.Equal(2, partial.SuccessfulSegmentIds.Count);
         Assert.Equal(["一。", "二。", "三。"], run.Sentences.Select(sentence => sentence.SourceText));
         Assert.Single(analyzer.Requests, request => request.SegmentText == "一。");
     }

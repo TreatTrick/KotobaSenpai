@@ -266,6 +266,24 @@ public sealed class PhrasePopupViewModelTests
         Assert.Equal("Localized:SentenceTranslation_LlmUnavailable", model.TranslationText);
     }
 
+    [Fact]
+    public void Sentence_with_pending_state_keeps_original_text_and_returns_empty_translation_text()
+    {
+        var localizer = new TestLocalizer();
+        var sentence = new SentenceTranslation("seg-0", "友達は学校へ行く。", "English", Requested: true, Translation: null)
+        {
+            State = SentenceTranslationState.Pending,
+        };
+        var model = PhrasePopupViewModel.ForWord(
+            new WordMeaningView("友達", "ともだち", "名詞", "friend", ""),
+            localizer,
+            sentence: sentence,
+            isSpeechAvailable: true);
+
+        Assert.Equal("友達は学校へ行く。", model.OriginalText);
+        Assert.Equal(string.Empty, model.TranslationText);
+    }
+
     private sealed class TestLocalizer : IStringLocalizer
     {
         public string Prefix { get; set; } = "Localized";

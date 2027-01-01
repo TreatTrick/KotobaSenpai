@@ -166,6 +166,60 @@ public sealed class PhrasePopupSpeechTests
         finally { popup.Close(); }
     });
 
+    [Fact]
+    public Task Pending_and_llm_unavailable_sentences_play_speech_immediately() => RunSta(() =>
+    {
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, speech: coordinator);
+        try
+        {
+            var word = new WordMeaningView("友達", "ともだち", "名詞", "friend", "");
+            var sentenceUtterance = new SpeechUtterance("友達は学校へ行く。", [
+                new([new("ト"), new("モ"), new("ダ"), new("チ"), new("ワ")], 0),
+                new([new("ガ"), new("ッ"), new("コ"), new("ー"), new("エ")], 0),
+            ]);
+            var pendingSentence = new SentenceTranslation("s1", "友達は学校へ行く。", "English", Requested: true, Translation: null)
+            {
+                State = SentenceTranslationState.Pending,
+            };
+            popup.ShowWordMeaning(word, new ScreenRect(100, 100, 80, 30), pendingSentence, sentenceUtterance: sentenceUtterance);
+
+            var toggle = Assert.IsType<ToggleButton>(popup.FindName("TranslationButton"));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonDown, true, toggle));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonUp, true, toggle));
+            Pump();
+
+            var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
+            var translationSection = Assert.IsType<ContentControl>(popup.FindName("TranslationSection"));
+            Assert.Equal(Visibility.Collapsed, translationSection.Visibility);
+            Assert.True(sentenceButton.IsEnabled);
+
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonDown, true, sentenceButton));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonUp, true, sentenceButton));
+            Pump();
+            Assert.Single(synth.SynthesizedKana);
+            Assert.Equal(1, player.PlayCount);
+
+            var localSentence = new SentenceTranslation("s1", "友達は学校へ行く。", "English", Requested: false, Translation: null)
+            {
+                State = SentenceTranslationState.LlmUnavailable,
+            };
+            Assert.True(popup.RefreshWordContent(word, localSentence, hasMeaning: true, sentenceUtterance: sentenceUtterance));
+            Pump();
+            Assert.Equal(Visibility.Visible, translationSection.Visibility);
+            Assert.True(sentenceButton.IsEnabled);
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonDown, true, sentenceButton));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonUp, true, sentenceButton));
+            Pump();
+            // Second click reuses cached synthesized WAV and still plays immediately.
+            Assert.Single(synth.SynthesizedKana);
+            Assert.Equal(2, player.PlayCount);
+        }
+        finally { popup.Close(); }
+    });
+
     private static IEnumerable<Button> FindButtons(DependencyObject root)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -216,7 +270,12 @@ public sealed class PhrasePopupSpeechTests
 
     private sealed class StubPlayer : IAudioPlayer
     {
-        public Task PlayWavAsync(byte[] wavBytes, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public int PlayCount { get; private set; }
+        public Task PlayWavAsync(byte[] wavBytes, CancellationToken cancellationToken = default)
+        {
+            PlayCount++;
+            return Task.CompletedTask;
+        }
         public void Stop() { }
     }
 

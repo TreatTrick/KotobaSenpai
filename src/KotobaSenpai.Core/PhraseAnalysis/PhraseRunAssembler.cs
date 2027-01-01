@@ -44,17 +44,26 @@ internal sealed class PhraseRunAssembler
         for (int i = 0; i < results.Count; i++)
         {
             var result = results[i];
+            var request = requests[i];
             if (!result.Succeeded)
             {
                 var warning = result.Warning ?? DescribeFailure(result.Outcome);
                 if (!warnings.Contains(warning))
                     warnings.Add(warning);
                 firstFailure ??= result.Outcome;
+                sentences.Add(new SentenceTranslation(
+                    request.SegmentId,
+                    request.SegmentText,
+                    request.ExplanationLanguage,
+                    request.IncludeSentenceTranslation,
+                    Translation: null)
+                {
+                    State = SentenceTranslationState.Ready,
+                });
                 continue;
             }
 
-            successfulSegmentIds.Add(requests[i].SegmentId);
-            var request = requests[i];
+            successfulSegmentIds.Add(request.SegmentId);
             sentences.Add(new SentenceTranslation(request.SegmentId, request.SegmentText, request.ExplanationLanguage,
                 request.IncludeSentenceTranslation, request.IncludeSentenceTranslation ? SentenceTranslation.Validate(result.Translation) : null));
 

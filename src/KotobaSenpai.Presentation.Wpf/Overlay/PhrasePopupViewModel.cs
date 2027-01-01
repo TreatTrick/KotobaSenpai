@@ -32,11 +32,13 @@ internal sealed class PhrasePopupViewModel
         : Localizer?.Get("Anki_DisabledTooltip") ?? "Enable AnkiConnect in Settings → AnkiConnect to export cards.";
 
     public string OriginalText => Sentence?.SourceText ?? "";
-    public string TranslationText => Sentence?.Translation ?? (Sentence?.State == SentenceTranslationState.LlmUnavailable
-        ? Localizer?.Get("SentenceTranslation_LlmUnavailable") ?? "Sentence translation is unavailable without an AI model. Enable cloud AI analysis in Settings to translate full sentences."
-        : Sentence is { Requested: false }
-            ? Localizer?.Get("SentenceTranslation_NextRecognition") ?? "A sentence translation will be generated on the next recognition."
-            : Localizer?.Get("SentenceTranslation_Unavailable") ?? "No sentence translation is available. Run recognition again to retry.");
+    public string TranslationText => Sentence?.Translation ?? (Sentence?.State == SentenceTranslationState.Pending
+        ? string.Empty
+        : Sentence?.State == SentenceTranslationState.LlmUnavailable
+            ? Localizer?.Get("SentenceTranslation_LlmUnavailable") ?? "Sentence translation is unavailable without an AI model. Enable cloud AI analysis in Settings to translate full sentences."
+            : Sentence is { Requested: false }
+                ? Localizer?.Get("SentenceTranslation_NextRecognition") ?? "A sentence translation will be generated on the next recognition."
+                : Localizer?.Get("SentenceTranslation_Unavailable") ?? "No sentence translation is available. Run recognition again to retry.");
     public string TranslationShowLabel => Localizer?.Get("SentenceTranslation_Show") ?? "Show sentence translation";
     public string TranslationHideLabel => Localizer?.Get("SentenceTranslation_Hide") ?? "Hide sentence translation";
     public string OriginalLabel => Localizer?.Get("SentenceTranslation_Original") ?? "Original";

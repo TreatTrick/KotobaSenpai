@@ -308,7 +308,7 @@
                 </Grid>
               </Border>
             </StackPanel>
-            <ContentControl Content="{Binding TranslationText, Mode=OneTime}" Tag="{Binding TranslationLabel, Mode=OneTime}"
+            <ContentControl x:Name="TranslationSection" Content="{Binding TranslationText, Mode=OneTime}" Tag="{Binding TranslationLabel, Mode=OneTime}"
                             Style="{StaticResource Section}" />
           </StackPanel>
         </StackPanel>

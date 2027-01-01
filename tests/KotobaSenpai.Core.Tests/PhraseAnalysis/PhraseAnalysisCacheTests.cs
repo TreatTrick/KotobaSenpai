@@ -122,7 +122,9 @@ public sealed class PhraseAnalysisCacheTests
         var run = await orchestrator.AnalyzeAsync(plan);
 
         Assert.Equal([first, previous, third], analyzer.Requests.Select(request => request.SegmentText));
-        Assert.Equal(["「" + first, current], preview.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal(["「" + first, current, third], preview.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal([SentenceTranslationState.Ready, SentenceTranslationState.Ready, SentenceTranslationState.Pending],
+            preview.Sentences.Select(sentence => sentence.State));
         Assert.Equal(["s0-0", "s1-1", "s2-2"], run.Sentences.Select(sentence => sentence.SegmentId));
     }
 

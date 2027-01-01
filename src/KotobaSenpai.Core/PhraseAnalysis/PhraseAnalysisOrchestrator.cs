@@ -73,8 +73,9 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
         var requests = plan.Requests;
         var (cached, _) = _cache.SplitByCache(requests);
         var indices = cached.Keys.Order().ToArray();
-        return _assembler.BuildRun(indices.Select(index => requests[index]).ToArray(),
+        var run = _assembler.BuildRun(indices.Select(index => requests[index]).ToArray(),
             indices.Select(index => cached[index]).ToArray(), plan.Epoch);
+        return MergeLocalBaselineSentences(plan, run);
     }
 
     public Task<PhraseAnalysisRun> AnalyzeAsync(
@@ -131,7 +132,7 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
                 _logger?.LogInformation("[PHRASE] Recognition {0:N}: inFlightHits={1}.", recognitionId, sharedRequests);
             if (uncached.Count >= 2 && onProgress is not null)
             {
-                await PublishProgressivelyAsync(requests, uncached, tasks, results, plan.Epoch, onProgress, cancellationToken)
+                await PublishProgressivelyAsync(plan, requests, uncached, tasks, results, plan.Epoch, onProgress, cancellationToken)
                     .ConfigureAwait(false);
             }
             else
@@ -159,6 +160,7 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
     /// the last, so intermediate updates merge the already-cached segments with the segments finished so far.
     /// </summary>
     private async Task PublishProgressivelyAsync(
+        PhraseAnalysisPlan plan,
         IReadOnlyList<PhraseAnalysisRequest> requests,
         IReadOnlyList<PhraseAnalysisCache.CacheableRequest> uncached,
         IReadOnlyList<Task<PhraseAnalysisResult>> tasks,
@@ -181,7 +183,7 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
                 break;
             if (cancellationToken.IsCancellationRequested || !_cache.IsCurrent(epoch))
                 continue;
-            onProgress(BuildPartialRun(requests, results, epoch));
+            onProgress(BuildPartialRun(plan, requests, results, epoch));
         }
     }
 
@@ -194,7 +196,7 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
     /// still-pending segments keep their local-only preview instead of being reported as failures.
     /// </summary>
     private PhraseAnalysisRun BuildPartialRun(
-        IReadOnlyList<PhraseAnalysisRequest> requests, PhraseAnalysisResult?[] results, long epoch)
+        PhraseAnalysisPlan plan, IReadOnlyList<PhraseAnalysisRequest> requests, PhraseAnalysisResult?[] results, long epoch)
     {
         var completedRequests = new List<PhraseAnalysisRequest>(requests.Count);
         var completedResults = new List<PhraseAnalysisResult>(requests.Count);
@@ -205,7 +207,41 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
             completedRequests.Add(requests[index]);
             completedResults.Add(result);
         }
-        return _assembler.BuildRun(completedRequests, completedResults, epoch);
+        return MergeLocalBaselineSentences(plan, _assembler.BuildRun(completedRequests, completedResults, epoch));
+    }
+
+    private static PhraseAnalysisRun MergeLocalBaselineSentences(PhraseAnalysisPlan plan, PhraseAnalysisRun run)
+    {
+        var requests = plan.Requests;
+        if (requests.Count == 0)
+            return run;
+
+        var covered = new HashSet<string>(run.Sentences.Select(s => s.SegmentId), StringComparer.Ordinal);
+        List<SentenceTranslation>? merged = null;
+        foreach (var request in requests)
+        {
+            if (covered.Contains(request.SegmentId))
+                continue;
+
+            merged ??= [.. run.Sentences];
+            covered.Add(request.SegmentId);
+            var state = plan.IsLocalDictionaryMode
+                ? SentenceTranslationState.LlmUnavailable
+                : plan.IncludeSentenceTranslation
+                    ? SentenceTranslationState.Pending
+                    : SentenceTranslationState.Ready;
+            merged.Add(new SentenceTranslation(
+                request.SegmentId,
+                request.SegmentText,
+                plan.ExplanationLanguage,
+                Requested: !plan.IsLocalDictionaryMode && plan.IncludeSentenceTranslation,
+                Translation: null)
+            {
+                State = state,
+            });
+        }
+
+        return merged is null ? run : run with { Sentences = merged.ToArray() };
     }
 
     /// <summary>Retains completed block boundaries before either local grouping or provider analysis begins.</summary>

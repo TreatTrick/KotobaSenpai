@@ -270,6 +270,12 @@ internal sealed class OverlayHoverController
         var sentenceWords = session.Words
             .Where(word => string.Equals(word.SegmentId, segmentId, StringComparison.Ordinal))
             .ToArray();
-        return sentenceWords.Length == 0 ? null : SpeechProsodyBuilder.FromSentence(sentenceWords, fallbackRawText);
+        if (sentenceWords.Length == 0)
+            return null;
+
+        var effectiveRawText = string.IsNullOrEmpty(fallbackRawText)
+            ? string.Concat(sentenceWords.Select(word => word.Surface))
+            : fallbackRawText;
+        return SpeechProsodyBuilder.FromSentence(sentenceWords, effectiveRawText);
     }
 }
