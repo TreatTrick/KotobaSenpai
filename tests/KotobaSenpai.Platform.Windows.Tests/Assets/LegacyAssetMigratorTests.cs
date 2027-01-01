@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Platform.Windows.Assets;
+using KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 using KotobaSenpai.Platform.Windows.Speech;
 
 namespace KotobaSenpai.Platform.Windows.Tests.Assets;
@@ -135,6 +136,68 @@ public sealed class LegacyAssetMigratorTests : IDisposable
 
         Assert.DoesNotContain(AssetPackageIds.Jmdict, migrated);
         Assert.Equal("2.0.0", _store.GetInstalled(AssetPackageIds.Jmdict)?.Version);
+    }
+
+    [Fact]
+    public void Uninstalling_migrated_optional_packs_suppresses_legacy_fallback_and_prevents_resurrection()
+    {
+        var ttsBundledDir = Path.Combine(_appBaseDir, "Models", "tts");
+        WriteFiles(ttsBundledDir,
+            VoicevoxAssetPaths.CoreDllFileName,
+            VoicevoxAssetPaths.OnnxRuntimeDllFileName,
+            VoicevoxAssetPaths.NemoVvmFileName,
+            Path.Combine(VoicevoxAssetPaths.OpenJtalkDicDirectoryName, VoicevoxAssetPaths.OpenJtalkSentinelFileName));
+
+        var ndlLegacyDir = Path.Combine(_legacyLocalDir, "Models", "ndlocr-lite");
+        WriteFiles(ndlLegacyDir,
+            "deim-s-1024x1024-261124.onnx",
+            "parseq-ndl-24x768-100-tiny-153epoch-261124.onnx",
+            "NDLmoji.yaml");
+
+        var migrator = new LegacyAssetMigrator(_store, _appBaseDir, _legacyLocalDir);
+        Assert.Equal(2, migrator.MigrateLegacyAssets().Count);
+        Assert.True(_store.HasBeenMigrated(AssetPackageIds.TtsVoicevoxNemo));
+        Assert.True(_store.HasBeenMigrated(AssetPackageIds.OcrVerticalNdlocr));
+
+        // Uninstall both optional packs while legacy files still exist on disk.
+        _store.DeletePackage(AssetPackageIds.TtsVoicevoxNemo);
+        _store.DeletePackage(AssetPackageIds.OcrVerticalNdlocr);
+        Assert.True(_store.IsUninstalled(AssetPackageIds.TtsVoicevoxNemo));
+        Assert.True(_store.IsUninstalled(AssetPackageIds.OcrVerticalNdlocr));
+
+        // Runtime availability must agree with Settings (Not installed) even with legacy files intact.
+        Assert.False(VoicevoxAssetPaths.TryResolveVoiceDataDirectory(
+            explicitDirectory: null,
+            out _,
+            _store,
+            ttsBundledDir,
+            Path.Combine(_legacyLocalDir, "tts")));
+        var ndlStatus = NdlocrLiteModelAssets.CheckAvailability(
+            explicitDirectory: null,
+            _store,
+            Path.Combine(_appBaseDir, "Models", "ndlocr-lite"),
+            ndlLegacyDir);
+        Assert.False(ndlStatus.IsAvailable);
+
+        // Next startup migration must not resurrect either uninstalled pack.
+        Assert.Empty(migrator.MigrateLegacyAssets());
+        Assert.Null(_store.GetInstalled(AssetPackageIds.TtsVoicevoxNemo));
+        Assert.Null(_store.GetInstalled(AssetPackageIds.OcrVerticalNdlocr));
+
+        // Explicit reinstall clears the uninstalled flag and makes the pack available again.
+        var reinstallDir = Path.Combine(_packagesDir, ".staging", "reinstall-tts");
+        WriteFiles(reinstallDir,
+            VoicevoxAssetPaths.NemoVvmFileName,
+            Path.Combine(VoicevoxAssetPaths.OpenJtalkDicDirectoryName, VoicevoxAssetPaths.OpenJtalkSentinelFileName));
+        _store.CommitStagedPackage(AssetPackageIds.TtsVoicevoxNemo, 1, "1.1.0", new string('b', 64), 20, reinstallDir);
+        Assert.False(_store.IsUninstalled(AssetPackageIds.TtsVoicevoxNemo));
+        Assert.True(VoicevoxAssetPaths.TryResolveVoiceDataDirectory(
+            explicitDirectory: null,
+            out var resolvedTts,
+            _store,
+            ttsBundledDir,
+            Path.Combine(_legacyLocalDir, "tts")));
+        Assert.Equal(_store.ResolveActiveDirectory(AssetPackageIds.TtsVoicevoxNemo), resolvedTts);
     }
 
     private static void WriteFiles(string root, params string[] relativePaths)

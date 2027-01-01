@@ -133,6 +133,14 @@ public static class NdlocrLiteModelAssets
         if (fromStore is not null)
             return fromStore;
 
+        // Once managed via migration or explicitly uninstalled, never fall back to stale legacy directories.
+        if (store is not null
+            && (store.HasBeenMigrated(AssetPackageIds.OcrVerticalNdlocr)
+                || store.IsUninstalled(AssetPackageIds.OcrVerticalNdlocr)))
+        {
+            return Path.Combine(store.RootDirectory, AssetPackageIds.OcrVerticalNdlocr);
+        }
+
         if (HasRequiredFiles(bundledDirectory))
             return bundledDirectory;
 

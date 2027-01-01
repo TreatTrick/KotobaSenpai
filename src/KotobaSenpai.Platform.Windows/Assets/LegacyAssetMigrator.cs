@@ -82,6 +82,10 @@ public sealed class LegacyAssetMigrator : IAssetMigrationService
         if (existing is not null && existing.FormatVersion == LegacyFormatVersion)
             return false;
 
+        // Never resurrect packages that were already migrated once or explicitly uninstalled by the user.
+        if (_store.HasBeenMigrated(packageId) || _store.IsUninstalled(packageId))
+            return false;
+
         var stagingRoot = Path.Combine(_store.RootDirectory, ".staging");
         Directory.CreateDirectory(stagingRoot);
         var stagingDir = Path.Combine(stagingRoot, $"migrate-{packageId}-{Guid.NewGuid():N}");
@@ -108,6 +112,7 @@ public sealed class LegacyAssetMigrator : IAssetMigrationService
                 sha256,
                 sizeBytes,
                 stagingDir);
+            _store.MarkMigrated(definition.Id);
             return true;
         }
         catch (Exception)

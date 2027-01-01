@@ -58,13 +58,13 @@
     <value>Japanese OCR inference failed. See the log for details.</value>
   </data>
   <data name="UniDicDictionaryMissing" xml:space="preserve">
-    <value>The Japanese dictionary is not installed yet. Retry the bundled dictionary setup. If the local archive is missing, reinstall the complete application package.</value>
+    <value>The Japanese dictionary is not installed yet. Download or repair the Core Resource Pack in Settings → Models &amp; Resources.</value>
   </data>
   <data name="UniDicDictionaryInvalid" xml:space="preserve">
-    <value>The Japanese dictionary is invalid (wrong version, format, or integrity). Reinstall the complete application package and retry dictionary setup.</value>
+    <value>The Japanese dictionary is invalid (wrong version, format, or integrity). Repair or re-download the Core Resource Pack in Settings → Models &amp; Resources.</value>
   </data>
   <data name="UniDicInstallFailed" xml:space="preserve">
-    <value>The bundled Japanese dictionary could not be installed. Check available disk space and folder permissions, then retry or reinstall the complete application package.</value>
+    <value>The Japanese dictionary could not be installed. Check available disk space and folder permissions, then retry from Settings → Models &amp; Resources.</value>
   </data>
   <data name="Install_Retry" xml:space="preserve">
     <value>Retry</value>
@@ -578,7 +578,7 @@ Preferred model (optional): &lt;enter a model name or leave blank for automatic 
     <value>Getting ready</value>
   </data>
   <data name="Onboarding_PreparingDescription" xml:space="preserve">
-    <value>Preparing the bundled dictionary and local recognition resources. No dictionary download is needed.</value>
+    <value>Preparing local dictionary and recognition resources.</value>
   </data>
   <data name="Onboarding_RuntimePreparing" xml:space="preserve">
     <value>Preparing recognition tools…</value>
@@ -804,7 +804,7 @@ Meet your next word.</value>
   <data name="Speech_SpeakTooltip" xml:space="preserve"><value>Play pronunciation</value></data>
   <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>Voice pack not installed. Download it in Settings → Models &amp; Resources. Click to open Settings.</value></data>
   <data name="Speech_VoicePackTitle" xml:space="preserve"><value>Voice pack</value></data>
-  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>Includes all 9 VOICEVOX Nemo voices and the offline runtime. Bundled with the installer.</value></data>
+  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>Optional downloadable pack containing all 9 VOICEVOX Nemo voices. Runs offline on the bundled native runtime.</value></data>
   <data name="Speech_VoicePackReady" xml:space="preserve"><value>Ready (offline)</value></data>
   <data name="Speech_VoicePackMissing" xml:space="preserve"><value>Voice pack files are missing. Download and install to enable pronunciation.</value></data>
   <data name="Speech_Install" xml:space="preserve"><value>Download &amp; install</value></data>
@@ -950,6 +950,4 @@ Meet your next word.</value>
   <data name="Recommendation_Vertical_OptOut" xml:space="preserve"><value>Don't Remind Again</value></data>
   <data name="Recommendation_Vertical_Dismiss" xml:space="preserve"><value>Dismiss</value></data>
   <data name="Recommendation_Vertical_Cancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="Recommendation_Vertical_Downloading" xml:space="preserve"><value>Downloading vertical OCR pack ({0:0}%)…</value></data>
-  <data name="Recommendation_Vertical_InstallFailed" xml:space="preserve"><value>Download failed. Try again or open Settings.</value></data>
 </root>

@@ -58,13 +58,13 @@
     <value>日语 OCR 推理失败，请查看日志了解详情。</value>
   </data>
   <data name="UniDicDictionaryMissing" xml:space="preserve">
-    <value>日语词典尚未安装，请重试安装应用内置词典。如果本地词典包缺失，请重新安装完整应用。</value>
+    <value>日语词典尚未安装，请在设置 → 模型与资源中下载或修复核心资源包。</value>
   </data>
   <data name="UniDicDictionaryInvalid" xml:space="preserve">
-    <value>日语词典无效（版本、格式或完整性不匹配）。请重新安装完整应用后重试词典安装。</value>
+    <value>日语词典无效（版本、格式或完整性不匹配），请在设置 → 模型与资源中修复或重新下载核心资源包。</value>
   </data>
   <data name="UniDicInstallFailed" xml:space="preserve">
-    <value>内置日语词典安装失败。请检查磁盘空间和目录权限后重试，或重新安装完整应用。</value>
+    <value>日语词典安装失败。请检查磁盘空间和目录权限后，在设置 → 模型与资源中重试。</value>
   </data>
   <data name="Install_Retry" xml:space="preserve">
     <value>重试</value>
@@ -578,7 +578,7 @@ API Key：YOUR_API_KEY
     <value>正在准备</value>
   </data>
   <data name="Onboarding_PreparingDescription" xml:space="preserve">
-    <value>正在准备内置词典和本地识别资源，无需下载词典。</value>
+    <value>正在准备本地词典和识别资源。</value>
   </data>
   <data name="Onboarding_RuntimePreparing" xml:space="preserve">
     <value>正在准备识别…</value>
@@ -804,7 +804,7 @@ API Key：YOUR_API_KEY
   <data name="Speech_SpeakTooltip" xml:space="preserve"><value>朗读发音</value></data>
   <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>语音包尚未安装。请在「设置 → 模型与资源」中下载。点击即可前往设置。</value></data>
   <data name="Speech_VoicePackTitle" xml:space="preserve"><value>语音包</value></data>
-  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>包含全部 9 个 VOICEVOX Nemo 音色与离线运行时，默认已随安装包打包。</value></data>
+  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>可选下载包，包含全部 9 个 VOICEVOX Nemo 音色，配合内置原生运行库离线朗读。</value></data>
   <data name="Speech_VoicePackReady" xml:space="preserve"><value>已就绪（离线可用）</value></data>
   <data name="Speech_VoicePackMissing" xml:space="preserve"><value>未检测到语音包文件，请下载并安装以启用发音功能。</value></data>
   <data name="Speech_Install" xml:space="preserve"><value>下载并安装</value></data>
@@ -950,6 +950,4 @@ API Key：YOUR_API_KEY
   <data name="Recommendation_Vertical_OptOut" xml:space="preserve"><value>不再提醒</value></data>
   <data name="Recommendation_Vertical_Dismiss" xml:space="preserve"><value>关闭</value></data>
   <data name="Recommendation_Vertical_Cancel" xml:space="preserve"><value>取消</value></data>
-  <data name="Recommendation_Vertical_Downloading" xml:space="preserve"><value>正在下载竖排识别模型（{0:0}%）…</value></data>
-  <data name="Recommendation_Vertical_InstallFailed" xml:space="preserve"><value>下载失败，请重试或前往设置查看。</value></data>
 </root>

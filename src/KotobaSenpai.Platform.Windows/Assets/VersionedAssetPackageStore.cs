@@ -13,6 +13,7 @@ public sealed class VersionedAssetPackageStore : IAssetPackageStore
     public const string DefaultMutexName = @"Local\KotobaSenpai.Assets.Store";
     public const string CurrentPointerFileName = "current.json";
     public const string InstalledMetadataFileName = "installed.json";
+    public const string PackageStateFileName = ".package-state.json";
 
     private readonly string _rootDirectory;
     private readonly string _mutexName;
@@ -127,6 +128,7 @@ public sealed class VersionedAssetPackageStore : IAssetPackageStore
 
                 MoveDirectoryReplacingTarget(normalizedStaging, targetDir, packageRoot);
                 WriteFileAtomically(Path.Combine(packageRoot, CurrentPointerFileName), metadataJson);
+                UpdatePackageStateUnlocked(packageId, uninstalled: false, migrated: null);
 
                 if (displacedDir is not null)
                     TryDeleteDirectory(displacedDir);
@@ -153,13 +155,36 @@ public sealed class VersionedAssetPackageStore : IAssetPackageStore
         WithMutex(() =>
         {
             var packageRoot = Path.Combine(_rootDirectory, packageId);
-            if (!Directory.Exists(packageRoot))
-                return;
+            if (Directory.Exists(packageRoot))
+            {
+                var pointerPath = Path.Combine(packageRoot, CurrentPointerFileName);
+                TryDeleteFile(pointerPath);
+                TryDeleteDirectory(packageRoot);
+            }
 
-            var pointerPath = Path.Combine(packageRoot, CurrentPointerFileName);
-            TryDeleteFile(pointerPath);
-            TryDeleteDirectory(packageRoot);
+            // Record an explicit uninstall so legacy fallback paths and startup migration do not resurrect the pack.
+            UpdatePackageStateUnlocked(packageId, uninstalled: true, migrated: null);
         });
+    }
+
+    public bool HasBeenMigrated(string packageId)
+    {
+        ValidateSegment(packageId, nameof(packageId));
+        var state = ReadPackageStateUnlocked();
+        return state.TryGetValue(packageId, out var entry) && entry.Migrated;
+    }
+
+    public bool IsUninstalled(string packageId)
+    {
+        ValidateSegment(packageId, nameof(packageId));
+        var state = ReadPackageStateUnlocked();
+        return state.TryGetValue(packageId, out var entry) && entry.Uninstalled;
+    }
+
+    public void MarkMigrated(string packageId)
+    {
+        ValidateSegment(packageId, nameof(packageId));
+        WithMutex(() => UpdatePackageStateUnlocked(packageId, uninstalled: null, migrated: true));
     }
 
     public int CleanupInactiveVersions()
@@ -480,6 +505,43 @@ public sealed class VersionedAssetPackageStore : IAssetPackageStore
         }
     }
 
+    private Dictionary<string, PackageStateEntry> ReadPackageStateUnlocked()
+    {
+        var statePath = Path.Combine(_rootDirectory, PackageStateFileName);
+        if (!File.Exists(statePath))
+            return new Dictionary<string, PackageStateEntry>(StringComparer.Ordinal);
+
+        try
+        {
+            var bytes = ReadFileSharedBytes(statePath);
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, PackageStateEntry>>(bytes, AssetCatalogDefaults.JsonOptions);
+            return parsed is null
+                ? new Dictionary<string, PackageStateEntry>(StringComparer.Ordinal)
+                : new Dictionary<string, PackageStateEntry>(parsed, StringComparer.Ordinal);
+        }
+        catch (Exception)
+        {
+            return new Dictionary<string, PackageStateEntry>(StringComparer.Ordinal);
+        }
+    }
+
+    private void UpdatePackageStateUnlocked(string packageId, bool? uninstalled, bool? migrated)
+    {
+        var state = ReadPackageStateUnlocked();
+        state.TryGetValue(packageId, out var existing);
+        var next = new PackageStateEntry(
+            Migrated: migrated ?? existing?.Migrated ?? false,
+            Uninstalled: uninstalled ?? existing?.Uninstalled ?? false);
+
+        if (existing == next)
+            return;
+
+        Directory.CreateDirectory(_rootDirectory);
+        state[packageId] = next;
+        var json = JsonSerializer.SerializeToUtf8Bytes(state, AssetCatalogDefaults.JsonOptions);
+        WriteFileAtomically(Path.Combine(_rootDirectory, PackageStateFileName), json);
+    }
+
     private sealed record PackagePointer(
         string Id,
         int FormatVersion,
@@ -487,4 +549,8 @@ public sealed class VersionedAssetPackageStore : IAssetPackageStore
         string? Sha256,
         long SizeBytes,
         DateTimeOffset InstalledAtUtc);
+
+    private sealed record PackageStateEntry(
+        bool Migrated,
+        bool Uninstalled);
 }

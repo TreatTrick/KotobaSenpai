@@ -1,6 +1,6 @@
 # NDLOCR-Lite v2 Vertical Japanese OCR Assets
 
-This directory holds optional pinned NDLOCR-Lite v2 assets used when vertical Japanese OCR mode is selected. Binary `.onnx` weights and `NDLmoji.yaml` are ignored by Git and can be installed either from **Settings -> OCR** (into `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite`) or staged locally via `scripts/Prepare-NdlocrLite.ps1`.
+This directory holds optional pinned NDLOCR-Lite v2 assets used when vertical Japanese OCR mode is selected. Binary `.onnx` weights and `NDLmoji.yaml` are ignored by Git and can be installed as the optional `ocr-vertical-ndlocr` asset package from **Settings -> Models & Resources** (or **Settings -> OCR** / the vertical recommendation banner) into `%LocalAppData%\KotobaSenpai\Packages\ocr-vertical-ndlocr\<version>\`, or staged locally via `scripts/Prepare-NdlocrLite.ps1` (see `docs/asset-packages.md`).
 
 Required files (upstream commit `339d8e458774f8f63b833135df16ccae500eb04a`):
 - `deim-s-1024x1024-261124.onnx` (DEIMv2 layout detector)

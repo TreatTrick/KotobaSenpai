@@ -24,4 +24,10 @@ public interface IAssetPackageStore
     void DeletePackage(string packageId);
 
     int CleanupInactiveVersions();
+
+    bool HasBeenMigrated(string packageId) => false;
+
+    bool IsUninstalled(string packageId) => false;
+
+    void MarkMigrated(string packageId) { }
 }

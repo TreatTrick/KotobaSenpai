@@ -97,13 +97,13 @@ Both tools help you read Japanese visual novels, but they are built around diffe
 | Dimension | KotobaSenpai | [LunaTranslator](https://github.com/HIllya51/LunaTranslator) |
 |---|---|---|
 | **Core focus** | **In-place Japanese reading & learning overlay**: helps you read the original Japanese directly on screen with minimal distraction | **All-in-one VN translation & mining suite**: a comprehensive toolbox for text extraction, multi-engine translation, dictionaries, TTS, and Anki |
-| **Setup & compatibility** | ✅ **Simple, out-of-the-box**: bundles OCR and Japanese dictionaries with no hooking or hook codes, working across virtually any Windows app window<br>❌ No memory hooking; relies on on-screen OCR | ✅ **Supports memory hooking and console emulators** (zero OCR errors) alongside built-in OCR routes<br>❌ Many more options and a higher setup threshold for hooks and special codes |
+| **Setup & compatibility** | ✅ **Simple, zero-hook setup**: slim installer with automatic first-run download of offline OCR and Japanese dictionaries (no hooking or hook codes), working across virtually any Windows app window<br>❌ No memory hooking; relies on on-screen OCR | ✅ **Supports memory hooking and console emulators** (zero OCR errors) alongside built-in OCR routes<br>❌ Many more options and a higher setup threshold for hooks and special codes |
 | **Where readings & pitch appear** | ✅ Renders furigana and pitch accents **directly above every word on the game text**, keeping your eyes on the scene without a separate window pulling focus | ❌ Primarily displays segmented text/furigana in a separate translation window or overlays translations over screen regions |
 | **Inflected pitch accents** | ✅ Resolves pitch accents on **conjugated/inflected forms, compounds, and idioms** (e.g., `多すぎて`, `頭を垂れた`, `踵を返して`), not just dictionary lemmas | ❌ Dictionary and Yomitan lookups mainly target base dictionary forms rather than rule-derived inflected pitch |
 | **Homograph disambiguation** | ✅ Uses sentence context via AI to **accurately disambiguate homographs** (`人気` `にんき`/`ひとけ`, `生物` `せいぶつ`/`なまもの`, `下手`, `心中`, etc.) and refreshes pitch accents | ❌ Local tokenizers without contextual LLM correction struggle to disambiguate context-dependent homographs automatically |
 | **Meanings, grammar & languages** | ✅ Gives **one scene-fitting meaning** per word, highlights split `A ... B` grammar patterns, and works in **any AI-supported language** with zero dictionary hunting<br>❌ Does not support mounting custom offline MDX / Yomitan dictionary packs yet | ✅ Supports **mounting extensive offline MDX / Yomitan dictionaries** and online encyclopedias for multi-sense entries, synonyms, and example sentences<br>❌ No in-place split-grammar highlights or single concise contextual glosses |
 | **Offline use & running cost** | ❌ Local furigana, pitch, and dictionary lookup work offline, but contextual meanings, homograph correction, and translations require a BYOK AI API key (small ongoing token cost) | ✅ Includes many **free online and offline machine translators**, so full-game translation works without a paid LLM |
-| **Vertical text, TTS & Anki** | ✅ Includes offline **VOICEVOX Nemo TTS** (pitch-accent-aware), **AnkiConnect** export, and **Auto** OCR routing (horizontal `meikiocr` + optional vertical `NDLOCR-Lite v2`) | ✅ Mature support for **vertical OCR, offline/online TTS playback, and one-click AnkiConnect card creation** |
+| **Vertical text, TTS & Anki** | ✅ Optional offline **VOICEVOX Nemo TTS** (pitch-accent-aware, clickable hint opens download settings when missing), **AnkiConnect** export, and **Auto** OCR routing (horizontal `meikiocr` + optional vertical `NDLOCR-Lite v2` with smart banner recommendations) | ✅ Mature support for **vertical OCR, offline/online TTS playback, and one-click AnkiConnect card creation** |
 
 **Which one should I choose?**
 - Choose **KotobaSenpai** if you want **zero-hook setup across any window, accurate readings and pitch accents right above conjugated words and homographs on the game screen, offline pitch-aware TTS, AnkiConnect export, and distraction-free Japanese study**.
@@ -127,7 +127,7 @@ One real-use reference: about **US$0.075** for **30 minutes** of 魔法使いの
 
 ### 8. 🧭 A guided first run, without a maze of settings
 
-The bundled dictionary is prepared automatically at startup. Onboarding guides you through configuring an AI model, selecting the visual-novel window, and starting recognition. The main controls stay focused on choosing a window, starting recognition, and enabling automatic recognition.
+The slim installer stays lightweight by bundling only the app, .NET runtime, and VOICEVOX native DLLs. Onboarding guides you through downloading the required Core Resource Pack (and any optional extensions), configuring an AI model, selecting the visual-novel window, and starting recognition. The main controls stay focused on choosing a window, starting recognition, and enabling automatic recognition.
 
 <img src="docs/assets/first-run-onboarding-en.gif" width="760" alt="KotobaSenpai's guided first-run setup">
 
@@ -137,9 +137,9 @@ KotobaSenpai is a Windows desktop app built with **.NET 10** and **WPF**. Its fo
 
 ## 🚀 A simple first run
 
-The complete installer includes the Japanese dictionary, which is prepared automatically without a download.
+The slim installer downloads the required **Core Resource Pack** (`unidic`, `jmdict`, `pitch-accent`, `ocr-core`) during first-run onboarding from dual mirrors (ModelScope and GitHub Releases). Existing `v1.4.0` installs auto-migrate verified local assets with zero re-download. Manage, update, or remove optional packs anytime in **Settings → Models & Resources**. See [modular asset package docs](docs/asset-packages.md).
 
-Open **About** to check GitHub for the latest stable release. Download the update, then choose **Update and restart** to install it while keeping your settings and dictionary. See [update and release instructions](docs/app-updates.md).
+Open **About** to check GitHub for the latest stable release. Download the update, then choose **Update and restart** to install it while keeping your settings and installed resource packs. See [update and release instructions](docs/app-updates.md).
 
 1. Configure your AI provider manually or ask a local Agent to do it with you.
 2. Select the game window.
@@ -158,11 +158,11 @@ KotobaSenpai can export looked-up words, readings, pitch accents, context senten
 
 ## ↕️ Auto & Vertical Japanese OCR (meikiocr + NDLOCR-Lite v2)
 
-KotobaSenpai defaults to **Auto** orientation mode: horizontal text routes to `meikiocr` with zero extra detection overhead, and vertical text routes to optional [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) v2 (CC BY 4.0; layout detector distilled from Meta DINOv3) once installed. If NDLOCR-Lite models are not installed, Auto mode gracefully stays on `meikiocr`.
+KotobaSenpai defaults to **Auto** orientation mode: horizontal text routes to `meikiocr` with zero extra detection overhead, and vertical text routes to optional [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) v2 (CC BY 4.0; layout detector distilled from Meta DINOv3) once installed. If NDLOCR-Lite models are not installed, Auto mode gracefully stays on `meikiocr` and shows a non-activating overlay recommendation banner when vertical text is confidently detected (blank CG frames never trigger it).
 
-1. Open **Settings → OCR** and keep **Text orientation** on **Auto (recommended)** (or explicitly lock **Horizontal (meikiocr)** / **Vertical (NDLOCR-Lite)**).
-2. Click **Download & install** to download and SHA-256-verify the required v2 files into `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite`.
-3. For offline development or testing, run `scripts/Prepare-NdlocrLite.ps1` (or point `KOTOBA_NDLOCR_MODEL_DIR` to an existing directory containing the verified v2 files).
+1. Open **Settings → Models & Resources** (or click **Download Now** directly from the overlay banner / **Settings → OCR**) to install the optional `ocr-vertical-ndlocr` pack.
+2. Packages are SHA-256-verified and stored in versioned folders under `%LocalAppData%\KotobaSenpai\Packages\ocr-vertical-ndlocr\<version>\`.
+3. For offline development or testing, run `scripts/Prepare-NdlocrLite.ps1` (or point `KOTOBA_NDLOCR_MODEL_DIR` to an existing directory containing the verified v2 files). See [docs/asset-packages.md](docs/asset-packages.md).
 
 ## 🛠️ Build from source
 
@@ -174,7 +174,7 @@ dotnet build KotobaSenpai.slnx -c Release
 dotnet test KotobaSenpai.slnx -c Release
 ```
 
-See [docs/ci.md](docs/ci.md) for offline dictionary/model staging scripts and installer build instructions.
+See [docs/ci.md](docs/ci.md) for offline dictionary/model staging scripts and slim installer build instructions, and [docs/asset-packages.md](docs/asset-packages.md) for modular asset packaging and mirror hosting.
 
 ## License
 

@@ -7,7 +7,7 @@
 3. 下载前会先下载并验证独立的分离签名（`.sig`，基于客户端内嵌的 ECDSA P-256 公钥）；下载后会再次验证签名、大小、SHA-256 以及（若配置了证书指纹）Authenticode 签名。通过校验后，点击“更新并重启”。
 4. 应用正常停止识别并退出，安装器显示进度，安装成功后自动打开新版。不会自动重启 Windows。
 
-设置、API 配置（API Key 以 Windows DPAPI 按当前用户加密存储）和已安装词典保存在原来的用户数据目录，升级不会清空它们。网络失败不会影响识别。
+设置、API 配置（API Key 以 Windows DPAPI 按当前用户加密存储）和已安装的模块化资源包（`%LocalAppData%\KotobaSenpai\Packages\`）保存在独立的用户数据目录，升级主程序不会清空它们。网络失败不会影响离线功能与识别。资源包本身的版本管理与独立更新说明见[模块化资源包指南](asset-packages.md)。
 
 从源码或未登记的目录运行时，可以检查和下载，但不允许自动覆盖开发目录。**以管理员身份运行时同样禁用自动静默更新**（防止安装器继承高权限执行，且低权限安装器无法等待高权限父进程退出）。请以普通权限重启应用，或使用“查看发布页”手动安装。
 
@@ -21,7 +21,7 @@
 pwsh -File scripts/New-UpdateSigningKey.ps1 -PrivateKeyOut C:\Keys\kotobasenpai-update.pem
 ```
 
-将输出的 `keyId` 和 SPKI 公钥 PEM 嵌入 `src/KotobaSenpai.Platform.Windows/Updates/UpdateSignatureVerifier.cs` 的 `UpdateTrustPolicy.Production`（可选：接入 Authenticode 代码签名后同步填入证书 SHA-256 指纹）。在嵌入受信任公钥前，客户端按 **fail-closed** 原则拒绝自动安装任何未签名/不可信更新。
+将输出的 `keyId` 和 SPKI 公钥 PEM 嵌入 `src/KotobaSenpai.Platform.Windows/Updates/UpdateSignatureVerifier.cs` 的 `UpdateTrustPolicy.Production`（可选：接入 Authenticode 代码签名后同步填入证书 SHA-256 指纹）。该信任根同时用于验证主程序安装包 `.exe.sig` 和资源包目录 `catalog.json.sig`（两者使用不同的域分离前缀，详见[模块化资源包指南](asset-packages.md)）。在嵌入受信任公钥前，客户端按 **fail-closed** 原则拒绝自动安装任何未签名/不可信更新。
 
 ### 构建并签名安装包
 

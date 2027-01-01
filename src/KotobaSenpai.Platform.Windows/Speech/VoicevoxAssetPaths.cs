@@ -113,6 +113,14 @@ public static class VoicevoxAssetPaths
         string? explicitDirectory,
         out string resolvedDirectory,
         IAssetPackageStore? store = null)
+        => TryResolveVoiceDataDirectory(explicitDirectory, out resolvedDirectory, store, BundledDirectory, UserInstallDirectory);
+
+    internal static bool TryResolveVoiceDataDirectory(
+        string? explicitDirectory,
+        out string resolvedDirectory,
+        IAssetPackageStore? store,
+        string bundledDirectory,
+        string userInstallDirectory)
     {
         if (!string.IsNullOrWhiteSpace(explicitDirectory))
         {
@@ -147,15 +155,24 @@ public static class VoicevoxAssetPaths
             return true;
         }
 
-        if (HasVoiceDataAssets(BundledDirectory))
+        // Once managed via migration or explicitly uninstalled, never fall back to stale legacy directories.
+        if (store is not null
+            && (store.HasBeenMigrated(AssetPackageIds.TtsVoicevoxNemo)
+                || store.IsUninstalled(AssetPackageIds.TtsVoicevoxNemo)))
         {
-            resolvedDirectory = BundledDirectory;
+            resolvedDirectory = string.Empty;
+            return false;
+        }
+
+        if (HasVoiceDataAssets(bundledDirectory))
+        {
+            resolvedDirectory = bundledDirectory;
             return true;
         }
 
-        if (HasVoiceDataAssets(UserInstallDirectory))
+        if (HasVoiceDataAssets(userInstallDirectory))
         {
-            resolvedDirectory = UserInstallDirectory;
+            resolvedDirectory = userInstallDirectory;
             return true;
         }
 

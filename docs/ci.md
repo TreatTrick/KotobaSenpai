@@ -1,13 +1,16 @@
 # CI 与发布运维指南
 
-门禁流水线定义在 `.github/workflows/ci.yml`（仅在针对 `main` 的 PR 上自动触发，也支持 `workflow_dispatch` 手动触发；不会在普通分支 `push` 上自动触发，且不设路径过滤）。`Gate` 汇总 .NET 构建、单元测试、含资产集成测试、发布 CLI 契约以及 `Website` 静态站点检查（`pnpm check`、`pnpm test`、`pnpm build`）。发布流水线定义在 `.github/workflows/release.yml`（推送 `v*` 标签或手动 `workflow_dispatch` 时触发，自动完成全量含资产测试、构建签名与 GitHub Release 草稿发布）。本文件仅保留无法由工作流或测试自动检查的离线资产、仓库保护配置与排障步骤。
+门禁流水线定义在 `.github/workflows/ci.yml`（仅在针对 `main` 的 PR 上自动触发，也支持 `workflow_dispatch` 手动触发；不会在普通分支 `push` 上自动触发，且不设路径过滤）。`Gate` 汇总 .NET 构建、单元测试、含资产集成测试、发布 CLI 契约以及 `Website` 静态站点检查（`pnpm check`、`pnpm test`、`pnpm build`）。主程序发布流水线定义在 `.github/workflows/release.yml`（推送 `v*` 标签或手动 `workflow_dispatch` 时触发，构建精简安装包并生成 GitHub Release 草稿）。独立资源包发布流水线定义在 `.github/workflows/release-assets.yml`（推送 `assets-v*` 标签或手动触发时构建、签名 6 个模块化资源包并上传工件，供人工发布至独立资源仓库 `TreatTrick/KotobaSenpai-Assets` 的 `assets-v1` Release 与 ModelScope `master` 根目录，不会在主仓库创建 Release，详见[模块化资源包指南](asset-packages.md)）。本文件仅保留无法由工作流或测试自动检查的离线资产、仓库保护配置与排障步骤。
 
 ## 1. 离线词典与安装包资产
 
 `scripts/Prepare-UniDic.ps1` prepares the original pinned archive under
 `src/KotobaSenpai.App/Assets/UniDic/` and verifies the SHA-256 recorded in
 `UniDicAssets.cs`. The large ZIP is excluded from Git. CI prepares it before
-running asset-backed integration tests and publishing. Normal builds and unit tests can run without it.
+running asset-backed integration tests, and `scripts/Build-AssetPackages.ps1`
+packages it into the `unidic` modular asset package (the slim installer
+excludes it). Normal builds, unit tests, and the `cli-contract` job can run
+without it.
 
 `scripts/Prepare-Jmdict.ps1` reuses or builds `jmdict.db` under
 `src/KotobaSenpai.App/Assets/Dictionary/`. Git ignores the database. When no
@@ -18,37 +21,41 @@ its SHA-256 digest before indexing.
 `scripts/Prepare-PitchAccent.ps1` prepares the Kanjium `pitch-accent.db` in the
 same directory. The builder verifies the pinned source download. A local
 `-SourcePath` can supply `accents.txt`, and `-DatabasePath` can import an
-existing index. Publishing includes the index and Kanjium attribution and
-license files in the application root.
+existing index. `scripts/Build-AssetPackages.ps1` packages the index alongside
+the Kanjium attribution and license files in `pitch-accent` (the slim installer
+excludes them).
 
 `scripts/Prepare-MeikiOcr.ps1` downloads the pinned meikiocr detection and
 horizontal recognition ONNX models (LGPL-3.0, immutable Hugging Face revisions
 and SHA-256 digests in the script) into `src/KotobaSenpai.Platform.Windows/Models/`.
-Git ignores both files. `Build-Installer.ps1` and the `Test / Platform.Windows (assets)`
-CI job run it automatically.
+Git ignores both files. The `Test / Platform.Windows (assets)` CI job and
+`.github/workflows/release-assets.yml` run it automatically; the slim installer
+excludes these models and downloads them on demand as part of `ocr-core`.
 
 `scripts/Prepare-PpOcrV5.ps1` downloads the pinned PP-OCRv5 fallback model and
 character table (Apache-2.0, fixed revision and SHA-256 in the script) into the
 OCR `Models/` directory and cross-checks the character table against the model's
 own `inference.yml`, so a model/vocabulary mismatch fails the build instead of
-producing mojibake. Git ignores both files. `Build-Installer.ps1` runs it before
-publishing, and the model-based OCR tests exercise the fallback when the assets
-are present.
+producing mojibake. Git ignores both files. Model-based OCR tests and
+`scripts/Build-AssetPackages.ps1` consume them, while the slim installer excludes
+them.
 
 `scripts/Prepare-PitchAccentModel.ps1` stages and verifies the optional Layer 5
 neural pitch-accent fallback model (`pitch-accent.onnx`, `vocab.json`, and
 `model_config.json`) under `src/KotobaSenpai.Platform.Windows/Models/pitch-accent/`.
-`Build-Installer.ps1` calls it with `-Optional` when `-PitchAccentModelDirectory`
-is not specified so incomplete/corrupt staged files fail loudly while absent
-optional assets emit a warning.
+Asset-package builds (`scripts/Build-AssetPackages.ps1`) and CI asset jobs use
+it directly; the slim installer excludes these files.
 
 `scripts/Prepare-VoicevoxNemo.ps1` downloads or imports the pinned offline
 VOICEVOX Nemo TTS assets (`voicevox_core.dll` `0.17.2`,
 `voicevox_onnxruntime.dll` `1.23.2`, `open_jtalk_dic_utf_8-1.11`, and `n0.vvm`
 `0.18.0`) under `src/KotobaSenpai.Platform.Windows/Models/tts/` and verifies
 their SHA-256 digests. Git ignores all binary files in that directory (keeping
-`README.md`). `Build-Installer.ps1` bundles them directly into the installer and
-verifies they exist in the published application.
+`README.md`). `Build-Installer.ps1` runs it with `-NativeRuntimeOnly` so the
+slim installer bundles **only** `voicevox_core.dll`, `voicevox_onnxruntime.dll`,
+and `VOICEVOX-ONNXRUNTIME-TERMS.txt`; voice data (`n0.vvm` and
+`open_jtalk_dic_utf_8-1.11`) is shipped separately as the optional
+`tts-voicevox-nemo` asset package.
 
 All preparation scripts accept existing local assets:
 
@@ -62,18 +69,22 @@ All preparation scripts accept existing local assets:
 ./scripts/Prepare-VoicevoxNemo.ps1 -VoicevoxCoreArchive C:\Assets\voicevox_core.zip -VoicevoxOnnxRuntimeArchive C:\Assets\voicevox_onnxruntime.tgz -OpenJtalkDicArchive C:\Assets\open_jtalk_dic.tar.gz -NemoVvmPath C:\Assets\n0.vvm
 ```
 
-The self-contained Windows installer includes the offline dictionary assets, the OCR models,
-and the .NET runtime:
+The self-contained Windows **slim installer** includes the application, the .NET
+runtime, and only the VOICEVOX native runtime DLLs (`voicevox_core.dll`,
+`voicevox_onnxruntime.dll`, and `VOICEVOX-ONNXRUNTIME-TERMS.txt`):
 
 ```powershell
-./scripts/Build-Installer.ps1 -UniDicArchive C:\Assets\unidic-3.1.0.zip -JmdictDatabase C:\Assets\jmdict.db -PitchAccentDatabase C:\Assets\pitch-accent.db
+./scripts/Build-Installer.ps1
 ```
 
-All dictionary and PP-OCRv5 parameters are optional. The installer script prepares missing assets
-before publishing and verifies that the dictionaries and the fallback assets exist in the publish
-directory. For direct `dotnet publish`, run all preparation scripts first. The installed
-application uses local dictionary files, while AI requests use the configured
-provider connection.
+`Build-Installer.ps1` runs `scripts/Prepare-VoicevoxNemo.ps1 -NativeRuntimeOnly`
+and explicitly fails if detached dictionary, OCR, neural pitch-accent, or TTS
+voice files appear in the publish output. Build and sign those 6 detached
+packages separately with `scripts/Build-AssetPackages.ps1` and
+`scripts/Sign-AssetCatalog.ps1` (see [asset-packages.md](asset-packages.md)).
+The installed application downloads required core packages on first run and
+keeps local resources under `%LocalAppData%\KotobaSenpai\Packages\`, while AI
+requests use the configured provider connection.
 
 桌面验收（仅在本地有真实交互桌面时运行）：
 
@@ -118,9 +129,9 @@ gh pr checks <PR编号>     # 应看到 Gate 为 required
 
 ### 发布流水线 Secrets
 
-`.github/workflows/release.yml` 使用以下仓库 Secrets：
+`.github/workflows/release.yml` 与 `.github/workflows/release-assets.yml` 使用以下仓库 Secrets：
 
-- `UPDATE_SIGNING_PRIVATE_KEY_PEM`（tag 正式发版必需）：离线生成的 ECDSA P-256 私钥 PEM（对应 `UpdateTrustPolicy.Production` 中嵌入的公钥），用于生成 `.exe.sig` 分离签名。
+- `UPDATE_SIGNING_PRIVATE_KEY_PEM`（tag 正式发版必需）：离线生成的 ECDSA P-256 私钥 PEM（对应 `UpdateTrustPolicy.Production` 中嵌入的公钥），用于生成安装包 `.exe.sig` 及资源目录 `catalog.json.sig` 分离签名（后者额外拼接 `kotobasenpai-asset-catalog-v1\n` 域分离前缀）。
 - `AUTHENTICODE_PFX_BASE64` 与 `AUTHENTICODE_PFX_PASSWORD`（可选）：Authenticode 代码签名证书（Base64 编码的 `.pfx` 与密码）。
 
 ## 3. 失败排查

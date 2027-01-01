@@ -97,13 +97,13 @@
 | 对比维度 | KotobaSenpai | [LunaTranslator](https://github.com/HIllya51/LunaTranslator) |
 |---|---|---|
 | **核心定位** | **原位沉浸式日语学习叠加层**：辅助你在游玩时直接读懂日文原文 | **全能型视觉小说翻译与制卡平台**：围绕文本提取、多引擎翻译、查词、语音和 Anki 打造的工具箱 |
-| **配置与兼容性** | ✅ **极简配置、开箱即用**：内置词典与本地 OCR，无需 Hook 或找特殊码，几乎适配任意 Windows 窗口<br>❌ 不支持内存 Hook，依赖画面 OCR 识别 | ✅ **支持内存 Hook 与主机模拟器提取**（零 OCR 误差），也内置多种 OCR 路线<br>❌ 选项繁多，Hook / 特殊码配置门槛相对更高 |
+| **配置与兼容性** | ✅ **极简配置、免 Hook**：精简安装包体积小，首次启动自动从双源镜像下载离线词典与本地 OCR，无需 Hook 或找特殊码，几乎适配任意 Windows 窗口<br>❌ 不支持内存 Hook，依赖画面 OCR 识别 | ✅ **支持内存 Hook 与主机模拟器提取**（零 OCR 误差），也内置多种 OCR 路线<br>❌ 选项繁多，Hook / 特殊码配置门槛相对更高 |
 | **读音与音调位置** | ✅ **直接在原画面每个词的上方贴合显示振假名与高低音调**，视线无需离开游戏画面，最大程度减少分心 | ❌ 主要在独立翻译窗口展示分词与读音，或用译文框覆盖原文本区域，通常需配合额外窗口/浮窗阅读 |
 | **活用形音调支持** | ✅ **支持非原形的活用变形、复合词与惯用语的实时音调解析**（如 `多すぎて`、`頭を垂れた`、`踵を返して`） | ❌ 查词更偏重词典原形与 Yomitan 插件查询，缺乏对活用形的实时音调推算 |
 | **同形异音词辨别** | ✅ **结合整句语境由 AI 纠正读音与词义**，能分辨 `人気`（`にんき`/`ひとけ`）、`生物`（`せいぶつ`/`なまもの`）、`下手`、`心中` 等并同步刷新音调 | ❌ 纯本地分词难以按剧情语境自动消除同形异音词歧义，常需打开词典自行判断 |
 | **词义、语法与语种** | ✅ 只给出贴合当前剧情的**一条语境释义**并高亮 `A ... B` 不连续语法；**不绑死词典包**，任意 AI 支持的母语都能直接用<br>❌ 暂不支持挂载自定义离线 MDX / Yomitan 词典库 | ✅ **可挂载海量离线 MDX / Yomitan 词典与在线百科**，适合深度翻阅多条词典释义、近义词和完整例句<br>❌ 缺少原位不连续语法高亮与单一语境精简释义 |
 | **离线与费用** | ❌ 仅振假名、音调和词典查词可离线；语境释义、多音词纠偏与整句翻译依赖自备 AI API Key（持续产生少量 Token 费用） | ✅ 内置大量**免费在线翻译与本地离线机翻**，不接付费大模型也能翻译完整剧情 |
-| **竖排、朗读与制卡** | ✅ 内置离线 **VOICEVOX Nemo 语音朗读**（遵循声调）、**AnkiConnect** 一键制卡，以及**自动方向路由**（横排 `meikiocr` + 可选竖排 `NDLOCR-Lite v2`） | ✅ 成熟支持**竖排识别、离线/在线 TTS 语音朗读以及 AnkiConnect 一键制卡** |
+| **竖排、朗读与制卡** | ✅ 可选离线 **VOICEVOX Nemo 语音朗读**（遵循声调，未安装时点击弱化喇叭图标直达下载页）、**AnkiConnect** 一键制卡，以及**自动方向路由**（横排 `meikiocr` + 可选竖排 `NDLOCR-Lite v2` 智能推荐横幅） | ✅ 成熟支持**竖排识别、离线/在线 TTS 语音朗读以及 AnkiConnect 一键制卡** |
 
 **怎么选？**
 - 想要**“不折腾 Hook、不开独立翻译窗干扰视线、在游戏原文上方直接看到准确的活用形/多音词发音与音调，配合离线声调朗读和 AnkiConnect 制卡边玩边学日语”** → 选 **KotobaSenpai**。
@@ -127,7 +127,7 @@ KotobaSenpai 会结合上下文解释词语和有意义的语法组合，包括�
 
 ### 8. 🧭 首次引导清楚，不用钻进复杂设置
 
-内置词典会在启动时自动准备。首次引导只需配置 AI 模型、选择视觉小说窗口和开始识别三步。进入主界面后，常用操作围绕选择窗口、开始识别和开启自动识别展开。
+精简安装包仅内置主程序、.NET 运行时与 VOICEVOX 原生 DLL。首次引导会带你一键下载核心资源包（也可按需勾选可选扩展）、配置 AI 模型、选择视觉小说窗口并开始识别。进入主界面后，常用操作围绕选择窗口、开始识别和开启自动识别展开。
 
 <img src="docs/assets/first-run-onboarding-cn.gif" width="760" alt="KotobaSenpai 的首次启动引导">
 
@@ -137,9 +137,9 @@ KotobaSenpai 是基于 **.NET 10** 和 **WPF** 开发的 Windows 桌面软件。
 
 ## 🚀 上手只需几步
 
-完整安装包已包含日语词典，启动时自动准备，无需另行下载。
+精简安装包在首次引导时自动从双源镜像（ModelScope 与 GitHub Releases）下载必需的**核心资源包**（`unidic`、`jmdict`、`pitch-accent`、`ocr-core`）。从 `v1.4.0` 升级时会自动校验并零重下迁移本地已有资源。之后可随时在 **设置 → 模型与资源** 中管理、更新或卸载可选扩展包。详见[模块化资源包说明](docs/asset-packages.md)。
 
-打开**关于**页即可检查 GitHub 最新正式版。下载完成后点击**更新并重启**，设置和词典会保留。详见[更新与发布说明](docs/app-updates.md)。
+打开**关于**页即可检查 GitHub 最新正式版。下载完成后点击**更新并重启**，设置和已安装的资源包会保留。详见[更新与发布说明](docs/app-updates.md)。
 
 1. 手动配置 AI 服务，或让本机 Agent 协助完成。
 2. 选择游戏窗口。
@@ -158,11 +158,11 @@ KotobaSenpai 支持通过 AnkiConnect 将查到的单词、读音、声调、例
 
 ## ↕️ 自动方向与竖排日语识别（meikiocr + NDLOCR-Lite v2）
 
-KotobaSenpai 默认采用 **自动（Auto）** 方向模式：横排文字走 `meikiocr`（零额外检测开销），竖排文字在已安装模型时自动切换至可选的 [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) v2（CC BY 4.0 许可，版面检测模型蒸馏自 Meta DINOv3）；若未安装竖排模型，自动模式会平滑保持在 `meikiocr`。
+KotobaSenpai 默认采用 **自动（Auto）** 方向模式：横排文字走 `meikiocr`（零额外检测开销），竖排文字在已安装模型时自动切换至可选的 [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) v2（CC BY 4.0 许可，版面检测模型蒸馏自 Meta DINOv3）；若未安装竖排模型，自动模式会平滑保持在 `meikiocr`，并在检测到明显竖排文本时弹出非抢焦点的叠加层推荐横幅（空白 CG 画面不会误触发）。
 
-1. 打开 **设置 → 文字识别（OCR）**，保持**文字方向**为 **自动（推荐）**（也可手动锁定 **横排（meikiocr）** 或 **竖排（NDLOCR-Lite）**）。
-2. 点击**下载并安装**，应用会自动下载并校验 SHA-256 后安装到 `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite`。
-3. 如需离线开发或测试，可运行 `scripts/Prepare-NdlocrLite.ps1`，或通过环境变量 `KOTOBA_NDLOCR_MODEL_DIR` 指定已校验的模型目录。
+1. 打开 **设置 → 模型与资源**（或在推荐横幅中直接点击**立即下载** / 前往**设置 → 文字识别（OCR）**）安装可选的 `ocr-vertical-ndlocr` 包。
+2. 资源包通过 SHA-256 校验后存储在版本化目录 `%LocalAppData%\KotobaSenpai\Packages\ocr-vertical-ndlocr\<version>\` 中。
+3. 如需离线开发或测试，可运行 `scripts/Prepare-NdlocrLite.ps1`，或通过环境变量 `KOTOBA_NDLOCR_MODEL_DIR` 指定已校验的模型目录。详见 [docs/asset-packages.md](docs/asset-packages.md)。
 
 ## 🛠️ 从源码构建
 
@@ -174,7 +174,7 @@ dotnet build KotobaSenpai.slnx -c Release
 dotnet test KotobaSenpai.slnx -c Release
 ```
 
-离线词典/模型准备脚本与安装包构建说明见 [docs/ci.md](docs/ci.md)。
+离线词典/模型准备脚本与精简安装包构建说明见 [docs/ci.md](docs/ci.md)，模块化资源包与镜像托管说明见 [docs/asset-packages.md](docs/asset-packages.md)。
 
 ## 许可证
 

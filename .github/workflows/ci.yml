@@ -218,20 +218,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Cache pinned dictionary assets
-        uses: actions/cache@v4
-        with:
-          path: |
-            src/KotobaSenpai.App/Assets/UniDic/unidic-3.1.0.zip
-            src/KotobaSenpai.App/Assets/Dictionary/jmdict.db
-            src/KotobaSenpai.App/Assets/Dictionary/pitch-accent.db
-          key: offline-dict-v1-${{ hashFiles('src/KotobaSenpai.Core/Japanese/UniDicAssets.cs', 'tools/JmdictIndexBuilder/Program.cs', 'tools/PitchAccentIndexBuilder/Program.cs') }}
-      - name: Prepare offline dictionary assets
-        shell: pwsh
-        run: |
-          ./scripts/Prepare-UniDic.ps1
-          ./scripts/Prepare-Jmdict.ps1
-          ./scripts/Prepare-PitchAccent.ps1
       - name: Publish application
         run: dotnet publish src/KotobaSenpai.App/KotobaSenpai.App.csproj -c Release -o artifacts/publish --nologo
       # The CLI is the agent-facing entry point: capability discovery, input

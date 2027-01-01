@@ -97,7 +97,6 @@ internal static class PlatformAdapterRegistration
         services.AddSingleton<NdlocrLiteModelAvailability>(sp => new NdlocrLiteModelAvailability(
             sp.GetRequiredService<IAssetPackageStore>(),
             sp.GetRequiredService<IAssetPackageManager>()));
-        services.AddSingleton<NdlocrLiteHttpClientHandle>();
         services.AddSingleton<INdlocrLiteModelInstaller>(sp => new NdlocrLiteModelInstaller(
             sp.GetRequiredService<IAssetPackageManager>(),
             sp.GetRequiredService<NdlocrLiteModelAvailability>(),

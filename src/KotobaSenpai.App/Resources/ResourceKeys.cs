@@ -409,6 +409,4 @@ public static class ResourceKeys
     public const string Recommendation_Vertical_OptOut = nameof(Recommendation_Vertical_OptOut);
     public const string Recommendation_Vertical_Dismiss = nameof(Recommendation_Vertical_Dismiss);
     public const string Recommendation_Vertical_Cancel = nameof(Recommendation_Vertical_Cancel);
-    public const string Recommendation_Vertical_Downloading = nameof(Recommendation_Vertical_Downloading);
-    public const string Recommendation_Vertical_InstallFailed = nameof(Recommendation_Vertical_InstallFailed);
 }

@@ -116,13 +116,7 @@ jobs:
           path: artifacts/assets/*
           retention-days: 14
 
-      - name: Create GitHub Release draft
-        if: github.event_name == 'push'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $tag = '${{ steps.version.outputs.tag }}'
-          $files = Get-ChildItem -LiteralPath 'artifacts/assets' -File | Select-Object -ExpandProperty FullName
-          gh release create $tag --draft --verify-tag --title $tag --generate-notes @files
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Intentionally do NOT run `gh release create` on TreatTrick/KotobaSenpai:
+      # asset releases live in TreatTrick/KotobaSenpai-Assets (tag `assets-v1`) and
+      # ModelScope (`master` root). Creating `assets-v*` releases on the main repo
+      # would overwrite `/releases/latest` and break app auto-updates.
