@@ -103,6 +103,20 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
         ? _assetPackage.ShowInstallButton
         : !IsVerticalModelAvailable && !IsInstalling;
 
+    public bool ShowUpdateButton => _assetPackage?.ShowUpdateButton ?? false;
+
+    public bool ShowCancelButton => _assetPackage?.ShowCancelButton ?? false;
+
+    public bool ShowUninstallButton => _assetPackage?.ShowUninstallButton ?? false;
+
+    public string SizeText => _assetPackage?.SizeText ?? string.Empty;
+
+    public bool HasSizeText => SizeText.Length > 0;
+
+    public string ErrorText => _assetPackage?.Error ?? string.Empty;
+
+    public bool HasError => ErrorText.Length > 0;
+
     public bool IsInstalling => _assetPackage is not null ? _assetPackage.IsInstalling : _isInstallingLocal;
 
     public double InstallProgress => _assetPackage is not null ? _assetPackage.InstallProgress : _installProgressLocal;
@@ -120,15 +134,7 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
         get
         {
             if (_assetPackage is not null)
-            {
-                if (_assetPackage.IsInstalling)
-                    return _assetPackage.StatusText;
-                if (_assetPackage.HasError)
-                    return _assetPackage.Error;
-                return _localizer.Get(_assetPackage.IsInstalled
-                    ? ResourceKeys.Ocr_VerticalModelReady
-                    : ResourceKeys.Ocr_VerticalModelMissing);
-            }
+                return _assetPackage.StatusText;
 
             bool isInstalling;
             NdlocrLiteInstallStage? installStage;
@@ -275,6 +281,24 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
         }
     }
 
+    [RelayCommand]
+    private async Task UpdateVerticalModelAsync()
+    {
+        if (_assetPackage is not null && !_assetPackage.IsBusy)
+            await _assetPackage.UpdateCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private void CancelVerticalModelInstall()
+        => _assetPackage?.CancelActive();
+
+    [RelayCommand]
+    private async Task UninstallVerticalModelAsync()
+    {
+        if (_assetPackage is not null && !_assetPackage.IsBusy)
+            await _assetPackage.UninstallCommand.ExecuteAsync(null);
+    }
+
     public void RefreshLanguage()
     {
         foreach (var choice in Orientations)
@@ -282,6 +306,10 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SaveError));
         OnPropertyChanged(nameof(AttributionNotice));
         OnPropertyChanged(nameof(ModelStatus));
+        OnPropertyChanged(nameof(SizeText));
+        OnPropertyChanged(nameof(HasSizeText));
+        OnPropertyChanged(nameof(ErrorText));
+        OnPropertyChanged(nameof(HasError));
     }
 
     public void Dispose()
@@ -307,13 +335,20 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
     {
         if (e.PropertyName is nameof(OptionalAssetPackageItemViewModel.IsInstalled)
             or nameof(OptionalAssetPackageItemViewModel.IsInstalling)
+            or nameof(OptionalAssetPackageItemViewModel.IsUninstalling)
             or nameof(OptionalAssetPackageItemViewModel.IsBusy)
             or nameof(OptionalAssetPackageItemViewModel.ShowInstallButton)
+            or nameof(OptionalAssetPackageItemViewModel.ShowUpdateButton)
+            or nameof(OptionalAssetPackageItemViewModel.ShowCancelButton)
+            or nameof(OptionalAssetPackageItemViewModel.ShowUninstallButton)
+            or nameof(OptionalAssetPackageItemViewModel.SizeText)
+            or nameof(OptionalAssetPackageItemViewModel.HasSizeText)
             or nameof(OptionalAssetPackageItemViewModel.InstallProgress)
             or nameof(OptionalAssetPackageItemViewModel.IsInstallIndeterminate)
             or nameof(OptionalAssetPackageItemViewModel.StatusText)
             or nameof(OptionalAssetPackageItemViewModel.Error)
-            or nameof(OptionalAssetPackageItemViewModel.HasError))
+            or nameof(OptionalAssetPackageItemViewModel.HasError)
+            or nameof(OptionalAssetPackageItemViewModel.State))
         {
             NotifyInstallState();
         }
@@ -351,6 +386,13 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsVerticalModelAvailable));
         OnPropertyChanged(nameof(ShowInstallButton));
+        OnPropertyChanged(nameof(ShowUpdateButton));
+        OnPropertyChanged(nameof(ShowCancelButton));
+        OnPropertyChanged(nameof(ShowUninstallButton));
+        OnPropertyChanged(nameof(SizeText));
+        OnPropertyChanged(nameof(HasSizeText));
+        OnPropertyChanged(nameof(ErrorText));
+        OnPropertyChanged(nameof(HasError));
         OnPropertyChanged(nameof(IsInstalling));
         OnPropertyChanged(nameof(InstallProgress));
         OnPropertyChanged(nameof(IsInstallIndeterminate));

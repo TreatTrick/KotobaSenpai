@@ -84,9 +84,10 @@ public sealed class OcrSettingsPresentationTests
             combo.SelectedValue = OcrOrientationMode.Horizontal;
             Pump();
             Assert.Equal(OcrOrientationMode.Horizontal, ocrPrefs.Current);
-            Assert.Contains("missing", status.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Not installed", status.Text, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("CC BY 4.0", attribution.Text, StringComparison.Ordinal);
             Assert.Equal(Visibility.Visible, installButton.Visibility);
+            Assert.Null(page.FindName("OptionalAssetsList"));
         }
         finally
         {

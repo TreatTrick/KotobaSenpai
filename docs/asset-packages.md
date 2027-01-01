@@ -31,9 +31,9 @@ KotobaSenpai 将大体积词典与模型拆分为独立的版本化资源包，�
 | `tts-voicevox-nemo` | **可选（Voice Pack）** | `0.18.0` | 256 MiB | `n0.vvm` | `VOICEVOX-ONNXRUNTIME-TERMS.txt` |
 | `ocr-vertical-ndlocr` | **可选（Vertical OCR Pack）** | `2.0.0` | 256 MiB | `deim-s-1024x1024-261124.onnx`, `parseq-ndl-24x768-100-tiny-153epoch-261124.onnx`, `NDLmoji.yaml`（若存在则附带 `parseq-ndl-24x256-30-tiny-499epoch-261124.onnx` 与 `parseq-ndl-24x384-50-tiny-278epoch-261124.onnx`） | `NOTICE-NDLOCR-LITE.txt`（打包时自动生成） |
 
-- **核心资源包（Core Resource Pack，7 个子包）**：`unidic`、`jmdict`、`pitch-accent-dict`、`pitch-accent-model`、`ocr-meiki-detect`、`ocr-meiki-rec`、`ocr-ppocrv5` 在首次引导与**设置 → 模型与资源**中仍作为单一不可拆分的必选卡片展示，不允许只装其中一部分而进入主界面。发生更新或格式升级时，只会下载有变更或不兼容的子包。
-- **语音包（Voice Pack，2 个子包）**：`tts-openjtalk-dic` 与 `tts-voicevox-nemo` 在 UI 中聚合为一张可选卡片（主 ID 仍为 `tts-voicevox-nemo`）；升级或更新时仅下载有变更的子包，卸载时一并移除已安装的子包。
-- **竖排/漫画识别包（Vertical OCR Pack，1 个子包）**：`ocr-vertical-ndlocr` 作为一张可选卡片独立下载、更新或卸载。
+- **核心资源包（Core Resource Pack，7 个子包）**：`unidic`、`jmdict`、`pitch-accent-dict`、`pitch-accent-model`、`ocr-meiki-detect`、`ocr-meiki-rec`、`ocr-ppocrv5` 在首次引导与**设置 → 模型与资源**（顶部仅展示核心资源包与“检查更新”）中作为单一不可拆分的必选卡片展示，不允许只装其中一部分而进入主界面。发生更新或格式升级时，只会下载有变更或不兼容的子包。
+- **语音包（Voice Pack，2 个子包）**：`tts-openjtalk-dic` 与 `tts-voicevox-nemo` 在引导页与**设置 → 语音朗读（`SpeechVoicePackCard`）**中聚合为一张可选卡片（主 ID 仍为 `tts-voicevox-nemo`，支持安装、更新、取消、卸载与版本/大小/进度/错误展示）；升级或更新时仅下载有变更的子包，卸载时一并移除已安装的子包。
+- **竖排/漫画识别包（Vertical OCR Pack，1 个子包）**：`ocr-vertical-ndlocr` 在引导页与**设置 → 文字识别（`OcrVerticalModelCard`）**中作为一张可选卡片独立安装、更新、取消或卸载。
 
 ### 阶段一策略：仅支持内置在线下载
 

@@ -550,6 +550,103 @@ public sealed class AssetManagementViewModelTests
     }
 
     [Fact]
+    public async Task Attached_ocr_and_speech_settings_forward_full_lifecycle_state_and_commands()
+    {
+        var manager = new FakeAssetPackageManager(coreInstalled: true);
+        manager.SetStatus(
+            AssetPackageIds.OcrVerticalNdlocr,
+            AssetPackageState.UpdateAvailable,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.OcrVerticalNdlocr, "2.0.0", 70L * 1024 * 1024),
+            FakeAssetPackageManager.MakeRelease("2.1.0", 75L * 1024 * 1024));
+        manager.SetStatus(
+            AssetPackageIds.TtsOpenJtalkDic,
+            AssetPackageState.Installed,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsOpenJtalkDic, "1.11.1", 25L * 1024 * 1024),
+            FakeAssetPackageManager.MakeRelease("1.11.1", 25L * 1024 * 1024));
+        manager.SetStatus(
+            AssetPackageIds.TtsVoicevoxNemo,
+            AssetPackageState.UpdateAvailable,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsVoicevoxNemo, "0.18.0", 115L * 1024 * 1024),
+            FakeAssetPackageManager.MakeRelease("0.19.0", 120L * 1024 * 1024));
+
+        var localizer = new ResourceManagerStringLocalizer();
+        localizer.ApplyCulture(new CultureInfo("en"));
+        var settings = new InMemorySettings();
+        using var assets = ViewModelDependencies.Assets(localizer, manager);
+        using var ocr = ViewModelDependencies.Ocr(settings, localizer);
+        using var speech = ViewModelDependencies.Speech(settings, localizer);
+        var ocrItem = assets.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.OcrVerticalNdlocr);
+        var voiceItem = assets.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
+        ocr.AttachAssetPackage(ocrItem);
+        speech.AttachAssetPackage(voiceItem);
+
+        Assert.True(ocr.ShowUpdateButton);
+        Assert.True(ocr.ShowUninstallButton);
+        Assert.False(ocr.ShowCancelButton);
+        Assert.Equal(ocrItem.SizeText, ocr.SizeText);
+        Assert.True(ocr.HasSizeText);
+        Assert.Equal(ocrItem.StatusText, ocr.ModelStatus);
+
+        Assert.True(speech.ShowUpdateButton);
+        Assert.True(speech.ShowUninstallButton);
+        Assert.False(speech.ShowCancelButton);
+        Assert.Equal(voiceItem.SizeText, speech.SizeText);
+        Assert.True(speech.HasSizeText);
+        Assert.Equal(voiceItem.StatusText, speech.VoicePackStatus);
+
+        // Cancel & error forwarding on OCR card.
+        var ocrStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        manager.SetInstallHandler(AssetPackageIds.OcrVerticalNdlocr, async (_, _, ct) =>
+        {
+            ocrStarted.SetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        });
+        var pendingOcrUpdate = ocr.UpdateVerticalModelCommand.ExecuteAsync(null);
+        await ocrStarted.Task;
+        Assert.True(ocr.ShowCancelButton);
+        ocr.CancelVerticalModelInstallCommand.Execute(null);
+        await pendingOcrUpdate;
+        Assert.False(ocr.ShowCancelButton);
+        Assert.True(ocr.HasError);
+        Assert.Equal(ocrItem.Error, ocr.ErrorText);
+        Assert.Equal(ocrItem.StatusText, ocr.ModelStatus);
+
+        // Update & uninstall forwarding on Speech card (only outdated member updated; both uninstalled).
+        manager.InstalledPackageCalls.Clear();
+        await speech.UpdateVoicePackCommand.ExecuteAsync(null);
+        Assert.Equal([AssetPackageIds.TtsVoicevoxNemo], manager.InstalledPackageCalls);
+        Assert.False(speech.ShowUpdateButton);
+        Assert.True(speech.ShowUninstallButton);
+        Assert.Equal(voiceItem.StatusText, speech.VoicePackStatus);
+
+        // Cancel & error forwarding on Speech card during uninstall/update.
+        var voiceStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        manager.SetStatus(
+            AssetPackageIds.TtsVoicevoxNemo,
+            AssetPackageState.UpdateAvailable,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsVoicevoxNemo, "0.19.0", 120L * 1024 * 1024),
+            FakeAssetPackageManager.MakeRelease("0.20.0", 122L * 1024 * 1024));
+        manager.SetInstallHandler(AssetPackageIds.TtsVoicevoxNemo, async (_, _, ct) =>
+        {
+            voiceStarted.SetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        });
+        assets.RefreshStatuses();
+        var pendingVoiceUpdate = speech.UpdateVoicePackCommand.ExecuteAsync(null);
+        await voiceStarted.Task;
+        Assert.True(speech.ShowCancelButton);
+        speech.CancelVoicePackInstallCommand.Execute(null);
+        await pendingVoiceUpdate;
+        Assert.True(speech.HasError);
+        Assert.Equal(voiceItem.Error, speech.ErrorText);
+
+        await speech.UninstallVoicePackCommand.ExecuteAsync(null);
+        Assert.Equal(AssetPackageIds.VoicePackPackageIds, manager.UninstalledPackageCalls);
+        Assert.False(speech.IsVoicePackAvailable);
+        Assert.True(speech.ShowInstallButton);
+    }
+
+    [Fact]
     public async Task Errors_relocalize_when_culture_changes_and_mid_bundle_completed_shows_preparing()
     {
         var manager = new FakeAssetPackageManager(coreInstalled: false);

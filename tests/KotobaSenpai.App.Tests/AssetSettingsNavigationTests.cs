@@ -7,6 +7,7 @@ using KotobaSenpai.App.Guidance;
 using KotobaSenpai.App.Japanese;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Navigation;
+using KotobaSenpai.App.Resources;
 using KotobaSenpai.App.Shortcuts;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.App.Views;
@@ -174,10 +175,15 @@ public sealed class AssetSettingsNavigationTests
             FakeAssetPackageManager.MakeInstalled(AssetPackageIds.Jmdict, "1.0.0", 42L * 1024 * 1024),
             FakeAssetPackageManager.MakeRelease("1.1.0", 45L * 1024 * 1024));
         manager.SetStatus(
+            AssetPackageIds.TtsOpenJtalkDic,
+            AssetPackageState.Installed,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsOpenJtalkDic, "1.11.1", 25L * 1024 * 1024),
+            FakeAssetPackageManager.MakeRelease("1.11.1", 25L * 1024 * 1024));
+        manager.SetStatus(
             AssetPackageIds.TtsVoicevoxNemo,
             AssetPackageState.Installed,
-            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsVoicevoxNemo, "1.0.0", 140L * 1024 * 1024),
-            FakeAssetPackageManager.MakeRelease("1.0.0", 140L * 1024 * 1024));
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsVoicevoxNemo, "0.18.0", 115L * 1024 * 1024),
+            FakeAssetPackageManager.MakeRelease("0.18.0", 115L * 1024 * 1024));
         using var assets = ViewModelDependencies.Assets(localizer, manager);
         var language = new LanguageService(localizer, settings, applyGlobalCulture: _ => { });
         language.Initialize();
@@ -251,9 +257,21 @@ public sealed class AssetSettingsNavigationTests
             view.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
             view.UpdateLayout();
 
+            // Duplicate optional asset list is removed from the top Models & Resources section.
+            Assert.Null(settingsPage.FindName("OptionalAssetsList"));
+
             // Verify Core card has no Uninstall button.
             var coreButtons = DesktopPresentationFixture.Descendants(coreCard).OfType<System.Windows.Controls.Button>().ToArray();
             Assert.DoesNotContain(coreButtons, b => b.Content?.ToString()?.Contains("Uninstall", StringComparison.OrdinalIgnoreCase) == true);
+
+            // Verify feature-owned lifecycle cards expose the expected controls and status.
+            var speechUninstallButton = Assert.IsType<Wpf.Ui.Controls.Button>(settingsPage.FindName("SpeechUninstallButton"));
+            var speechStatusText = Assert.IsType<System.Windows.Controls.TextBlock>(settingsPage.FindName("SpeechVoicePackStatusText"));
+            var ocrInstallButton = Assert.IsType<Wpf.Ui.Controls.Button>(settingsPage.FindName("OcrInstallVerticalModelButton"));
+            Assert.Equal(Visibility.Visible, speechUninstallButton.Visibility);
+            Assert.Contains(localizer.Get(ResourceKeys.Assets_StateInstalled), speechStatusText.Text, StringComparison.Ordinal);
+            Assert.Contains("0.18.0", speechStatusText.Text, StringComparison.Ordinal);
+            Assert.Equal(Visibility.Visible, ocrInstallButton.Visibility);
 
             AssertNoZipImportUi(view);
         }

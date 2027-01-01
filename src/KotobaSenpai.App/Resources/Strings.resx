@@ -903,7 +903,7 @@ Meet your next word.</value>
   <data name="AssetPackageIncompatible" xml:space="preserve"><value>No compatible release is available for this version of KotobaSenpai. Please update the application.</value></data>
   <data name="AssetUninstallNotAllowed" xml:space="preserve"><value>Core asset packages are required and cannot be uninstalled.</value></data>
   <data name="Assets_SectionTitle" xml:space="preserve"><value>Models &amp; Resources</value></data>
-  <data name="Assets_SectionDescription" xml:space="preserve"><value>Manage required offline dictionaries and OCR models, plus optional voice and vertical OCR packs.</value></data>
+  <data name="Assets_SectionDescription" xml:space="preserve"><value>Manage required core offline dictionaries and models, and check updates for all resources. Optional voice and vertical OCR packs are managed under Speech and OCR below.</value></data>
   <data name="Assets_CheckForUpdates" xml:space="preserve"><value>Check for updates</value></data>
   <data name="Assets_CheckingUpdates" xml:space="preserve"><value>Checking resource updates…</value></data>
   <data name="Assets_UpdatesAvailableSummary" xml:space="preserve"><value>Resource updates are available.</value></data>

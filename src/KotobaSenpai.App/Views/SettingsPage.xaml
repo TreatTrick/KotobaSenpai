@@ -77,63 +77,6 @@
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
         </StackPanel>
       </controls:SettingsCard>
-      <ItemsControl x:Name="OptionalAssetsList" ItemsSource="{Binding Assets.OptionalPackages}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <controls:SettingsCard Header="{Binding Title}" Description="{Binding Description}"
-                                   Icon="{ui:SymbolIcon ArrowDownload24}">
-              <controls:SettingsCard.DescriptionContent>
-                <StackPanel>
-                  <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
-                    <TextBlock Text="{Binding StatusText}" Style="{StaticResource ModelStatus}"
-                               Margin="0,0,10,0" VerticalAlignment="Center"
-                               AutomationProperties.LiveSetting="Polite" />
-                    <TextBlock Text="{Binding SizeText}" Style="{StaticResource Description}"
-                               Margin="0" VerticalAlignment="Center"
-                               Visibility="{Binding HasSizeText, Converter={StaticResource BoolToVisibility}}" />
-                  </WrapPanel>
-                  <TextBlock Text="{Binding AttributionNotice}" Style="{StaticResource Description}"
-                             TextWrapping="Wrap" Margin="0,2,0,0"
-                             Visibility="{Binding HasAttributionNotice, Converter={StaticResource BoolToVisibility}}" />
-                  <ProgressBar Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
-                               Value="{Binding InstallProgress, Mode=OneWay}"
-                               IsIndeterminate="{Binding IsInstallIndeterminate}"
-                               Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVisibility}}"
-                               AutomationProperties.Name="{Binding Title}" />
-                  <TextBlock Text="{Binding Error}" Style="{StaticResource ModelStatus}" TextWrapping="Wrap"
-                             Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                             Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"
-                             AutomationProperties.LiveSetting="Polite" />
-                </StackPanel>
-              </controls:SettingsCard.DescriptionContent>
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:Button Content="{loc:Loc Key=Assets_ActionInstall}"
-                           Icon="{ui:SymbolIcon ArrowDownload24}"
-                           Command="{Binding InstallCommand}"
-                           Visibility="{Binding ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
-                           Style="{StaticResource SettingsButton}"
-                           AutomationProperties.Name="{loc:Loc Key=Assets_ActionInstall}" />
-                <ui:Button Content="{loc:Loc Key=Assets_ActionUpdate}"
-                           Icon="{ui:SymbolIcon ArrowDownload24}"
-                           Command="{Binding UpdateCommand}"
-                           Visibility="{Binding ShowUpdateButton, Converter={StaticResource BoolToVisibility}}"
-                           Style="{StaticResource SettingsButton}"
-                           AutomationProperties.Name="{loc:Loc Key=Assets_ActionUpdate}" />
-                <ui:Button Content="{loc:Loc Key=Assets_ActionCancel}"
-                           Command="{Binding CancelCommand}"
-                           Visibility="{Binding ShowCancelButton, Converter={StaticResource BoolToVisibility}}"
-                           Style="{StaticResource SettingsButton}"
-                           AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
-                <ui:Button Content="{loc:Loc Key=Assets_ActionUninstall}"
-                           Command="{Binding UninstallCommand}"
-                           Visibility="{Binding ShowUninstallButton, Converter={StaticResource BoolToVisibility}}"
-                           Style="{StaticResource SettingsButton}" Margin="8,0,0,0"
-                           AutomationProperties.Name="{loc:Loc Key=Assets_ActionUninstall}" />
-              </StackPanel>
-            </controls:SettingsCard>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
       <TextBlock Text="{loc:Loc Key=Label_LlmSettings}" Style="{StaticResource SectionTitle}" />
       <views:ModelSettingsView x:Name="ModelSettings" />
       <TextBlock Text="{loc:Loc Key=Ocr_SectionTitle}" Style="{StaticResource SectionTitle}" />
@@ -154,22 +97,63 @@
                              Icon="{ui:SymbolIcon ArrowDownload24}">
         <controls:SettingsCard.DescriptionContent>
           <StackPanel>
-            <TextBlock x:Name="OcrVerticalModelStatusText" Text="{Binding Ocr.ModelStatus}"
-                       Style="{StaticResource ModelStatus}" AutomationProperties.LiveSetting="Polite" />
+            <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
+              <TextBlock x:Name="OcrVerticalModelStatusText" Text="{Binding Ocr.ModelStatus}"
+                         Style="{StaticResource ModelStatus}" Margin="0,0,10,0" VerticalAlignment="Center"
+                         AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="OcrVerticalModelSizeText" Text="{Binding Ocr.SizeText}"
+                         Style="{StaticResource Description}" Margin="0" VerticalAlignment="Center"
+                         Visibility="{Binding Ocr.HasSizeText, Converter={StaticResource BoolToVisibility}}" />
+            </WrapPanel>
             <TextBlock x:Name="OcrVerticalModelAttributionText" Text="{Binding Ocr.AttributionNotice}"
                        Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,2,0,0" />
             <ProgressBar x:Name="OcrVerticalModelProgressBar" Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
                          Value="{Binding Ocr.InstallProgress, Mode=OneWay}"
                          IsIndeterminate="{Binding Ocr.IsInstallIndeterminate}"
-                         Visibility="{Binding Ocr.IsInstalling, Converter={StaticResource BoolToVisibility}}" />
+                         Visibility="{Binding Ocr.IsInstalling, Converter={StaticResource BoolToVisibility}}"
+                         AutomationProperties.Name="{loc:Loc Key=Ocr_VerticalModelTitle}" />
+            <TextBlock x:Name="OcrVerticalModelErrorText" Text="{Binding Ocr.ErrorText}"
+                       Style="{StaticResource ModelStatus}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                       Visibility="{Binding Ocr.HasError, Converter={StaticResource BoolToVisibility}}"
+                       AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </controls:SettingsCard.DescriptionContent>
-        <ui:Button x:Name="OcrInstallVerticalModelButton" Content="{loc:Loc Key=Ocr_InstallVerticalModel}"
-                   Icon="{ui:SymbolIcon ArrowDownload24}"
-                   Command="{Binding Ocr.InstallVerticalModelCommand}"
-                   Visibility="{Binding Ocr.ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
-                   Style="{StaticResource SettingsButton}"
-                   AutomationProperties.Name="{loc:Loc Key=Ocr_InstallVerticalModel}" />
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <ui:Button x:Name="OcrInstallVerticalModelButton" Content="{loc:Loc Key=Assets_ActionInstall}"
+                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Command="{Binding Ocr.InstallVerticalModelCommand}"
+                     Visibility="{Binding Ocr.ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_ActionInstall}">
+            <ui:Button.Style>
+              <Style TargetType="ui:Button" BasedOn="{StaticResource SettingsButton}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Ocr.ShowUninstallButton}" Value="True">
+                    <Setter Property="Margin" Value="0,0,8,0" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ui:Button.Style>
+          </ui:Button>
+          <ui:Button x:Name="OcrUpdateVerticalModelButton" Content="{loc:Loc Key=Assets_ActionUpdate}"
+                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Command="{Binding Ocr.UpdateVerticalModelCommand}"
+                     Visibility="{Binding Ocr.ShowUpdateButton, Converter={StaticResource BoolToVisibility}}"
+                     Margin="0,0,8,0"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_ActionUpdate}" />
+          <ui:Button x:Name="OcrCancelVerticalModelButton" Content="{loc:Loc Key=Assets_ActionCancel}"
+                     Command="{Binding Ocr.CancelVerticalModelInstallCommand}"
+                     Visibility="{Binding Ocr.ShowCancelButton, Converter={StaticResource BoolToVisibility}}"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
+          <ui:Button x:Name="OcrUninstallVerticalModelButton" Content="{loc:Loc Key=Assets_ActionUninstall}"
+                     Command="{Binding Ocr.UninstallVerticalModelCommand}"
+                     Visibility="{Binding Ocr.ShowUninstallButton, Converter={StaticResource BoolToVisibility}}"
+                     Margin="0"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_ActionUninstall}" />
+        </StackPanel>
       </controls:SettingsCard>
       <TextBlock Text="{loc:Loc Key=Speech_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="SpeechVoiceCard" Header="{loc:Loc Key=Speech_VoiceLabel}"
@@ -195,20 +179,61 @@
                              Icon="{ui:SymbolIcon ArrowDownload24}">
         <controls:SettingsCard.DescriptionContent>
           <StackPanel>
-            <TextBlock x:Name="SpeechVoicePackStatusText" Text="{Binding Speech.VoicePackStatus}"
-                       Style="{StaticResource ModelStatus}" AutomationProperties.LiveSetting="Polite" />
-            <ProgressBar Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
+            <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
+              <TextBlock x:Name="SpeechVoicePackStatusText" Text="{Binding Speech.VoicePackStatus}"
+                         Style="{StaticResource ModelStatus}" Margin="0,0,10,0" VerticalAlignment="Center"
+                         AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="SpeechVoicePackSizeText" Text="{Binding Speech.SizeText}"
+                         Style="{StaticResource Description}" Margin="0" VerticalAlignment="Center"
+                         Visibility="{Binding Speech.HasSizeText, Converter={StaticResource BoolToVisibility}}" />
+            </WrapPanel>
+            <ProgressBar x:Name="SpeechVoicePackProgressBar" Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
                          Value="{Binding Speech.InstallProgress, Mode=OneWay}"
                          IsIndeterminate="{Binding Speech.IsInstallIndeterminate}"
-                         Visibility="{Binding Speech.IsInstalling, Converter={StaticResource BoolToVisibility}}" />
+                         Visibility="{Binding Speech.IsInstalling, Converter={StaticResource BoolToVisibility}}"
+                         AutomationProperties.Name="{loc:Loc Key=Speech_VoicePackTitle}" />
+            <TextBlock x:Name="SpeechVoicePackErrorText" Text="{Binding Speech.ErrorText}"
+                       Style="{StaticResource ModelStatus}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                       Visibility="{Binding Speech.HasError, Converter={StaticResource BoolToVisibility}}"
+                       AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </controls:SettingsCard.DescriptionContent>
-        <ui:Button x:Name="SpeechInstallButton" Content="{loc:Loc Key=Speech_Install}"
-                   Icon="{ui:SymbolIcon ArrowDownload24}"
-                   Command="{Binding Speech.InstallVoicePackCommand}"
-                   Visibility="{Binding Speech.ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
-                   Style="{StaticResource SettingsButton}"
-                   AutomationProperties.Name="{loc:Loc Key=Speech_Install}" />
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <ui:Button x:Name="SpeechInstallButton" Content="{loc:Loc Key=Assets_ActionInstall}"
+                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Command="{Binding Speech.InstallVoicePackCommand}"
+                     Visibility="{Binding Speech.ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_ActionInstall}">
+            <ui:Button.Style>
+              <Style TargetType="ui:Button" BasedOn="{StaticResource SettingsButton}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Speech.ShowUninstallButton}" Value="True">
+                    <Setter Property="Margin" Value="0,0,8,0" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ui:Button.Style>
+          </ui:Button>
+          <ui:Button x:Name="SpeechUpdateButton" Content="{loc:Loc Key=Assets_ActionUpdate}"
+                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Command="{Binding Speech.UpdateVoicePackCommand}"
+                     Visibility="{Binding Speech.ShowUpdateButton, Converter={StaticResource BoolToVisibility}}"
+                     Margin="0,0,8,0"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_ActionUpdate}" />
+          <ui:Button x:Name="SpeechCancelButton" Content="{loc:Loc Key=Assets_ActionCancel}"
+                     Command="{Binding Speech.CancelVoicePackInstallCommand}"
+                     Visibility="{Binding Speech.ShowCancelButton, Converter={StaticResource BoolToVisibility}}"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
+          <ui:Button x:Name="SpeechUninstallButton" Content="{loc:Loc Key=Assets_ActionUninstall}"
+                     Command="{Binding Speech.UninstallVoicePackCommand}"
+                     Visibility="{Binding Speech.ShowUninstallButton, Converter={StaticResource BoolToVisibility}}"
+                     Margin="0"
+                     Style="{StaticResource SettingsButton}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_ActionUninstall}" />
+        </StackPanel>
       </controls:SettingsCard>
       <TextBlock Text="{loc:Loc Key=Shortcut_Title}" Style="{StaticResource SectionTitle}" />
       <TextBlock Text="{loc:Loc Key=Shortcut_Description}" Style="{StaticResource Description}" />

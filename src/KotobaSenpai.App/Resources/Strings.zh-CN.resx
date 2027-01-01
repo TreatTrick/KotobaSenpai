@@ -903,7 +903,7 @@ API Key：YOUR_API_KEY
   <data name="AssetPackageIncompatible" xml:space="preserve"><value>当前版本没有兼容的资源包，请先更新应用。</value></data>
   <data name="AssetUninstallNotAllowed" xml:space="preserve"><value>核心资源包为必需组件，无法卸载。</value></data>
   <data name="Assets_SectionTitle" xml:space="preserve"><value>模型与资源</value></data>
-  <data name="Assets_SectionDescription" xml:space="preserve"><value>管理必需的离线词典与 OCR 模型，以及可选的语音包和竖排 OCR 模型。</value></data>
+  <data name="Assets_SectionDescription" xml:space="preserve"><value>管理必需的核心离线词典与模型，并检查全部资源的更新；可选的语音包与竖排识别包可在下方对应功能区管理。</value></data>
   <data name="Assets_CheckForUpdates" xml:space="preserve"><value>检查更新</value></data>
   <data name="Assets_CheckingUpdates" xml:space="preserve"><value>正在检查资源更新…</value></data>
   <data name="Assets_UpdatesAvailableSummary" xml:space="preserve"><value>发现可用的资源更新。</value></data>
