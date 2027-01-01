@@ -234,9 +234,12 @@ internal sealed class DesktopComposition : IDisposable
 
     private static async Task<RecognitionRuntime> CreateRecognitionRuntimeAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
-        // Capture and tracking bind their dispatcher before model loading moves off the UI thread.
+        // Capture, tracking, overlay, and recommendation observer bind their dispatcher/WPF surfaces
+        // before model loading moves off the UI thread.
         services.GetRequiredService<ITargetWindowTracker>();
         services.GetRequiredService<IWindowFrameCapture>();
+        services.GetRequiredService<KotobaSenpai.Core.Overlay.IOverlayRenderer>();
+        services.GetRequiredService<KotobaSenpai.Core.Ocr.IOcrOrientationObserver>();
         await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();

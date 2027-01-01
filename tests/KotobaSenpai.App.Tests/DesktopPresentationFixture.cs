@@ -43,6 +43,8 @@ internal static class DesktopPresentationFixture
         "ocr-settings",
         "onboarding-assets",
         "settings-assets",
+        "phrase-popup-speech-missing",
+        "overlay-vertical-recommendation",
     ];
 
     private static string _activeScenario = string.Empty;
@@ -405,6 +407,12 @@ internal static class DesktopPresentationFixture
                 break;
             case "settings-assets":
                 AssetSettingsNavigationTests.CheckSettingsAssets(application);
+                break;
+            case "phrase-popup-speech-missing":
+                SmartRecommendationPresentationTests.CheckPhrasePopupSpeechMissing(application);
+                break;
+            case "overlay-vertical-recommendation":
+                SmartRecommendationPresentationTests.CheckOverlayVerticalRecommendation(application);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario, "Unknown desktop presentation scenario.");

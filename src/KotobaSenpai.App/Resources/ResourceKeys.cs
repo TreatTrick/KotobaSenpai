@@ -402,4 +402,13 @@ public static class ResourceKeys
     public const string Assets_StageInstalling = nameof(Assets_StageInstalling);
     public const string Assets_InstallCancelled = nameof(Assets_InstallCancelled);
     public const string Assets_UpdateAvailableBadge = nameof(Assets_UpdateAvailableBadge);
+    public const string Recommendation_Vertical_Title = nameof(Recommendation_Vertical_Title);
+    public const string Recommendation_Vertical_Message = nameof(Recommendation_Vertical_Message);
+    public const string Recommendation_Vertical_DownloadNow = nameof(Recommendation_Vertical_DownloadNow);
+    public const string Recommendation_Vertical_OpenSettings = nameof(Recommendation_Vertical_OpenSettings);
+    public const string Recommendation_Vertical_OptOut = nameof(Recommendation_Vertical_OptOut);
+    public const string Recommendation_Vertical_Dismiss = nameof(Recommendation_Vertical_Dismiss);
+    public const string Recommendation_Vertical_Cancel = nameof(Recommendation_Vertical_Cancel);
+    public const string Recommendation_Vertical_Downloading = nameof(Recommendation_Vertical_Downloading);
+    public const string Recommendation_Vertical_InstallFailed = nameof(Recommendation_Vertical_InstallFailed);
 }

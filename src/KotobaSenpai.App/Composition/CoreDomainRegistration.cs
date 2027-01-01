@@ -79,6 +79,8 @@ internal static class CoreDomainRegistration
         services.AddSingleton<CaptureBorderPreferences>();
         services.AddSingleton<SentenceTranslationPreferences>();
         services.AddSingleton<OcrOrientationPreferences>();
+        services.AddSingleton<SceneRecommendationPreferences>();
+        services.AddScoped<VerticalSceneRecommendationPolicy>();
         services.AddSingleton<SpeechPreferences>();
         services.AddSingleton<SpeechPlaybackCoordinator>();
         services.AddSingleton<AnkiConnectPreferences>();

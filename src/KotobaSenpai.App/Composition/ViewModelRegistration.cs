@@ -10,6 +10,7 @@ using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.TargetWindow;
@@ -28,6 +29,24 @@ internal static class ViewModelRegistration
     {
         services.AddScoped<ReadingActions>();
         services.AddScoped<IReadingActions>(sp => sp.GetRequiredService<ReadingActions>());
+        services.AddScoped<VerticalSceneRecommendationCoordinator>(sp =>
+        {
+            var availability = sp.GetRequiredService<KotobaSenpai.Platform.Windows.Ocr.NdlocrLite.NdlocrLiteModelAvailability>();
+            var assets = sp.GetRequiredService<AssetManagementViewModel>();
+            var verticalPackage = assets.OptionalPackages.Single(
+                item => string.Equals(item.PackageId, AssetPackageIds.OcrVerticalNdlocr, StringComparison.Ordinal));
+            return new VerticalSceneRecommendationCoordinator(
+                sp.GetRequiredService<VerticalSceneRecommendationPolicy>(),
+                sp.GetRequiredService<OcrOrientationPreferences>(),
+                () => availability.IsAvailable,
+                sp.GetRequiredService<IOverlayRenderer>(),
+                sp.GetRequiredService<IAssetPackageManager>(),
+                verticalPackage,
+                sp.GetRequiredService<IAssetSettingsNavigator>(),
+                sp.GetRequiredService<IStringLocalizer>(),
+                sp.GetRequiredService<IUiThread>());
+        });
+        services.AddScoped<IOcrOrientationObserver>(sp => sp.GetRequiredService<VerticalSceneRecommendationCoordinator>());
         services.AddScoped<UniDicInstallController>();
         services.AddScoped<ReadingShortcutCoordinator>();
         services.AddScoped<ShortcutSettingsViewModel>();

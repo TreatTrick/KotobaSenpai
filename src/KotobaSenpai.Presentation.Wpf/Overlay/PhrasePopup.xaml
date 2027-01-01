@@ -219,6 +219,19 @@
             </DataTemplate>
           </Setter.Value>
         </Setter>
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding CanNavigateToSpeechSettings}" Value="True">
+            <Setter Property="Opacity" Value="0.48" />
+            <Setter Property="Cursor" Value="Hand" />
+          </DataTrigger>
+          <MultiDataTrigger>
+            <MultiDataTrigger.Conditions>
+              <Condition Binding="{Binding CanNavigateToSpeechSettings}" Value="True" />
+              <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+            </MultiDataTrigger.Conditions>
+            <Setter Property="Opacity" Value="0.88" />
+          </MultiDataTrigger>
+        </Style.Triggers>
       </Style>
 
       <DataTemplate x:Key="MemberWord">
@@ -234,7 +247,7 @@
                 <Run Text="{Binding Headword, Mode=OneTime}" /><Run Text="{Binding PitchMarker, Mode=OneTime}" Style="{StaticResource PitchAnnotation}" />
               </TextBlock>
               <Button Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource SpeakerButton}"
-                      IsEnabled="{Binding CanSpeak, Mode=OneTime}"
+                      IsEnabled="{Binding IsSpeakerInteractive, Mode=OneTime}"
                       ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
                       Tag="{Binding Utterance, Mode=OneTime}"
                       Click="OnSpeakButtonClick"
@@ -287,7 +300,7 @@
                   <TextBlock Text="{Binding OriginalText, Mode=OneTime}" Style="{StaticResource BodyText}" VerticalAlignment="Center" />
                   <Button x:Name="SentenceSpeakButton" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top"
                           Style="{StaticResource SpeakerButton}"
-                          IsEnabled="{Binding CanSpeakSentence, Mode=OneTime}"
+                          IsEnabled="{Binding IsSentenceSpeakerInteractive, Mode=OneTime}"
                           ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
                           Tag="{Binding SentenceUtterance, Mode=OneTime}"
                           Click="OnSpeakButtonClick"
@@ -314,7 +327,7 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
               <Button x:Name="HeadingSpeakButton"
                       Style="{StaticResource SpeakerButton}"
-                      IsEnabled="{Binding CanSpeakHeading, Mode=OneTime}"
+                      IsEnabled="{Binding IsHeadingSpeakerInteractive, Mode=OneTime}"
                       ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
                       Tag="{Binding HeadingUtterance, Mode=OneTime}"
                       Click="OnSpeakButtonClick"

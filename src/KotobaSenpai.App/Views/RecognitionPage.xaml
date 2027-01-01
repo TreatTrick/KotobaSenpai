@@ -21,6 +21,79 @@
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_Recognize}" Style="{StaticResource PageTitle}" />
       <TextBlock Text="{loc:Loc Key=Page_RecognizeDescription}" Style="{StaticResource PageDescription}" />
+
+      <ui:Card x:Name="VerticalRecommendationCard"
+               Padding="{StaticResource FluentCardPadding}"
+               Margin="{StaticResource FluentSectionGap}"
+               Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+               BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+               BorderThickness="1"
+               HorizontalContentAlignment="Stretch"
+               Visibility="{Binding IsVerticalRecommendationVisible, Converter={StaticResource BoolToVisibility}}">
+        <StackPanel>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ui:SymbolIcon Symbol="TextAlignRight24"
+                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                           VerticalAlignment="Top"
+                           Margin="0,2,12,0" />
+            <StackPanel Grid.Column="1" Margin="0,0,8,0">
+              <TextBlock Text="{Binding VerticalRecommendationTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding VerticalRecommendationMessage}" Style="{StaticResource Description}" Margin="0,4,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+            <ui:Button Grid.Column="2"
+                       Style="{StaticResource SettingsButton}"
+                       MinHeight="32"
+                       Padding="8,4"
+                       Appearance="Transparent"
+                       Icon="{ui:SymbolIcon Dismiss20}"
+                       Command="{Binding DismissVerticalRecommendationCommand}"
+                       ToolTip="{Binding VerticalRecommendationDismissLabel}"
+                       AutomationProperties.Name="{Binding VerticalRecommendationDismissLabel}"
+                       VerticalAlignment="Top" />
+          </Grid>
+          <ProgressBar Height="4"
+                       Minimum="0"
+                       Maximum="100"
+                       Margin="36,10,0,0"
+                       IsIndeterminate="{Binding IsVerticalRecommendationProgressIndeterminate}"
+                       Value="{Binding VerticalRecommendationProgressValue, Mode=OneWay}"
+                       Visibility="{Binding IsVerticalRecommendationDownloading, Converter={StaticResource BoolToVisibility}}" />
+          <TextBlock Text="{Binding VerticalRecommendationStatusText}"
+                     Style="{StaticResource Description}"
+                     Margin="36,6,0,0"
+                     TextWrapping="Wrap"
+                     AutomationProperties.LiveSetting="Polite"
+                     Visibility="{Binding HasVerticalRecommendationStatus, Converter={StaticResource BoolToVisibility}}" />
+          <WrapPanel Margin="36,10,0,0">
+            <ui:Button Content="{Binding VerticalRecommendationDownloadLabel}"
+                       Style="{StaticResource SettingsButton}"
+                       Appearance="Primary"
+                       Command="{Binding DownloadVerticalRecommendationCommand}"
+                       Margin="0,0,8,4"
+                       Visibility="{Binding IsVerticalRecommendationNotDownloading, Converter={StaticResource BoolToVisibility}}" />
+            <ui:Button Content="{Binding VerticalRecommendationCancelLabel}"
+                       Style="{StaticResource SettingsButton}"
+                       Command="{Binding CancelVerticalRecommendationDownloadCommand}"
+                       Margin="0,0,8,4"
+                       Visibility="{Binding IsVerticalRecommendationDownloading, Converter={StaticResource BoolToVisibility}}" />
+            <ui:Button Content="{Binding VerticalRecommendationOpenSettingsLabel}"
+                       Style="{StaticResource SettingsButton}"
+                       Command="{Binding OpenVerticalRecommendationSettingsCommand}"
+                       Margin="0,0,8,4" />
+            <ui:Button Content="{Binding VerticalRecommendationOptOutLabel}"
+                       Style="{StaticResource SettingsButton}"
+                       Appearance="Transparent"
+                       Command="{Binding OptOutVerticalRecommendationCommand}"
+                       Margin="0,0,0,4" />
+          </WrapPanel>
+        </StackPanel>
+      </ui:Card>
+
       <TextBlock Text="{loc:Loc Key=Label_TargetAndRecognition}" Style="{StaticResource SectionTitle}" />
 
       <views:TargetSelectionView x:Name="WindowSelection" DataContext="{Binding Selection}" />

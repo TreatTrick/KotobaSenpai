@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
@@ -29,6 +30,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
     private readonly IOverlayNativeHost? _nativeHost;
     private readonly SpeechPlaybackCoordinator? _speech;
     private readonly AnkiExportCoordinator? _anki;
+    private readonly IAssetSettingsNavigator? _settingsNavigator;
     private OverlayWindow? _window;
     private bool _disposed;
 
@@ -44,7 +46,8 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
         IPopupMouseHook? mouseHook = null,
         IOverlayNativeHost? nativeHost = null,
         SpeechPlaybackCoordinator? speech = null,
-        AnkiExportCoordinator? anki = null)
+        AnkiExportCoordinator? anki = null,
+        IAssetSettingsNavigator? settingsNavigator = null)
     {
         _uiThread = uiThread ?? throw new ArgumentNullException(nameof(uiThread));
         _localizer = localizer;
@@ -57,6 +60,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
         _nativeHost = nativeHost;
         _speech = speech;
         _anki = anki;
+        _settingsNavigator = settingsNavigator;
         _sentenceTranslation = sentenceTranslation ?? (settings is null ? null : new SentenceTranslationPreferences(settings));
         if (_sentenceTranslation is not null)
             _sentenceTranslation.Changed += OnSentenceTranslationChanged;
@@ -87,7 +91,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
                 session.PhraseGroups.Count,
                 _tracker is not null,
                 session.Target.Bounds);
-            _window ??= new OverlayWindow(_localizer, _tracker, _logger, _regionSelector, _windowRegistry, _mouseHook, _nativeHost, _speech, _anki);
+            _window ??= new OverlayWindow(_localizer, _tracker, _logger, _regionSelector, _windowRegistry, _mouseHook, _nativeHost, _speech, _anki, _settingsNavigator);
             _window.SetSentenceTranslationEnabled(_sentenceTranslation?.Enabled ?? true);
             _window.ApplyAppearance(ResolveAppearance());
             _window.Render(session, ResolveFontScale());
@@ -116,6 +120,35 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
 
     public void Suspend()
         => _uiThread.Invoke(() => _window?.SuspendPresentation());
+
+    public void ShowRecommendation(OverlayRecommendation recommendation)
+    {
+        ArgumentNullException.ThrowIfNull(recommendation);
+        if (_disposed)
+            return;
+        _uiThread.Invoke(() =>
+        {
+            if (_disposed)
+                return;
+            _window ??= new OverlayWindow(_localizer, _tracker, _logger, _regionSelector, _windowRegistry, _mouseHook, _nativeHost, _speech, _anki, _settingsNavigator);
+            _window.ShowRecommendation(recommendation);
+        });
+    }
+
+    public void UpdateRecommendationIfVisible(OverlayRecommendation recommendation)
+    {
+        ArgumentNullException.ThrowIfNull(recommendation);
+        if (_disposed)
+            return;
+        _uiThread.Invoke(() => _window?.UpdateRecommendationIfVisible(recommendation));
+    }
+
+    public void HideRecommendation()
+    {
+        if (_disposed)
+            return;
+        _uiThread.Invoke(() => _window?.HideRecommendation());
+    }
 
     public void Dispose()
     {

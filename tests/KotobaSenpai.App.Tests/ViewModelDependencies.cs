@@ -1,16 +1,19 @@
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Guidance;
 using KotobaSenpai.App.Onboarding;
+using KotobaSenpai.App.Reading;
 using KotobaSenpai.App.Shortcuts;
 using KotobaSenpai.App.Support;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.Core.Anki;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Diagnostics;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Shortcuts;
 using KotobaSenpai.Core.Speech;
@@ -70,6 +73,35 @@ internal static class ViewModelDependencies
         Func<OnboardingReadiness> readiness, Func<CancellationToken, Task> prepare, Func<Task> start,
         AssetManagementViewModel? assets = null)
         => new(settings, localizer, readiness, prepare, start, static () => { }, assets ?? Assets(localizer));
+    public static VerticalSceneRecommendationCoordinator VerticalRecommendation(
+        ISettingsService? settings = null,
+        IOverlayRenderer? overlay = null,
+        IStringLocalizer? localizer = null,
+        FakeAssetPackageManager? packageManager = null,
+        IAssetSettingsNavigator? settingsNavigator = null,
+        Func<bool>? isVerticalInstalled = null,
+        Func<DateTimeOffset>? clock = null)
+    {
+        var effectiveSettings = settings ?? Settings();
+        var effectiveLocalizer = localizer ?? Localizer();
+        var effectiveManager = packageManager ?? new FakeAssetPackageManager();
+        var assets = Assets(effectiveLocalizer, effectiveManager);
+        var verticalPackage = assets.OptionalPackages.Single(
+            item => string.Equals(item.PackageId, AssetPackageIds.OcrVerticalNdlocr, StringComparison.Ordinal));
+        var prefs = new SceneRecommendationPreferences(effectiveSettings);
+        var policy = new VerticalSceneRecommendationPolicy(prefs, clock);
+        var orientationPrefs = new OcrOrientationPreferences(effectiveSettings);
+        return new VerticalSceneRecommendationCoordinator(
+            policy,
+            orientationPrefs,
+            isVerticalInstalled ?? (() => false),
+            overlay ?? new NoOpOverlayRenderer(),
+            effectiveManager,
+            verticalPackage,
+            settingsNavigator ?? new NoOpSettingsNavigator(),
+            effectiveLocalizer,
+            UiThread());
+    }
     public static ITargetWindowTracker Tracker() => new TrackerStub();
     public static IWindowFrameCapture Capture() => new CaptureStub();
     public static IAppElevationService Elevation() => new ElevationStub();
@@ -81,6 +113,18 @@ internal static class ViewModelDependencies
         public bool CheckAccess() => true;
         public void Post(Action action) => action();
         public T Invoke<T>(Func<T> action) => action();
+    }
+
+    private sealed class NoOpOverlayRenderer : IOverlayRenderer
+    {
+        public void Show(WordOverlaySession session, Func<bool>? canRender = null) { }
+        public void Hide() { }
+        public void Suspend() { }
+    }
+
+    private sealed class NoOpSettingsNavigator : IAssetSettingsNavigator
+    {
+        public void NavigateTo(SettingsSection section) { }
     }
 
     private sealed class UpdateSource : IAppUpdateSource

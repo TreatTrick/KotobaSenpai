@@ -38,7 +38,7 @@ public sealed class TextBoxOrientationDetector : IOcrOrientationDetector
             _logger?.LogInformation(
                 "OcrOrientation: detected {0} (hBoxes=0 hArea=0, vBoxes=0 vArea=0, rawBoxes=0, filteredOut=0)",
                 emptyDecision.Orientation);
-            return new OcrOrientationProbeResult(emptyDecision.Orientation, rawBoxes);
+            return new OcrOrientationProbeResult(emptyDecision.Orientation, rawBoxes, emptyDecision);
         }
 
         var presentBoxes = new List<ScreenRect>(rawBoxes.Count);
@@ -71,6 +71,6 @@ public sealed class TextBoxOrientationDetector : IOcrOrientationDetector
             rawBoxes.Count,
             filteredOut);
         // Forward rawBoxes so downstream recognizers retain neighbor boxes for left-context clipping protection and cluster refinement.
-        return new OcrOrientationProbeResult(decision.Orientation, rawBoxes);
+        return new OcrOrientationProbeResult(decision.Orientation, rawBoxes, decision);
     }
 }

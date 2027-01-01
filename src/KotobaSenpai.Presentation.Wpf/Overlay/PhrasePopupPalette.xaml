@@ -10,5 +10,8 @@
   <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FFFFFF" />
   <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#C5FFFFFF" />
   <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#4CC2FF" />
+  <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#60CDFF" />
+  <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#000000" />
+  <SolidColorBrush x:Key="SystemFillColorCriticalBrush" Color="#FF99A4" />
   <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#0FFFFFFF" />
 </ResourceDictionary>

@@ -106,7 +106,7 @@ public sealed class AutoRecognitionSettingsTests
         var region = new FakeRegionSelector();
         var session = new RecognitionSessionController(workflow, settings, controller, logger);
         var actions = new KotobaSenpai.App.Reading.ReadingActions(selection, session, region, settings);
-        return new RecognitionPageViewModel(selection, session, actions, region, settings, localizer, new UserMessageResolver(localizer), logger, ViewModelDependencies.Capture(), ViewModelDependencies.Support(), ViewModelDependencies.Shortcuts());
+        return new RecognitionPageViewModel(selection, session, actions, region, settings, localizer, new UserMessageResolver(localizer), logger, ViewModelDependencies.Capture(), ViewModelDependencies.Support(), ViewModelDependencies.Shortcuts(), ViewModelDependencies.VerticalRecommendation(settings));
     }
 
     private sealed class FakeWindowPicker(WindowTarget? target) : IWindowPicker

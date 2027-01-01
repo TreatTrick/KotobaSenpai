@@ -121,7 +121,8 @@ internal static class PlatformAdapterRegistration
                 isVerticalAvailable: () => availability.IsAvailable,
                 capture: sp.GetRequiredService<IWindowFrameCapture>(),
                 latestRecognizedFrame: sp.GetRequiredService<LatestRecognizedFrame>(),
-                orientationDetector: sp.GetRequiredService<IOcrOrientationDetector>());
+                orientationDetector: sp.GetRequiredService<IOcrOrientationDetector>(),
+                orientationObserver: sp.GetRequiredService<IOcrOrientationObserver>());
             return new StableWindowWordRecognizer(router, logger: sp.GetRequiredService<ILogger>());
         });
         services.AddScoped<ITargetWindowTracker, WinEventTargetWindowTracker>();

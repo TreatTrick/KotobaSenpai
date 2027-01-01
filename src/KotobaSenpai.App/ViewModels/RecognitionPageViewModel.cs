@@ -33,10 +33,12 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         IRegionSelector regionSelector, ISettingsService settings, IStringLocalizer localizer,
         IUserMessageResolver messageResolver, ILogger logger, IWindowFrameCapture capture,
         SupportService support,
-        ShortcutSettingsViewModel shortcuts)
+        ShortcutSettingsViewModel shortcuts,
+        VerticalSceneRecommendationCoordinator verticalRecommendation)
     {
         Selection = selection;
         Shortcuts = shortcuts ?? throw new ArgumentNullException(nameof(shortcuts));
+        VerticalRecommendation = verticalRecommendation ?? throw new ArgumentNullException(nameof(verticalRecommendation));
         _session = session ?? throw new ArgumentNullException(nameof(session));
         Actions = actions ?? throw new ArgumentNullException(nameof(actions));
         _region = regionSelector;
@@ -54,6 +56,7 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         _session.Completed += OnCompleted;
         Actions.Notice += OnNotice;
         Actions.Failed += OnActionFailed;
+        VerticalRecommendation.StateChanged += OnVerticalRecommendationChanged;
         _localizer.CultureChanged += OnCultureChanged;
         SetStatus(ResourceKeys.Status_SelectTarget);
     }
@@ -61,6 +64,21 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
     public TargetSelectionViewModel Selection { get; }
     public ReadingActions Actions { get; }
     public ShortcutSettingsViewModel Shortcuts { get; }
+    public VerticalSceneRecommendationCoordinator VerticalRecommendation { get; }
+    public bool IsVerticalRecommendationVisible => VerticalRecommendation.IsActive;
+    public bool IsVerticalRecommendationDownloading => VerticalRecommendation.IsDownloading;
+    public bool IsVerticalRecommendationNotDownloading => !VerticalRecommendation.IsDownloading;
+    public bool HasVerticalRecommendationStatus => !string.IsNullOrWhiteSpace(VerticalRecommendation.StatusText);
+    public bool IsVerticalRecommendationProgressIndeterminate => VerticalRecommendation.IsDownloading && VerticalRecommendation.DownloadProgressPercent is null;
+    public double VerticalRecommendationProgressValue => VerticalRecommendation.DownloadProgressPercent ?? 0;
+    public string VerticalRecommendationTitle => VerticalRecommendation.Title;
+    public string VerticalRecommendationMessage => VerticalRecommendation.Message;
+    public string VerticalRecommendationStatusText => VerticalRecommendation.StatusText;
+    public string VerticalRecommendationDownloadLabel => VerticalRecommendation.DownloadLabel;
+    public string VerticalRecommendationOpenSettingsLabel => VerticalRecommendation.OpenSettingsLabel;
+    public string VerticalRecommendationOptOutLabel => VerticalRecommendation.OptOutLabel;
+    public string VerticalRecommendationDismissLabel => VerticalRecommendation.DismissLabel;
+    public string VerticalRecommendationCancelLabel => VerticalRecommendation.CancelLabel;
     public bool IsHidden => _session.State.Phase == RecognitionPhase.Hidden;
     public string VisibilityButtonText => _localizer.Get(IsHidden ? "Reading_Resume" : "Reading_HidePause");
     public string RunState => _localizer.Get(IsHidden ? "Reading_HiddenPaused"
@@ -88,6 +106,16 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
     private Task ToggleVisibilityAsync() => ExecuteAsync(ReadingAction.ToggleVisibility);
     [RelayCommand(CanExecute = nameof(CanRegion))]
     private void SetRecognitionRegion() => _ = ExecuteAsync(ReadingAction.SelectRegion);
+    [RelayCommand]
+    private void DownloadVerticalRecommendation() => VerticalRecommendation.StartDownload();
+    [RelayCommand]
+    private void CancelVerticalRecommendationDownload() => VerticalRecommendation.CancelDownload();
+    [RelayCommand]
+    private void OpenVerticalRecommendationSettings() => VerticalRecommendation.OpenSettings();
+    [RelayCommand]
+    private void OptOutVerticalRecommendation() => VerticalRecommendation.OptOut();
+    [RelayCommand]
+    private void DismissVerticalRecommendation() => VerticalRecommendation.Dismiss();
 
     private async Task ExecuteAsync(ReadingAction action)
     {
@@ -109,7 +137,11 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         finally { OnPropertyChanged(nameof(AutoRecognitionEnabled)); }
     }
 
-    private void OnSelectionCommitted(object? sender, EventArgs e) => _session.Stop();
+    private void OnSelectionCommitted(object? sender, EventArgs e)
+    {
+        VerticalRecommendation.Clear();
+        _session.Stop();
+    }
     private void OnSelectionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (Selection.IsSelectingWindow) _support.CancelStartupReminder();
@@ -144,6 +176,7 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
             if (state.Phase is RecognitionPhase.Hidden or RecognitionPhase.Stopped or RecognitionPhase.Failed)
             {
                 _region.StopFlashing();
+                VerticalRecommendation.Clear();
                 if (!Selection.IsAcquiringPreview) _capture.Stop();
                 if (state.Phase != RecognitionPhase.Hidden) Selection.EndRecognition();
             }
@@ -203,11 +236,33 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         Status = _renderStatus();
     }
 
+    private void OnVerticalRecommendationChanged(object? sender, EventArgs e)
+        => NotifyVerticalRecommendationChanged();
+
+    private void NotifyVerticalRecommendationChanged()
+    {
+        OnPropertyChanged(nameof(IsVerticalRecommendationVisible));
+        OnPropertyChanged(nameof(IsVerticalRecommendationDownloading));
+        OnPropertyChanged(nameof(IsVerticalRecommendationNotDownloading));
+        OnPropertyChanged(nameof(HasVerticalRecommendationStatus));
+        OnPropertyChanged(nameof(IsVerticalRecommendationProgressIndeterminate));
+        OnPropertyChanged(nameof(VerticalRecommendationProgressValue));
+        OnPropertyChanged(nameof(VerticalRecommendationTitle));
+        OnPropertyChanged(nameof(VerticalRecommendationMessage));
+        OnPropertyChanged(nameof(VerticalRecommendationStatusText));
+        OnPropertyChanged(nameof(VerticalRecommendationDownloadLabel));
+        OnPropertyChanged(nameof(VerticalRecommendationOpenSettingsLabel));
+        OnPropertyChanged(nameof(VerticalRecommendationOptOutLabel));
+        OnPropertyChanged(nameof(VerticalRecommendationDismissLabel));
+        OnPropertyChanged(nameof(VerticalRecommendationCancelLabel));
+    }
+
     private void OnCultureChanged(object? sender, EventArgs e)
     {
         Status = _renderStatus();
         OnPropertyChanged(nameof(VisibilityButtonText));
         OnPropertyChanged(nameof(RunState));
+        NotifyVerticalRecommendationChanged();
         NotifyCommands();
     }
 
@@ -220,6 +275,7 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         _session.Completed -= OnCompleted;
         Actions.Notice -= OnNotice;
         Actions.Failed -= OnActionFailed;
+        VerticalRecommendation.StateChanged -= OnVerticalRecommendationChanged;
         Selection.SelectionCommitted -= OnSelectionCommitted;
         Selection.PropertyChanged -= OnSelectionPropertyChanged;
         _region.SelectionStateChanged -= OnRegionChanged;

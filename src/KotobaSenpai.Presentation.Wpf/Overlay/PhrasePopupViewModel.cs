@@ -16,11 +16,14 @@ internal sealed class PhrasePopupViewModel
     public SpeechUtterance? SentenceUtterance { get; private init; }
     public SpeechUtterance? HeadingUtterance { get; private init; }
     public bool IsSpeechAvailable { get; private init; }
+    public bool CanNavigateToSpeechSettings => !IsSpeechAvailable;
     public string SpeakTooltip => IsSpeechAvailable
         ? Localizer?.Get("Speech_SpeakTooltip") ?? "Play pronunciation"
-        : Localizer?.Get("Speech_UnavailableTooltip") ?? "Download and install the voice pack in Settings → Speech to enable pronunciation.";
+        : Localizer?.Get("Speech_UnavailableTooltip") ?? "Voice pack not installed. Download it in Settings → Models & Resources. Click to open Settings.";
     public bool CanSpeakSentence => IsSpeechAvailable && SentenceUtterance is { HasContent: true };
     public bool CanSpeakHeading => IsSpeechAvailable && HeadingUtterance is { HasContent: true };
+    public bool IsSentenceSpeakerInteractive => CanSpeakSentence || CanNavigateToSpeechSettings;
+    public bool IsHeadingSpeakerInteractive => CanSpeakHeading || CanNavigateToSpeechSettings;
     public bool IsAnkiEnabled { get; private init; }
     public bool CanAddToAnki => IsAnkiEnabled && !string.IsNullOrWhiteSpace(Heading);
     public string AddToAnkiLabel => Localizer?.Get("Anki_AddButton") ?? "Add to Anki";
@@ -170,6 +173,7 @@ internal sealed class PhrasePopupViewModel
                 .Select(word => word with
                 {
                     CanSpeak = isAvailable && word.Utterance is { HasContent: true },
+                    CanNavigateToSpeechSettings = !isAvailable,
                     SpeakTooltip = speakTooltip,
                 })
                 .ToArray()),
@@ -232,7 +236,7 @@ internal sealed class PhrasePopupViewModel
     private static string BuildSpeakTooltip(IStringLocalizer? localizer, bool isSpeechAvailable)
         => isSpeechAvailable
             ? localizer?.Get("Speech_SpeakTooltip") ?? "Play pronunciation"
-            : localizer?.Get("Speech_UnavailableTooltip") ?? "Download and install the voice pack in Settings → Speech to enable pronunciation.";
+            : localizer?.Get("Speech_UnavailableTooltip") ?? "Voice pack not installed. Download it in Settings → Models & Resources. Click to open Settings.";
 
     private static PhrasePopupWordViewModel CreateWord(
         WordMeaningView word,
@@ -258,7 +262,8 @@ internal sealed class PhrasePopupViewModel
                 utterance,
                 canSpeak,
                 speakTooltip,
-                HasKnownPitch: false);
+                HasKnownPitch: false,
+                CanNavigateToSpeechSettings: !isSpeechAvailable);
         }
 
         var markers = new List<string>(lexicalPitch.Entries.Count);
@@ -287,7 +292,8 @@ internal sealed class PhrasePopupViewModel
             utterance,
             canSpeak,
             speakTooltip,
-            hasKnownPitch);
+            hasKnownPitch,
+            CanNavigateToSpeechSettings: !isSpeechAvailable);
     }
 
     private static PhrasePopupWordViewModel[] BuildCorrectedMemberWords(
@@ -324,7 +330,8 @@ internal sealed class PhrasePopupViewModel
                 memberUtterance,
                 isSpeechAvailable && memberUtterance.HasContent,
                 speakTooltip,
-                HasKnownPitch: true));
+                HasKnownPitch: true,
+                CanNavigateToSpeechSettings: !isSpeechAvailable));
         }
         return members.ToArray();
     }
@@ -353,7 +360,9 @@ internal sealed record PhrasePopupWordViewModel(
     SpeechUtterance? Utterance = null,
     bool CanSpeak = false,
     string SpeakTooltip = "",
-    bool HasKnownPitch = false)
+    bool HasKnownPitch = false,
+    bool CanNavigateToSpeechSettings = false)
 {
+    public bool IsSpeakerInteractive => CanSpeak || CanNavigateToSpeechSettings;
     public string Pronunciation => PhrasePopupViewModel.PronunciationText(Reading, Romanization);
 }

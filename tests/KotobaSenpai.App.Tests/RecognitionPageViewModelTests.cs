@@ -880,7 +880,7 @@ public sealed class RecognitionPageViewModelTests
         var preferences = settings ?? new FakeSettings();
         var session = new RecognitionSessionController(workflow, preferences, controller, logger);
         var actions = new KotobaSenpai.App.Reading.ReadingActions(selection, session, region, preferences, tracker, support);
-        return (new RecognitionPageViewModel(selection, session, actions, region, preferences, localizer, resolver, logger, capture, support, ViewModelDependencies.Shortcuts()), overlay, localizer, logger);
+        return (new RecognitionPageViewModel(selection, session, actions, region, preferences, localizer, resolver, logger, capture, support, ViewModelDependencies.Shortcuts(), ViewModelDependencies.VerticalRecommendation(preferences, overlay, localizer)), overlay, localizer, logger);
     }
 
     private sealed class FakeWindowPicker : IWindowPicker

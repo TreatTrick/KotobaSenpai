@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
@@ -18,12 +19,17 @@ namespace KotobaSenpai.Presentation.Wpf.Tests;
 public sealed class PhrasePopupSpeechTests
 {
     [Fact]
-    public Task Unavailable_speech_disables_all_speaker_buttons_with_guidance_tooltip() => RunSta(() =>
+    public Task Unavailable_speech_keeps_muted_speaker_buttons_clickable_to_open_settings() => RunSta(() =>
     {
         var synth = new StubSynthesizer { IsAvailable = false };
         var player = new StubPlayer();
+        var navigator = new RecordingNavigator();
         using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
-        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, speech: coordinator);
+        var popup = new PhrasePopup(
+            windowRegistry: new OverlayWindowRegistry(),
+            nativeHost: Win32OverlayNativeHost.Instance,
+            speech: coordinator,
+            settingsNavigator: navigator);
         try
         {
             var members = new[]
@@ -37,8 +43,10 @@ public sealed class PhrasePopupSpeechTests
             var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
             var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
             var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
-            Assert.False(headingButton.IsEnabled);
-            Assert.False(sentenceButton.IsEnabled);
+            Assert.True(headingButton.IsEnabled);
+            Assert.True(sentenceButton.IsEnabled);
+            Assert.InRange(headingButton.Opacity, 0.4, 0.6);
+            Assert.InRange(sentenceButton.Opacity, 0.4, 0.6);
             Assert.True(ToolTipService.GetShowOnDisabled(headingButton));
             Assert.True(ToolTipService.GetShowOnDisabled(sentenceButton));
             Assert.Contains("Settings", Assert.IsType<string>(headingButton.ToolTip));
@@ -48,13 +56,40 @@ public sealed class PhrasePopupSpeechTests
             Assert.Equal(2, memberButtons.Length);
             Assert.All(memberButtons, button =>
             {
-                Assert.False(button.IsEnabled);
+                Assert.True(button.IsEnabled);
+                Assert.InRange(button.Opacity, 0.4, 0.6);
                 Assert.True(ToolTipService.GetShowOnDisabled(button));
                 Assert.Contains("Settings", Assert.IsType<string>(button.ToolTip));
             });
 
-            Assert.False(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonDown, true, headingButton));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonDown, true, headingButton));
+            Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonUp, true, headingButton));
+            Pump();
+            Assert.Equal([SettingsSection.SpeechVoicePack], navigator.Navigated);
+            Assert.False(popup.IsVisible);
             Assert.Empty(synth.SynthesizedKana);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Available_speech_with_empty_utterance_keeps_button_disabled() => RunSta(() =>
+    {
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        var navigator = new RecordingNavigator();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
+        var popup = new PhrasePopup(
+            windowRegistry: new OverlayWindowRegistry(),
+            nativeHost: Win32OverlayNativeHost.Instance,
+            speech: coordinator,
+            settingsNavigator: navigator);
+        try
+        {
+            popup.ShowWordMeaning(new WordMeaningView("", "", "", "empty", ""), new ScreenRect(100, 100, 80, 30));
+            var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
+            Assert.False(headingButton.IsEnabled);
+            Assert.Empty(navigator.Navigated);
         }
         finally { popup.Close(); }
     });
@@ -120,11 +155,13 @@ public sealed class PhrasePopupSpeechTests
         {
             popup.ShowWordMeaning(new WordMeaningView("橋", "はし", "名詞", "bridge", ""), new ScreenRect(100, 100, 60, 25));
             var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
-            Assert.False(headingButton.IsEnabled);
+            Assert.True(headingButton.IsEnabled);
+            Assert.InRange(headingButton.Opacity, 0.4, 0.6);
 
             synth.SetAvailable(true);
             Pump();
             Assert.True(headingButton.IsEnabled);
+            Assert.Equal(1.0, headingButton.Opacity);
         }
         finally { popup.Close(); }
     });
@@ -201,5 +238,11 @@ public sealed class PhrasePopupSpeechTests
     private sealed class SilentLogger : ILogger
     {
         public void Log(LogLevel level, Exception? exception, string message, params object[] args) { }
+    }
+
+    private sealed class RecordingNavigator : IAssetSettingsNavigator
+    {
+        public List<SettingsSection> Navigated { get; } = [];
+        public void NavigateTo(SettingsSection section) => Navigated.Add(section);
     }
 }

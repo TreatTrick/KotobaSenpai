@@ -60,7 +60,7 @@ public sealed partial class PhrasePopup
         if (kind == PopupMouseEventKind.LeftButtonUp && _pressedButton is { } pressed)
         {
             _pressedButton = null;
-            pressed.Opacity = 1;
+            pressed.ClearValue(UIElement.OpacityProperty);
             var version = _pressedTranslationVersion;
             if (IsVisible && isOverPopup && ReferenceEquals(hitButton, pressed) && version == _translationVersion)
             {

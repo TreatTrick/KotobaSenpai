@@ -15,6 +15,7 @@ namespace KotobaSenpai.Platform.Windows.Ocr;
 public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDisposable
 {
     public const string AutoEngineId = "auto";
+    public const string AutoHorizontalOnlyEngineId = "auto-horizontal";
 
     private readonly IWindowWordRecognizer _horizontal;
     private readonly IWindowWordRecognizer? _vertical;
@@ -24,6 +25,7 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
     private readonly IWindowFrameCapture? _capture;
     private readonly LatestRecognizedFrame? _latestRecognizedFrame;
     private readonly IOcrOrientationDetector? _orientationDetector;
+    private readonly IOcrOrientationObserver? _orientationObserver;
     private readonly OcrFrameCache<OcrLine> _autoFrameCache = new();
     private int _disposed;
 
@@ -35,7 +37,8 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
         Func<bool>? isVerticalAvailable = null,
         IWindowFrameCapture? capture = null,
         LatestRecognizedFrame? latestRecognizedFrame = null,
-        IOcrOrientationDetector? orientationDetector = null)
+        IOcrOrientationDetector? orientationDetector = null,
+        IOcrOrientationObserver? orientationObserver = null)
     {
         _horizontal = horizontal ?? throw new ArgumentNullException(nameof(horizontal));
         _vertical = vertical;
@@ -45,6 +48,7 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
         _capture = capture;
         _latestRecognizedFrame = latestRecognizedFrame;
         _orientationDetector = orientationDetector;
+        _orientationObserver = orientationObserver;
     }
 
     public Task<WordRecognitionResult> RecognizeAsync(
@@ -74,7 +78,25 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
     {
         var verticalAvailable = IsVerticalAvailable();
         if (!verticalAvailable)
+        {
+            if (_orientationObserver is not null
+                && _orientationDetector is not null
+                && _capture is not null
+                && _horizontal is ICapturedFrameWordRecognizer horizontalProbe)
+            {
+                return await RecognizeAutoSingleCaptureAsync(
+                    horizontalProbe,
+                    vertical: null,
+                    _orientationDetector,
+                    _capture,
+                    recognitionId,
+                    target,
+                    region,
+                    cancellationToken).ConfigureAwait(false);
+            }
+
             return await _horizontal.RecognizeAsync(recognitionId, target, cancellationToken, region).ConfigureAwait(false);
+        }
 
         if (_orientationDetector is not null
             && _capture is not null
@@ -112,7 +134,7 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
 
     private async Task<WordRecognitionResult> RecognizeAutoSingleCaptureAsync(
         ICapturedFrameWordRecognizer horizontal,
-        ICapturedFrameWordRecognizer vertical,
+        ICapturedFrameWordRecognizer? vertical,
         IOcrOrientationDetector orientationDetector,
         IWindowFrameCapture capture,
         Guid recognitionId,
@@ -128,18 +150,20 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
             var frame = await capture.CaptureAsync(target, cancellationToken, crop).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (_autoFrameCache.TryGet(target.Handle.Value, crop, frame, out var cachedLines, engineId: AutoEngineId))
+            var cacheEngineId = vertical is null ? AutoHorizontalOnlyEngineId : AutoEngineId;
+            if (_autoFrameCache.TryGet(target.Handle.Value, crop, frame, out var cachedLines, engineId: cacheEngineId))
             {
                 _latestRecognizedFrame?.Record(target.Handle.Value, crop, frameWidth, frameHeight, frame);
                 return new WordRecognitionResult(frameWidth, frameHeight, cachedLines);
             }
 
             var probe = orientationDetector.DetectOrientation(frame, cancellationToken);
+            NotifyOrientationObserver(recognitionId, target, probe.Decision);
             var context = new OcrFrameContext(recognitionId, target, frame, crop, frameWidth, frameHeight);
 
             WordRecognitionResult result;
             var shouldCache = true;
-            if (probe.Orientation == TextOrientation.Horizontal)
+            if (vertical is null || probe.Orientation == TextOrientation.Horizontal)
             {
                 result = horizontal.RecognizeCapturedFrame(
                     context, probe.PreDetectedTextBoxes, updateFrameCache: false, cancellationToken);
@@ -161,13 +185,28 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
             }
 
             if (shouldCache)
-                _autoFrameCache.Remember(target.Handle.Value, crop, frame, result.Lines, engineId: AutoEngineId);
+                _autoFrameCache.Remember(target.Handle.Value, crop, frame, result.Lines, engineId: cacheEngineId);
             return result;
         }
         catch
         {
             _latestRecognizedFrame?.Clear();
             throw;
+        }
+    }
+
+    private void NotifyOrientationObserver(Guid recognitionId, WindowTarget target, OcrOrientationDecision? decision)
+    {
+        if (_orientationObserver is null || decision is not { } evaluated)
+            return;
+
+        try
+        {
+            _orientationObserver.OnOrientationEvaluated(recognitionId, target, evaluated);
+        }
+        catch (Exception)
+        {
+            // Observer failures must never disrupt OCR recognition results.
         }
     }
 

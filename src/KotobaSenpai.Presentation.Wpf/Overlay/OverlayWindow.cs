@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
@@ -22,6 +23,7 @@ internal sealed class OverlayWindow : Window
     private readonly OverlayDiagnostics _diagnostics;
     private readonly OverlayHoverController _hover;
     private readonly PhrasePopup _phrasePopup;
+    private OverlayRecommendationBanner? _recommendationBanner;
     private readonly ITargetWindowTracker? _tracker;
     private readonly ILogger? _logger;
     private readonly IRegionSelector? _regionSelector;
@@ -49,10 +51,11 @@ internal sealed class OverlayWindow : Window
         IPopupMouseHook? mouseHook = null,
         IOverlayNativeHost? nativeHost = null,
         SpeechPlaybackCoordinator? speech = null,
-        AnkiExportCoordinator? anki = null)
+        AnkiExportCoordinator? anki = null,
+        IAssetSettingsNavigator? settingsNavigator = null)
     {
         _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
-        _phrasePopup = new PhrasePopup(localizer, logger, windowRegistry, mouseHook, _nativeHost, speech, anki);
+        _phrasePopup = new PhrasePopup(localizer, logger, windowRegistry, mouseHook, _nativeHost, speech, anki, settingsNavigator);
         _hover = new OverlayHoverController(_annotations, _phrasePopup, _nativeHost);
         _diagnostics = new OverlayDiagnostics(logger, _nativeHost);
         _tracker = tracker;
@@ -67,6 +70,8 @@ internal sealed class OverlayWindow : Window
         Closed += (_, _) =>
         {
             StopHover();
+            _recommendationBanner?.Close();
+            _recommendationBanner = null;
             if (_tracker is not null)
                 _tracker.Changed -= OnTargetChanged;
             if (_regionSelector is not null)
@@ -112,6 +117,40 @@ internal sealed class OverlayWindow : Window
     }
 
     internal void SetSentenceTranslationEnabled(bool enabled) => _phrasePopup.SetSentenceTranslationEnabled(enabled);
+
+    internal void ShowRecommendation(OverlayRecommendation recommendation)
+    {
+        ArgumentNullException.ThrowIfNull(recommendation);
+        if (IsPresentationSuppressed)
+            return;
+
+        if (_tracker?.Current is { } snapshot
+            && snapshot.Handle == recommendation.Target.Handle
+            && (!snapshot.IsValid || !snapshot.IsRenderable))
+        {
+            HideRecommendation();
+            return;
+        }
+
+        _recommendationBanner ??= new OverlayRecommendationBanner(_nativeHost, _windowRegistry, _logger);
+        var overlayHandle = new WindowInteropHelper(this).Handle;
+        var ownerHandle = (overlayHandle != nint.Zero && IsVisible)
+            ? overlayHandle
+            : (recommendation.Target.Handle.IsValid ? recommendation.Target.Handle.Value : nint.Zero);
+        _recommendationBanner.AttachOwner(ownerHandle);
+        _recommendationBanner.ShowRecommendation(recommendation);
+    }
+
+    internal void UpdateRecommendationIfVisible(OverlayRecommendation recommendation)
+    {
+        ArgumentNullException.ThrowIfNull(recommendation);
+        if (IsPresentationSuppressed || _recommendationBanner is not { IsVisible: true } banner)
+            return;
+
+        banner.UpdateContentIfVisible(recommendation);
+    }
+
+    internal void HideRecommendation() => _recommendationBanner?.HideBanner();
 
     public void Render(WordOverlaySession session, double fontScale)
     {
@@ -176,6 +215,7 @@ internal sealed class OverlayWindow : Window
                     snapshot.Bounds,
                     snapshot.DpiScale);
                 StopHover();
+                HideRecommendation();
                 Hide();
                 return;
             }
@@ -185,6 +225,7 @@ internal sealed class OverlayWindow : Window
         if (IsPresentationSuppressed)
         {
             StopHover();
+            HideRecommendation();
             Hide();
             return;
         }
@@ -196,6 +237,7 @@ internal sealed class OverlayWindow : Window
         if (IsPresentationSuppressed)
         {
             StopHover();
+            HideRecommendation();
             Hide();
         }
         else if (_session is not null)
@@ -214,6 +256,13 @@ internal sealed class OverlayWindow : Window
     {
         if (_session is null)
         {
+            if (_recommendationBanner is { IsVisible: true } banner && banner.TargetHandle == snapshot.Handle)
+            {
+                if (!snapshot.IsValid || !snapshot.IsRenderable || IsPresentationSuppressed)
+                    HideRecommendation();
+                else
+                    banner.Reposition(snapshot.Target);
+            }
             _logger?.Log(
                 LogLevel.Trace,
                 null,
@@ -274,6 +323,7 @@ internal sealed class OverlayWindow : Window
                 snapshot.IsForeground,
                 snapshot.IsOccluded);
             StopHover();
+            HideRecommendation();
             Hide();
             return;
         }
@@ -284,6 +334,8 @@ internal sealed class OverlayWindow : Window
             RenderCurrent(_session.Reproject(snapshot.Target), _fontScale);
         else
             PositionAboveTarget(snapshot.Target);
+        if (_recommendationBanner is { IsVisible: true } activeBanner && activeBanner.TargetHandle == snapshot.Handle)
+            activeBanner.Reposition(snapshot.Target);
     }
 
     private void RenderCurrent(WordOverlaySession session, double fontScale)
@@ -324,6 +376,12 @@ internal sealed class OverlayWindow : Window
             _hover.UpdateSession(session);
         else
             _hover.Start(session);
+
+        if (_recommendationBanner is { IsVisible: true } activeBanner && activeBanner.TargetHandle == session.Target.Handle)
+        {
+            activeBanner.AttachOwner(handle.Value);
+            activeBanner.Reposition(session.Target);
+        }
 
         _logger?.Log(
             LogLevel.Trace,
@@ -393,6 +451,7 @@ internal sealed class OverlayWindow : Window
                 if (!snapshot.IsRenderable)
                 {
                     StopHover();
+                    HideRecommendation();
                     Hide();
                     return;
                 }
@@ -454,12 +513,14 @@ internal sealed class OverlayWindow : Window
         _renderedSnapshot = null;
         _hover.ClearSession();
         _annotations.Clear();
+        HideRecommendation();
     }
 
     internal void SuspendPresentation()
     {
         _presentationSuspended = true;
         StopHover();
+        HideRecommendation();
         Hide();
     }
 

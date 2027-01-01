@@ -802,7 +802,7 @@ Meet your next word.</value>
   <data name="Speech_VoiceDescription" xml:space="preserve"><value>Offline Japanese voice powered by VOICEVOX Nemo using KotobaSenpai's pitch accents.</value></data>
   <data name="Speech_Preview" xml:space="preserve"><value>Preview</value></data>
   <data name="Speech_SpeakTooltip" xml:space="preserve"><value>Play pronunciation</value></data>
-  <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>Download and install the voice pack in Settings → Speech (TTS) to enable pronunciation.</value></data>
+  <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>Voice pack not installed. Download it in Settings → Models &amp; Resources. Click to open Settings.</value></data>
   <data name="Speech_VoicePackTitle" xml:space="preserve"><value>Voice pack</value></data>
   <data name="Speech_VoicePackDescription" xml:space="preserve"><value>Includes all 9 VOICEVOX Nemo voices and the offline runtime. Bundled with the installer.</value></data>
   <data name="Speech_VoicePackReady" xml:space="preserve"><value>Ready (offline)</value></data>
@@ -943,4 +943,13 @@ Meet your next word.</value>
   <data name="Assets_StageInstalling" xml:space="preserve"><value>Installing…</value></data>
   <data name="Assets_InstallCancelled" xml:space="preserve"><value>Download cancelled.</value></data>
   <data name="Assets_UpdateAvailableBadge" xml:space="preserve"><value>Resource updates available</value></data>
+  <data name="Recommendation_Vertical_Title" xml:space="preserve"><value>Vertical text detected</value></data>
+  <data name="Recommendation_Vertical_Message" xml:space="preserve"><value>Install the optional NDLOCR-Lite vertical OCR pack for better manga and vertical novel recognition.</value></data>
+  <data name="Recommendation_Vertical_DownloadNow" xml:space="preserve"><value>Download Now</value></data>
+  <data name="Recommendation_Vertical_OpenSettings" xml:space="preserve"><value>Open Settings</value></data>
+  <data name="Recommendation_Vertical_OptOut" xml:space="preserve"><value>Don't Remind Again</value></data>
+  <data name="Recommendation_Vertical_Dismiss" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="Recommendation_Vertical_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Recommendation_Vertical_Downloading" xml:space="preserve"><value>Downloading vertical OCR pack ({0:0}%)…</value></data>
+  <data name="Recommendation_Vertical_InstallFailed" xml:space="preserve"><value>Download failed. Try again or open Settings.</value></data>
 </root>

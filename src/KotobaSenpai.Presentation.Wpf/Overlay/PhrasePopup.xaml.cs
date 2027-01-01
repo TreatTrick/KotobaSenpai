@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using KotobaSenpai.Core.Anki;
+using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
@@ -37,6 +38,7 @@ public sealed partial class PhrasePopup : Window
     private readonly IOverlayNativeHost _nativeHost;
     private readonly SpeechPlaybackCoordinator? _speech;
     private readonly AnkiExportCoordinator? _anki;
+    private readonly IAssetSettingsNavigator? _settingsNavigator;
     private CancellationTokenSource? _ankiCts;
     private bool _isAddingToAnki;
     private bool _isClosed;
@@ -53,7 +55,8 @@ public sealed partial class PhrasePopup : Window
         IPopupMouseHook? mouseHook = null,
         IOverlayNativeHost? nativeHost = null,
         SpeechPlaybackCoordinator? speech = null,
-        AnkiExportCoordinator? anki = null)
+        AnkiExportCoordinator? anki = null,
+        IAssetSettingsNavigator? settingsNavigator = null)
     {
         InitializeComponent();
         ApplyAppearance(OverlayAppearanceSettings.Default);
@@ -72,6 +75,7 @@ public sealed partial class PhrasePopup : Window
         _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
         _speech = speech;
         _anki = anki;
+        _settingsNavigator = settingsNavigator;
         if (_speech is not null)
             _speech.AvailabilityChanged += OnSpeechAvailabilityChanged;
         if (_anki is not null)
@@ -208,7 +212,11 @@ public sealed partial class PhrasePopup : Window
     private void OnSpeakButtonClick(object sender, RoutedEventArgs e)
     {
         if (_speech is null || !_speech.IsAvailable)
+        {
+            _settingsNavigator?.NavigateTo(SettingsSection.SpeechVoicePack);
+            HidePopup();
             return;
+        }
         if (sender is not ButtonBase { Tag: SpeechUtterance { HasContent: true } utterance })
             return;
 
