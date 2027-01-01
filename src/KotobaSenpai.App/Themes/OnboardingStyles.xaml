@@ -25,9 +25,13 @@
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="ui:Button">
         <Border x:Name="Chrome" CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ContentPresenter x:Name="ButtonIcon" Content="{TemplateBinding Icon}" Margin="0,0,8,0" VerticalAlignment="Center" />
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+          </StackPanel>
         </Border>
         <ControlTemplate.Triggers>
+          <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="ButtonIcon" Property="Visibility" Value="Collapsed" /></Trigger>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value="0.8" /></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value="0.65" /></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>

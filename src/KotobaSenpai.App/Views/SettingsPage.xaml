@@ -9,6 +9,8 @@
              xmlns:controls="clr-namespace:KotobaSenpai.App.Controls">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <controls:ShortcutActionColorIconConverter x:Key="ShortcutActionColorIcon" />
+    <controls:OverlayColorKeyIconConverter x:Key="OverlayColorKeyIcon" />
     <Style x:Key="SettingsNavGroupHeader" TargetType="TextBlock">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="LineHeight" Value="16" />
@@ -24,17 +26,18 @@
       <Setter Property="Opacity" Value="0.7" />
       <Setter Property="Margin" Value="6,10,6,10" />
     </Style>
-    <Style x:Key="SettingsNavItemIcon" TargetType="ui:SymbolIcon">
-      <Setter Property="FontSize" Value="16" />
-      <Setter Property="Margin" Value="0,0,9,0" />
+    <Style x:Key="SettingsNavItemIcon" TargetType="Image">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Margin" Value="0,0,10,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+      <Setter Property="Opacity" Value="0.9" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=RadioButton}}" Value="True">
-          <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+          <Setter Property="Opacity" Value="1" />
         </DataTrigger>
         <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Value="True">
-          <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+          <Setter Property="Opacity" Value="1" />
         </DataTrigger>
       </Style.Triggers>
     </Style>
@@ -116,7 +119,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon Symbol="Database24" Style="{StaticResource SettingsNavItemIcon}" />
+              <Image Source="{StaticResource DatabaseColorIcon}" Style="{StaticResource SettingsNavItemIcon}" />
               <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Assets_SectionTitle}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </RadioButton>
@@ -131,7 +134,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon Symbol="Sparkle24" Style="{StaticResource SettingsNavItemIcon}" />
+              <Image Source="{StaticResource BotSparkleColorIcon}" Style="{StaticResource SettingsNavItemIcon}" />
               <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Label_LlmSettings}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </RadioButton>
@@ -146,7 +149,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon Symbol="TextAlignLeft24" Style="{StaticResource SettingsNavItemIcon}" />
+              <Image Source="{StaticResource DocumentTextColorIcon}" Style="{StaticResource SettingsNavItemIcon}" />
               <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Ocr_SectionTitle}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </RadioButton>
@@ -161,7 +164,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon Symbol="Speaker224" Style="{StaticResource SettingsNavItemIcon}" />
+              <Image Source="{StaticResource HeadphonesColorIcon}" Style="{StaticResource SettingsNavItemIcon}" />
               <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Speech_SectionTitle}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </RadioButton>
@@ -181,7 +184,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon Symbol="Keyboard24" Style="{StaticResource SettingsNavItemIcon}" />
+              <Image Source="{StaticResource OptionsColorIcon}" Style="{StaticResource SettingsNavItemIcon}" />
               <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Shortcut_Title}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </RadioButton>
@@ -196,7 +199,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon Symbol="PaintBrush24" Style="{StaticResource SettingsNavItemIcon}" />
+              <Image Source="{StaticResource PaintBrushColorIcon}" Style="{StaticResource SettingsNavItemIcon}" />
               <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Label_Appearance}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </RadioButton>
@@ -211,7 +214,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon Symbol="TextEffects24" Style="{StaticResource SettingsNavItemIcon}" />
+              <Image Source="{StaticResource DesignIdeasColorIcon}" Style="{StaticResource SettingsNavItemIcon}" />
               <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=OverlayAppearance_Title}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </RadioButton>
@@ -231,7 +234,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon Symbol="BookOpen24" Style="{StaticResource SettingsNavItemIcon}" />
+              <Image Source="{StaticResource BookOpenColorIcon}" Style="{StaticResource SettingsNavItemIcon}" />
               <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Anki_SectionTitle}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </RadioButton>
@@ -246,7 +249,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon Symbol="Settings24" Style="{StaticResource SettingsNavItemIcon}" />
+              <Image Source="{StaticResource WrenchScrewdriverColorIcon}" Style="{StaticResource SettingsNavItemIcon}" />
               <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{loc:Loc Key=Label_Logging}" TextTrimming="CharacterEllipsis" />
             </Grid>
           </RadioButton>
@@ -282,7 +285,7 @@
       </Grid>
       <controls:SettingsCard x:Name="CoreAssetCard" Header="{Binding Assets.CoreTitle}"
                              Description="{Binding Assets.CoreDescription}"
-                             Icon="{ui:SymbolIcon Database24}">
+                             Icon="{controls:ColorIcon BookDatabaseColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <StackPanel>
             <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
@@ -318,6 +321,7 @@
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{Binding Assets.CoreActionText}" />
           <ui:Button x:Name="CoreAssetCancelButton" Content="{loc:Loc Key=Assets_ActionCancel}"
+                     Icon="{ui:SymbolIcon Dismiss24}"
                      Command="{Binding Assets.CancelCoreInstallCommand}"
                      Visibility="{Binding Assets.ShowCoreCancelButton, Converter={StaticResource BoolToVisibility}}"
                      Style="{StaticResource SettingsButton}"
@@ -329,7 +333,7 @@
       <TextBlock x:Name="OcrSectionHeading" Text="{loc:Loc Key=Ocr_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="OcrOrientationCard" Header="{loc:Loc Key=Ocr_OrientationLabel}"
                              Description="{loc:Loc Key=Ocr_OrientationDescription}"
-                             Icon="{ui:SymbolIcon TextAlignLeft24}">
+                             Icon="{controls:ColorIcon DocumentTextColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock x:Name="OcrSaveErrorText" Text="{Binding Ocr.SaveError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -341,7 +345,7 @@
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="OcrVerticalModelCard" Header="{loc:Loc Key=Ocr_VerticalModelTitle}"
                              Description="{loc:Loc Key=Ocr_VerticalModelDescription}"
-                             Icon="{ui:SymbolIcon ArrowDownload24}">
+                             Icon="{controls:ColorIcon ArrowSquareDownColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <StackPanel>
             <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
@@ -390,11 +394,13 @@
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionUpdate}" />
           <ui:Button x:Name="OcrCancelVerticalModelButton" Content="{loc:Loc Key=Assets_ActionCancel}"
+                     Icon="{ui:SymbolIcon Dismiss24}"
                      Command="{Binding Ocr.CancelVerticalModelInstallCommand}"
                      Visibility="{Binding Ocr.ShowCancelButton, Converter={StaticResource BoolToVisibility}}"
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
           <ui:Button x:Name="OcrUninstallVerticalModelButton" Content="{loc:Loc Key=Assets_ActionUninstall}"
+                     Icon="{ui:SymbolIcon Delete24}"
                      Command="{Binding Ocr.UninstallVerticalModelCommand}"
                      Visibility="{Binding Ocr.ShowUninstallButton, Converter={StaticResource BoolToVisibility}}"
                      Margin="0"
@@ -405,7 +411,7 @@
       <TextBlock x:Name="SpeechSectionHeading" Text="{loc:Loc Key=Speech_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="SpeechVoiceCard" Header="{loc:Loc Key=Speech_VoiceLabel}"
                              Description="{loc:Loc Key=Speech_VoiceDescription}"
-                             Icon="{ui:SymbolIcon Speaker224}">
+                             Icon="{controls:ColorIcon HeadphonesColorIcon}">
         <StackPanel Width="{StaticResource SettingsInputWidth}" VerticalAlignment="Center">
           <ComboBox x:Name="SpeechVoiceComboBox" Style="{StaticResource SettingInput}"
                     ItemsSource="{Binding Speech.Voices}" DisplayMemberPath="DisplayLabel"
@@ -423,7 +429,7 @@
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="SpeechVoicePackCard" Header="{loc:Loc Key=Speech_VoicePackTitle}"
                              Description="{loc:Loc Key=Speech_VoicePackDescription}"
-                             Icon="{ui:SymbolIcon ArrowDownload24}">
+                             Icon="{controls:ColorIcon MegaphoneLoudColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <StackPanel>
             <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
@@ -470,11 +476,13 @@
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionUpdate}" />
           <ui:Button x:Name="SpeechCancelButton" Content="{loc:Loc Key=Assets_ActionCancel}"
+                     Icon="{ui:SymbolIcon Dismiss24}"
                      Command="{Binding Speech.CancelVoicePackInstallCommand}"
                      Visibility="{Binding Speech.ShowCancelButton, Converter={StaticResource BoolToVisibility}}"
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
           <ui:Button x:Name="SpeechUninstallButton" Content="{loc:Loc Key=Assets_ActionUninstall}"
+                     Icon="{ui:SymbolIcon Delete24}"
                      Command="{Binding Speech.UninstallVoicePackCommand}"
                      Visibility="{Binding Speech.ShowUninstallButton, Converter={StaticResource BoolToVisibility}}"
                      Margin="0"
@@ -487,7 +495,7 @@
       <ItemsControl x:Name="KeyboardShortcutsList" ItemsSource="{Binding Shortcuts.Items}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <controls:SettingsCard Header="{Binding Name}" Description="{Binding Status}" Icon="{ui:SymbolIcon Keyboard24}">
+            <controls:SettingsCard Header="{Binding Name}" Description="{Binding Status}" Icon="{Binding Action, Converter={StaticResource ShortcutActionColorIcon}}">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <controls:ShortcutCaptureButton Entry="{Binding}" Content="{Binding CaptureText}"
                     AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}" />
@@ -510,7 +518,7 @@
       <TextBlock x:Name="AppearanceSectionHeading" Text="{loc:Loc Key=Label_Appearance}" Style="{StaticResource SectionTitle}" />
 
       <controls:SettingsCard Header="{loc:Loc Key=Label_Theme}" Description="{loc:Loc Key=Description_Theme}"
-                             Icon="{ui:SymbolIcon PaintBrush24}">
+                             Icon="{controls:ColorIcon WeatherSunnyLowColorIcon}">
         <ComboBox x:Name="ThemeModeComboBox" Style="{StaticResource SettingInput}"
                   ItemsSource="{Binding ThemeModes}" DisplayMemberPath="Name" SelectedValuePath="Mode"
                   SelectedValue="{Binding SelectedTheme, Mode=TwoWay}"
@@ -518,7 +526,7 @@
       </controls:SettingsCard>
 
       <controls:SettingsCard Header="{loc:Loc Key=Label_Language}" Description="{loc:Loc Key=Description_Language}"
-                             Icon="{ui:SymbolIcon LocalLanguage24}">
+                             Icon="{controls:ColorIcon GlobeColorIcon}">
         <ComboBox x:Name="LanguageComboBox" Style="{StaticResource SettingInput}"
                   ItemsSource="{Binding Language.AvailableCultures}"
                   SelectedItem="{Binding Language.CurrentCulture, Mode=TwoWay}"
@@ -526,7 +534,7 @@
       </controls:SettingsCard>
 
       <controls:SettingsCard Header="{loc:Loc Key=Label_FuriganaSize}" Description="{loc:Loc Key=Description_FuriganaSize}"
-                             Icon="{ui:SymbolIcon TextFontSize24}">
+                             Icon="{controls:ColorIcon TextEditStyleColorIcon}">
         <Grid Width="{StaticResource SettingsInputWidth}">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -543,7 +551,7 @@
         </Grid>
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Label_CaptureBorder}" Description="{loc:Loc Key=Description_CaptureBorder}"
-                             Icon="{ui:SymbolIcon Window24}">
+                             Icon="{controls:ColorIcon LaptopColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding CaptureBorderError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -553,7 +561,7 @@
       </controls:SettingsCard>
       <TextBlock x:Name="OverlayAppearanceSectionHeading" Text="{loc:Loc Key=OverlayAppearance_Title}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="PopupTransparencyCard" Header="{loc:Loc Key=PhrasePopup_BackgroundTransparency}"
-                             Description="{loc:Loc Key=PhrasePopup_BackgroundTransparencyDescription}" Icon="{ui:SymbolIcon PaintBrush24}">
+                             Description="{loc:Loc Key=PhrasePopup_BackgroundTransparencyDescription}" Icon="{controls:ColorIcon PaintBrushColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding OverlayAppearance.PopupBackgroundTransparencyError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -572,7 +580,7 @@
       <ItemsControl x:Name="OverlayColorSettings" ItemsSource="{Binding OverlayAppearance.Colors}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <controls:SettingsCard Header="{Binding Label}" Description="{Binding Description}" Icon="{ui:SymbolIcon PaintBrush24}">
+            <controls:SettingsCard Header="{Binding Label}" Description="{Binding Description}" Icon="{Binding Key, Converter={StaticResource OverlayColorKeyIcon}}">
               <controls:SettingsCard.DescriptionContent>
                 <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ModelStatus}"
                            Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -583,7 +591,7 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
       <controls:SettingsCard x:Name="OverlayOutlineCard" Header="{loc:Loc Key=OverlayAppearance_Outline}"
-                             Description="{loc:Loc Key=OverlayAppearance_OutlineDescription}" Icon="{ui:SymbolIcon TextEffects24}">
+                             Description="{loc:Loc Key=OverlayAppearance_OutlineDescription}" Icon="{controls:ColorIcon TextEditStyleColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding OverlayAppearance.OutlineError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -592,7 +600,7 @@
                          Style="{StaticResource SettingsToggle}" AutomationProperties.Name="{loc:Loc Key=OverlayAppearance_Outline}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=OverlayAppearance_OutlineColorMode}"
-                             Description="{loc:Loc Key=OverlayAppearance_OutlineColorModeDescription}" Icon="{ui:SymbolIcon PaintBrush24}">
+                             Description="{loc:Loc Key=OverlayAppearance_OutlineColorModeDescription}" Icon="{controls:ColorIcon DesignIdeasColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding OverlayAppearance.OutlineColorModeError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -603,7 +611,7 @@
                   IsEnabled="{Binding OverlayAppearance.OutlineEnabled}" AutomationProperties.Name="{loc:Loc Key=OverlayAppearance_OutlineColorMode}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=OverlayAppearance_OutlineThickness}"
-                             Description="{loc:Loc Key=OverlayAppearance_OutlineThicknessDescription}" Icon="{ui:SymbolIcon TextEffects24}">
+                             Description="{loc:Loc Key=OverlayAppearance_OutlineThicknessDescription}" Icon="{controls:ColorIcon GaugeColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding OverlayAppearance.OutlineThicknessError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -644,7 +652,7 @@
       <TextBlock x:Name="AnkiSectionHeading" Text="{loc:Loc Key=Anki_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="AnkiEnabledCard" Header="{loc:Loc Key=Anki_EnabledTitle}"
                              Description="{loc:Loc Key=Anki_EnabledDescription}"
-                             Icon="{ui:SymbolIcon BookOpen24}">
+                             Icon="{controls:ColorIcon BookOpenColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock x:Name="AnkiSaveErrorText" Text="{Binding Anki.SaveError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -674,6 +682,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Text="{loc:Loc Key=Anki_SetupStep2}" Style="{StaticResource Description}" Margin="0,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap" />
             <ui:Button x:Name="AnkiCopyCodeButton" Grid.Column="1" Content="{loc:Loc Key=Anki_CopyCode}"
+                       Icon="{ui:SymbolIcon Copy24}"
                        Command="{Binding Anki.CopyAddOnCodeCommand}" Style="{StaticResource SettingsButton}"
                        AutomationProperties.Name="{loc:Loc Key=Anki_CopyCode}" />
           </Grid>
@@ -684,7 +693,7 @@
       </ui:Card>
       <controls:SettingsCard x:Name="AnkiEndpointCard" Header="{loc:Loc Key=Anki_EndpointTitle}"
                              Description="{loc:Loc Key=Anki_EndpointDescription}"
-                             Icon="{ui:SymbolIcon Globe24}">
+                             Icon="{controls:ColorIcon GlobeColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <StackPanel>
             <TextBlock x:Name="AnkiConnectionStatusText" Text="{Binding Anki.ConnectionStatus}" Style="{StaticResource ModelStatus}"
@@ -700,6 +709,7 @@
                       AutomationProperties.Name="{loc:Loc Key=Anki_EndpointTitle}" />
           <ui:Button x:Name="AnkiTestConnectionButton" HorizontalAlignment="Right" Margin="0,8,0,0"
                      Content="{loc:Loc Key=Anki_TestAndRefresh}"
+                     Icon="{ui:SymbolIcon PlugConnected24}"
                      Command="{Binding Anki.TestConnectionCommand}"
                      IsEnabled="{Binding Anki.CanTestConnection}"
                      Style="{StaticResource SettingsButton}"
@@ -708,14 +718,14 @@
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="AnkiApiKeyCard" Header="{loc:Loc Key=Anki_ApiKeyTitle}"
                              Description="{loc:Loc Key=Anki_ApiKeyDescription}"
-                             Icon="{ui:SymbolIcon Key24}">
+                             Icon="{controls:ColorIcon LockShieldColorIcon}">
         <ui:PasswordBox x:Name="AnkiApiKeyPasswordBox" Width="{StaticResource SettingsInputWidth}"
                         Password="{Binding Anki.ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         AutomationProperties.Name="{loc:Loc Key=Anki_ApiKeyTitle}" />
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="AnkiDeckCard" Header="{loc:Loc Key=Anki_DeckTitle}"
                              Description="{loc:Loc Key=Anki_DeckDescription}"
-                             Icon="{ui:SymbolIcon Folder24}">
+                             Icon="{controls:ColorIcon DocumentFolderColorIcon}">
         <ComboBox x:Name="AnkiDeckComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.Decks}"
                   Text="{Binding Anki.DeckName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -723,44 +733,44 @@
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="AnkiModelCard" Header="{loc:Loc Key=Anki_ModelTitle}"
                              Description="{loc:Loc Key=Anki_ModelDescription}"
-                             Icon="{ui:SymbolIcon Document24}">
+                             Icon="{controls:ColorIcon FormColorIcon}">
         <ComboBox x:Name="AnkiModelComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.Models}"
                   Text="{Binding Anki.ModelName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_ModelTitle}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_WordField}" Description="{loc:Loc Key=Anki_FieldMappingDescription}"
-                             Icon="{ui:SymbolIcon TextCaseTitle24}">
+                             Icon="{controls:ColorIcon BookStarColorIcon}">
         <ComboBox x:Name="AnkiWordFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.WordField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_WordField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_ReadingField}" Icon="{ui:SymbolIcon TextFont24}">
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_ReadingField}" Icon="{controls:ColorIcon TextEditStyleColorIcon}">
         <ComboBox x:Name="AnkiReadingFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.ReadingField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_ReadingField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_PitchField}" Icon="{ui:SymbolIcon Speaker224}">
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_PitchField}" Icon="{controls:ColorIcon MegaphoneLoudColorIcon}">
         <ComboBox x:Name="AnkiPitchFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.PitchField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_PitchField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_SentenceField}" Icon="{ui:SymbolIcon TextAlignLeft24}">
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_SentenceField}" Icon="{controls:ColorIcon TextBulletListSquareColorIcon}">
         <ComboBox x:Name="AnkiSentenceFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.SentenceField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_SentenceField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_MeaningField}" Icon="{ui:SymbolIcon Translate24}">
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_MeaningField}" Icon="{controls:ColorIcon ChatMultipleColorIcon}">
         <ComboBox x:Name="AnkiMeaningFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.MeaningField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_MeaningField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_ScreenshotField}" Icon="{ui:SymbolIcon Image24}">
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_ScreenshotField}" Icon="{controls:ColorIcon ImageColorIcon}">
         <ComboBox x:Name="AnkiScreenshotFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.ScreenshotField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -768,14 +778,14 @@
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_IncludeScreenshotTitle}"
                              Description="{loc:Loc Key=Anki_IncludeScreenshotDescription}"
-                             Icon="{ui:SymbolIcon Camera24}">
+                             Icon="{controls:ColorIcon CameraColorIcon}">
         <ui:ToggleSwitch x:Name="AnkiIncludeScreenshotSwitch" IsChecked="{Binding Anki.IncludeScreenshot, Mode=TwoWay}"
                          Style="{StaticResource SettingsToggle}"
                          AutomationProperties.Name="{loc:Loc Key=Anki_IncludeScreenshotTitle}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_TagsTitle}"
                              Description="{loc:Loc Key=Anki_TagsDescription}"
-                             Icon="{ui:SymbolIcon Tag24}">
+                             Icon="{controls:ColorIcon BookmarkColorIcon}">
         <ui:TextBox x:Name="AnkiTagsTextBox" Width="{StaticResource SettingsInputWidth}"
                     Text="{Binding Anki.Tags, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="KotobaSenpai"
@@ -784,7 +794,7 @@
 
       <TextBlock x:Name="LoggingSectionHeading" Text="{loc:Loc Key=Label_Logging}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard Header="{loc:Loc Key=Label_LogLevel}" Description="{loc:Loc Key=Description_LogLevel}"
-                             Icon="{ui:SymbolIcon Settings24}">
+                             Icon="{controls:ColorIcon GaugeColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding LogLevelError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -795,7 +805,7 @@
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=DiagnosticRecording_Title}"
                              Description="{loc:Loc Key=DiagnosticRecording_Description}"
-                             Icon="{ui:SymbolIcon Settings24}">
+                             Icon="{controls:ColorIcon VideoColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding DiagnosticRecordingError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -807,8 +817,9 @@
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=DiagnosticExport_Title}"
                              Description="{loc:Loc Key=DiagnosticExport_Description}"
-                             Icon="{ui:SymbolIcon Settings24}">
+                             Icon="{controls:ColorIcon DocumentFolderColorIcon}">
         <ui:Button x:Name="DiagnosticExportButton" Content="{loc:Loc Key=DiagnosticExport_Button}"
+                   Icon="{ui:SymbolIcon Archive24}"
                    Click="ExportDiagnosticBundle_OnClick" Style="{StaticResource SettingsButton}"
                    IsEnabled="{Binding CanExportDiagnosticBundle}"
                    CornerRadius="4" controls:FluentLight.CornerRadius="4"

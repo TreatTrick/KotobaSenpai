@@ -9,7 +9,7 @@
   <StackPanel>
       <controls:SettingsCard x:Name="ExplanationLanguageCard" Header="{loc:Loc Key=Label_ExplanationLanguage}"
                              Description="{loc:Loc Key=Description_ExplanationLanguage}"
-                             Icon="{ui:SymbolIcon LocalLanguage24}">
+                             Icon="{controls:ColorIcon ChatMultipleColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{loc:Loc Key=ExplanationLanguage_InputHint}" Style="{StaticResource Description}" />
         </controls:SettingsCard.DescriptionContent>
@@ -26,6 +26,7 @@
                      AutomationProperties.HelpText="{loc:Loc Key=ExplanationLanguage_Help}" />
             <ui:Button x:Name="SaveExplanationLanguageButton" Grid.Column="1"
                        Content="{loc:Loc Key=Button_SaveExplanationLanguage}"
+                       Icon="{ui:SymbolIcon Checkmark24}"
                        Command="{Binding SaveExplanationLanguageCommand}"
                        Style="{StaticResource SettingsButton}" Margin="8,0,0,0" />
           </Grid>
@@ -37,7 +38,7 @@
 
       <controls:SettingsCard x:Name="SentenceTranslationCard" Header="{loc:Loc Key=SentenceTranslation_Title}"
                              Description="{loc:Loc Key=SentenceTranslation_Description}"
-                             Icon="{ui:SymbolIcon LocalLanguage24}">
+                             Icon="{controls:ColorIcon ChatColorIcon}">
         <ui:ToggleSwitch x:Name="SentenceTranslationSwitch" IsChecked="{Binding SentenceTranslationEnabled, Mode=TwoWay}"
                          Style="{StaticResource SettingsToggle}" AutomationProperties.Name="{loc:Loc Key=SentenceTranslation_Title}" />
       </controls:SettingsCard>
@@ -46,7 +47,7 @@
         <controls:SettingsCard x:Name="LlmEnabledCard"
                                Header="{loc:Loc Key=Llm_EnabledTitle}"
                                Description="{loc:Loc Key=Llm_EnabledDescription}"
-                               Icon="{ui:SymbolIcon Sparkle24}">
+                               Icon="{controls:ColorIcon BotSparkleColorIcon}">
           <controls:SettingsCard.DescriptionContent>
             <TextBlock x:Name="LlmLocalModeNoticeText"
                        Text="{Binding LocalModeNotice}"
@@ -61,7 +62,7 @@
                            AutomationProperties.Name="{loc:Loc Key=Llm_EnabledTitle}" />
         </controls:SettingsCard>
         <controls:SettingsCard x:Name="AgentApiConfigurationCard" Header="{loc:Loc Key=Agent_Title}" Description="{loc:Loc Key=Agent_Description}"
-                               Icon="{ui:SymbolIcon Sparkle24}">
+                               Icon="{controls:ColorIcon AgentsColorIcon}">
           <controls:SettingsCard.DescriptionContent>
             <Grid Margin="0,8,0,0">
               <Grid.Style>
@@ -77,7 +78,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon x:Name="AgentPromptCopyStatusIcon" FontSize="18" VerticalAlignment="Top" Margin="0,1,8,0">
+              <ui:SymbolIcon x:Name="AgentPromptCopyStatusIcon" Filled="True" FontSize="18" VerticalAlignment="Top" Margin="0,1,8,0">
                 <ui:SymbolIcon.Style>
                   <Style TargetType="ui:SymbolIcon">
                     <Setter Property="Symbol" Value="Warning24" />
@@ -158,10 +159,10 @@
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <ui:SymbolIcon x:Name="ConfigurationSuccessIcon" Symbol="CheckmarkCircle24" FontSize="22"
+                <ui:SymbolIcon x:Name="ConfigurationSuccessIcon" Symbol="CheckmarkCircle24" Filled="True" FontSize="22"
                                Foreground="{DynamicResource SystemFillColorSuccessBrush}"
                                Visibility="{Binding IsConfigurationUsable, Converter={StaticResource BoolToVisibility}}" />
-                <ui:SymbolIcon x:Name="ConfigurationErrorIcon" Symbol="Warning24" FontSize="22"
+                <ui:SymbolIcon x:Name="ConfigurationErrorIcon" Symbol="Warning24" Filled="True" FontSize="22"
                                Foreground="{DynamicResource SystemFillColorCriticalBrush}"
                                Visibility="{Binding IsConfigurationUnavailable, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock x:Name="ConfigurationValidationText" Grid.Column="1" Margin="8,0,0,0"
@@ -199,7 +200,7 @@
             </Grid>
             </ui:Card>
         <controls:SettingsCard Header="{loc:Loc Key=Label_LlmProtocol}" Description="{loc:Loc Key=Description_LlmProtocol}"
-                               Icon="{ui:SymbolIcon PlugConnected24}">
+                               Icon="{controls:ColorIcon LinkMultipleColorIcon}">
           <ComboBox x:Name="LlmProtocolComboBox" Style="{StaticResource SettingInput}"
                     Width="Auto" MinWidth="{StaticResource SettingsInputWidth}" MaxWidth="380"
                     ItemsSource="{Binding Protocols}"
@@ -209,14 +210,14 @@
         </controls:SettingsCard>
 
         <controls:SettingsCard Header="{loc:Loc Key=Label_LlmEndpoint}" Description="{loc:Loc Key=Description_LlmEndpoint}"
-                               Icon="{ui:SymbolIcon Globe24}">
+                               Icon="{controls:ColorIcon GlobeColorIcon}">
           <TextBox Width="{StaticResource SettingsInputWidth}" Style="{StaticResource SettingTextInput}"
                    Text="{Binding Endpoint, UpdateSourceTrigger=PropertyChanged}"
                    AutomationProperties.Name="{loc:Loc Key=Label_LlmEndpoint}" />
         </controls:SettingsCard>
 
         <controls:SettingsCard Header="{loc:Loc Key=Label_LlmApiKey}" Description="{loc:Loc Key=Description_LlmApiKey}"
-                               Icon="{ui:SymbolIcon Key24}">
+                               Icon="{controls:ColorIcon LockShieldColorIcon}">
           <Grid Width="{StaticResource SettingsInputWidth}">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
@@ -229,14 +230,29 @@
                        Text="{Binding ApiKey, UpdateSourceTrigger=PropertyChanged}"
                        AutomationProperties.Name="{loc:Loc Key=Label_LlmApiKey}" />
             </Grid>
-            <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Eye24}" Style="{StaticResource SettingsIconButton}"
+            <ui:Button Grid.Column="1" Style="{StaticResource SettingsIconButton}"
                        Command="{Binding ToggleApiKeyVisibilityCommand}"
-                       ToolTip="{loc:Loc Key=Button_LlmToggleKey}" AutomationProperties.Name="{loc:Loc Key=Button_LlmToggleKey}" />
+                       ToolTip="{loc:Loc Key=Button_LlmToggleKey}" AutomationProperties.Name="{loc:Loc Key=Button_LlmToggleKey}">
+              <ui:Button.Icon>
+                <ui:SymbolIcon>
+                  <ui:SymbolIcon.Style>
+                    <Style TargetType="ui:SymbolIcon">
+                      <Setter Property="Symbol" Value="Eye24" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsApiKeyVisible}" Value="True">
+                          <Setter Property="Symbol" Value="EyeOff24" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </ui:SymbolIcon.Style>
+                </ui:SymbolIcon>
+              </ui:Button.Icon>
+            </ui:Button>
           </Grid>
         </controls:SettingsCard>
 
         <controls:SettingsCard Header="{loc:Loc Key=Label_LlmModel}" Description="{loc:Loc Key=Description_LlmModel}"
-                               Icon="{ui:SymbolIcon Cube24}">
+                               Icon="{controls:ColorIcon PuzzlePieceColorIcon}">
           <StackPanel Width="{StaticResource SettingsInputWidth}">
             <ComboBox IsEditable="True" IsTextSearchEnabled="True" Style="{StaticResource SettingInput}"
                       ItemsSource="{Binding Models}" DisplayMemberPath="Id"

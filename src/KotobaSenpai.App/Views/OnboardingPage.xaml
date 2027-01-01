@@ -35,9 +35,9 @@
     </Grid.RowDefinitions>
     <DockPanel Margin="3,0">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-        <ui:SymbolIcon Symbol="WeatherMoon24" FontSize="16" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,6,0" />
+        <Image Source="{StaticResource WeatherSunnyLowColorIcon}" Width="18" Height="18" Margin="0,0,6,0" />
         <ComboBox x:Name="OnboardingThemeSelector" Style="{StaticResource OnboardingComboInput}" Width="112" MinHeight="32" FontSize="12" ItemsSource="{Binding Settings.ThemeModes}" DisplayMemberPath="Name" SelectedValuePath="Mode" SelectedValue="{Binding Settings.SelectedTheme, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=Label_Theme}" Margin="0,0,15,0" />
-        <ui:SymbolIcon Symbol="LocalLanguage24" FontSize="16" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,6,0" />
+        <Image Source="{StaticResource GlobeColorIcon}" Width="18" Height="18" Margin="0,0,6,0" />
         <ComboBox x:Name="OnboardingLanguageSelector" Style="{StaticResource OnboardingComboInput}" Width="145" MinHeight="32" FontSize="12" ItemsSource="{Binding Settings.Language.AvailableCultures}" SelectedItem="{Binding Settings.Language.CurrentCulture, Mode=TwoWay}" DisplayMemberPath="NativeName" AutomationProperties.Name="{loc:Loc Key=Label_Language}" />
       </StackPanel>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

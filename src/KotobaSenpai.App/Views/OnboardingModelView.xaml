@@ -26,7 +26,22 @@
               <PasswordBox x:Name="LlmApiKeyPasswordBox" Style="{StaticResource MaskedApiKeyInput}" MinHeight="38" AutomationProperties.Name="{loc:Loc Key=Label_LlmApiKey}" />
               <TextBox Style="{StaticResource VisibleApiKeyInput}" MinHeight="38" Text="{Binding ApiKey, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{loc:Loc Key=Label_LlmApiKey}" />
             </Grid>
-            <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Eye24}" Style="{StaticResource SettingsIconButton}" Command="{Binding ToggleApiKeyVisibilityCommand}" AutomationProperties.Name="{loc:Loc Key=Button_LlmToggleKey}" ToolTip="{loc:Loc Key=Button_LlmToggleKey}" />
+            <ui:Button Grid.Column="1" Style="{StaticResource SettingsIconButton}" Command="{Binding ToggleApiKeyVisibilityCommand}" AutomationProperties.Name="{loc:Loc Key=Button_LlmToggleKey}" ToolTip="{loc:Loc Key=Button_LlmToggleKey}">
+              <ui:Button.Icon>
+                <ui:SymbolIcon>
+                  <ui:SymbolIcon.Style>
+                    <Style TargetType="ui:SymbolIcon">
+                      <Setter Property="Symbol" Value="Eye24" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsApiKeyVisible}" Value="True">
+                          <Setter Property="Symbol" Value="EyeOff24" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </ui:SymbolIcon.Style>
+                </ui:SymbolIcon>
+              </ui:Button.Icon>
+            </ui:Button>
           </Grid>
           <TextBlock Text="{loc:Loc Key=Label_LlmModel}" Style="{StaticResource OnboardingFieldLabel}" />
           <Grid>
@@ -43,7 +58,7 @@
       </TabItem>
       <TabItem Header="{loc:Loc Key=Onboarding_Assistant}">
         <StackPanel DataContext="{Binding Llm}">
-          <ui:SymbolIcon Symbol="Sparkle24" FontSize="32" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" HorizontalAlignment="Left" Margin="0,0,0,16" />
+          <Image Source="{StaticResource BotSparkleColorIcon}" Width="36" Height="36" HorizontalAlignment="Left" Margin="0,0,0,16" />
           <TextBlock Text="{loc:Loc Key=Agent_Title}" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,10" />
           <TextBlock Text="{loc:Loc Key=Agent_Description}" Style="{StaticResource Description}" Margin="0,0,0,16" />
           <TextBlock Text="{loc:Loc Key=Onboarding_AssistantSteps}" Style="{StaticResource Description}" LineHeight="27" Margin="0,0,0,20" />
@@ -59,7 +74,7 @@
         <Grid x:Name="ConfigurationSuccess" Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center"
               Visibility="{Binding IsConfigurationUsable, Converter={StaticResource BoolToVisibility}}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <ui:SymbolIcon x:Name="ConfigurationSuccessIcon" Symbol="CheckmarkCircle24" FontSize="20" Margin="0,0,7,0"
+          <ui:SymbolIcon x:Name="ConfigurationSuccessIcon" Symbol="CheckmarkCircle24" Filled="True" FontSize="20" Margin="0,0,7,0"
                          Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
           <TextBlock x:Name="ConfigurationSuccessText" Grid.Column="1" Text="{loc:Loc Key=Onboarding_ConfigurationUsable}" FontSize="13"
                      TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource SystemFillColorSuccessBrush}" AutomationProperties.LiveSetting="Polite" />

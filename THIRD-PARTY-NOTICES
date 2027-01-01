@@ -116,7 +116,7 @@ Kanjium pitch accents (CC BY-SA 4.0)
 - `SQLitePCLRaw.bundle_e_sqlite3` (`2.1.12`, https://github.com/ericsink/SQLitePCL.raw): Apache-2.0 License (`Assets/Licenses/Apache-2.0.txt`).
 - `Microsoft.Extensions.DependencyInjection` (`10.0.0`, https://github.com/dotnet/runtime): MIT License.
 - `System.Drawing.Common` (`10.0.0`, https://github.com/dotnet/winforms): MIT License.
-- `FluentIcons` (Microsoft Fluent UI System Icons, pinned commit `463d58b8186f874ab2f51cf0a08b4ff5097c912f`): MIT License; license text is included in `Assets/FluentIcons/LICENSE.txt`.
+- `FluentIcons` (Microsoft Fluent UI System Icons, pinned commit `acc9fdaa5aa29883ff9acf9b5c944c18d2eb7331`): MIT License; license text is included in `Assets/FluentIcons/LICENSE.txt`.
 
 ## Offline Speech Synthesis (VOICEVOX Nemo)
 

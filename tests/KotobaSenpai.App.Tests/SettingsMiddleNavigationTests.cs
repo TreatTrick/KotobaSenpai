@@ -180,6 +180,21 @@ public sealed class SettingsMiddleNavigationTests
             Assert.Equal(SettingsNavSection.Assets, page.ActiveNavSection);
             Assert.Equal(true, Assert.IsType<RadioButton>(page.FindName("NavAssetsButton")).IsChecked);
 
+            // Verify every Fluent color icon resource loads as a frozen, non-empty DrawingImage.
+            var iconDictionary = new ResourceDictionary
+            {
+                Source = new Uri("/KotobaSenpai.App;component/Themes/FluentColorIcons.xaml", UriKind.Relative),
+            };
+            Assert.True(iconDictionary.Keys.Count >= 45,
+                $"Expected at least 45 Fluent color icons, found {iconDictionary.Keys.Count}.");
+            foreach (var key in iconDictionary.Keys)
+            {
+                var drawingImage = Assert.IsType<DrawingImage>(iconDictionary[key]);
+                Assert.True(drawingImage.IsFrozen, $"Color icon '{key}' must be frozen.");
+                var group = Assert.IsType<DrawingGroup>(drawingImage.Drawing);
+                Assert.True(group.Children.Count >= 2, $"Color icon '{key}' must contain drawing geometry beyond the transparent viewport.");
+            }
+
             // Verify localized group headers update cleanly between en and zh-CN.
             var groupHeaders = navPanel.Children.OfType<System.Windows.Controls.TextBlock>().ToArray();
             Assert.Equal(localizer.Get(ResourceKeys.SettingsNav_GroupCore), groupHeaders[0].Text);
@@ -193,8 +208,8 @@ public sealed class SettingsMiddleNavigationTests
                 var buttonLeft = button.TransformToAncestor(navPanel).Transform(new Point(0, 0)).X;
                 Assert.True(buttonLeft > firstHeaderLeft,
                     $"Nav item '{button.Name}' must be indented right of group header (item={buttonLeft:0.#}, header={firstHeaderLeft:0.#}).");
-                var icon = Assert.Single(DesktopPresentationFixture.Descendants(button).OfType<SymbolIcon>());
-                Assert.True(icon.IsVisible && icon.ActualWidth > 0, $"Nav item '{button.Name}' must display a visible icon.");
+                var icon = Assert.Single(DesktopPresentationFixture.Descendants(button).OfType<System.Windows.Controls.Image>());
+                Assert.True(icon.Source is not null && icon.IsVisible && icon.ActualWidth > 0, $"Nav item '{button.Name}' must display a visible icon.");
             }
 
             language.ChangeCulture(new CultureInfo("zh-CN"));

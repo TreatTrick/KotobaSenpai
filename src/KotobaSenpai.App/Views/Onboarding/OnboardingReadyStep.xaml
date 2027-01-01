@@ -19,6 +19,7 @@
         <StackPanel.Resources>
           <Style TargetType="ui:SymbolIcon">
             <Setter Property="FontSize" Value="17" />
+            <Setter Property="Filled" Value="True" />
             <Setter Property="Margin" Value="0,0,11,0" />
             <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
           </Style>
@@ -43,7 +44,7 @@
         <Border Background="{DynamicResource ControlFillColorSecondaryBrush}" CornerRadius="9" Padding="16,13" Margin="0,18,0,0"
                 controls:FluentLight.Kind="Surface" controls:FluentLight.CornerRadius="9">
           <DockPanel>
-            <ui:SymbolIcon Symbol="Sparkle24" FontSize="18" Margin="0,2,11,0" VerticalAlignment="Top" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <Image Source="{StaticResource LightbulbFilamentColorIcon}" Width="20" Height="20" Margin="0,1,11,0" VerticalAlignment="Top" />
             <TextBlock Tag="ReadyHint" Text="{loc:Loc Key=Onboarding_ReadyHint}" Style="{StaticResource OnboardingCaption}" />
           </DockPanel>
         </Border>

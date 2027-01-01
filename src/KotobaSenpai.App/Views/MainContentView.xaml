@@ -84,8 +84,8 @@
                       <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <ui:SymbolIcon Symbol="Info24" FontSize="16" Margin="0,2,10,0"
-                                   VerticalAlignment="Top" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <Image Source="{StaticResource InfoColorIcon}" Width="16" Height="16" Margin="0,2,10,0"
+                           VerticalAlignment="Top" />
                     <TextBlock Grid.Column="1" Text="{Binding Recognition.Status}" Style="{StaticResource Description}" Margin="0"
                                AutomationProperties.LiveSetting="Polite" />
                   </Grid>

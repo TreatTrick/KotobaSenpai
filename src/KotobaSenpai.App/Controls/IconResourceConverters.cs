@@ -1,0 +1,62 @@
+using System.Globalization;
+using System.Windows.Data;
+using KotobaSenpai.App.Reading;
+using KotobaSenpai.Core.Settings;
+using Wpf.Ui.Controls;
+
+namespace KotobaSenpai.App.Controls;
+
+/// <summary>Maps a reading shortcut action to its corresponding Fluent color icon.</summary>
+public sealed class ShortcutActionColorIconConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var key = value is ReadingAction action
+            ? action switch
+            {
+                ReadingAction.Recognize => "ScanColorIcon",
+                ReadingAction.ToggleAutomatic => "ArrowSyncColorIcon",
+                ReadingAction.Stop => "ImageOffColorIcon",
+                ReadingAction.ToggleVisibility => "ContentViewColorIcon",
+                ReadingAction.SelectRegion => "SearchVisualColorIcon",
+                _ => "OptionsColorIcon",
+            }
+            : "OptionsColorIcon";
+
+        return CreateIcon(key);
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException("Shortcut action icon conversion is one-way.");
+
+    internal static ImageIcon CreateIcon(string resourceKey)
+    {
+        var icon = new ImageIcon { Width = 24, Height = 24 };
+        icon.SetResourceReference(ImageIcon.SourceProperty, resourceKey);
+        return icon;
+    }
+}
+
+/// <summary>Maps an overlay appearance color setting key to its corresponding Fluent color icon.</summary>
+public sealed class OverlayColorKeyIconConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var key = value is string settingKey
+            ? settingKey switch
+            {
+                OverlayAppearanceSettings.FuriganaColorKey => "TextEditStyleColorIcon",
+                OverlayAppearanceSettings.PitchHighColorKey => "ArrowTrendingLinesColorIcon",
+                OverlayAppearanceSettings.PitchLowColorKey => "DataLineColorIcon",
+                OverlayAppearanceSettings.PitchHeibanColorKey => "ListBarColorIcon",
+                OverlayAppearanceSettings.UnderlineColorKey => "EditColorIcon",
+                _ => "PaintBrushColorIcon",
+            }
+            : "PaintBrushColorIcon";
+
+        return ShortcutActionColorIconConverter.CreateIcon(key);
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException("Overlay color key icon conversion is one-way.");
+}
