@@ -10,7 +10,6 @@ namespace KotobaSenpai.App.Resources;
 public static class ResourceKeys
 {
     public const string Tab_About = nameof(Tab_About);
-    public const string About_Description = nameof(About_Description);
     public const string About_AppDescription = nameof(About_AppDescription);
     public const string About_CurrentVersion = nameof(About_CurrentVersion);
     public const string About_LatestVersion = nameof(About_LatestVersion);

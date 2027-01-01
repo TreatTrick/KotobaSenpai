@@ -261,7 +261,6 @@
                   PreviewMouseWheel="SettingsScrollViewer_OnPreviewMouseWheel">
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_Settings}" Style="{StaticResource PageTitle}" />
-      <TextBlock Text="{loc:Loc Key=Page_SettingsDescription}" Style="{StaticResource PageDescription}" />
       <Grid x:Name="AssetsSectionCard" Margin="{StaticResource FluentSectionHeadingSpacing}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />

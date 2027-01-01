@@ -10,7 +10,7 @@
     <Setter Property="FontSize" Value="{StaticResource FluentTitleFontSize}" />
     <Setter Property="LineHeight" Value="{StaticResource FluentTitleLineHeight}" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Margin" Value="0,0,0,8" />
+    <Setter Property="Margin" Value="0" />
   </Style>
   <Style x:Key="Description" TargetType="TextBlock">
     <Setter Property="FontSize" Value="{StaticResource FluentCaptionFontSize}" />
@@ -18,9 +18,6 @@
     <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="Margin" Value="{StaticResource FluentDescriptionGap}" />
-  </Style>
-  <Style x:Key="PageDescription" TargetType="TextBlock" BasedOn="{StaticResource Description}">
-    <Setter Property="Margin" Value="0" />
   </Style>
   <Style x:Key="SectionTitle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="{StaticResource FluentBodyFontSize}" />

@@ -235,9 +235,6 @@
   <data name="App_Subtitle" xml:space="preserve">
     <value>日语阅读助手</value>
   </data>
-  <data name="Page_RecognizeDescription" xml:space="preserve">
-    <value>识别窗口中的日语，轻松查词与阅读。</value>
-  </data>
   <data name="AnnotationLegend_Title" xml:space="preserve">
     <value>标注怎么看</value>
   </data>
@@ -255,9 +252,6 @@
   </data>
   <data name="AnnotationLegend_ColorMeaning" xml:space="preserve">
     <value>高低指音高，不是音量大小。图例颜色与「设置 → 标注外观」一致。</value>
-  </data>
-  <data name="Page_SettingsDescription" xml:space="preserve">
-    <value>调整阅读体验，配置你的 AI 服务。</value>
   </data>
   <data name="Label_TargetAndRecognition" xml:space="preserve">
     <value>窗口与识别</value>
@@ -759,7 +753,6 @@ API Key：YOUR_API_KEY
   <data name="SentenceTranslation_Unavailable" xml:space="preserve"><value>暂无整句译文，可重新识别后再试。</value></data>
   <data name="SentenceTranslation_NextRecognition" xml:space="preserve"><value>下次识别时生成整句译文。</value></data>
   <data name="Tab_About" xml:space="preserve"><value>关于</value></data>
-  <data name="About_Description" xml:space="preserve"><value>应用信息与软件更新。</value></data>
   <data name="About_AppDescription" xml:space="preserve"><value>陪你阅读日语视觉小说的助手。</value></data>
   <data name="About_CurrentVersion" xml:space="preserve"><value>当前版本：{0}</value></data>
   <data name="About_LatestVersion" xml:space="preserve"><value>新版本：{0}</value></data>

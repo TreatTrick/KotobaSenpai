@@ -20,11 +20,10 @@
   <ScrollViewer Style="{StaticResource SettingsPageScrollViewer}">
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_Recognize}" Style="{StaticResource PageTitle}" />
-      <TextBlock Text="{loc:Loc Key=Page_RecognizeDescription}" Style="{StaticResource PageDescription}" />
 
       <ui:Card x:Name="VerticalRecommendationCard"
                Padding="{StaticResource FluentCardPadding}"
-               Margin="{StaticResource FluentSectionGap}"
+               Margin="0,16,0,0"
                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                BorderThickness="1"
