@@ -23,6 +23,7 @@ public sealed class CoreSliceArchitectureTests
         ["Settings", 0],
         ["Shortcuts", 0],
         ["Anki", 1],
+        ["Assets", 1],
         ["Updates", 1],
         ["Llm", 1],
         ["TargetWindow", 1],

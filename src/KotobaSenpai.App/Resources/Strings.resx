@@ -895,4 +895,11 @@ Meet your next word.</value>
   <data name="Ocr_Installing" xml:space="preserve"><value>Installing verified model files…</value></data>
   <data name="Ocr_InstallCancelled" xml:space="preserve"><value>Installation cancelled.</value></data>
   <data name="Ocr_InstallFailed" xml:space="preserve"><value>Could not install NDLOCR-Lite models. Check your connection and try again.</value></data>
+  <data name="AssetCatalogUnavailable" xml:space="preserve"><value>Could not load the asset catalog. Check your network connection and try again.</value></data>
+  <data name="AssetCatalogSignatureInvalid" xml:space="preserve"><value>The asset catalog failed signature verification and was rejected.</value></data>
+  <data name="AssetDownloadFailed" xml:space="preserve"><value>Could not download the asset package. Check your network connection and free disk space, then try again.</value></data>
+  <data name="AssetVerificationFailed" xml:space="preserve"><value>The downloaded asset package did not pass integrity verification.</value></data>
+  <data name="AssetInstallFailed" xml:space="preserve"><value>Could not install the asset package. Check available disk space and folder permissions, then try again.</value></data>
+  <data name="AssetPackageIncompatible" xml:space="preserve"><value>No compatible release is available for this version of KotobaSenpai. Please update the application.</value></data>
+  <data name="AssetUninstallNotAllowed" xml:space="preserve"><value>Core asset packages are required and cannot be uninstalled.</value></data>
 </root>

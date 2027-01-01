@@ -58,4 +58,25 @@ public static class ErrorCodes
 
     /// <summary>UniDic dictionary extraction/installation failed (UniDicDictionaryInstaller).</summary>
     public const string UniDicInstallFailed = nameof(UniDicInstallFailed);
+
+    /// <summary>No remote or cached asset catalog could be loaded.</summary>
+    public const string AssetCatalogUnavailable = nameof(AssetCatalogUnavailable);
+
+    /// <summary>The remote asset catalog signature was missing, invalid, or untrusted.</summary>
+    public const string AssetCatalogSignatureInvalid = nameof(AssetCatalogSignatureInvalid);
+
+    /// <summary>Downloading an asset package failed across all candidate mirrors.</summary>
+    public const string AssetDownloadFailed = nameof(AssetDownloadFailed);
+
+    /// <summary>An asset package failed integrity, size, or archive path-safety verification.</summary>
+    public const string AssetVerificationFailed = nameof(AssetVerificationFailed);
+
+    /// <summary>Extracting or committing an asset package to the local store failed.</summary>
+    public const string AssetInstallFailed = nameof(AssetInstallFailed);
+
+    /// <summary>No compatible release exists for the application's required package formatVersion.</summary>
+    public const string AssetPackageIncompatible = nameof(AssetPackageIncompatible);
+
+    /// <summary>Attempted to uninstall a required core asset package.</summary>
+    public const string AssetUninstallNotAllowed = nameof(AssetUninstallNotAllowed);
 }

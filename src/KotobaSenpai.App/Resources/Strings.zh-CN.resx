@@ -895,4 +895,11 @@ API Key：YOUR_API_KEY
   <data name="Ocr_Installing" xml:space="preserve"><value>正在安装已校验的模型文件…</value></data>
   <data name="Ocr_InstallCancelled" xml:space="preserve"><value>已取消安装。</value></data>
   <data name="Ocr_InstallFailed" xml:space="preserve"><value>NDLOCR-Lite 模型安装失败，请检查网络连接后重试。</value></data>
+  <data name="AssetCatalogUnavailable" xml:space="preserve"><value>无法加载资源目录，请检查网络连接后重试。</value></data>
+  <data name="AssetCatalogSignatureInvalid" xml:space="preserve"><value>资源目录签名校验失败，已拒绝加载。</value></data>
+  <data name="AssetDownloadFailed" xml:space="preserve"><value>无法下载资源包，请检查网络连接和磁盘剩余空间后重试。</value></data>
+  <data name="AssetVerificationFailed" xml:space="preserve"><value>下载的资源包未通过完整性校验。</value></data>
+  <data name="AssetInstallFailed" xml:space="preserve"><value>无法安装资源包，请检查磁盘空间和目录权限后重试。</value></data>
+  <data name="AssetPackageIncompatible" xml:space="preserve"><value>当前版本没有兼容的资源包，请先更新应用。</value></data>
+  <data name="AssetUninstallNotAllowed" xml:space="preserve"><value>核心资源包为必需组件，无法卸载。</value></data>
 </root>

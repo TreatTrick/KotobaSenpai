@@ -360,6 +360,47 @@ internal sealed class UpdateSignatureVerifier
         ArgumentNullException.ThrowIfNull(privateKey);
 
         var payload = BuildSignedPayload(release);
+        return CreateDetachedEnvelopeJson(payload, privateKey);
+    }
+
+    /// <summary>
+    /// Creates a detached ECDSA P-256 signature envelope over a domain-separated payload
+    /// (<paramref name="domainPrefix"/> UTF-8 bytes immediately followed by <paramref name="payload"/>).
+    /// </summary>
+    internal static string CreateDetachedPayloadSignatureJson(byte[] payload, ECDsa privateKey, string domainPrefix)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(privateKey);
+        ArgumentException.ThrowIfNullOrEmpty(domainPrefix);
+
+        var framed = CombineDomainPayload(domainPrefix, payload);
+        return CreateDetachedEnvelopeJson(framed, privateKey);
+    }
+
+    internal void VerifyDetachedSignature(AppRelease release, string signatureJson)
+    {
+        ArgumentNullException.ThrowIfNull(release);
+        var payload = BuildSignedPayload(release);
+        if (!TryVerifyEnvelope(payload, signatureJson, out var failureReason))
+            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed, failureReason);
+    }
+
+    /// <summary>
+    /// Verifies a detached ECDSA P-256 signature envelope over a domain-separated payload against the configured
+    /// trust policy. Throws <see cref="CryptographicException"/> on any validation or signature failure.
+    /// </summary>
+    internal void VerifyDetachedPayloadSignature(byte[] payload, string signatureJson, string domainPrefix)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentException.ThrowIfNullOrEmpty(domainPrefix);
+
+        var framed = CombineDomainPayload(domainPrefix, payload);
+        if (!TryVerifyEnvelope(framed, signatureJson, out var failureReason))
+            throw new CryptographicException(failureReason);
+    }
+
+    private static string CreateDetachedEnvelopeJson(byte[] payload, ECDsa privateKey)
+    {
         var signature = privateKey.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         var keyId = ComputeKeyId(privateKey.ExportSubjectPublicKeyInfo());
         return JsonSerializer.Serialize(new SignatureEnvelope(
@@ -369,26 +410,38 @@ internal sealed class UpdateSignatureVerifier
             Convert.ToBase64String(signature)));
     }
 
-    internal void VerifyDetachedSignature(AppRelease release, string signatureJson)
+    private static byte[] CombineDomainPayload(string domainPrefix, byte[] payload)
     {
-        ArgumentNullException.ThrowIfNull(release);
+        var prefixBytes = Utf8NoBom.GetBytes(domainPrefix);
+        var framed = new byte[prefixBytes.Length + payload.Length];
+        Buffer.BlockCopy(prefixBytes, 0, framed, 0, prefixBytes.Length);
+        Buffer.BlockCopy(payload, 0, framed, prefixBytes.Length, payload.Length);
+        return framed;
+    }
+
+    private bool TryVerifyEnvelope(byte[] payload, string signatureJson, out string failureReason)
+    {
         if (!_policy.HasTrustedSigningKeys)
-            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed,
-                "No trusted update signing keys are configured in this build.");
+        {
+            failureReason = "No trusted signing keys are configured in this build.";
+            return false;
+        }
 
         if (string.IsNullOrWhiteSpace(signatureJson) || Utf8NoBom.GetByteCount(signatureJson) > MaxSignatureFileBytes)
-            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed,
-                "The detached update signature is empty or exceeds the maximum allowed size.");
+        {
+            failureReason = "The detached signature is empty or exceeds the maximum allowed size.";
+            return false;
+        }
 
         SignatureEnvelope? envelope;
         try
         {
             envelope = JsonSerializer.Deserialize<SignatureEnvelope>(signatureJson);
         }
-        catch (JsonException exception)
+        catch (JsonException)
         {
-            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed,
-                "The detached update signature JSON is invalid.", exception);
+            failureReason = "The detached signature JSON is invalid.";
+            return false;
         }
 
         if (envelope is null
@@ -397,39 +450,45 @@ internal sealed class UpdateSignatureVerifier
             || string.IsNullOrWhiteSpace(envelope.KeyId)
             || string.IsNullOrWhiteSpace(envelope.Signature))
         {
-            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed,
-                "The detached update signature envelope is missing required fields or uses an unsupported format.");
+            failureReason = "The detached signature envelope is missing required fields or uses an unsupported format.";
+            return false;
         }
 
         if (!_policy.TrustedPublicKeysPem.TryGetValue(envelope.KeyId, out var publicKeyPem))
-            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed,
-                $"The update signature key id '{envelope.KeyId}' is not trusted.");
+        {
+            failureReason = $"The signature key id '{envelope.KeyId}' is not trusted.";
+            return false;
+        }
 
         byte[] signatureBytes;
         try
         {
             signatureBytes = Convert.FromBase64String(envelope.Signature);
         }
-        catch (FormatException exception)
+        catch (FormatException)
         {
-            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed,
-                "The detached update signature is not valid Base64.", exception);
+            failureReason = "The detached signature is not valid Base64.";
+            return false;
         }
 
         try
         {
             using var ecdsa = ECDsa.Create();
             ecdsa.ImportFromPem(publicKeyPem);
-            var payload = BuildSignedPayload(release);
             if (!ecdsa.VerifyData(payload, signatureBytes, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
-                throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed,
-                    "The detached update signature did not verify against the release metadata.");
+            {
+                failureReason = "The detached signature did not verify against the signed payload.";
+                return false;
+            }
         }
-        catch (CryptographicException exception)
+        catch (CryptographicException)
         {
-            throw new AppUpdateException(ErrorCodes.AppUpdateVerificationFailed,
-                "The detached update signature could not be verified.", exception);
+            failureReason = "The detached signature could not be verified.";
+            return false;
         }
+
+        failureReason = string.Empty;
+        return true;
     }
 
     internal void VerifyAuthenticodeIfRequired(string installerPath)
