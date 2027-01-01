@@ -1,18 +1,23 @@
 <#
 .SYNOPSIS
-Builds standalone modular asset package ZIP archives and catalog.json for KotobaSenpai.
+Builds standalone single-upstream modular asset package ZIP archives and catalog.json for KotobaSenpai.
 
 .DESCRIPTION
-Packages the 6 decoupled runtime asset groups with required upstream license/notice files,
+Packages the 10 decoupled single-upstream runtime assets with required upstream license/notice files
+using per-package versions from scripts/asset-packages.json (or an explicit -Version override),
 computes SHA-256 digests and sizes, and generates catalog.json referencing ModelScope and
 GitHub Releases URLs for TreatTrick/KotobaSenpai-Assets.
+When -OnlyPackages and -BaseCatalogPath are supplied, newly built releases are merged into the
+existing catalog while preserving untouched packages and historical formatVersion entries.
 Compatible with Windows PowerShell 5.1 and PowerShell 7+.
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '1.0.0',
+    [string]$ManifestPath = (Join-Path $PSScriptRoot 'asset-packages.json'),
+    [string]$Version,
     [string]$OutputDirectory,
     [string[]]$OnlyPackages,
+    [string]$BaseCatalogPath,
     [string]$ModelScopeBaseUrl = 'https://modelscope.cn/datasets/TreatTrick/KotobaSenpai-Assets/resolve/master/',
     [string]$GitHubReleasesBaseUrl = 'https://github.com/TreatTrick/KotobaSenpai-Assets/releases/download/assets-v1/',
     [string]$RepositoryRoot
@@ -20,8 +25,41 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
-    throw "Asset package version '$Version' must contain three numeric segments without leading zeros (for example 1.0.0)."
+function Assert-ValidVersion {
+    param([string]$Value, [string]$Label)
+    if ($Value -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+        throw "Asset package version '$Value' for $Label must contain three numeric segments without leading zeros (for example 1.0.0)."
+    }
+}
+
+if ($Version) {
+    Assert-ValidVersion -Value $Version -Label 'override -Version'
+}
+
+if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
+    throw "Asset package manifest not found: $ManifestPath"
+}
+$manifest = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ([int]$manifest.schemaVersion -ne 1) {
+    throw "Unsupported manifest schemaVersion '$($manifest.schemaVersion)'; expected 1."
+}
+
+$manifestById = @{}
+$allPackageIds = @()
+foreach ($entry in $manifest.packages) {
+    $pkgId = [string]$entry.id
+    if ([string]::IsNullOrWhiteSpace($pkgId)) {
+        throw "Manifest contains a package entry with an empty id."
+    }
+    if ($manifestById.ContainsKey($pkgId)) {
+        throw "Manifest contains duplicate package id '$pkgId'."
+    }
+    Assert-ValidVersion -Value ([string]$entry.version) -Label $pkgId
+    if ([int]$entry.formatVersion -lt 1) {
+        throw "Manifest formatVersion for '$pkgId' must be >= 1."
+    }
+    $manifestById[$pkgId] = $entry
+    $allPackageIds += $pkgId
 }
 
 if (-not $RepositoryRoot) {
@@ -37,26 +75,39 @@ if (-not $OutputDirectory) {
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 
-$allPackageIds = @(
-    'unidic',
-    'jmdict',
-    'pitch-accent',
-    'ocr-core',
-    'tts-voicevox-nemo',
-    'ocr-vertical-ndlocr'
-)
-
 $selectedIds = if ($OnlyPackages -and $OnlyPackages.Count -gt 0) {
     $expanded = @($OnlyPackages | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $deduped = New-Object System.Collections.Generic.List[string]
     foreach ($id in $expanded) {
         if ($allPackageIds -notcontains $id) {
             throw "Unknown asset package id '$id'. Valid IDs: $($allPackageIds -join ', ')"
         }
+        if (-not $deduped.Contains($id)) {
+            $deduped.Add($id)
+        }
     }
-    $expanded
+    $deduped.ToArray()
 }
 else {
     $allPackageIds
+}
+
+$expectedPackageIds = @(
+    'unidic',
+    'jmdict',
+    'pitch-accent-dict',
+    'pitch-accent-model',
+    'ocr-meiki-detect',
+    'ocr-meiki-rec',
+    'ocr-ppocrv5',
+    'tts-openjtalk-dic',
+    'tts-voicevox-nemo',
+    'ocr-vertical-ndlocr'
+)
+foreach ($id in $selectedIds) {
+    if ($expectedPackageIds -notcontains $id) {
+        throw "No packager rule is defined for asset package id '$id'."
+    }
 }
 
 Add-Type -AssemblyName System.IO.Compression
@@ -114,9 +165,12 @@ function Add-ZipDirectoryEntries {
 function New-PackageZip {
     param(
         [string]$PackageId,
+        [string]$PackageVersion,
+        [int]$FormatVersion,
+        [string]$Notes,
         [scriptblock]$Populate
     )
-    $zipName = "$PackageId-$Version.zip"
+    $zipName = "$PackageId-$PackageVersion.zip"
     $zipPath = Join-Path $OutputDirectory $zipName
     $tempZip = "$zipPath.tmp"
     if (Test-Path -LiteralPath $tempZip) {
@@ -143,24 +197,27 @@ function New-PackageZip {
     Move-Item -LiteralPath $tempZip -Destination $zipPath -Force
     $item = Get-Item -LiteralPath $zipPath
     $sha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    Write-Host ("Built {0} ({1:N2} MiB, sha256={2})" -f $zipName, ($item.Length / 1MB), $sha256)
+    Write-Host ("Built {0} ({1:N2} MiB, fmt={2}, sha256={3})" -f $zipName, ($item.Length / 1MB), $FormatVersion, $sha256)
 
     $msBase = $ModelScopeBaseUrl.TrimEnd('/') + '/'
     $ghBase = $GitHubReleasesBaseUrl.TrimEnd('/') + '/'
+    $release = [ordered]@{
+        formatVersion = $FormatVersion
+        version = $PackageVersion
+        sha256 = $sha256
+        sizeBytes = [int64]$item.Length
+        urls = @(
+            "$msBase$zipName",
+            "$ghBase$zipName"
+        )
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Notes)) {
+        $release['notes'] = $Notes
+    }
+
     return [ordered]@{
         id = $PackageId
-        releases = @(
-            [ordered]@{
-                formatVersion = 1
-                version = $Version
-                sha256 = $sha256
-                sizeBytes = [int64]$item.Length
-                urls = @(
-                    "$msBase$zipName",
-                    "$ghBase$zipName"
-                )
-            }
-        )
+        releases = @($release)
     }
 }
 
@@ -169,9 +226,14 @@ $licensesDir = Join-Path $appAssetsDir 'Licenses'
 $dictDir = Join-Path $appAssetsDir 'Dictionary'
 $modelsDir = Join-Path $RepositoryRoot 'src\KotobaSenpai.Platform.Windows\Models'
 
-$catalogPackages = @()
+$builtPackagesById = @{}
 
 foreach ($id in $selectedIds) {
+    $entry = $manifestById[$id]
+    $pkgVersion = if ($Version) { $Version } else { [string]$entry.version }
+    $pkgFormatVersion = [int]$entry.formatVersion
+    $pkgNotes = [string]$entry.upstream
+
     switch ($id) {
         'unidic' {
             $unidicZip = Join-Path $appAssetsDir 'UniDic\unidic-3.1.0.zip'
@@ -189,9 +251,9 @@ foreach ($id in $selectedIds) {
                     Assert-FileExists (Join-Path $dicRoot $req) "unidic ($req)"
                 }
 
-                $catalogPackages += New-PackageZip -PackageId $id -Populate {
+                $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
                     param($archive)
-                    Add-ZipDirectoryEntries -Archive $archive -SourceDir $dicRoot -EntryPrefix ''
+                    Add-ZipDirectoryEntries -Archive $archive -SourceDir $dicRoot -EntryPrefix '' -ExcludedFileNames @('BSD-3-Clause-UniDic.txt')
                     Add-ZipFileEntry -Archive $archive -SourcePath $bsdLicense -EntryName 'BSD-3-Clause-UniDic.txt'
                 }
             }
@@ -209,85 +271,124 @@ foreach ($id in $selectedIds) {
             Assert-FileExists $notice 'jmdict notice'
             Assert-FileExists $license 'jmdict license'
 
-            $catalogPackages += New-PackageZip -PackageId $id -Populate {
+            $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
                 param($archive)
                 Add-ZipFileEntry -Archive $archive -SourcePath $db -EntryName 'jmdict.db'
                 Add-ZipFileEntry -Archive $archive -SourcePath $notice -EntryName 'JMdict-NOTICE.txt'
                 Add-ZipFileEntry -Archive $archive -SourcePath $license -EntryName 'JMdict-LICENSE.txt'
             }
         }
-        'pitch-accent' {
+        'pitch-accent-dict' {
             $db = Join-Path $dictDir 'pitch-accent.db'
             $notice = Join-Path $dictDir 'Kanjium-NOTICE.txt'
             $license = Join-Path $dictDir 'Kanjium-LICENSE.txt'
-            $modelDir = Join-Path $modelsDir 'pitch-accent'
-            $onnx = Join-Path $modelDir 'pitch-accent.onnx'
-            $vocab = Join-Path $modelDir 'vocab.json'
-            $config = Join-Path $modelDir 'model_config.json'
             foreach ($pair in @(
                 @($db, 'pitch-accent.db'),
                 @($notice, 'Kanjium-NOTICE.txt'),
-                @($license, 'Kanjium-LICENSE.txt'),
-                @($onnx, 'pitch-accent.onnx'),
-                @($vocab, 'vocab.json'),
-                @($config, 'model_config.json')
+                @($license, 'Kanjium-LICENSE.txt')
             )) {
-                Assert-FileExists $pair[0] "pitch-accent ($($pair[1]))"
+                Assert-FileExists $pair[0] "pitch-accent-dict ($($pair[1]))"
             }
 
-            $catalogPackages += New-PackageZip -PackageId $id -Populate {
+            $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
                 param($archive)
                 Add-ZipFileEntry -Archive $archive -SourcePath $db -EntryName 'pitch-accent.db'
                 Add-ZipFileEntry -Archive $archive -SourcePath $notice -EntryName 'Kanjium-NOTICE.txt'
                 Add-ZipFileEntry -Archive $archive -SourcePath $license -EntryName 'Kanjium-LICENSE.txt'
+            }
+        }
+        'pitch-accent-model' {
+            $modelDir = Join-Path $modelsDir 'pitch-accent'
+            $onnx = Join-Path $modelDir 'pitch-accent.onnx'
+            $vocab = Join-Path $modelDir 'vocab.json'
+            $config = Join-Path $modelDir 'model_config.json'
+            $notice = Join-Path $dictDir 'Kanjium-NOTICE.txt'
+            $license = Join-Path $dictDir 'Kanjium-LICENSE.txt'
+            foreach ($pair in @(
+                @($onnx, 'pitch-accent.onnx'),
+                @($vocab, 'vocab.json'),
+                @($config, 'model_config.json'),
+                @($notice, 'Kanjium-NOTICE.txt'),
+                @($license, 'Kanjium-LICENSE.txt')
+            )) {
+                Assert-FileExists $pair[0] "pitch-accent-model ($($pair[1]))"
+            }
+
+            $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
+                param($archive)
                 Add-ZipFileEntry -Archive $archive -SourcePath $onnx -EntryName 'pitch-accent.onnx'
                 Add-ZipFileEntry -Archive $archive -SourcePath $vocab -EntryName 'vocab.json'
                 Add-ZipFileEntry -Archive $archive -SourcePath $config -EntryName 'model_config.json'
+                Add-ZipFileEntry -Archive $archive -SourcePath $notice -EntryName 'Kanjium-NOTICE.txt'
+                Add-ZipFileEntry -Archive $archive -SourcePath $license -EntryName 'Kanjium-LICENSE.txt'
             }
         }
-        'ocr-core' {
+        'ocr-meiki-detect' {
             $meikiDet = Join-Path $modelsDir 'meiki.text.detect.v0.1.960x544.onnx'
-            $meikiRec = Join-Path $modelsDir 'meiki.text.rec.v0.960x32.onnx'
-            $ppModel = Join-Path $modelsDir 'ppocrv5_mobile_rec.onnx'
-            $ppDict = Join-Path $modelsDir 'ppocrv5_dict.txt'
             $lgpl = Join-Path $licensesDir 'LGPL-3.0.txt'
-            $apache = Join-Path $licensesDir 'Apache-2.0.txt'
-            foreach ($pair in @(
-                @($meikiDet, 'meiki.text.detect.v0.1.960x544.onnx'),
-                @($meikiRec, 'meiki.text.rec.v0.960x32.onnx'),
-                @($ppModel, 'ppocrv5_mobile_rec.onnx'),
-                @($ppDict, 'ppocrv5_dict.txt'),
-                @($lgpl, 'LGPL-3.0.txt'),
-                @($apache, 'Apache-2.0.txt')
-            )) {
-                Assert-FileExists $pair[0] "ocr-core ($($pair[1]))"
-            }
+            Assert-FileExists $meikiDet 'ocr-meiki-detect (meiki.text.detect.v0.1.960x544.onnx)'
+            Assert-FileExists $lgpl 'ocr-meiki-detect (LGPL-3.0.txt)'
 
-            $catalogPackages += New-PackageZip -PackageId $id -Populate {
+            $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
                 param($archive)
                 Add-ZipFileEntry -Archive $archive -SourcePath $meikiDet -EntryName 'meiki.text.detect.v0.1.960x544.onnx'
+                Add-ZipFileEntry -Archive $archive -SourcePath $lgpl -EntryName 'LGPL-3.0.txt'
+            }
+        }
+        'ocr-meiki-rec' {
+            $meikiRec = Join-Path $modelsDir 'meiki.text.rec.v0.960x32.onnx'
+            $lgpl = Join-Path $licensesDir 'LGPL-3.0.txt'
+            Assert-FileExists $meikiRec 'ocr-meiki-rec (meiki.text.rec.v0.960x32.onnx)'
+            Assert-FileExists $lgpl 'ocr-meiki-rec (LGPL-3.0.txt)'
+
+            $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
+                param($archive)
                 Add-ZipFileEntry -Archive $archive -SourcePath $meikiRec -EntryName 'meiki.text.rec.v0.960x32.onnx'
+                Add-ZipFileEntry -Archive $archive -SourcePath $lgpl -EntryName 'LGPL-3.0.txt'
+            }
+        }
+        'ocr-ppocrv5' {
+            $ppModel = Join-Path $modelsDir 'ppocrv5_mobile_rec.onnx'
+            $ppDict = Join-Path $modelsDir 'ppocrv5_dict.txt'
+            $apache = Join-Path $licensesDir 'Apache-2.0.txt'
+            foreach ($pair in @(
+                @($ppModel, 'ppocrv5_mobile_rec.onnx'),
+                @($ppDict, 'ppocrv5_dict.txt'),
+                @($apache, 'Apache-2.0.txt')
+            )) {
+                Assert-FileExists $pair[0] "ocr-ppocrv5 ($($pair[1]))"
+            }
+
+            $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
+                param($archive)
                 Add-ZipFileEntry -Archive $archive -SourcePath $ppModel -EntryName 'ppocrv5_mobile_rec.onnx'
                 Add-ZipFileEntry -Archive $archive -SourcePath $ppDict -EntryName 'ppocrv5_dict.txt'
-                Add-ZipFileEntry -Archive $archive -SourcePath $lgpl -EntryName 'LGPL-3.0.txt'
                 Add-ZipFileEntry -Archive $archive -SourcePath $apache -EntryName 'Apache-2.0.txt'
+            }
+        }
+        'tts-openjtalk-dic' {
+            $dicDir = Join-Path $modelsDir 'tts\open_jtalk_dic_utf_8-1.11'
+            $sysDic = Join-Path $dicDir 'sys.dic'
+            $copying = Join-Path $dicDir 'COPYING'
+            Assert-FileExists $sysDic 'tts-openjtalk-dic (open_jtalk_dic_utf_8-1.11/sys.dic)'
+            Assert-FileExists $copying 'tts-openjtalk-dic (open_jtalk_dic_utf_8-1.11/COPYING)'
+
+            $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
+                param($archive)
+                Add-ZipDirectoryEntries -Archive $archive -SourceDir $dicDir -EntryPrefix 'open_jtalk_dic_utf_8-1.11' `
+                    -ExcludedFileNames @('voicevox_core.dll', 'voicevox_onnxruntime.dll')
             }
         }
         'tts-voicevox-nemo' {
             $ttsDir = Join-Path $modelsDir 'tts'
             $vvm = Join-Path $ttsDir 'n0.vvm'
-            $dicDir = Join-Path $ttsDir 'open_jtalk_dic_utf_8-1.11'
-            $sysDic = Join-Path $dicDir 'sys.dic'
             $terms = Join-Path $ttsDir 'VOICEVOX-ONNXRUNTIME-TERMS.txt'
             Assert-FileExists $vvm 'tts-voicevox-nemo (n0.vvm)'
-            Assert-FileExists $sysDic 'tts-voicevox-nemo (open_jtalk_dic_utf_8-1.11/sys.dic)'
             Assert-FileExists $terms 'tts-voicevox-nemo (VOICEVOX-ONNXRUNTIME-TERMS.txt)'
 
-            $catalogPackages += New-PackageZip -PackageId $id -Populate {
+            $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
                 param($archive)
                 Add-ZipFileEntry -Archive $archive -SourcePath $vvm -EntryName 'n0.vvm'
-                Add-ZipDirectoryEntries -Archive $archive -SourceDir $dicDir -EntryPrefix 'open_jtalk_dic_utf_8-1.11' `
-                    -ExcludedFileNames @('voicevox_core.dll', 'voicevox_onnxruntime.dll')
                 Add-ZipFileEntry -Archive $archive -SourcePath $terms -EntryName 'VOICEVOX-ONNXRUNTIME-TERMS.txt'
             }
         }
@@ -314,7 +415,7 @@ foreach ($id in $selectedIds) {
             $noticeTemp = Join-Path ([System.IO.Path]::GetTempPath()) ('ks-ndl-notice-' + [guid]::NewGuid().ToString('N') + '.txt')
             [System.IO.File]::WriteAllText($noticeTemp, $noticeText + "`n", (New-Object System.Text.UTF8Encoding($false)))
             try {
-                $catalogPackages += New-PackageZip -PackageId $id -Populate {
+                $builtPackagesById[$id] = New-PackageZip -PackageId $id -PackageVersion $pkgVersion -FormatVersion $pkgFormatVersion -Notes $pkgNotes -Populate {
                     param($archive)
                     Add-ZipFileEntry -Archive $archive -SourcePath $det -EntryName 'deim-s-1024x1024-261124.onnx'
                     Add-ZipFileEntry -Archive $archive -SourcePath $rec100 -EntryName 'parseq-ndl-24x768-100-tiny-153epoch-261124.onnx'
@@ -334,6 +435,73 @@ foreach ($id in $selectedIds) {
                 }
             }
         }
+    }
+}
+
+$catalogPackages = @()
+
+if ($BaseCatalogPath) {
+    if (-not (Test-Path -LiteralPath $BaseCatalogPath -PathType Leaf)) {
+        throw "Base catalog file not found: $BaseCatalogPath"
+    }
+    $baseCatalog = Get-Content -LiteralPath $BaseCatalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([int]$baseCatalog.schemaVersion -ne 1) {
+        throw "Unsupported base catalog schemaVersion '$($baseCatalog.schemaVersion)'; expected 1."
+    }
+    $mergedById = @{}
+    $orderedIds = New-Object System.Collections.Generic.List[string]
+
+    foreach ($pkg in $baseCatalog.packages) {
+        $pkgId = [string]$pkg.id
+        $releaseList = New-Object System.Collections.Generic.List[object]
+        foreach ($rel in $pkg.releases) {
+            $relObj = [ordered]@{
+                formatVersion = [int]$rel.formatVersion
+                version = [string]$rel.version
+                sha256 = [string]$rel.sha256
+                sizeBytes = [int64]$rel.sizeBytes
+                urls = @($rel.urls | ForEach-Object { [string]$_ })
+            }
+            if ($null -ne $rel.PSObject.Properties['notes'] -and -not [string]::IsNullOrWhiteSpace([string]$rel.notes)) {
+                $relObj['notes'] = [string]$rel.notes
+            }
+            $releaseList.Add($relObj)
+        }
+        $mergedById[$pkgId] = $releaseList
+        if (-not $orderedIds.Contains($pkgId)) {
+            $orderedIds.Add($pkgId)
+        }
+    }
+
+    foreach ($id in $selectedIds) {
+        $built = $builtPackagesById[$id]
+        $newRel = $built.releases[0]
+        if (-not $mergedById.ContainsKey($id)) {
+            $mergedById[$id] = New-Object System.Collections.Generic.List[object]
+            $orderedIds.Add($id)
+        }
+        $existingList = $mergedById[$id]
+        $filtered = New-Object System.Collections.Generic.List[object]
+        foreach ($rel in $existingList) {
+            $sameTuple = ([int]$rel.formatVersion -eq [int]$newRel.formatVersion) -and ([string]$rel.version -eq [string]$newRel.version)
+            if (-not $sameTuple) {
+                $filtered.Add($rel)
+            }
+        }
+        $filtered.Add($newRel)
+        $mergedById[$id] = $filtered
+    }
+
+    foreach ($pkgId in $orderedIds) {
+        $catalogPackages += [ordered]@{
+            id = $pkgId
+            releases = @($mergedById[$pkgId].ToArray())
+        }
+    }
+}
+else {
+    foreach ($id in $selectedIds) {
+        $catalogPackages += $builtPackagesById[$id]
     }
 }
 

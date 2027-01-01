@@ -27,10 +27,16 @@ public sealed class MeikiOcrEngine : IDisposable
     internal const float DefaultRecognitionThreshold = 0.2f;
 
     private readonly MeikiOcrInferenceSession _session;
-    private readonly Func<string?> _directoryResolver;
+    private readonly MeikiTextDetector? _sharedDetector;
+    private readonly Func<string?> _recDirectoryResolver;
+    private readonly Func<string?> _ppOcrDirectoryResolver;
+    private readonly Func<string?, bool>? _recLoaderOverride;
+    private readonly Func<string?, PpOcrV5LineRecognizer?>? _ppOcrLoaderOverride;
     private readonly bool _dynamicResolution;
     private PpOcrV5LineRecognizer? _ppRecognizer;
-    private string? _loadedDirectory;
+    private string? _loadedRecDirectory;
+    private string? _loadedPpOcrDirectory;
+    private bool _ppOcrAttempted;
     private readonly int _maxBatchSize;
     private readonly ILogger? _logger;
     private readonly object _gate = new();
@@ -42,8 +48,10 @@ public sealed class MeikiOcrEngine : IDisposable
         var fullDir = Path.GetFullPath(modelDirectory);
         _maxBatchSize = maxBatchSize;
         _logger = logger;
-        _directoryResolver = () => fullDir;
-        _loadedDirectory = fullDir;
+        _recDirectoryResolver = () => fullDir;
+        _ppOcrDirectoryResolver = () => fullDir;
+        _loadedRecDirectory = fullDir;
+        _loadedPpOcrDirectory = fullDir;
         _session = MeikiOcrInferenceSession.Open(fullDir);
         // Optional asset: when PP-OCRv5 is absent or unusable this only logs a notice and disables the fallback path.
         _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(fullDir, logger);
@@ -56,37 +64,81 @@ public sealed class MeikiOcrEngine : IDisposable
         var fullDir = Path.GetFullPath(modelDirectory);
         _maxBatchSize = maxBatchSize;
         _logger = logger;
-        _directoryResolver = () => fullDir;
-        _loadedDirectory = fullDir;
+        _sharedDetector = sharedDetector;
+        _recDirectoryResolver = () => fullDir;
+        _ppOcrDirectoryResolver = () => fullDir;
+        _loadedRecDirectory = fullDir;
+        _loadedPpOcrDirectory = fullDir;
         _session = MeikiOcrInferenceSession.Open(fullDir, sharedDetector);
         // Optional asset: when PP-OCRv5 is absent or unusable this only logs a notice and disables the fallback path.
         _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(fullDir, logger);
     }
 
     /// <summary>
-    /// Creates a lazily initialized, hot-reloadable engine backed by a dynamic model directory resolver.
+    /// Creates a lazily initialized, hot-reloadable engine backed by independent recognition and PP-OCRv5 resolvers.
     /// </summary>
     public MeikiOcrEngine(
-        Func<string?> modelDirectoryResolver,
+        Func<string?> recDirectoryResolver,
+        Func<string?> ppOcrDirectoryResolver,
         MeikiTextDetector sharedDetector,
         int maxBatchSize = 8,
         ILogger? logger = null)
+        : this(recDirectoryResolver, ppOcrDirectoryResolver, sharedDetector, maxBatchSize, logger, null, null)
     {
-        ArgumentNullException.ThrowIfNull(modelDirectoryResolver);
+    }
+
+    internal MeikiOcrEngine(
+        Func<string?> recDirectoryResolver,
+        Func<string?> ppOcrDirectoryResolver,
+        MeikiTextDetector sharedDetector,
+        int maxBatchSize,
+        ILogger? logger,
+        Func<string?, bool>? recLoaderOverride,
+        Func<string?, PpOcrV5LineRecognizer?>? ppOcrLoaderOverride)
+    {
+        ArgumentNullException.ThrowIfNull(recDirectoryResolver);
+        ArgumentNullException.ThrowIfNull(ppOcrDirectoryResolver);
         ArgumentNullException.ThrowIfNull(sharedDetector);
         _maxBatchSize = maxBatchSize;
         _logger = logger;
-        _directoryResolver = modelDirectoryResolver;
+        _sharedDetector = sharedDetector;
+        _recDirectoryResolver = recDirectoryResolver;
+        _ppOcrDirectoryResolver = ppOcrDirectoryResolver;
+        _recLoaderOverride = recLoaderOverride;
+        _ppOcrLoaderOverride = ppOcrLoaderOverride;
         _dynamicResolution = true;
-        _session = MeikiOcrInferenceSession.OpenLazy(modelDirectoryResolver, sharedDetector);
+        _session = MeikiOcrInferenceSession.OpenLazy(sharedDetector);
+    }
+
+    internal string? LoadedRecDirectory
+    {
+        get
+        {
+            lock (_gate)
+                return _loadedRecDirectory;
+        }
+    }
+
+    internal string? LoadedPpOcrDirectory
+    {
+        get
+        {
+            lock (_gate)
+                return _loadedPpOcrDirectory;
+        }
     }
 
     internal bool HasRequiredModels()
     {
-        var dir = ResolveCurrentDirectory();
-        return !string.IsNullOrWhiteSpace(dir)
-            && File.Exists(Path.Combine(dir, MeikiTextDetector.DetectionModelFileName))
-            && File.Exists(Path.Combine(dir, MeikiOcrInferenceSession.RecModelName));
+        var recDir = ResolveDirectory(_recDirectoryResolver);
+        var hasRec = !string.IsNullOrWhiteSpace(recDir)
+            && File.Exists(Path.Combine(recDir, MeikiOcrInferenceSession.RecModelName));
+        if (!hasRec)
+            return false;
+
+        return _sharedDetector is not null
+            ? _sharedDetector.HasRequiredModel()
+            : File.Exists(Path.Combine(recDir!, MeikiTextDetector.DetectionModelFileName));
     }
 
     internal bool RefreshFromStore()
@@ -96,11 +148,18 @@ public sealed class MeikiOcrEngine : IDisposable
             if (_disposed || !_dynamicResolution)
                 return false;
 
-            var resolved = ResolveCurrentDirectory();
-            if (string.Equals(_loadedDirectory, resolved, StringComparison.OrdinalIgnoreCase))
+            var resolvedRec = ResolveDirectory(_recDirectoryResolver);
+            var resolvedPpOcr = ResolveDirectory(_ppOcrDirectoryResolver);
+            var recChanged = !string.Equals(_loadedRecDirectory, resolvedRec, StringComparison.OrdinalIgnoreCase);
+            var ppChanged = !_ppOcrAttempted
+                || !string.Equals(_loadedPpOcrDirectory, resolvedPpOcr, StringComparison.OrdinalIgnoreCase);
+            if (!recChanged && !ppChanged)
                 return false;
 
-            ReloadLocked(resolved);
+            if (recChanged)
+                ReloadRecLocked(resolvedRec);
+            if (ppChanged)
+                ReloadPpOcrLocked(resolvedPpOcr);
             return true;
         }
     }
@@ -112,36 +171,52 @@ public sealed class MeikiOcrEngine : IDisposable
             if (_disposed || !_dynamicResolution)
                 return;
 
-            ReloadLocked(ResolveCurrentDirectory());
+            ReloadRecLocked(ResolveDirectory(_recDirectoryResolver));
+            ReloadPpOcrLocked(ResolveDirectory(_ppOcrDirectoryResolver));
         }
     }
 
-    private string? ResolveCurrentDirectory()
+    private static string? ResolveDirectory(Func<string?> resolver)
     {
-        var dir = _directoryResolver();
+        var dir = resolver();
         return string.IsNullOrWhiteSpace(dir) ? null : Path.GetFullPath(dir);
     }
 
-    private void ReloadLocked(string? resolvedDirectory)
+    private void ReloadRecLocked(string? resolvedRecDirectory)
     {
         try
         {
+            var loaded = _recLoaderOverride is not null
+                ? _recLoaderOverride(resolvedRecDirectory)
+                : _session.TryReloadIfChanged(resolvedRecDirectory, out _);
+            _loadedRecDirectory = loaded ? resolvedRecDirectory : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning("MeikiOcrEngine: recognition reload from '{0}' failed ({1}).", resolvedRecDirectory ?? "(unresolved)", ex.Message);
+        }
+    }
+
+    private void ReloadPpOcrLocked(string? resolvedPpOcrDirectory)
+    {
+        _ppOcrAttempted = true;
+        _loadedPpOcrDirectory = resolvedPpOcrDirectory;
+        try
+        {
             var previousPp = _ppRecognizer;
-            if (_session.TryReloadIfChanged(resolvedDirectory, out _))
-            {
-                _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(resolvedDirectory!, _logger);
-                _loadedDirectory = resolvedDirectory;
-            }
-            else
-            {
-                _ppRecognizer = null;
-                _loadedDirectory = null;
-            }
+            _ppRecognizer = string.IsNullOrWhiteSpace(resolvedPpOcrDirectory)
+                ? null
+                : (_ppOcrLoaderOverride is not null
+                    ? _ppOcrLoaderOverride(resolvedPpOcrDirectory)
+                    : PpOcrV5LineRecognizer.TryOpen(resolvedPpOcrDirectory, _logger));
             previousPp?.Dispose();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogWarning("MeikiOcrEngine: reload from '{0}' failed ({1}).", resolvedDirectory ?? "(unresolved)", ex.Message);
+            var previousPp = _ppRecognizer;
+            _ppRecognizer = null;
+            previousPp?.Dispose();
+            _logger?.LogWarning("MeikiOcrEngine: PP-OCRv5 reload from '{0}' failed ({1}).", resolvedPpOcrDirectory ?? "(unresolved)", ex.Message);
         }
     }
 
@@ -150,18 +225,20 @@ public sealed class MeikiOcrEngine : IDisposable
         if (!_dynamicResolution)
             return;
 
-        var resolved = ResolveCurrentDirectory();
-        if (_loadedDirectory is not null
-            && string.Equals(_loadedDirectory, resolved, StringComparison.OrdinalIgnoreCase))
+        var resolvedRec = ResolveDirectory(_recDirectoryResolver);
+        if (_loadedRecDirectory is null
+            || !string.Equals(_loadedRecDirectory, resolvedRec, StringComparison.OrdinalIgnoreCase))
         {
-            return;
+            _session.EnsureLoaded(resolvedRec);
+            _loadedRecDirectory = resolvedRec;
         }
 
-        _session.EnsureLoaded(resolved);
-        var previousPp = _ppRecognizer;
-        _ppRecognizer = PpOcrV5LineRecognizer.TryOpen(resolved!, _logger);
-        _loadedDirectory = resolved;
-        previousPp?.Dispose();
+        var resolvedPpOcr = ResolveDirectory(_ppOcrDirectoryResolver);
+        if (!_ppOcrAttempted
+            || !string.Equals(_loadedPpOcrDirectory, resolvedPpOcr, StringComparison.OrdinalIgnoreCase))
+        {
+            ReloadPpOcrLocked(resolvedPpOcr);
+        }
     }
 
     /// <summary>

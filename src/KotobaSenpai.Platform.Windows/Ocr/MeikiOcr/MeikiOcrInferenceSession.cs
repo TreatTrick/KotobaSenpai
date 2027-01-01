@@ -16,7 +16,6 @@ internal sealed class MeikiOcrInferenceSession : IDisposable
 
     private readonly MeikiTextDetector _detector;
     private readonly bool _ownsDetector;
-    private readonly Func<string?> _directoryResolver;
     private readonly bool _lazyLoad;
     private InferenceSession? _recSession;
     private string? _loadedDirectory;
@@ -26,14 +25,12 @@ internal sealed class MeikiOcrInferenceSession : IDisposable
         bool ownsDetector,
         InferenceSession? recSession,
         string? loadedDirectory,
-        Func<string?> directoryResolver,
         bool lazyLoad)
     {
         _detector = detector;
         _ownsDetector = ownsDetector;
         _recSession = recSession;
         _loadedDirectory = loadedDirectory;
-        _directoryResolver = directoryResolver;
         _lazyLoad = lazyLoad;
     }
 
@@ -53,7 +50,7 @@ internal sealed class MeikiOcrInferenceSession : IDisposable
         var detector = new MeikiTextDetector(fullDir);
         try
         {
-            return new MeikiOcrInferenceSession(detector, ownsDetector: true, CreateSession(recPath), fullDir, () => fullDir, lazyLoad: false);
+            return new MeikiOcrInferenceSession(detector, ownsDetector: true, CreateSession(recPath), fullDir, lazyLoad: false);
         }
         catch
         {
@@ -74,15 +71,14 @@ internal sealed class MeikiOcrInferenceSession : IDisposable
                 ErrorCodes.OcrModelMissing,
                 $"meikiocr model files not found in '{fullDir}'. Missing: {RecModelName}");
 
-        return new MeikiOcrInferenceSession(sharedDetector, ownsDetector: false, CreateSession(recPath), fullDir, () => fullDir, lazyLoad: false);
+        return new MeikiOcrInferenceSession(sharedDetector, ownsDetector: false, CreateSession(recPath), fullDir, lazyLoad: false);
     }
 
-    /// <summary>Creates a lazily loaded, hot-reloadable session backed by a dynamic directory resolver.</summary>
-    public static MeikiOcrInferenceSession OpenLazy(Func<string?> modelDirectoryResolver, MeikiTextDetector sharedDetector)
+    /// <summary>Creates a lazily loaded, hot-reloadable session.</summary>
+    public static MeikiOcrInferenceSession OpenLazy(MeikiTextDetector sharedDetector)
     {
-        ArgumentNullException.ThrowIfNull(modelDirectoryResolver);
         ArgumentNullException.ThrowIfNull(sharedDetector);
-        return new MeikiOcrInferenceSession(sharedDetector, ownsDetector: false, recSession: null, loadedDirectory: null, modelDirectoryResolver, lazyLoad: true);
+        return new MeikiOcrInferenceSession(sharedDetector, ownsDetector: false, recSession: null, loadedDirectory: null, lazyLoad: true);
     }
 
     public bool TryReloadIfChanged(string? resolvedDirectory, out bool directoryChanged)

@@ -42,6 +42,15 @@ internal class OcrFrameCache<TLine>(TimeProvider? clock = null)
     private MicroPatch? _alternatePhase;
     private PendingAlternate? _pendingAlternate;
 
+    internal bool HasEntry
+    {
+        get
+        {
+            lock (_gate)
+                return _entry is not null;
+        }
+    }
+
     /// <summary>
     /// Returns the cached lines when the captured frame matches the previous one inside the lifetime, either bit-exactly or
     /// as a localized micro-change classified as an oscillating animation instead of a newly settled character.

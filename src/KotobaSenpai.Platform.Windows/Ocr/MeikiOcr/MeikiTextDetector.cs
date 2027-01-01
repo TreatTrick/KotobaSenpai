@@ -51,7 +51,7 @@ public sealed class MeikiTextDetector : ITextBoxDetector, IDisposable
 
     /// <summary>
     /// Creates a lazily initialized, hot-reloadable detector backed by a dynamic model directory resolver.
-    /// Does not throw during construction when <c>ocr-core</c> is not yet installed.
+    /// Does not throw during construction when <c>ocr-meiki-detect</c> is not yet installed.
     /// </summary>
     public MeikiTextDetector(
         Func<string?> modelDirectoryResolver,
@@ -72,19 +72,20 @@ public sealed class MeikiTextDetector : ITextBoxDetector, IDisposable
             _packageManager.PackageChanged += OnPackageChanged;
     }
 
-    /// <summary>Reloads the detection session if the resolved model directory has changed.</summary>
-    public void RefreshFromStore()
+    /// <summary>Reloads the detection session if the resolved model directory has changed. Returns true when a reload occurred.</summary>
+    public bool RefreshFromStore()
     {
         lock (_gate)
         {
             if (_disposed)
-                return;
+                return false;
 
             var resolved = ResolveCurrentDirectory();
             if (string.Equals(_loadedDirectory, resolved, StringComparison.OrdinalIgnoreCase) && _detSession is not null)
-                return;
+                return false;
 
             ReloadLocked(resolved);
+            return true;
         }
     }
 
@@ -100,9 +101,16 @@ public sealed class MeikiTextDetector : ITextBoxDetector, IDisposable
         }
     }
 
+    internal bool HasRequiredModel()
+    {
+        var resolved = ResolveCurrentDirectory();
+        return !string.IsNullOrWhiteSpace(resolved)
+            && File.Exists(Path.Combine(resolved, DetectionModelFileName));
+    }
+
     private void OnPackageChanged(object? sender, string packageId)
     {
-        if (string.Equals(packageId, AssetPackageIds.OcrCore, StringComparison.Ordinal))
+        if (string.Equals(packageId, AssetPackageIds.OcrMeikiDetect, StringComparison.Ordinal))
             RefreshFromStore();
     }
 

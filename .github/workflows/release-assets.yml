@@ -7,9 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Asset package version X.Y.Z (e.g. 1.0.0)'
+        description: 'Optional version override X.Y.Z applied to selected packages (blank uses scripts/asset-packages.json)'
         required: false
-        default: '1.0.0'
+        default: ''
+        type: string
+      only_packages:
+        description: 'Optional comma-separated package IDs to rebuild (blank builds all 10 packages; partial catalog.json must be merged locally with -BaseCatalogPath)'
+        required: false
+        default: ''
         type: string
 
 permissions:
@@ -31,11 +36,12 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Resolve and validate asset version
+      - name: Resolve and validate asset build inputs
         id: version
         shell: pwsh
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_ONLY_PACKAGES: ${{ inputs.only_packages }}
           REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -43,17 +49,20 @@ jobs:
             if ($env:REF_NAME -notmatch '^assets-v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$') {
               throw "Asset release tag '$env:REF_NAME' must match assets-vX.Y.Z."
             }
-            $version = $Matches[1]
+            $version = ''
+            $onlyPackages = ''
             $tag = $env:REF_NAME
           }
           else {
-            $version = if ($env:INPUT_VERSION) { $env:INPUT_VERSION } else { '1.0.0' }
-            if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+            $version = if ($env:INPUT_VERSION) { $env:INPUT_VERSION.Trim() } else { '' }
+            if ($version -and $version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
               throw "Asset version '$version' must match X.Y.Z."
             }
-            $tag = "assets-v$version"
+            $onlyPackages = if ($env:INPUT_ONLY_PACKAGES) { $env:INPUT_ONLY_PACKAGES.Trim() } else { '' }
+            $tag = if ($version) { "assets-v$version" } else { 'assets-manifest' }
           }
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "only_packages=$onlyPackages" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Prepare pinned upstream assets
@@ -70,8 +79,21 @@ jobs:
 
       - name: Build asset package ZIPs and catalog.json
         shell: pwsh
+        env:
+          VERSION_OVERRIDE: ${{ steps.version.outputs.version }}
+          ONLY_PACKAGES: ${{ steps.version.outputs.only_packages }}
         run: |
-          ./scripts/Build-AssetPackages.ps1 -Version '${{ steps.version.outputs.version }}' -OutputDirectory 'artifacts/assets'
+          $buildParams = @{
+            ManifestPath = 'scripts/asset-packages.json'
+            OutputDirectory = 'artifacts/assets'
+          }
+          if ($env:VERSION_OVERRIDE) {
+            $buildParams['Version'] = $env:VERSION_OVERRIDE
+          }
+          if ($env:ONLY_PACKAGES) {
+            $buildParams['OnlyPackages'] = $env:ONLY_PACKAGES
+          }
+          & ./scripts/Build-AssetPackages.ps1 @buildParams
 
       - name: Sign catalog.json
         shell: pwsh

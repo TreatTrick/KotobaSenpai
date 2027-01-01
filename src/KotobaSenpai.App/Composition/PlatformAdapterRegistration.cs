@@ -79,7 +79,7 @@ internal static class PlatformAdapterRegistration
 
         // One shared text detector per window scope lets Auto orientation probing and horizontal meikiocr reuse one pass.
         services.AddScoped<MeikiTextDetector>(sp => new MeikiTextDetector(
-            () => MeikiOcrWordRecognizer.ResolveModelDirectory(sp.GetRequiredService<IAssetPackageStore>()),
+            () => MeikiOcrWordRecognizer.ResolveDetectModelDirectory(sp.GetRequiredService<IAssetPackageStore>()),
             logger: sp.GetRequiredService<ILogger>(),
             packageManager: sp.GetRequiredService<IAssetPackageManager>()));
         services.AddScoped<ITextBoxDetector>(sp => sp.GetRequiredService<MeikiTextDetector>());
@@ -90,7 +90,9 @@ internal static class PlatformAdapterRegistration
             sp.GetRequiredService<IWindowFrameCapture>(),
             sp.GetRequiredService<ILogger>(),
             sp.GetRequiredService<ISettingsService>(),
-            () => MeikiOcrWordRecognizer.ResolveModelDirectory(sp.GetRequiredService<IAssetPackageStore>()),
+            () => MeikiOcrWordRecognizer.ResolveDetectModelDirectory(sp.GetRequiredService<IAssetPackageStore>()),
+            () => MeikiOcrWordRecognizer.ResolveRecModelDirectory(sp.GetRequiredService<IAssetPackageStore>()),
+            () => MeikiOcrWordRecognizer.ResolvePpOcrV5ModelDirectory(sp.GetRequiredService<IAssetPackageStore>()),
             sp.GetRequiredService<LatestRecognizedFrame>(),
             sp.GetRequiredService<MeikiTextDetector>(),
             sp.GetRequiredService<IAssetPackageManager>()));

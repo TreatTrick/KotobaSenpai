@@ -4,31 +4,36 @@ KotobaSenpai 将大体积词典与模型拆分为独立的版本化资源包，�
 
 > 相关文档：[CI 与发布运维指南](ci.md) · [关于页与应用更新](app-updates.md)
 
-## 1. 精简安装包与 6 个独立资源包
+## 1. 精简安装包与 10 个独立上游资源包
 
 ### 精简安装包（Installer）保留内容
 
-`scripts/Build-Installer.ps1` 在构建前调用 `scripts/Prepare-VoicevoxNemo.ps1 -NativeRuntimeOnly`，仅将以下内容打入自包含 Windows 安装包（并显式校验其余 6 类大体积资产未混入发布目录）：
+`scripts/Build-Installer.ps1` 在构建前调用 `scripts/Prepare-VoicevoxNemo.ps1 -NativeRuntimeOnly`，仅将以下内容打入自包含 Windows 安装包（并显式校验其余大体积资产未混入发布目录）：
 
 - KotobaSenpai 主程序、CLI（`KotobaSenpai.Cli.exe`）与自包含 .NET 10 运行时
 - VOICEVOX 原生运行库：`Models\tts\voicevox_core.dll`、`Models\tts\voicevox_onnxruntime.dll`、`Models\tts\VOICEVOX-ONNXRUNTIME-TERMS.txt`
 - `THIRD-PARTY-NOTICES` 等许可声明文件
 
-### 6 个独立资源包
+### 10 个独立上游资源包（3 张 UI 卡片）
 
-规范 ID 定义在 [`src/KotobaSenpai.Core/Assets/AssetPackageIds.cs`](../src/KotobaSenpai.Core/Assets/AssetPackageIds.cs)，必需文件列表、大小上限与 `SupportedFormatVersion` 定义在 [`src/KotobaSenpai.Core/Assets/AssetPackageCatalog.cs`](../src/KotobaSenpai.Core/Assets/AssetPackageCatalog.cs)。
+规范 ID 定义在 [`src/KotobaSenpai.Core/Assets/AssetPackageIds.cs`](../src/KotobaSenpai.Core/Assets/AssetPackageIds.cs)，必需文件列表、大小上限、`SupportedFormatVersion` 与 `LegacyBaselineVersion` 定义在 [`src/KotobaSenpai.Core/Assets/AssetPackageCatalog.cs`](../src/KotobaSenpai.Core/Assets/AssetPackageCatalog.cs)，发布版本号声明在 [`scripts/asset-packages.json`](../scripts/asset-packages.json)。
 
-| 包 ID | 分层 | 默认 `MaxBytes` | 核心文件 | 随包许可证/声明 |
-| --- | --- | --- | --- | --- |
-| `unidic` | **核心（Core）** | 1024 MiB | `char.bin`, `matrix.bin`, `sys.dic`, `unk.dic`, `dicrc` | `BSD-3-Clause-UniDic.txt` |
-| `jmdict` | **核心（Core）** | 256 MiB | `jmdict.db` | `JMdict-NOTICE.txt`, `JMdict-LICENSE.txt` |
-| `pitch-accent` | **核心（Core）** | 256 MiB | `pitch-accent.db`, `pitch-accent.onnx`, `vocab.json`, `model_config.json` | `Kanjium-NOTICE.txt`, `Kanjium-LICENSE.txt` |
-| `ocr-core` | **核心（Core）** | 256 MiB | `meiki.text.detect.v0.1.960x544.onnx`, `meiki.text.rec.v0.960x32.onnx`, `ppocrv5_mobile_rec.onnx`, `ppocrv5_dict.txt` | `LGPL-3.0.txt`, `Apache-2.0.txt` |
-| `tts-voicevox-nemo` | **可选（Optional）** | 512 MiB | `n0.vvm`, `open_jtalk_dic_utf_8-1.11/sys.dic`（排除两个原生 DLL） | `VOICEVOX-ONNXRUNTIME-TERMS.txt` |
-| `ocr-vertical-ndlocr` | **可选（Optional）** | 256 MiB | `deim-s-1024x1024-261124.onnx`, `parseq-ndl-24x768-100-tiny-153epoch-261124.onnx`, `NDLmoji.yaml`（若存在则附带 `parseq-ndl-24x256-30-tiny-499epoch-261124.onnx` 与 `parseq-ndl-24x384-50-tiny-278epoch-261124.onnx`） | `NOTICE-NDLOCR-LITE.txt`（打包时自动生成） |
+| 包 ID | 分层 / UI 卡片 | 基线版本 | 默认 `MaxBytes` | 核心文件 | 随包许可证/声明 |
+| --- | --- | --- | --- | --- | --- |
+| `unidic` | **核心（Core Resource Pack）** | `3.1.0` | 1024 MiB | `char.bin`, `matrix.bin`, `sys.dic`, `unk.dic`, `dicrc` | `BSD-3-Clause-UniDic.txt` |
+| `jmdict` | **核心（Core Resource Pack）** | `3.6.2` | 256 MiB | `jmdict.db` | `JMdict-NOTICE.txt`, `JMdict-LICENSE.txt` |
+| `pitch-accent-dict` | **核心（Core Resource Pack）** | `1.0.0` | 128 MiB | `pitch-accent.db` | `Kanjium-NOTICE.txt`, `Kanjium-LICENSE.txt` |
+| `pitch-accent-model` | **核心（Core Resource Pack）** | `1.0.0` | 128 MiB | `pitch-accent.onnx`, `vocab.json`, `model_config.json` | `Kanjium-NOTICE.txt`, `Kanjium-LICENSE.txt` |
+| `ocr-meiki-detect` | **核心（Core Resource Pack）** | `0.1.0` | 128 MiB | `meiki.text.detect.v0.1.960x544.onnx` | `LGPL-3.0.txt` |
+| `ocr-meiki-rec` | **核心（Core Resource Pack）** | `0.1.0` | 128 MiB | `meiki.text.rec.v0.960x32.onnx` | `LGPL-3.0.txt` |
+| `ocr-ppocrv5` | **核心（Core Resource Pack）** | `5.0.0` | 128 MiB | `ppocrv5_mobile_rec.onnx`, `ppocrv5_dict.txt` | `Apache-2.0.txt` |
+| `tts-openjtalk-dic` | **可选（Voice Pack）** | `1.11.1` | 256 MiB | `open_jtalk_dic_utf_8-1.11/sys.dic`（排除两个原生 DLL） | `open_jtalk_dic_utf_8-1.11/COPYING` |
+| `tts-voicevox-nemo` | **可选（Voice Pack）** | `0.18.0` | 256 MiB | `n0.vvm` | `VOICEVOX-ONNXRUNTIME-TERMS.txt` |
+| `ocr-vertical-ndlocr` | **可选（Vertical OCR Pack）** | `2.0.0` | 256 MiB | `deim-s-1024x1024-261124.onnx`, `parseq-ndl-24x768-100-tiny-153epoch-261124.onnx`, `NDLmoji.yaml`（若存在则附带 `parseq-ndl-24x256-30-tiny-499epoch-261124.onnx` 与 `parseq-ndl-24x384-50-tiny-278epoch-261124.onnx`） | `NOTICE-NDLOCR-LITE.txt`（打包时自动生成） |
 
-- **核心资源包（Core）**：`unidic`、`jmdict`、`pitch-accent`、`ocr-core` 在首次引导与**设置 → 模型与资源**中作为单一不可拆分的必选包展示（**核心资源包** / **Core Resource Pack**），不允许只装其中一部分而进入主界面。发生格式升级时，只会重新下载不兼容的子包。
-- **可选扩展（Optional）**：`tts-voicevox-nemo`（VOICEVOX Nemo 语音包）与 `ocr-vertical-ndlocr`（NDLOCR-Lite 竖排/漫画识别包）可在引导页按需勾选，也可随时在**设置 → 模型与资源**独立下载、更新或卸载。
+- **核心资源包（Core Resource Pack，7 个子包）**：`unidic`、`jmdict`、`pitch-accent-dict`、`pitch-accent-model`、`ocr-meiki-detect`、`ocr-meiki-rec`、`ocr-ppocrv5` 在首次引导与**设置 → 模型与资源**中仍作为单一不可拆分的必选卡片展示，不允许只装其中一部分而进入主界面。发生更新或格式升级时，只会下载有变更或不兼容的子包。
+- **语音包（Voice Pack，2 个子包）**：`tts-openjtalk-dic` 与 `tts-voicevox-nemo` 在 UI 中聚合为一张可选卡片（主 ID 仍为 `tts-voicevox-nemo`）；升级或更新时仅下载有变更的子包，卸载时一并移除已安装的子包。
+- **竖排/漫画识别包（Vertical OCR Pack，1 个子包）**：`ocr-vertical-ndlocr` 作为一张可选卡片独立下载、更新或卸载。
 
 ### 阶段一策略：仅支持内置在线下载
 
@@ -114,25 +119,27 @@ KotobaSenpai 将大体积词典与模型拆分为独立的版本化资源包，�
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\Prepare-VoicevoxNemo.ps1 -NativeRuntimeOnly
    ```
-2. 打包全部 6 个资源包并生成 `catalog.json`（也可传入 `-OnlyPackages unidic,jmdict` 仅重打部分包；Windows PowerShell 5.1 与 PowerShell 7+ 均可运行）：
+2. 根据 [`scripts/asset-packages.json`](../scripts/asset-packages.json) 打包全部 10 个独立上游资源包并生成 `catalog.json`（默认使用清单一对一对齐上游的版本号，也可传入 `-Version` 统一覆盖；Windows PowerShell 5.1 与 PowerShell 7+ 均可运行）：
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\Build-AssetPackages.ps1 -Version 1.0.0 -OutputDirectory artifacts\assets
+   powershell -ExecutionPolicy Bypass -File .\scripts\Build-AssetPackages.ps1 -OutputDirectory artifacts\assets
+   ```
+   若仅更新单个包（例如 `ocr-ppocrv5`），可配合 `-OnlyPackages` 与 `-BaseCatalogPath` 合并进现有目录并保留其余包及历史 `formatVersion` 条目：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\Build-AssetPackages.ps1 -OnlyPackages ocr-ppocrv5 -BaseCatalogPath existing\catalog.json -OutputDirectory artifacts\assets
    ```
 3. 使用离线 ECDSA P-256 私钥签名 `catalog.json`（`Sign-AssetCatalog.ps1` 需要 **PowerShell 7+**）：
    ```powershell
    pwsh -File .\scripts\Sign-AssetCatalog.ps1 -CatalogPath artifacts\assets\catalog.json -PrivateKeyPath C:\Keys\kotobasenpai-update.pem
    ```
-   将生成的 6 个 `.zip`、`catalog.json` 与 `catalog.json.sig` 上传至对应的 ModelScope 数据集与 GitHub Releases 标签（默认 `assets-v1`）。
-
-> 若仅更新某个单包（例如 `ocr-core`），请勿丢失其余包的发布历史：先从现有 `catalog.json` 保留其他包的 `releases` 条目及旧 `formatVersion` 条目，合入新包条目后再重新执行 `Sign-AssetCatalog.ps1`。
+   将生成的 10 个 `.zip`、`catalog.json` 与 `catalog.json.sig` 上传至对应的 ModelScope 数据集与 GitHub Releases 标签（默认 `assets-v1`）。
 
 ### GitHub Actions 工作流
 
-[`.github/workflows/release-assets.yml`](../.github/workflows/release-assets.yml) 监听 `assets-v*` 标签推送（或手动 `workflow_dispatch`）：
+[`.github/workflows/release-assets.yml`](../.github/workflows/release-assets.yml) 监听 `assets-v*` 标签推送（或手动 `workflow_dispatch`，支持可选的 `version` 覆盖和 `only_packages` 过滤）：
 
-1. 校验版本格式（`assets-vX.Y.Z`）。
+1. 校验版本格式（`assets-vX.Y.Z` 或清单默认版本）。
 2. 执行全部 8 个 `scripts/Prepare-*.ps1` 脚本拉取并校验上游固定资产。
-3. 运行 `scripts/Build-AssetPackages.ps1` 生成 6 个 ZIP 与 `catalog.json`。
+3. 运行 `scripts/Build-AssetPackages.ps1 -ManifestPath scripts/asset-packages.json` 生成 10 个 ZIP 与 `catalog.json`（含来自清单 `upstream` 的 `notes` 字段）。
 4. 使用仓库 Secret `UPDATE_SIGNING_PRIVATE_KEY_PEM` 运行 `scripts/Sign-AssetCatalog.ps1` 生成 `catalog.json.sig`（tag 触发缺少密钥会直接失败；手动触发无密钥时仅跳过签名）。
 5. 生成 `SHA256SUMS.txt` 并通过 `actions/upload-artifact@v4` 上传所有打包产物。
 
@@ -142,13 +149,16 @@ KotobaSenpai 将大体积词典与模型拆分为独立的版本化资源包，�
 
 ### 旧版 `v1.4.0` 零重下自动迁移
 
-升级到精简安装包后，应用启动时 `DesktopComposition` 会运行 `LegacyAssetMigrator.MigrateLegacyAssets()`，幂等地将已校验的旧版文件迁入 `%LocalAppData%\KotobaSenpai\Packages\<id>\1.0.0\`（若某包已以兼容 `formatVersion: 1` 安装则跳过，绝不删除 `AppContext.BaseDirectory` 中的原文件，也不触碰安装包内的 VOICEVOX 原生 DLL）：
+升级到精简安装包后，应用启动时 `DesktopComposition` 会运行 `LegacyAssetMigrator.MigrateLegacyAssets()`，幂等地将已校验的旧版文件迁入 `%LocalAppData%\KotobaSenpai\Packages\<id>\<LegacyBaselineVersion>\`（使用每个包在 `AssetCatalogRegistry` 中对齐上游的 `LegacyBaselineVersion`，避免迁移后误报“有可用更新”或出现版本倒挂；若某包已以兼容 `formatVersion: 1` 安装则跳过，绝不删除 `AppContext.BaseDirectory` 中的原文件，也不触碰安装包内的 VOICEVOX 原生 DLL）：
 
-- `unidic`：优先从 `%LocalAppData%\KotobaSenpai\unidic\dicdir\` 迁移，否则校验 SHA-256 后从安装目录 `Assets\UniDic\unidic-3.1.0.zip` 解压迁移。
-- `jmdict` / `pitch-accent`：从旧版安装目录 `AppContext.BaseDirectory` 中对应文件与许可证迁入。
-- `ocr-core`：从旧版安装目录 `AppContext.BaseDirectory\Models\` 迁入 4 个必需模型/词表文件（`meiki.text.detect.v0.1.960x544.onnx`、`meiki.text.rec.v0.960x32.onnx`、`ppocrv5_mobile_rec.onnx`、`ppocrv5_dict.txt`）。
-- `tts-voicevox-nemo`：优先从 `%LocalAppData%\KotobaSenpai\tts\` 迁移，否则从 `AppContext.BaseDirectory\Models\tts\` 迁移（显式排除 `voicevox_core.dll` 与 `voicevox_onnxruntime.dll`）。
-- `ocr-vertical-ndlocr`：优先从 `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite\` 迁移，否则从 `AppContext.BaseDirectory\Models\ndlocr-lite\` 迁移。
+- `unidic`（`3.1.0`）：优先从 `%LocalAppData%\KotobaSenpai\unidic\dicdir\` 迁移，否则校验 SHA-256 后从安装目录 `Assets\UniDic\unidic-3.1.0.zip` 解压迁移。
+- `jmdict`（`3.6.2`）：从旧版安装目录 `AppContext.BaseDirectory\jmdict.db` 与对应许可证迁入。
+- `pitch-accent-dict`（`1.0.0`）：从旧版安装目录 `AppContext.BaseDirectory\pitch-accent.db` 与 Kanjium 许可证迁入。
+- `pitch-accent-model`（`1.0.0`）：从旧版安装目录 `AppContext.BaseDirectory\Models\pitch-accent\` 迁入 `pitch-accent.onnx`、`vocab.json`、`model_config.json` 与 Kanjium 许可证。
+- `ocr-meiki-detect`（`0.1.0`）、`ocr-meiki-rec`（`0.1.0`）、`ocr-ppocrv5`（`5.0.0`）：从旧版安装目录 `AppContext.BaseDirectory\Models\` 分别迁入对应上游模型/词表文件。
+- `tts-openjtalk-dic`（`1.11.1`）：优先从 `%LocalAppData%\KotobaSenpai\tts\` 迁移，否则从 `AppContext.BaseDirectory\Models\tts\` 迁移 `open_jtalk_dic_utf_8-1.11\`（显式排除 `voicevox_core.dll` 与 `voicevox_onnxruntime.dll`）。
+- `tts-voicevox-nemo`（`0.18.0`）：优先从 `%LocalAppData%\KotobaSenpai\tts\` 迁移，否则从 `AppContext.BaseDirectory\Models\tts\` 迁移 `n0.vvm` 与条款文件（显式排除原生 DLL）。
+- `ocr-vertical-ndlocr`（`2.0.0`）：优先从 `%LocalAppData%\KotobaSenpai\Models\ndlocr-lite\` 迁移，否则从 `AppContext.BaseDirectory\Models\ndlocr-lite\` 迁移。
 
 迁移完成后及用户显式卸载可选包时，状态会持久化到 `%LocalAppData%\KotobaSenpai\Packages\.package-state.json`，确保已卸载的旧版可选包不会在下一次启动时被重新迁移“复活”，运行时也不会回退读取残留的旧目录（重新安装后会自动清除卸载标记）。
 

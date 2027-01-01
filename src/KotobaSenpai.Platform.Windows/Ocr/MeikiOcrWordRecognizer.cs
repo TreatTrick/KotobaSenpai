@@ -56,46 +56,53 @@ public sealed class MeikiOcrWordRecognizer : ICapturedFrameWordRecognizer, IDisp
     }
 
     /// <summary>
-    /// Creates a lazily initialized, hot-reloadable recognizer backed by a dynamic <c>ocr-core</c> directory resolver.
-    /// Does not throw during construction when <c>ocr-core</c> is not yet installed.
+    /// Creates a lazily initialized, hot-reloadable recognizer backed by separate detect, recognition, and PP-OCRv5 resolvers.
+    /// Does not throw during construction when OCR models are not yet installed.
     /// </summary>
     public MeikiOcrWordRecognizer(
         IWindowFrameCapture capture,
         ILogger logger,
         ISettingsService settings,
-        Func<string?> modelDirectoryResolver,
+        Func<string?> detectDirectoryResolver,
+        Func<string?> recDirectoryResolver,
+        Func<string?> ppOcrDirectoryResolver,
         LatestRecognizedFrame? latestRecognizedFrame = null,
         MeikiTextDetector? sharedDetector = null,
         IAssetPackageManager? packageManager = null)
     {
-        ArgumentNullException.ThrowIfNull(modelDirectoryResolver);
+        ArgumentNullException.ThrowIfNull(detectDirectoryResolver);
+        ArgumentNullException.ThrowIfNull(recDirectoryResolver);
+        ArgumentNullException.ThrowIfNull(ppOcrDirectoryResolver);
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _latestRecognizedFrame = latestRecognizedFrame;
         _packageManager = packageManager;
         _dynamicResolution = true;
         _ownedDetector = sharedDetector is null
-            ? new MeikiTextDetector(modelDirectoryResolver, logger: logger, packageManager: packageManager)
+            ? new MeikiTextDetector(detectDirectoryResolver, logger: logger, packageManager: packageManager)
             : null;
         var detector = sharedDetector ?? _ownedDetector!;
-        _engine = new MeikiOcrEngine(modelDirectoryResolver, detector, logger: logger);
+        _engine = new MeikiOcrEngine(recDirectoryResolver, ppOcrDirectoryResolver, detector, logger: logger);
         if (_packageManager is not null)
             _packageManager.PackageChanged += OnPackageChanged;
     }
 
     public bool IsAvailable => !_dynamicResolution || _engine.HasRequiredModels();
 
-    /// <summary>Reloads OCR sessions if the resolved <c>ocr-core</c> directory has changed.</summary>
+    internal OcrFrameCache FrameCache => _frameCache;
+
+    /// <summary>Reloads OCR sessions if any resolved OCR model directory has changed.</summary>
     public void RefreshFromStore()
     {
         if (!_dynamicResolution)
             return;
-        _ownedDetector?.RefreshFromStore();
-        if (_engine.RefreshFromStore())
+        var detectorChanged = _ownedDetector?.RefreshFromStore() == true;
+        var engineChanged = _engine.RefreshFromStore();
+        if (detectorChanged || engineChanged)
             _frameCache.Clear();
     }
 
-    /// <summary>Reloads OCR sessions from the currently resolved <c>ocr-core</c> directory.</summary>
+    /// <summary>Reloads OCR sessions from the currently resolved OCR model directories.</summary>
     public void Reload()
     {
         if (!_dynamicResolution)
@@ -107,8 +114,16 @@ public sealed class MeikiOcrWordRecognizer : ICapturedFrameWordRecognizer, IDisp
 
     private void OnPackageChanged(object? sender, string packageId)
     {
-        if (string.Equals(packageId, AssetPackageIds.OcrCore, StringComparison.Ordinal))
+        if (string.Equals(packageId, AssetPackageIds.OcrMeikiDetect, StringComparison.Ordinal))
+        {
+            // Always clear cache immediately to avoid an event-ordering race when sharedDetector subscribes independently.
+            _frameCache.Clear();
             RefreshFromStore();
+        }
+        else if (packageId is AssetPackageIds.OcrMeikiRec or AssetPackageIds.OcrPpOcrV5)
+        {
+            RefreshFromStore();
+        }
     }
 
     public void Dispose()
@@ -334,20 +349,48 @@ public sealed class MeikiOcrWordRecognizer : ICapturedFrameWordRecognizer, IDisp
     }
 
     internal static string ResolveModelDirectory()
-        => ResolveModelDirectory(store: null);
+        => ResolveDetectModelDirectory(store: null);
 
-    public static string ResolveModelDirectory(IAssetPackageStore? store)
+    public static string ResolveDetectModelDirectory(IAssetPackageStore? store)
         => AssetPathResolution.ResolveDirectory(
             explicitDirectory: null,
             environmentVariableName: "KOTOBA_MEIKIOCR_MODEL_DIR",
             store: store,
-            packageId: AssetPackageIds.OcrCore,
-            validator: HasRequiredOcrCoreModels,
+            packageId: AssetPackageIds.OcrMeikiDetect,
+            validator: HasDetectModel,
             legacyFallbackDirectory: Path.Combine(AppContext.BaseDirectory, "Models"))
             ?? Path.Combine(AppContext.BaseDirectory, "Models");
 
-    internal static bool HasRequiredOcrCoreModels(string directory)
+    public static string ResolveRecModelDirectory(IAssetPackageStore? store)
+        => AssetPathResolution.ResolveDirectory(
+            explicitDirectory: null,
+            environmentVariableName: "KOTOBA_MEIKIOCR_MODEL_DIR",
+            store: store,
+            packageId: AssetPackageIds.OcrMeikiRec,
+            validator: HasRecModel,
+            legacyFallbackDirectory: Path.Combine(AppContext.BaseDirectory, "Models"))
+            ?? Path.Combine(AppContext.BaseDirectory, "Models");
+
+    public static string ResolvePpOcrV5ModelDirectory(IAssetPackageStore? store)
+        => AssetPathResolution.ResolveDirectory(
+            explicitDirectory: null,
+            environmentVariableName: "KOTOBA_MEIKIOCR_MODEL_DIR",
+            store: store,
+            packageId: AssetPackageIds.OcrPpOcrV5,
+            validator: HasPpOcrV5Models,
+            legacyFallbackDirectory: Path.Combine(AppContext.BaseDirectory, "Models"))
+            ?? Path.Combine(AppContext.BaseDirectory, "Models");
+
+    internal static bool HasDetectModel(string directory)
         => !string.IsNullOrWhiteSpace(directory)
-            && File.Exists(Path.Combine(directory, MeikiTextDetector.DetectionModelFileName))
+            && File.Exists(Path.Combine(directory, MeikiTextDetector.DetectionModelFileName));
+
+    internal static bool HasRecModel(string directory)
+        => !string.IsNullOrWhiteSpace(directory)
             && File.Exists(Path.Combine(directory, MeikiOcrInferenceSession.RecModelName));
+
+    internal static bool HasPpOcrV5Models(string directory)
+        => !string.IsNullOrWhiteSpace(directory)
+            && File.Exists(Path.Combine(directory, PpOcrV5LineRecognizer.ModelFileName))
+            && File.Exists(Path.Combine(directory, PpOcrV5LineRecognizer.DictionaryFileName));
 }

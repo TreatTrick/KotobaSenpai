@@ -56,14 +56,18 @@ public static class VoicevoxAssetPaths
             && File.Exists(Path.Combine(directory, OnnxRuntimeDllFileName));
     }
 
-    public static bool HasVoiceDataAssets(string? directory)
-    {
-        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
-            return false;
+    public static bool HasVoiceModelAsset(string? directory)
+        => !string.IsNullOrWhiteSpace(directory)
+            && Directory.Exists(directory)
+            && File.Exists(Path.Combine(directory, NemoVvmFileName));
 
-        return File.Exists(Path.Combine(directory, NemoVvmFileName))
+    public static bool HasOpenJtalkDicAsset(string? directory)
+        => !string.IsNullOrWhiteSpace(directory)
+            && Directory.Exists(directory)
             && File.Exists(Path.Combine(directory, OpenJtalkDicDirectoryName, OpenJtalkSentinelFileName));
-    }
+
+    public static bool HasVoiceDataAssets(string? directory)
+        => HasVoiceModelAsset(directory) && HasOpenJtalkDicAsset(directory);
 
     public static bool HasRequiredAssets(string? directory)
         => HasNativeRuntimeAssets(directory) && HasVoiceDataAssets(directory);
@@ -109,23 +113,75 @@ public static class VoicevoxAssetPaths
         return false;
     }
 
-    public static bool TryResolveVoiceDataDirectory(
+    public static bool TryResolveVoiceModelDirectory(
         string? explicitDirectory,
         out string resolvedDirectory,
         IAssetPackageStore? store = null)
-        => TryResolveVoiceDataDirectory(explicitDirectory, out resolvedDirectory, store, BundledDirectory, UserInstallDirectory);
+        => TryResolveSingleVoicePackageDirectory(
+            explicitDirectory,
+            AssetPackageIds.TtsVoicevoxNemo,
+            HasVoiceModelAsset,
+            store,
+            BundledDirectory,
+            UserInstallDirectory,
+            out resolvedDirectory);
 
-    internal static bool TryResolveVoiceDataDirectory(
+    internal static bool TryResolveVoiceModelDirectory(
         string? explicitDirectory,
         out string resolvedDirectory,
         IAssetPackageStore? store,
         string bundledDirectory,
         string userInstallDirectory)
+        => TryResolveSingleVoicePackageDirectory(
+            explicitDirectory,
+            AssetPackageIds.TtsVoicevoxNemo,
+            HasVoiceModelAsset,
+            store,
+            bundledDirectory,
+            userInstallDirectory,
+            out resolvedDirectory);
+
+    public static bool TryResolveOpenJtalkDirectory(
+        string? explicitDirectory,
+        out string resolvedDirectory,
+        IAssetPackageStore? store = null)
+        => TryResolveSingleVoicePackageDirectory(
+            explicitDirectory,
+            AssetPackageIds.TtsOpenJtalkDic,
+            HasOpenJtalkDicAsset,
+            store,
+            BundledDirectory,
+            UserInstallDirectory,
+            out resolvedDirectory);
+
+    internal static bool TryResolveOpenJtalkDirectory(
+        string? explicitDirectory,
+        out string resolvedDirectory,
+        IAssetPackageStore? store,
+        string bundledDirectory,
+        string userInstallDirectory)
+        => TryResolveSingleVoicePackageDirectory(
+            explicitDirectory,
+            AssetPackageIds.TtsOpenJtalkDic,
+            HasOpenJtalkDicAsset,
+            store,
+            bundledDirectory,
+            userInstallDirectory,
+            out resolvedDirectory);
+
+    private static bool TryResolveSingleVoicePackageDirectory(
+        string? explicitDirectory,
+        string packageId,
+        Func<string?, bool> validator,
+        IAssetPackageStore? store,
+        string bundledDirectory,
+        string userInstallDirectory,
+        out string resolvedDirectory)
     {
         if (!string.IsNullOrWhiteSpace(explicitDirectory))
         {
             var full = Path.GetFullPath(explicitDirectory);
-            if (HasVoiceDataAssets(full))
+            if (validator(full))
             {
                 resolvedDirectory = full;
                 return true;
@@ -138,7 +194,7 @@ public static class VoicevoxAssetPaths
         if (!string.IsNullOrWhiteSpace(env))
         {
             var fullEnv = Path.GetFullPath(env);
-            if (HasVoiceDataAssets(fullEnv))
+            if (validator(fullEnv))
             {
                 resolvedDirectory = fullEnv;
                 return true;
@@ -147,8 +203,8 @@ public static class VoicevoxAssetPaths
 
         var fromStore = AssetPathResolution.ResolveCompatiblePackageDirectory(
             store,
-            AssetPackageIds.TtsVoicevoxNemo,
-            HasVoiceDataAssets);
+            packageId,
+            dir => validator(dir));
         if (fromStore is not null)
         {
             resolvedDirectory = fromStore;
@@ -157,20 +213,19 @@ public static class VoicevoxAssetPaths
 
         // Once managed via migration or explicitly uninstalled, never fall back to stale legacy directories.
         if (store is not null
-            && (store.HasBeenMigrated(AssetPackageIds.TtsVoicevoxNemo)
-                || store.IsUninstalled(AssetPackageIds.TtsVoicevoxNemo)))
+            && (store.HasBeenMigrated(packageId) || store.IsUninstalled(packageId)))
         {
             resolvedDirectory = string.Empty;
             return false;
         }
 
-        if (HasVoiceDataAssets(bundledDirectory))
+        if (validator(bundledDirectory))
         {
             resolvedDirectory = bundledDirectory;
             return true;
         }
 
-        if (HasVoiceDataAssets(userInstallDirectory))
+        if (validator(userInstallDirectory))
         {
             resolvedDirectory = userInstallDirectory;
             return true;
@@ -184,16 +239,19 @@ public static class VoicevoxAssetPaths
         string? explicitDirectory,
         IAssetPackageStore? store,
         out string nativeDllDirectory,
-        out string voiceDataDirectory)
+        out string voiceModelDirectory,
+        out string openJtalkDirectory)
     {
         if (TryResolveNativeRuntimeDirectory(explicitDirectory, out nativeDllDirectory)
-            && TryResolveVoiceDataDirectory(explicitDirectory, out voiceDataDirectory, store))
+            && TryResolveVoiceModelDirectory(explicitDirectory, out voiceModelDirectory, store)
+            && TryResolveOpenJtalkDirectory(explicitDirectory, out openJtalkDirectory, store))
         {
             return true;
         }
 
         nativeDllDirectory = string.Empty;
-        voiceDataDirectory = string.Empty;
+        voiceModelDirectory = string.Empty;
+        openJtalkDirectory = string.Empty;
         return false;
     }
 

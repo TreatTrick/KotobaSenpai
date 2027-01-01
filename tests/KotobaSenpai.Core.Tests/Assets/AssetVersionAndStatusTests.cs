@@ -6,27 +6,52 @@ namespace KotobaSenpai.Core.Tests.Assets;
 public sealed class AssetVersionAndStatusTests
 {
     [Fact]
-    public void Registry_defines_four_core_and_two_optional_packages()
+    public void Registry_defines_seven_core_and_three_optional_packages()
     {
-        Assert.Equal(6, AssetPackageIds.AllPackageIds.Count);
-        Assert.Equal(4, AssetPackageIds.CorePackageIds.Count);
-        Assert.Equal(2, AssetPackageIds.OptionalPackageIds.Count);
-        Assert.Equal(6, AssetCatalogRegistry.All.Count);
-        Assert.Equal(4, AssetCatalogRegistry.Core.Count);
-        Assert.Equal(2, AssetCatalogRegistry.Optional.Count);
+        Assert.Equal(10, AssetPackageIds.AllPackageIds.Count);
+        Assert.Equal(7, AssetPackageIds.CorePackageIds.Count);
+        Assert.Equal(3, AssetPackageIds.OptionalPackageIds.Count);
+        Assert.Equal(2, AssetPackageIds.VoicePackPackageIds.Count);
+        Assert.Single(AssetPackageIds.VerticalOcrPackageIds);
+        Assert.Equal(10, AssetCatalogRegistry.All.Count);
+        Assert.Equal(7, AssetCatalogRegistry.Core.Count);
+        Assert.Equal(3, AssetCatalogRegistry.Optional.Count);
+
+        Assert.Equal(AssetPackageIds.CorePackageIds, AssetCatalogRegistry.Core.Select(d => d.Id).ToArray());
+        Assert.Equal(AssetPackageIds.OptionalPackageIds, AssetCatalogRegistry.Optional.Select(d => d.Id).ToArray());
+        Assert.Equal(AssetPackageIds.AllPackageIds, AssetCatalogRegistry.All.Select(d => d.Id).ToArray());
 
         Assert.True(AssetPackageIds.IsCore(AssetPackageIds.UniDic));
         Assert.True(AssetPackageIds.IsCore(AssetPackageIds.Jmdict));
-        Assert.True(AssetPackageIds.IsCore(AssetPackageIds.PitchAccent));
-        Assert.True(AssetPackageIds.IsCore(AssetPackageIds.OcrCore));
+        Assert.True(AssetPackageIds.IsCore(AssetPackageIds.PitchAccentDict));
+        Assert.True(AssetPackageIds.IsCore(AssetPackageIds.PitchAccentModel));
+        Assert.True(AssetPackageIds.IsCore(AssetPackageIds.OcrMeikiDetect));
+        Assert.True(AssetPackageIds.IsCore(AssetPackageIds.OcrMeikiRec));
+        Assert.True(AssetPackageIds.IsCore(AssetPackageIds.OcrPpOcrV5));
+        Assert.True(AssetPackageIds.IsOptional(AssetPackageIds.TtsOpenJtalkDic));
         Assert.True(AssetPackageIds.IsOptional(AssetPackageIds.TtsVoicevoxNemo));
         Assert.True(AssetPackageIds.IsOptional(AssetPackageIds.OcrVerticalNdlocr));
+
+        var expectedBaselines = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [AssetPackageIds.UniDic] = "3.1.0",
+            [AssetPackageIds.Jmdict] = "3.6.2",
+            [AssetPackageIds.PitchAccentDict] = "1.0.0",
+            [AssetPackageIds.PitchAccentModel] = "1.0.0",
+            [AssetPackageIds.OcrMeikiDetect] = "0.1.0",
+            [AssetPackageIds.OcrMeikiRec] = "0.1.0",
+            [AssetPackageIds.OcrPpOcrV5] = "5.0.0",
+            [AssetPackageIds.TtsOpenJtalkDic] = "1.11.1",
+            [AssetPackageIds.TtsVoicevoxNemo] = "0.18.0",
+            [AssetPackageIds.OcrVerticalNdlocr] = "2.0.0",
+        };
 
         foreach (var def in AssetCatalogRegistry.All)
         {
             Assert.Equal(1, def.SupportedFormatVersion);
             Assert.NotEmpty(def.RequiredFiles);
             Assert.True(def.MaxBytes > 0, $"Package '{def.Id}' must have a positive MaxBytes limit.");
+            Assert.Equal(expectedBaselines[def.Id], def.LegacyBaselineVersion);
         }
     }
 
@@ -64,7 +89,8 @@ public sealed class AssetVersionAndStatusTests
             AssetPackageTier.Core,
             SupportedFormatVersion: 1,
             RequiredFiles: ["jmdict.db"],
-            MaxBytes: 1024);
+            MaxBytes: 1024,
+            LegacyBaselineVersion: "3.6.2");
 
         var catalog = new AssetCatalog(
             SchemaVersion: 1,
@@ -96,7 +122,8 @@ public sealed class AssetVersionAndStatusTests
             AssetPackageTier.Core,
             SupportedFormatVersion: 2,
             RequiredFiles: ["sys.dic"],
-            MaxBytes: 1024);
+            MaxBytes: 1024,
+            LegacyBaselineVersion: "3.1.0");
 
         var catalog = new AssetCatalog(
             SchemaVersion: 1,

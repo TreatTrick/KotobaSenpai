@@ -1,6 +1,6 @@
 # meikiocr 模型
 
-本目录存放 meikiocr 本地 ONNX 模型，**不入 git**（见根 `.gitignore`），发布时通过 `scripts/Build-AssetPackages.ps1` 单独打包为 `ocr-core` 模块化资源包（精简安装包不包含这些模型）。详见 [`docs/asset-packages.md`](../../../docs/asset-packages.md)。
+本目录存放 meikiocr 本地 ONNX 模型，**不入 git**（见根 `.gitignore`），发布时通过 `scripts/Build-AssetPackages.ps1` 单独打包为 `ocr-meiki-detect`、`ocr-meiki-rec` 与 `ocr-ppocrv5` 三个独立上游资源包（精简安装包不包含这些模型）。详见 [`docs/asset-packages.md`](../../../docs/asset-packages.md)。
 
 第一阶段需要 2 个模型（来源 `rtr46/meiki`，LGPL-3.0，见仓库根 `THIRD-PARTY-NOTICES`）：
 
@@ -33,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Prepare-MeikiOcr.ps1
 ### 准备与校验
 
 ```powershell
-# 下载固定版本并校验 SHA-256（用于本地开发/测试或构建 ocr-core 资源包）
+# 下载固定版本并校验 SHA-256（用于本地开发/测试或构建 ocr-ppocrv5 资源包）
 powershell -ExecutionPolicy Bypass -File .\scripts\Prepare-PpOcrV5.ps1
 ```
 
@@ -43,6 +43,6 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Prepare-PpOcrV5.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\Prepare-PpOcrV5.ps1 -ModelPath D:\assets\ppocrv5_mobile_rec.onnx -DictionaryPath D:\assets\ppocrv5_dict.txt
 ```
 
-`scripts/Build-AssetPackages.ps1` 会将这两个资产与 `meikiocr` 模型一并打包进 `ocr-core` 资源包；精简安装包不包含这些文件。
+`scripts/Build-AssetPackages.ps1` 会将这两个资产单独打包为 `ocr-ppocrv5` 资源包；精简安装包不包含这些文件。
 
 开发/测试时也可用环境变量 `KOTOBA_MEIKIOCR_MODEL_DIR` 指向含上述文件的目录（引擎优先读取该变量，可选资产也从同一目录解析）。

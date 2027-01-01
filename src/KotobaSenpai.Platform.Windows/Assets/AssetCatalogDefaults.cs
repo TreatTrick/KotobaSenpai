@@ -116,20 +116,19 @@ public static class AssetCatalogDefaults
     /// </summary>
     public static AssetCatalog CreateFallbackCatalog()
     {
-        const string version = "1.0.0";
         var packages = AssetCatalogRegistry.All
             .Select(def => new AssetCatalogPackage(
                 def.Id,
                 [
                     new AssetPackageRelease(
                         FormatVersion: def.SupportedFormatVersion,
-                        Version: version,
+                        Version: def.LegacyBaselineVersion,
                         Sha256: PendingArchiveSha256,
                         SizeBytes: 0,
                         Urls:
                         [
-                            $"{ModelScopeBaseUrl}{def.Id}-{version}.zip",
-                            $"{GitHubReleasesBaseUrl}{def.Id}-{version}.zip",
+                            $"{ModelScopeBaseUrl}{def.Id}-{def.LegacyBaselineVersion}.zip",
+                            $"{GitHubReleasesBaseUrl}{def.Id}-{def.LegacyBaselineVersion}.zip",
                         ],
                         Notes: "Embedded fallback snapshot; hashes are updated when asset packages are published."),
                 ]))

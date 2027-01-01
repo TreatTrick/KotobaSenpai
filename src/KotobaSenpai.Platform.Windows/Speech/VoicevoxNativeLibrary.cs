@@ -35,12 +35,12 @@ internal sealed class VoicevoxNativeLibrary : IDisposable
     private readonly BytesFreeFn _bytesFree;
     private readonly ErrorResultToMessageFn _errorResultToMessage;
 
-    private VoicevoxNativeLibrary(string nativeDllDirectory, string voiceDataDirectory)
+    private VoicevoxNativeLibrary(string nativeDllDirectory, string voiceModelDirectory, string openJtalkRootDirectory)
     {
         var corePath = Path.Combine(nativeDllDirectory, VoicevoxAssetPaths.CoreDllFileName);
         var ortPath = Path.Combine(nativeDllDirectory, VoicevoxAssetPaths.OnnxRuntimeDllFileName);
-        var dicDir = Path.Combine(voiceDataDirectory, VoicevoxAssetPaths.OpenJtalkDicDirectoryName);
-        var vvmPath = Path.Combine(voiceDataDirectory, VoicevoxAssetPaths.NemoVvmFileName);
+        var dicDir = Path.Combine(openJtalkRootDirectory, VoicevoxAssetPaths.OpenJtalkDicDirectoryName);
+        var vvmPath = Path.Combine(voiceModelDirectory, VoicevoxAssetPaths.NemoVvmFileName);
 
         _libraryHandle = NativeLibrary.Load(corePath);
         try
@@ -110,11 +110,8 @@ internal sealed class VoicevoxNativeLibrary : IDisposable
         }
     }
 
-    public static VoicevoxNativeLibrary Load(string assetDirectory)
-        => Load(assetDirectory, assetDirectory);
-
-    public static VoicevoxNativeLibrary Load(string nativeDllDirectory, string voiceDataDirectory)
-        => new(nativeDllDirectory, voiceDataDirectory);
+    public static VoicevoxNativeLibrary Load(string nativeDllDirectory, string voiceModelDirectory, string openJtalkRootDirectory)
+        => new(nativeDllDirectory, voiceModelDirectory, openJtalkRootDirectory);
 
     public byte[] SynthesizeFromKana(string kana, uint styleId, bool enableInterrogativeUpspeak = true)
     {

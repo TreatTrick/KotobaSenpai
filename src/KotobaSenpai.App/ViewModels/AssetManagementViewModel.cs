@@ -29,7 +29,8 @@ internal sealed record AssetErrorState(Exception? Failure, string? FallbackCode,
 }
 
 /// <summary>
-/// Presentation state for a single optional asset package (VOICEVOX Nemo or NDLOCR-Lite v2).
+/// Presentation state for an optional feature card (Voice Pack or Vertical OCR Pack),
+/// aggregating one or more single-upstream optional asset packages.
 /// Never exposes any external zip import action.
 /// </summary>
 public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject, IDisposable
@@ -43,7 +44,7 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
     private readonly object _gate = new();
     private readonly CancellationTokenSource _disposeCts = new();
 
-    private volatile AssetPackageStatus _status;
+    private volatile IReadOnlyList<AssetPackageStatus> _memberStatuses;
     private CancellationTokenSource? _activeCts;
     private AssetInstallStage? _installStage;
     private long _bytesReceived;
@@ -56,7 +57,8 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
     private int _progressPostPending;
 
     public OptionalAssetPackageItemViewModel(
-        AssetPackageStatus initialStatus,
+        string primaryPackageId,
+        IReadOnlyList<AssetPackageStatus> initialStatuses,
         IAssetPackageManager manager,
         IStringLocalizer localizer,
         IUserMessageResolver messages,
@@ -64,7 +66,14 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
         ILogger logger,
         Action onStateChanged)
     {
-        _status = initialStatus ?? throw new ArgumentNullException(nameof(initialStatus));
+        ArgumentException.ThrowIfNullOrWhiteSpace(primaryPackageId);
+        ArgumentNullException.ThrowIfNull(initialStatuses);
+        if (initialStatuses.Count == 0)
+            throw new ArgumentException("At least one member status is required.", nameof(initialStatuses));
+
+        PackageId = primaryPackageId;
+        MemberPackageIds = initialStatuses.Select(s => s.Definition.Id).ToArray();
+        _memberStatuses = initialStatuses.ToArray();
         _manager = manager ?? throw new ArgumentNullException(nameof(manager));
         _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
         _messages = messages ?? throw new ArgumentNullException(nameof(messages));
@@ -73,7 +82,9 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
         _onStateChanged = onStateChanged ?? throw new ArgumentNullException(nameof(onStateChanged));
     }
 
-    public string PackageId => _status.Definition.Id;
+    public string PackageId { get; }
+
+    public IReadOnlyList<string> MemberPackageIds { get; }
 
     public string Title => _localizer.Get(PackageId switch
     {
@@ -95,15 +106,15 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
 
     public bool HasAttributionNotice => AttributionNotice.Length > 0;
 
-    public AssetPackageState State => _status.State;
+    public AssetPackageState State => ComputeAggregateState(_memberStatuses);
 
-    public bool HasInstalledPayload => _status.Installed is not null;
+    public bool HasInstalledPayload => _memberStatuses.Any(s => s.Installed is not null);
 
-    public bool IsInstalled => _status.State is AssetPackageState.Installed or AssetPackageState.UpdateAvailable;
+    public bool IsInstalled => State is AssetPackageState.Installed or AssetPackageState.UpdateAvailable;
 
-    public bool IsUpdateAvailable => _status.State == AssetPackageState.UpdateAvailable;
+    public bool IsUpdateAvailable => State == AssetPackageState.UpdateAvailable;
 
-    public bool NeedsUpgrade => _status.State == AssetPackageState.UpgradeRequired;
+    public bool NeedsUpgrade => State == AssetPackageState.UpgradeRequired;
 
     public bool ShowOnboardingOption => !IsInstalled;
 
@@ -111,13 +122,15 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
     {
         get
         {
-            var status = _status;
-            return status.State switch
+            var statuses = _memberStatuses;
+            var state = ComputeAggregateState(statuses);
+            if (state != AssetPackageState.Installed)
             {
-                AssetPackageState.NotInstalled or AssetPackageState.UpdateAvailable or AssetPackageState.UpgradeRequired
-                    => status.LatestCompatibleRelease?.SizeBytes ?? status.Installed?.SizeBytes ?? 0,
-                _ => status.Installed?.SizeBytes ?? status.LatestCompatibleRelease?.SizeBytes ?? 0,
-            };
+                return statuses
+                    .Where(s => s.State != AssetPackageState.Installed)
+                    .Sum(s => Math.Max(0L, s.LatestCompatibleRelease?.SizeBytes ?? s.Installed?.SizeBytes ?? 0L));
+            }
+            return statuses.Sum(s => Math.Max(0L, s.Installed?.SizeBytes ?? s.LatestCompatibleRelease?.SizeBytes ?? 0L));
         }
     }
 
@@ -199,13 +212,15 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
             if (IsInstalling)
                 return ProgressDetail;
 
-            var status = _status;
-            return status.State switch
+            var statuses = _memberStatuses;
+            var state = ComputeAggregateState(statuses);
+            var primary = GetPrimaryStatus(statuses);
+            return state switch
             {
-                AssetPackageState.Installed => FormatVersionStatus(ResourceKeys.Assets_StateInstalled, status.Installed?.Version),
-                AssetPackageState.UpdateAvailable => FormatUpdateStatus(
-                    status.Installed?.Version,
-                    status.LatestCompatibleRelease?.Version),
+                AssetPackageState.Installed => FormatVersionStatus(ResourceKeys.Assets_StateInstalled, primary.Installed?.Version),
+                AssetPackageState.UpdateAvailable => primary.State == AssetPackageState.UpdateAvailable
+                    ? FormatUpdateStatus(primary.Installed?.Version, primary.LatestCompatibleRelease?.Version)
+                    : _localizer.Get(ResourceKeys.Assets_StateUpdateAvailable),
                 AssetPackageState.UpgradeRequired => _localizer.Get(ResourceKeys.Assets_StateUpgradeRequired),
                 _ => _localizer.Get(ResourceKeys.Assets_StateNotInstalled),
             };
@@ -249,8 +264,9 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
     {
         get
         {
-            var status = _status;
-            return status.Installed is not null && status.State is AssetPackageState.UpdateAvailable or AssetPackageState.UpgradeRequired;
+            var statuses = _memberStatuses;
+            return statuses.Any(s => s.Installed is not null
+                && s.State is AssetPackageState.UpdateAvailable or AssetPackageState.UpgradeRequired);
         }
     }
 
@@ -290,8 +306,16 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
         PostNotifyAll();
         try
         {
-            await _manager.UninstallOptionalPackageAsync(PackageId, cts.Token);
-            ApplyStatus(_manager.GetStatus(PackageId));
+            var installedIds = _memberStatuses
+                .Where(s => s.Installed is not null)
+                .Select(s => s.Definition.Id)
+                .ToArray();
+            foreach (var memberId in installedIds)
+            {
+                cts.Token.ThrowIfCancellationRequested();
+                await _manager.UninstallOptionalPackageAsync(memberId, cts.Token);
+            }
+            ApplyStatuses(ReadLatestMemberStatuses());
         }
         catch (OperationCanceledException)
         {
@@ -302,6 +326,7 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
             _logger.LogWarning("Failed to uninstall optional asset package '{0}': {1}", PackageId, ex.Message);
             lock (_gate)
                 _errorState = AssetErrorState.FromException(ex, ErrorCodes.AssetInstallFailed);
+            ApplyStatuses(ReadLatestMemberStatuses());
         }
         finally
         {
@@ -316,9 +341,18 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
         }
     }
 
-    /// <summary>Runs install or upgrade and returns true on success, false on error or cancellation.</summary>
+    /// <summary>Runs install or upgrade for pending member packages only and returns true on success.</summary>
     internal async Task<bool> InstallOrUpgradeInternalAsync(CancellationToken callerToken = default)
     {
+        var snapshot = _memberStatuses;
+        var pending = snapshot
+            .Where(s => s.State != AssetPackageState.Installed)
+            .ToArray();
+        if (pending.Length == 0)
+            return IsInstalled;
+
+        var expectedTotalBytes = pending.Sum(s => Math.Max(0L, s.LatestCompatibleRelease?.SizeBytes ?? 0L));
+
         CancellationTokenSource? cts = null;
         lock (_gate)
         {
@@ -338,35 +372,76 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
             _errorState = null;
             _installStage = AssetInstallStage.Probing;
             _bytesReceived = 0;
-            _totalBytes = _status.LatestCompatibleRelease?.SizeBytes ?? 0;
+            _totalBytes = expectedTotalBytes;
         }
 
         PostNotifyAll();
 
-        var syncProgress = new AssetManagementViewModel.SynchronousProgress<AssetInstallProgress>(update =>
-        {
-            lock (_gate)
-            {
-                if (_disposed || !_isInstalling)
-                    return;
-                _installStage = update.Stage;
-                _bytesReceived = update.BytesReceived;
-                if (update.TotalBytes is long total && total > 0)
-                    _totalBytes = total;
-            }
-            PostProgress();
-        });
-
         try
         {
-            await _manager.InstallOrUpgradePackageAsync(PackageId, syncProgress, cts.Token);
-            ApplyStatus(_manager.GetStatus(PackageId));
+            long completedBytes = 0;
+            for (var i = 0; i < pending.Length; i++)
+            {
+                cts.Token.ThrowIfCancellationRequested();
+                var member = pending[i];
+                var memberExpected = Math.Max(0L, member.LatestCompatibleRelease?.SizeBytes ?? 0L);
+                var offsetBytes = completedBytes;
+
+                var syncProgress = new AssetManagementViewModel.SynchronousProgress<AssetInstallProgress>(update =>
+                {
+                    if (update.Stage == AssetInstallStage.Completed)
+                        return;
+                    lock (_gate)
+                    {
+                        if (_disposed || !_isInstalling)
+                            return;
+                        _installStage = update.Stage;
+                        if (pending.Length == 1)
+                        {
+                            _bytesReceived = update.BytesReceived;
+                            if (update.TotalBytes is long singleTotal && singleTotal > 0)
+                                _totalBytes = singleTotal;
+                        }
+                        else if (expectedTotalBytes > 0)
+                        {
+                            // Do not mix raw unknown-size bytes into an expected-total aggregate counter.
+                            long currentBytes;
+                            if (memberExpected > 0 && update.TotalBytes is long memberTotal && memberTotal > 0)
+                            {
+                                currentBytes = (long)Math.Round(
+                                    memberExpected * Math.Clamp((double)update.BytesReceived / memberTotal, 0.0, 1.0));
+                            }
+                            else
+                            {
+                                currentBytes = memberExpected > 0
+                                    ? Math.Min(update.BytesReceived, memberExpected)
+                                    : 0L;
+                            }
+                            _bytesReceived = offsetBytes + currentBytes;
+                            _totalBytes = expectedTotalBytes;
+                        }
+                        else
+                        {
+                            _bytesReceived = offsetBytes + update.BytesReceived;
+                            if (update.TotalBytes is long total && total > 0)
+                                _totalBytes = offsetBytes + total;
+                        }
+                    }
+                    PostProgress();
+                });
+
+                await _manager.InstallOrUpgradePackageAsync(member.Definition.Id, syncProgress, cts.Token);
+                completedBytes += memberExpected;
+            }
+
+            ApplyStatuses(ReadLatestMemberStatuses());
             return true;
         }
         catch (OperationCanceledException)
         {
             lock (_gate)
                 _errorState = AssetErrorState.FromKey(ResourceKeys.Assets_InstallCancelled);
+            ApplyStatuses(ReadLatestMemberStatuses());
             return false;
         }
         catch (Exception ex)
@@ -374,6 +449,7 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
             _logger.LogWarning("Failed to install optional asset package '{0}': {1}", PackageId, ex.Message);
             lock (_gate)
                 _errorState = AssetErrorState.FromException(ex, ErrorCodes.AssetDownloadFailed);
+            ApplyStatuses(ReadLatestMemberStatuses());
             return false;
         }
         finally
@@ -394,15 +470,37 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
 
     private Task InstallOrUpgradeAsync() => InstallOrUpgradeInternalAsync();
 
-    internal void ApplyStatus(AssetPackageStatus status)
+    internal void ApplyStatuses(IReadOnlyList<AssetPackageStatus> statuses)
     {
-        _status = status ?? throw new ArgumentNullException(nameof(status));
-        if (IsInstalled)
+        ArgumentNullException.ThrowIfNull(statuses);
+        if (statuses.Count == 0)
+            return;
+
+        _memberStatuses = statuses.ToArray();
+        if (State == AssetPackageState.Installed)
         {
             lock (_gate)
                 _errorState = null;
         }
         PostNotifyAll();
+    }
+
+    private AssetPackageStatus[] ReadLatestMemberStatuses()
+        => MemberPackageIds.Select(_manager.GetStatus).ToArray();
+
+    private AssetPackageStatus GetPrimaryStatus(IReadOnlyList<AssetPackageStatus> statuses)
+        => statuses.FirstOrDefault(s => string.Equals(s.Definition.Id, PackageId, StringComparison.Ordinal))
+            ?? statuses[0];
+
+    private static AssetPackageState ComputeAggregateState(IReadOnlyList<AssetPackageStatus> statuses)
+    {
+        if (statuses.Any(s => s.State == AssetPackageState.UpgradeRequired))
+            return AssetPackageState.UpgradeRequired;
+        if (statuses.Any(s => s.State == AssetPackageState.NotInstalled))
+            return AssetPackageState.NotInstalled;
+        if (statuses.Any(s => s.State == AssetPackageState.UpdateAvailable))
+            return AssetPackageState.UpdateAvailable;
+        return AssetPackageState.Installed;
     }
 
     internal void RefreshLanguage() => NotifyAll();
@@ -497,11 +595,17 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
 
 /// <summary>
 /// Single source of truth for onboarding and Settings asset management backed by <see cref="IAssetPackageManager"/>.
-/// Presents the 4 Core packages as one indivisible non-uninstallable bundle and the 2 Optional packages individually.
+/// Presents the 7 Core packages as one indivisible non-uninstallable bundle and the 3 Optional packages grouped
+/// into 2 feature cards (Voice Pack and Vertical OCR Pack).
 /// Never exposes any external zip import functionality.
 /// </summary>
 public sealed partial class AssetManagementViewModel : ObservableObject, IDisposable
 {
+    private static readonly (string PrimaryPackageId, IReadOnlyList<string> MemberPackageIds)[] OptionalFeatureGroups =
+    [
+        (AssetPackageIds.TtsVoicevoxNemo, AssetPackageIds.VoicePackPackageIds),
+        (AssetPackageIds.OcrVerticalNdlocr, AssetPackageIds.VerticalOcrPackageIds),
+    ];
     private readonly IAssetPackageManager _manager;
     private readonly IStringLocalizer _localizer;
     private readonly IUserMessageResolver _messages;
@@ -543,11 +647,11 @@ public sealed partial class AssetManagementViewModel : ObservableObject, IDispos
         var statuses = _manager.GetStatuses();
         _coreStatuses = FilterCore(statuses);
 
-        OptionalPackages = AssetPackageIds.OptionalPackageIds
-            .Select(id => statuses.FirstOrDefault(s => string.Equals(s.Definition.Id, id, StringComparison.Ordinal))
-                ?? _manager.GetStatus(id))
-            .Select(status => new OptionalAssetPackageItemViewModel(
-                status, _manager, _localizer, _messages, _uiThread, _logger, NotifyAggregateState))
+        OptionalPackages = OptionalFeatureGroups
+            .Select(group => new OptionalAssetPackageItemViewModel(
+                group.PrimaryPackageId,
+                SelectMemberStatuses(statuses, group.MemberPackageIds),
+                _manager, _localizer, _messages, _uiThread, _logger, NotifyAggregateState))
             .ToArray();
 
         _manager.PackageChanged += OnPackageChanged;
@@ -579,16 +683,10 @@ public sealed partial class AssetManagementViewModel : ObservableObject, IDispos
         {
             var statuses = _coreStatuses;
             var state = ComputeCoreState(statuses);
-            if (state is AssetPackageState.NotInstalled or AssetPackageState.UpgradeRequired)
+            if (state != AssetPackageState.Installed)
             {
                 return statuses
-                    .Where(s => s.State is AssetPackageState.NotInstalled or AssetPackageState.UpgradeRequired)
-                    .Sum(s => Math.Max(0L, s.LatestCompatibleRelease?.SizeBytes ?? 0L));
-            }
-            if (state == AssetPackageState.UpdateAvailable)
-            {
-                return statuses
-                    .Where(s => s.State == AssetPackageState.UpdateAvailable)
+                    .Where(s => s.State != AssetPackageState.Installed)
                     .Sum(s => Math.Max(0L, s.LatestCompatibleRelease?.SizeBytes ?? 0L));
             }
             return statuses.Sum(s => Math.Max(0L, s.Installed?.SizeBytes ?? 0L));
@@ -901,9 +999,7 @@ public sealed partial class AssetManagementViewModel : ObservableObject, IDispos
         if (currentState == AssetPackageState.Installed)
             return true;
 
-        var pendingPackages = currentState is AssetPackageState.NotInstalled or AssetPackageState.UpgradeRequired
-            ? snapshot.Where(s => s.State is AssetPackageState.NotInstalled or AssetPackageState.UpgradeRequired).ToArray()
-            : snapshot.Where(s => s.State == AssetPackageState.UpdateAvailable).ToArray();
+        var pendingPackages = snapshot.Where(s => s.State != AssetPackageState.Installed).ToArray();
 
         var expectedTotalBytes = pendingPackages.Sum(s => Math.Max(0L, s.LatestCompatibleRelease?.SizeBytes ?? 0L));
 
@@ -1031,12 +1127,20 @@ public sealed partial class AssetManagementViewModel : ObservableObject, IDispos
         }
         foreach (var item in OptionalPackages)
         {
-            var match = statuses.FirstOrDefault(s => string.Equals(s.Definition.Id, item.PackageId, StringComparison.Ordinal));
-            if (match is not null)
-                item.ApplyStatus(match);
+            var memberStatuses = SelectMemberStatuses(statuses, item.MemberPackageIds);
+            if (memberStatuses.Length > 0)
+                item.ApplyStatuses(memberStatuses);
         }
         PostNotifyAll();
     }
+
+    private AssetPackageStatus[] SelectMemberStatuses(
+        IReadOnlyList<AssetPackageStatus> allStatuses,
+        IReadOnlyList<string> memberPackageIds)
+        => memberPackageIds
+            .Select(id => allStatuses.FirstOrDefault(s => string.Equals(s.Definition.Id, id, StringComparison.Ordinal))
+                ?? _manager.GetStatus(id))
+            .ToArray();
 
     private void OnPackageChanged(object? sender, string packageId)
     {

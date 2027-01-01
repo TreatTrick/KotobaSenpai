@@ -1,6 +1,6 @@
 # CI 与发布运维指南
 
-门禁流水线定义在 `.github/workflows/ci.yml`（仅在针对 `main` 的 PR 上自动触发，也支持 `workflow_dispatch` 手动触发；不会在普通分支 `push` 上自动触发，且不设路径过滤）。`Gate` 汇总 .NET 构建、单元测试、含资产集成测试、发布 CLI 契约以及 `Website` 静态站点检查（`pnpm check`、`pnpm test`、`pnpm build`）。主程序发布流水线定义在 `.github/workflows/release.yml`（推送 `v*` 标签或手动 `workflow_dispatch` 时触发，构建精简安装包并生成 GitHub Release 草稿）。独立资源包发布流水线定义在 `.github/workflows/release-assets.yml`（推送 `assets-v*` 标签或手动触发时构建、签名 6 个模块化资源包并上传工件，供人工发布至独立资源仓库 `TreatTrick/KotobaSenpai-Assets` 的 `assets-v1` Release 与 ModelScope `master` 根目录，不会在主仓库创建 Release，详见[模块化资源包指南](asset-packages.md)）。本文件仅保留无法由工作流或测试自动检查的离线资产、仓库保护配置与排障步骤。
+门禁流水线定义在 `.github/workflows/ci.yml`（仅在针对 `main` 的 PR 上自动触发，也支持 `workflow_dispatch` 手动触发；不会在普通分支 `push` 上自动触发，且不设路径过滤）。`Gate` 汇总 .NET 构建、单元测试、含资产集成测试、发布 CLI 契约以及 `Website` 静态站点检查（`pnpm check`、`pnpm test`、`pnpm build`）。主程序发布流水线定义在 `.github/workflows/release.yml`（推送 `v*` 标签或手动 `workflow_dispatch` 时触发，构建精简安装包并生成 GitHub Release 草稿）。独立资源包发布流水线定义在 `.github/workflows/release-assets.yml`（推送 `assets-v*` 标签或手动触发时构建、签名 10 个独立上游模块化资源包并上传工件，供人工发布至独立资源仓库 `TreatTrick/KotobaSenpai-Assets` 的 `assets-v1` Release 与 ModelScope `master` 根目录，不会在主仓库创建 Release，详见[模块化资源包指南](asset-packages.md)）。本文件仅保留无法由工作流或测试自动检查的离线资产、仓库保护配置与排障步骤。
 
 ## 1. 离线词典与安装包资产
 
@@ -22,7 +22,7 @@ its SHA-256 digest before indexing.
 same directory. The builder verifies the pinned source download. A local
 `-SourcePath` can supply `accents.txt`, and `-DatabasePath` can import an
 existing index. `scripts/Build-AssetPackages.ps1` packages the index alongside
-the Kanjium attribution and license files in `pitch-accent` (the slim installer
+the Kanjium attribution and license files in `pitch-accent-dict` (the slim installer
 excludes them).
 
 `scripts/Prepare-MeikiOcr.ps1` downloads the pinned meikiocr detection and
@@ -30,21 +30,23 @@ horizontal recognition ONNX models (LGPL-3.0, immutable Hugging Face revisions
 and SHA-256 digests in the script) into `src/KotobaSenpai.Platform.Windows/Models/`.
 Git ignores both files. The `Test / Platform.Windows (assets)` CI job and
 `.github/workflows/release-assets.yml` run it automatically; the slim installer
-excludes these models and downloads them on demand as part of `ocr-core`.
+excludes these models and downloads them on demand as `ocr-meiki-detect` and
+`ocr-meiki-rec`.
 
 `scripts/Prepare-PpOcrV5.ps1` downloads the pinned PP-OCRv5 fallback model and
 character table (Apache-2.0, fixed revision and SHA-256 in the script) into the
 OCR `Models/` directory and cross-checks the character table against the model's
 own `inference.yml`, so a model/vocabulary mismatch fails the build instead of
 producing mojibake. Git ignores both files. Model-based OCR tests and
-`scripts/Build-AssetPackages.ps1` consume them, while the slim installer excludes
-them.
+`scripts/Build-AssetPackages.ps1` package them into `ocr-ppocrv5`, while the slim
+installer excludes them.
 
 `scripts/Prepare-PitchAccentModel.ps1` stages and verifies the optional Layer 5
 neural pitch-accent fallback model (`pitch-accent.onnx`, `vocab.json`, and
 `model_config.json`) under `src/KotobaSenpai.Platform.Windows/Models/pitch-accent/`.
-Asset-package builds (`scripts/Build-AssetPackages.ps1`) and CI asset jobs use
-it directly; the slim installer excludes these files.
+Asset-package builds (`scripts/Build-AssetPackages.ps1`) package them into
+`pitch-accent-model`, and CI asset jobs use it directly; the slim installer
+excludes these files.
 
 `scripts/Prepare-VoicevoxNemo.ps1` downloads or imports the pinned offline
 VOICEVOX Nemo TTS assets (`voicevox_core.dll` `0.17.2`,
@@ -53,9 +55,9 @@ VOICEVOX Nemo TTS assets (`voicevox_core.dll` `0.17.2`,
 their SHA-256 digests. Git ignores all binary files in that directory (keeping
 `README.md`). `Build-Installer.ps1` runs it with `-NativeRuntimeOnly` so the
 slim installer bundles **only** `voicevox_core.dll`, `voicevox_onnxruntime.dll`,
-and `VOICEVOX-ONNXRUNTIME-TERMS.txt`; voice data (`n0.vvm` and
-`open_jtalk_dic_utf_8-1.11`) is shipped separately as the optional
-`tts-voicevox-nemo` asset package.
+and `VOICEVOX-ONNXRUNTIME-TERMS.txt`; voice data is shipped separately as the
+optional `tts-openjtalk-dic` (`open_jtalk_dic_utf_8-1.11`) and
+`tts-voicevox-nemo` (`n0.vvm`) asset packages.
 
 All preparation scripts accept existing local assets:
 
@@ -79,7 +81,7 @@ runtime, and only the VOICEVOX native runtime DLLs (`voicevox_core.dll`,
 
 `Build-Installer.ps1` runs `scripts/Prepare-VoicevoxNemo.ps1 -NativeRuntimeOnly`
 and explicitly fails if detached dictionary, OCR, neural pitch-accent, or TTS
-voice files appear in the publish output. Build and sign those 6 detached
+voice files appear in the publish output. Build and sign those 10 detached
 packages separately with `scripts/Build-AssetPackages.ps1` and
 `scripts/Sign-AssetCatalog.ps1` (see [asset-packages.md](asset-packages.md)).
 The installed application downloads required core packages on first run and

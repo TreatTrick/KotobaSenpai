@@ -32,7 +32,7 @@ public sealed class PitchAccentSqliteRepository : IPitchAccentDictionary
         => AssetPathResolution.ResolvePackageFilePath(
             explicitFilePath: null,
             store: store,
-            packageId: AssetPackageIds.PitchAccent,
+            packageId: AssetPackageIds.PitchAccentDict,
             fileName: "pitch-accent.db",
             legacyFallbackFilePath: Path.Combine(AppContext.BaseDirectory, "pitch-accent.db"))
             ?? Path.Combine(AppContext.BaseDirectory, "pitch-accent.db");

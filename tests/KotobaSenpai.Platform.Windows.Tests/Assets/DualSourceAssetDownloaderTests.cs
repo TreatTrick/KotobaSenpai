@@ -158,7 +158,7 @@ public sealed class DualSourceAssetDownloaderTests : IDisposable
     [Fact]
     public async Task Download_exceeding_max_bytes_is_rejected()
     {
-        var tinyDef = new AssetPackageDefinition(AssetPackageIds.Jmdict, AssetPackageTier.Core, 1, ["jmdict.db"], MaxBytes: 8);
+        var tinyDef = new AssetPackageDefinition(AssetPackageIds.Jmdict, AssetPackageTier.Core, 1, ["jmdict.db"], MaxBytes: 8, LegacyBaselineVersion: "3.6.2");
         var payload = new byte[64];
         var shaHex = Convert.ToHexStringLower(SHA256.HashData(payload));
 
@@ -247,7 +247,7 @@ public sealed class DualSourceAssetDownloaderTests : IDisposable
     [Fact]
     public void Extracted_size_exceeding_cap_is_rejected()
     {
-        var tinyDef = new AssetPackageDefinition(AssetPackageIds.Jmdict, AssetPackageTier.Core, 1, ["jmdict.db"], MaxBytes: 16);
+        var tinyDef = new AssetPackageDefinition(AssetPackageIds.Jmdict, AssetPackageTier.Core, 1, ["jmdict.db"], MaxBytes: 16, LegacyBaselineVersion: "3.6.2");
         var zipPath = Path.Combine(_tempDir, "bomb.zip");
         File.WriteAllBytes(zipPath, CreateZipBytes(("jmdict.db", new byte[128])));
 

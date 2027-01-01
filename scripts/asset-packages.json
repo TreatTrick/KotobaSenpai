@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "packages": [
+    {
+      "id": "unidic",
+      "version": "3.1.0",
+      "formatVersion": 1,
+      "upstream": "unidic-py 3.1.0+2021-08-31 (NINJAL UniDic 3.1.0, BSD-3-Clause)"
+    },
+    {
+      "id": "jmdict",
+      "version": "3.6.2",
+      "formatVersion": 1,
+      "upstream": "scriptin/jmdict-simplified 3.6.2+20261221203755 (EDRDG JMdict, CC BY-SA 4.0)"
+    },
+    {
+      "id": "pitch-accent-dict",
+      "version": "1.0.0",
+      "formatVersion": 1,
+      "upstream": "mifunetoshiro/kanjium accents.txt @ 9ebca4589565c696e7c39e089e2e928ad65f678c (CC BY-SA 4.0)"
+    },
+    {
+      "id": "pitch-accent-model",
+      "version": "1.0.0",
+      "formatVersion": 1,
+      "upstream": "I-AM-RICH/kotobasenpai-pitch-accent-v1 @ a05485ab58cfec261715b2e5d34a235219a72c2d (CC BY-SA 4.0)"
+    },
+    {
+      "id": "ocr-meiki-detect",
+      "version": "0.1.0",
+      "formatVersion": 1,
+      "upstream": "rtr46/meiki.text.detect.v0 @ a9cffa4f60cbf72ddb87edf19c6f98a01cd042e6 (LGPL-3.0)"
+    },
+    {
+      "id": "ocr-meiki-rec",
+      "version": "0.1.0",
+      "formatVersion": 1,
+      "upstream": "rtr46/meiki.txt.recognition.v0 @ a28cf5874dc2438ebb1c86336be26bcec51e3375 (LGPL-3.0)"
+    },
+    {
+      "id": "ocr-ppocrv5",
+      "version": "5.0.0",
+      "formatVersion": 1,
+      "upstream": "PaddlePaddle/PP-OCRv5_mobile_rec_onnx @ ed152b8b495f84de93cda5709d768548a9127622 + PaddleOCR dict @ 5cf92330404ea5860077b488557bdce2268e980e (Apache-2.0)"
+    },
+    {
+      "id": "tts-openjtalk-dic",
+      "version": "1.11.1",
+      "formatVersion": 1,
+      "upstream": "r9y9/open_jtalk open_jtalk_dic_utf_8-1.11 v1.11.1 (Modified BSD)"
+    },
+    {
+      "id": "tts-voicevox-nemo",
+      "version": "0.18.0",
+      "formatVersion": 1,
+      "upstream": "VOICEVOX/voicevox_vvm n0.vvm 0.18.0 (VOICEVOX Nemo terms)"
+    },
+    {
+      "id": "ocr-vertical-ndlocr",
+      "version": "2.0.0",
+      "formatVersion": 1,
+      "upstream": "ndl-lab/ndlocr-lite v2 @ 339d8e458774f8f63b833135df16ccae500eb04a (CC BY 4.0; layout model distilled from Meta DINOv3)"
+    }
+  ]
+}

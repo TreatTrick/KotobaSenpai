@@ -20,23 +20,27 @@ internal sealed class FakeAssetPackageManager : IAssetPackageManager
                 ? new InstalledAssetPackage(
                     def.Id,
                     def.SupportedFormatVersion,
-                    "1.0.0",
+                    def.LegacyBaselineVersion,
                     new string('a', 64),
                     isCore ? 120L * 1024 * 1024 : 80L * 1024 * 1024,
                     DateTimeOffset.UtcNow,
-                    $@"C:\fake\assets\{def.Id}\1.0.0")
+                    $@"C:\fake\assets\{def.Id}\{def.LegacyBaselineVersion}")
                 : null;
             var release = new AssetPackageRelease(
                 def.SupportedFormatVersion,
-                "1.0.0",
+                def.LegacyBaselineVersion,
                 new string('a', 64),
                 def.Id switch
                 {
                     AssetPackageIds.UniDic => 260L * 1024 * 1024,
                     AssetPackageIds.Jmdict => 42L * 1024 * 1024,
-                    AssetPackageIds.PitchAccent => 28L * 1024 * 1024,
-                    AssetPackageIds.OcrCore => 95L * 1024 * 1024,
-                    AssetPackageIds.TtsVoicevoxNemo => 140L * 1024 * 1024,
+                    AssetPackageIds.PitchAccentDict => 5L * 1024 * 1024,
+                    AssetPackageIds.PitchAccentModel => 23L * 1024 * 1024,
+                    AssetPackageIds.OcrMeikiDetect => 35L * 1024 * 1024,
+                    AssetPackageIds.OcrMeikiRec => 40L * 1024 * 1024,
+                    AssetPackageIds.OcrPpOcrV5 => 20L * 1024 * 1024,
+                    AssetPackageIds.TtsOpenJtalkDic => 25L * 1024 * 1024,
+                    AssetPackageIds.TtsVoicevoxNemo => 115L * 1024 * 1024,
                     AssetPackageIds.OcrVerticalNdlocr => 75L * 1024 * 1024,
                     _ => 50L * 1024 * 1024,
                 },
@@ -96,7 +100,7 @@ internal sealed class FakeAssetPackageManager : IAssetPackageManager
 
         var pending = AssetCatalogRegistry.Core
             .Select(d => _statuses[d.Id])
-            .Where(s => s.State is AssetPackageState.NotInstalled or AssetPackageState.UpgradeRequired)
+            .Where(s => s.State != AssetPackageState.Installed)
             .ToArray();
         var total = pending.Sum(s => s.LatestCompatibleRelease?.SizeBytes ?? 0);
         long completed = 0;

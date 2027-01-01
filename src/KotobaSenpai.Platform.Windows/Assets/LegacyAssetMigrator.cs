@@ -13,8 +13,13 @@ namespace KotobaSenpai.Platform.Windows.Assets;
 /// </summary>
 public sealed class LegacyAssetMigrator : IAssetMigrationService
 {
-    public const string LegacyMigratedVersion = "1.0.0";
     private const int LegacyFormatVersion = 1;
+
+    private static readonly HashSet<string> ExcludedVoicevoxNativeDlls = new(StringComparer.OrdinalIgnoreCase)
+    {
+        VoicevoxAssetPaths.CoreDllFileName,
+        VoicevoxAssetPaths.OnnxRuntimeDllFileName,
+    };
 
     private readonly IAssetPackageStore _store;
     private readonly string _appBaseDirectory;
@@ -58,11 +63,19 @@ public sealed class LegacyAssetMigrator : IAssetMigrationService
             migrated.Add(AssetPackageIds.UniDic);
         if (TryMigrateIfNeeded(AssetPackageIds.Jmdict, TryStageJmdict))
             migrated.Add(AssetPackageIds.Jmdict);
-        if (TryMigrateIfNeeded(AssetPackageIds.PitchAccent, TryStagePitchAccent))
-            migrated.Add(AssetPackageIds.PitchAccent);
-        if (TryMigrateIfNeeded(AssetPackageIds.OcrCore, TryStageOcrCore))
-            migrated.Add(AssetPackageIds.OcrCore);
-        if (TryMigrateIfNeeded(AssetPackageIds.TtsVoicevoxNemo, TryStageVoicevoxNemoData))
+        if (TryMigrateIfNeeded(AssetPackageIds.PitchAccentDict, TryStagePitchAccentDict))
+            migrated.Add(AssetPackageIds.PitchAccentDict);
+        if (TryMigrateIfNeeded(AssetPackageIds.PitchAccentModel, TryStagePitchAccentModel))
+            migrated.Add(AssetPackageIds.PitchAccentModel);
+        if (TryMigrateIfNeeded(AssetPackageIds.OcrMeikiDetect, TryStageOcrModelsFromAppBase))
+            migrated.Add(AssetPackageIds.OcrMeikiDetect);
+        if (TryMigrateIfNeeded(AssetPackageIds.OcrMeikiRec, TryStageOcrModelsFromAppBase))
+            migrated.Add(AssetPackageIds.OcrMeikiRec);
+        if (TryMigrateIfNeeded(AssetPackageIds.OcrPpOcrV5, TryStageOcrModelsFromAppBase))
+            migrated.Add(AssetPackageIds.OcrPpOcrV5);
+        if (TryMigrateIfNeeded(AssetPackageIds.TtsOpenJtalkDic, TryStageOpenJtalkDic))
+            migrated.Add(AssetPackageIds.TtsOpenJtalkDic);
+        if (TryMigrateIfNeeded(AssetPackageIds.TtsVoicevoxNemo, TryStageVoicevoxNemoVvm))
             migrated.Add(AssetPackageIds.TtsVoicevoxNemo);
         if (TryMigrateIfNeeded(AssetPackageIds.OcrVerticalNdlocr, TryStageNdlocrLite))
             migrated.Add(AssetPackageIds.OcrVerticalNdlocr);
@@ -108,7 +121,7 @@ public sealed class LegacyAssetMigrator : IAssetMigrationService
             _store.CommitStagedPackage(
                 definition.Id,
                 LegacyFormatVersion,
-                LegacyMigratedVersion,
+                definition.LegacyBaselineVersion,
                 sha256,
                 sizeBytes,
                 stagingDir);
@@ -207,29 +220,45 @@ public sealed class LegacyAssetMigrator : IAssetMigrationService
         return true;
     }
 
-    private bool TryStagePitchAccent(AssetPackageDefinition definition, string stagingDir)
+    private bool TryStagePitchAccentDict(AssetPackageDefinition definition, string stagingDir)
     {
         var sourceDb = Path.Combine(_appBaseDirectory, "pitch-accent.db");
-        var modelDir = Path.Combine(_appBaseDirectory, "Models", "pitch-accent");
-        var onnx = Path.Combine(modelDir, "pitch-accent.onnx");
-        var vocab = Path.Combine(modelDir, "vocab.json");
-        var config = Path.Combine(modelDir, "model_config.json");
-
-        if (!File.Exists(sourceDb) || !File.Exists(onnx) || !File.Exists(vocab) || !File.Exists(config))
+        if (!File.Exists(sourceDb))
             return false;
 
         Directory.CreateDirectory(stagingDir);
         File.Copy(sourceDb, Path.Combine(stagingDir, "pitch-accent.db"), overwrite: true);
-        File.Copy(onnx, Path.Combine(stagingDir, "pitch-accent.onnx"), overwrite: true);
-        File.Copy(vocab, Path.Combine(stagingDir, "vocab.json"), overwrite: true);
-        File.Copy(config, Path.Combine(stagingDir, "model_config.json"), overwrite: true);
 
+        CopyOptionalFile(Path.Combine(_appBaseDirectory, "Assets", "Dictionary", "Kanjium-NOTICE.txt"), stagingDir);
+        CopyOptionalFile(Path.Combine(_appBaseDirectory, "Assets", "Dictionary", "Kanjium-LICENSE.txt"), stagingDir);
         CopyOptionalFile(Path.Combine(_appBaseDirectory, "Kanjium-NOTICE.txt"), stagingDir);
         CopyOptionalFile(Path.Combine(_appBaseDirectory, "Kanjium-LICENSE.txt"), stagingDir);
         return true;
     }
 
-    private bool TryStageOcrCore(AssetPackageDefinition definition, string stagingDir)
+    private bool TryStagePitchAccentModel(AssetPackageDefinition definition, string stagingDir)
+    {
+        var modelDir = Path.Combine(_appBaseDirectory, "Models", "pitch-accent");
+        if (!HasAllRequiredFiles(modelDir, definition.RequiredFiles))
+            return false;
+
+        Directory.CreateDirectory(stagingDir);
+        foreach (var fileName in definition.RequiredFiles)
+        {
+            File.Copy(
+                Path.Combine(modelDir, fileName),
+                Path.Combine(stagingDir, fileName),
+                overwrite: true);
+        }
+
+        CopyOptionalFile(Path.Combine(_appBaseDirectory, "Assets", "Dictionary", "Kanjium-NOTICE.txt"), stagingDir);
+        CopyOptionalFile(Path.Combine(_appBaseDirectory, "Assets", "Dictionary", "Kanjium-LICENSE.txt"), stagingDir);
+        CopyOptionalFile(Path.Combine(_appBaseDirectory, "Kanjium-NOTICE.txt"), stagingDir);
+        CopyOptionalFile(Path.Combine(_appBaseDirectory, "Kanjium-LICENSE.txt"), stagingDir);
+        return true;
+    }
+
+    private bool TryStageOcrModelsFromAppBase(AssetPackageDefinition definition, string stagingDir)
     {
         var modelsDir = Path.Combine(_appBaseDirectory, "Models");
         if (!HasAllRequiredFiles(modelsDir, definition.RequiredFiles))
@@ -246,50 +275,63 @@ public sealed class LegacyAssetMigrator : IAssetMigrationService
         return true;
     }
 
-    private bool TryStageVoicevoxNemoData(AssetPackageDefinition definition, string stagingDir)
+    private bool TryStageOpenJtalkDic(AssetPackageDefinition definition, string stagingDir)
     {
-        var excludedNativeDlls = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            VoicevoxAssetPaths.CoreDllFileName,
-            VoicevoxAssetPaths.OnnxRuntimeDllFileName,
-        };
-
         var legacyUserDir = Path.Combine(_legacyLocalAppDataDirectory, "tts");
         if (HasAllRequiredFiles(legacyUserDir, definition.RequiredFiles))
         {
-            CopyVoicevoxDataFiles(legacyUserDir, stagingDir, excludedNativeDlls);
+            CopyOpenJtalkDicDirectory(legacyUserDir, stagingDir);
             return true;
         }
 
         var bundledDir = Path.Combine(_appBaseDirectory, "Models", "tts");
         if (HasAllRequiredFiles(bundledDir, definition.RequiredFiles))
         {
-            CopyVoicevoxDataFiles(bundledDir, stagingDir, excludedNativeDlls);
+            CopyOpenJtalkDicDirectory(bundledDir, stagingDir);
             return true;
         }
 
         return false;
     }
 
-    private static void CopyVoicevoxDataFiles(
-        string sourceDir,
-        string stagingDir,
-        HashSet<string> excludedNativeDlls)
+    private static void CopyOpenJtalkDicDirectory(string sourceDir, string stagingDir)
     {
         Directory.CreateDirectory(stagingDir);
-
-        var vvmSource = Path.Combine(sourceDir, VoicevoxAssetPaths.NemoVvmFileName);
-        if (File.Exists(vvmSource))
-            File.Copy(vvmSource, Path.Combine(stagingDir, VoicevoxAssetPaths.NemoVvmFileName), overwrite: true);
-
         var dicSource = Path.Combine(sourceDir, VoicevoxAssetPaths.OpenJtalkDicDirectoryName);
         if (Directory.Exists(dicSource))
         {
             CopyDirectoryRecursive(
                 dicSource,
                 Path.Combine(stagingDir, VoicevoxAssetPaths.OpenJtalkDicDirectoryName),
-                excludedNativeDlls);
+                ExcludedVoicevoxNativeDlls);
         }
+    }
+
+    private bool TryStageVoicevoxNemoVvm(AssetPackageDefinition definition, string stagingDir)
+    {
+        var legacyUserDir = Path.Combine(_legacyLocalAppDataDirectory, "tts");
+        if (HasAllRequiredFiles(legacyUserDir, definition.RequiredFiles))
+        {
+            CopyVoicevoxNemoFiles(legacyUserDir, stagingDir);
+            return true;
+        }
+
+        var bundledDir = Path.Combine(_appBaseDirectory, "Models", "tts");
+        if (HasAllRequiredFiles(bundledDir, definition.RequiredFiles))
+        {
+            CopyVoicevoxNemoFiles(bundledDir, stagingDir);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void CopyVoicevoxNemoFiles(string sourceDir, string stagingDir)
+    {
+        Directory.CreateDirectory(stagingDir);
+        var vvmSource = Path.Combine(sourceDir, VoicevoxAssetPaths.NemoVvmFileName);
+        if (File.Exists(vvmSource))
+            File.Copy(vvmSource, Path.Combine(stagingDir, VoicevoxAssetPaths.NemoVvmFileName), overwrite: true);
 
         CopyOptionalFile(Path.Combine(sourceDir, VoicevoxAssetPaths.OnnxRuntimeTermsFileName), stagingDir);
     }

@@ -54,7 +54,7 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
         var legacyDir = CreateDirectory("legacy");
 
         var store = new FakeAssetPackageStore(_tempRoot);
-        store.SetInstalled(AssetPackageIds.OcrCore, formatVersion: 1, "1.0.0", storeDir);
+        store.SetInstalled(AssetPackageIds.OcrMeikiDetect, formatVersion: 1, "0.1.0", storeDir);
 
         var envVarName = $"KOTOBA_TEST_PATH_{Guid.NewGuid():N}";
         try
@@ -62,21 +62,21 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
             // Explicit beats env, store, and legacy.
             Environment.SetEnvironmentVariable(envVarName, envDir);
             Assert.Equal(explicitDir, AssetPathResolution.ResolveDirectory(
-                explicitDir, envVarName, store, AssetPackageIds.OcrCore, legacyFallbackDirectory: legacyDir));
+                explicitDir, envVarName, store, AssetPackageIds.OcrMeikiDetect, legacyFallbackDirectory: legacyDir));
 
             // Env beats store and legacy.
             Assert.Equal(envDir, AssetPathResolution.ResolveDirectory(
-                null, envVarName, store, AssetPackageIds.OcrCore, legacyFallbackDirectory: legacyDir));
+                null, envVarName, store, AssetPackageIds.OcrMeikiDetect, legacyFallbackDirectory: legacyDir));
 
             // Compatible store beats legacy when explicit and env are absent.
             Environment.SetEnvironmentVariable(envVarName, null);
             Assert.Equal(storeDir, AssetPathResolution.ResolveDirectory(
-                null, envVarName, store, AssetPackageIds.OcrCore, legacyFallbackDirectory: legacyDir));
+                null, envVarName, store, AssetPackageIds.OcrMeikiDetect, legacyFallbackDirectory: legacyDir));
 
             // Incompatible store formatVersion is skipped in favor of legacy.
-            store.SetInstalled(AssetPackageIds.OcrCore, formatVersion: 99, "2.0.0", storeDir);
+            store.SetInstalled(AssetPackageIds.OcrMeikiDetect, formatVersion: 99, "2.0.0", storeDir);
             Assert.Equal(legacyDir, AssetPathResolution.ResolveDirectory(
-                null, envVarName, store, AssetPackageIds.OcrCore, legacyFallbackDirectory: legacyDir));
+                null, envVarName, store, AssetPackageIds.OcrMeikiDetect, legacyFallbackDirectory: legacyDir));
         }
         finally
         {
@@ -138,14 +138,16 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
 
         using var detector = new MeikiTextDetector(() => emptyDir, logger: logger, packageManager: manager);
         using var recognizer = new MeikiOcrWordRecognizer(
-            capture, logger, settings, () => emptyDir, sharedDetector: detector, packageManager: manager);
+            capture, logger, settings, () => emptyDir, () => emptyDir, () => emptyDir, sharedDetector: detector, packageManager: manager);
         Assert.False(recognizer.IsAvailable);
-        manager.RaisePackageChanged(AssetPackageIds.OcrCore);
+        manager.RaisePackageChanged(AssetPackageIds.OcrMeikiDetect);
+        manager.RaisePackageChanged(AssetPackageIds.OcrMeikiRec);
+        manager.RaisePackageChanged(AssetPackageIds.OcrPpOcrV5);
         Assert.False(recognizer.IsAvailable);
 
         using var predictor = OnnxPitchAccentPredictor.CreateOrDisabled(logger, () => emptyDir, manager);
         Assert.False(predictor.IsAvailable);
-        manager.RaisePackageChanged(AssetPackageIds.PitchAccent);
+        manager.RaisePackageChanged(AssetPackageIds.PitchAccentModel);
         Assert.False(predictor.IsAvailable);
 
         using var tokenizer = new UniDicTokenizer(logger, store, manager, envOverride: () => null, legacyCacheDirectory: emptyDir);
@@ -206,51 +208,65 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
     }
 
     [Fact]
-    public async Task Voicevox_split_paths_and_installer_bridge_resolve_native_and_data_separately()
+    public async Task Voicevox_split_paths_and_installer_bridge_resolve_native_and_two_voice_packages_separately()
     {
         var nativeDir = CreateDirectory("tts-native");
         File.WriteAllBytes(Path.Combine(nativeDir, VoicevoxAssetPaths.CoreDllFileName), [1]);
         File.WriteAllBytes(Path.Combine(nativeDir, VoicevoxAssetPaths.OnnxRuntimeDllFileName), [2]);
 
-        var dataDir = CreateDirectory("tts-data-v1");
-        File.WriteAllBytes(Path.Combine(dataDir, VoicevoxAssetPaths.NemoVvmFileName), [3]);
-        var dicDir = Path.Combine(dataDir, VoicevoxAssetPaths.OpenJtalkDicDirectoryName);
+        var voiceModelDir = CreateDirectory("tts-vvm-v1");
+        File.WriteAllBytes(Path.Combine(voiceModelDir, VoicevoxAssetPaths.NemoVvmFileName), [3]);
+
+        var openJtalkRootDir = CreateDirectory("tts-openjtalk-v1");
+        var dicDir = Path.Combine(openJtalkRootDir, VoicevoxAssetPaths.OpenJtalkDicDirectoryName);
         Directory.CreateDirectory(dicDir);
         File.WriteAllBytes(Path.Combine(dicDir, VoicevoxAssetPaths.OpenJtalkSentinelFileName), [4]);
 
         Assert.True(VoicevoxAssetPaths.HasNativeRuntimeAssets(nativeDir));
+        Assert.False(VoicevoxAssetPaths.HasVoiceModelAsset(nativeDir));
+        Assert.False(VoicevoxAssetPaths.HasOpenJtalkDicAsset(nativeDir));
         Assert.False(VoicevoxAssetPaths.HasVoiceDataAssets(nativeDir));
         Assert.False(VoicevoxAssetPaths.HasRequiredAssets(nativeDir));
 
-        Assert.False(VoicevoxAssetPaths.HasNativeRuntimeAssets(dataDir));
-        Assert.True(VoicevoxAssetPaths.HasVoiceDataAssets(dataDir));
-        Assert.False(VoicevoxAssetPaths.HasRequiredAssets(dataDir));
+        Assert.True(VoicevoxAssetPaths.HasVoiceModelAsset(voiceModelDir));
+        Assert.False(VoicevoxAssetPaths.HasOpenJtalkDicAsset(voiceModelDir));
+        Assert.False(VoicevoxAssetPaths.HasVoiceDataAssets(voiceModelDir));
+
+        Assert.False(VoicevoxAssetPaths.HasVoiceModelAsset(openJtalkRootDir));
+        Assert.True(VoicevoxAssetPaths.HasOpenJtalkDicAsset(openJtalkRootDir));
+        Assert.False(VoicevoxAssetPaths.HasVoiceDataAssets(openJtalkRootDir));
 
         var store = new FakeAssetPackageStore(_tempRoot);
-        store.SetInstalled(AssetPackageIds.TtsVoicevoxNemo, formatVersion: 1, "1.0.0", dataDir);
+        store.SetInstalled(AssetPackageIds.TtsVoicevoxNemo, formatVersion: 1, "0.18.0", voiceModelDir);
+        store.SetInstalled(AssetPackageIds.TtsOpenJtalkDic, formatVersion: 1, "1.11.1", openJtalkRootDir);
         var previousEnv = Environment.GetEnvironmentVariable(VoicevoxAssetPaths.EnvironmentVariableName);
         Environment.SetEnvironmentVariable(VoicevoxAssetPaths.EnvironmentVariableName, null);
         try
         {
-            Assert.True(VoicevoxAssetPaths.TryResolveVoiceDataDirectory(null, out var resolvedData, store));
-            Assert.Equal(dataDir, resolvedData);
+            Assert.True(VoicevoxAssetPaths.TryResolveVoiceModelDirectory(null, out var resolvedVvm, store));
+            Assert.Equal(voiceModelDir, resolvedVvm);
+            Assert.True(VoicevoxAssetPaths.TryResolveOpenJtalkDirectory(null, out var resolvedDic, store));
+            Assert.Equal(openJtalkRootDir, resolvedDic);
 
             // Incompatible package format version is ignored.
-            store.SetInstalled(AssetPackageIds.TtsVoicevoxNemo, formatVersion: 2, "2.0.0", dataDir);
-            var resolvedIncompatible = VoicevoxAssetPaths.TryResolveVoiceDataDirectory(null, out var afterIncompatible, store);
-            Assert.True(!resolvedIncompatible || !string.Equals(afterIncompatible, dataDir, StringComparison.OrdinalIgnoreCase));
+            store.SetInstalled(AssetPackageIds.TtsVoicevoxNemo, formatVersion: 2, "2.0.0", voiceModelDir);
+            var resolvedIncompatible = VoicevoxAssetPaths.TryResolveVoiceModelDirectory(null, out var afterIncompatible, store);
+            Assert.True(!resolvedIncompatible || !string.Equals(afterIncompatible, voiceModelDir, StringComparison.OrdinalIgnoreCase));
 
             var manager = new FakeAssetPackageManager();
+            var installedIds = new List<string>();
             using var synth = new VoicevoxNemoSynthesizer(new RecordingLogger(), store, assetDirectory: null);
             using var installer = new VoicevoxVoicePackInstaller(manager, synth);
 
             manager.OnInstall = (id, progress, _) =>
             {
-                Assert.Equal(AssetPackageIds.TtsVoicevoxNemo, id);
+                installedIds.Add(id);
+                var targetDir = id == AssetPackageIds.TtsOpenJtalkDic ? openJtalkRootDir : voiceModelDir;
+                var targetVersion = AssetCatalogRegistry.GetDefinition(id).LegacyBaselineVersion;
                 progress?.Report(new AssetInstallProgress(id, AssetInstallStage.Downloading, 10, 20));
                 progress?.Report(new AssetInstallProgress(id, AssetInstallStage.Verifying, 20, 20));
                 progress?.Report(new AssetInstallProgress(id, AssetInstallStage.Extracting, 20, 20));
-                store.SetInstalled(id, formatVersion: 1, "1.0.0", dataDir);
+                store.SetInstalled(id, formatVersion: 1, targetVersion, targetDir);
                 progress?.Report(new AssetInstallProgress(id, AssetInstallStage.Completed, 20, 20));
                 manager.RaisePackageChanged(id);
                 return Task.CompletedTask;
@@ -259,6 +275,7 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
             var stages = new List<VoicePackInstallStage>();
             await installer.InstallAsync(new SyncProgress<VoicePackInstallProgress>(p => stages.Add(p.Stage)));
 
+            Assert.Equal(AssetPackageIds.VoicePackPackageIds, installedIds);
             Assert.Contains(VoicePackInstallStage.Downloading, stages);
             Assert.Contains(VoicePackInstallStage.Verifying, stages);
             Assert.Contains(VoicePackInstallStage.Extracting, stages);
@@ -348,7 +365,7 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
     }
 
     [Fact]
-    public void Package_changed_refreshes_ndlocr_availability_and_voicevox_synthesizer_without_installers()
+    public void Package_changed_refreshes_ndlocr_availability_and_voicevox_synthesizer_from_separate_directories()
     {
         var store = new FakeAssetPackageStore(_tempRoot);
         var manager = new FakeAssetPackageManager();
@@ -364,15 +381,16 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
             var ndlChanged = 0;
             availability.AvailabilityChanged += (_, _) => ndlChanged++;
 
-            store.SetInstalled(AssetPackageIds.OcrVerticalNdlocr, formatVersion: 1, "1.0.0", ndlDir);
+            store.SetInstalled(AssetPackageIds.OcrVerticalNdlocr, formatVersion: 1, "2.0.0", ndlDir);
             manager.RaisePackageChanged(AssetPackageIds.OcrVerticalNdlocr);
             Assert.True(availability.IsAvailable);
             Assert.Equal(ndlDir, availability.GetStatus().ModelDirectory);
             Assert.True(ndlChanged >= 1);
 
-            var dataDir = CreateDirectory("direct-tts-data");
-            File.WriteAllBytes(Path.Combine(dataDir, VoicevoxAssetPaths.NemoVvmFileName), [3]);
-            var dicDir = Path.Combine(dataDir, VoicevoxAssetPaths.OpenJtalkDicDirectoryName);
+            var vvmDir = CreateDirectory("direct-tts-vvm");
+            File.WriteAllBytes(Path.Combine(vvmDir, VoicevoxAssetPaths.NemoVvmFileName), [3]);
+            var dicRootDir = CreateDirectory("direct-tts-dic");
+            var dicDir = Path.Combine(dicRootDir, VoicevoxAssetPaths.OpenJtalkDicDirectoryName);
             Directory.CreateDirectory(dicDir);
             File.WriteAllBytes(Path.Combine(dicDir, VoicevoxAssetPaths.OpenJtalkSentinelFileName), [4]);
 
@@ -380,19 +398,172 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
             var synthChanged = 0;
             synth.AvailabilityChanged += (_, _) => synthChanged++;
 
-            store.SetInstalled(AssetPackageIds.TtsVoicevoxNemo, formatVersion: 1, "1.0.0", dataDir);
+            store.SetInstalled(AssetPackageIds.TtsVoicevoxNemo, formatVersion: 1, "0.18.0", vvmDir);
             manager.RaisePackageChanged(AssetPackageIds.TtsVoicevoxNemo);
 
-            if (VoicevoxAssetPaths.TryResolveNativeRuntimeDirectory(null, out _))
+            store.SetInstalled(AssetPackageIds.TtsOpenJtalkDic, formatVersion: 1, "1.11.1", dicRootDir);
+            manager.RaisePackageChanged(AssetPackageIds.TtsOpenJtalkDic);
+
+            if (VoicevoxAssetPaths.TryResolveNativeRuntimeDirectory(null, out var nativeDir))
             {
+                Assert.True(VoicevoxAssetPaths.TryResolveSplitDirectories(null, store, out var resolvedNative, out var resolvedVvm, out var resolvedDic));
+                Assert.Equal(nativeDir, resolvedNative);
+                Assert.Equal(vvmDir, resolvedVvm);
+                Assert.Equal(dicRootDir, resolvedDic);
                 Assert.True(synth.IsAvailable);
                 Assert.True(synthChanged >= 1);
+
+                // Updating open_jtalk_dic to a new directory triggers AvailabilityChanged even though n0.vvm is unchanged.
+                var dicRootDir2 = CreateDirectory("direct-tts-dic-v2");
+                var dicDir2 = Path.Combine(dicRootDir2, VoicevoxAssetPaths.OpenJtalkDicDirectoryName);
+                Directory.CreateDirectory(dicDir2);
+                File.WriteAllBytes(Path.Combine(dicDir2, VoicevoxAssetPaths.OpenJtalkSentinelFileName), [5]);
+                var beforeCount = synthChanged;
+                store.SetInstalled(AssetPackageIds.TtsOpenJtalkDic, formatVersion: 1, "1.11.2", dicRootDir2);
+                manager.RaisePackageChanged(AssetPackageIds.TtsOpenJtalkDic);
+                Assert.True(synthChanged > beforeCount);
             }
         }
         finally
         {
             Environment.SetEnvironmentVariable(NdlocrLiteModelAssets.ModelDirEnvironmentVariable, prevNdlEnv);
             Environment.SetEnvironmentVariable(VoicevoxAssetPaths.EnvironmentVariableName, prevTtsEnv);
+        }
+    }
+
+    [Fact]
+    public void Fallback_catalog_emits_all_ten_packages_with_baseline_versions()
+    {
+        var fallback = AssetCatalogDefaults.CreateFallbackCatalog();
+        Assert.Equal(10, fallback.Packages.Count);
+        foreach (var def in AssetCatalogRegistry.All)
+        {
+            var entry = Assert.Single(fallback.Packages, p => p.Id == def.Id);
+            var release = Assert.Single(entry.Releases);
+            Assert.Equal(def.SupportedFormatVersion, release.FormatVersion);
+            Assert.Equal(def.LegacyBaselineVersion, release.Version);
+        }
+    }
+
+    [Fact]
+    public void Meiki_resolvers_resolve_three_separate_directories_and_engine_tracks_changes_independently()
+    {
+        var store = new FakeAssetPackageStore(_tempRoot);
+        var detectDir = CreateDirectory("meiki-det");
+        File.WriteAllBytes(Path.Combine(detectDir, MeikiTextDetector.DetectionModelFileName), [1]);
+        var recDir = CreateDirectory("meiki-rec");
+        File.WriteAllBytes(Path.Combine(recDir, MeikiOcrInferenceSession.RecModelName), [2]);
+        var ppDir = CreateDirectory("ppocrv5");
+        File.WriteAllBytes(Path.Combine(ppDir, PpOcrV5LineRecognizer.ModelFileName), [3]);
+        File.WriteAllBytes(Path.Combine(ppDir, PpOcrV5LineRecognizer.DictionaryFileName), [4]);
+
+        store.SetInstalled(AssetPackageIds.OcrMeikiDetect, formatVersion: 1, "0.1.0", detectDir);
+        store.SetInstalled(AssetPackageIds.OcrMeikiRec, formatVersion: 1, "0.1.0", recDir);
+        store.SetInstalled(AssetPackageIds.OcrPpOcrV5, formatVersion: 1, "5.0.0", ppDir);
+
+        var prevEnv = Environment.GetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR");
+        Environment.SetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR", null);
+        try
+        {
+            Assert.Equal(detectDir, MeikiOcrWordRecognizer.ResolveDetectModelDirectory(store));
+            Assert.Equal(recDir, MeikiOcrWordRecognizer.ResolveRecModelDirectory(store));
+            Assert.Equal(ppDir, MeikiOcrWordRecognizer.ResolvePpOcrV5ModelDirectory(store));
+
+            var manager = new FakeAssetPackageManager();
+            var logger = new RecordingLogger();
+            var capture = new StubWindowFrameCapture();
+            var settings = new FakeSettingsService();
+
+            // Recognizer with owned detector resolves all 3 distinct directories and clears cache on OcrMeikiDetect change.
+            using (var recognizer = new MeikiOcrWordRecognizer(
+                capture,
+                logger,
+                settings,
+                () => MeikiOcrWordRecognizer.ResolveDetectModelDirectory(store),
+                () => MeikiOcrWordRecognizer.ResolveRecModelDirectory(store),
+                () => MeikiOcrWordRecognizer.ResolvePpOcrV5ModelDirectory(store),
+                sharedDetector: null,
+                packageManager: manager))
+            {
+                Assert.True(recognizer.IsAvailable);
+                var frame = new CapturedFrame(1, 1, new byte[4]);
+                recognizer.FrameCache.Remember((nint)1, null, frame, []);
+                Assert.True(recognizer.FrameCache.HasEntry);
+
+                manager.RaisePackageChanged(AssetPackageIds.OcrMeikiDetect);
+                Assert.False(recognizer.FrameCache.HasEntry);
+            }
+
+            // Use loader counters on MeikiOcrEngine to prove independent reloads and single-attempt negative caching.
+            using var detector = new MeikiTextDetector(
+                () => MeikiOcrWordRecognizer.ResolveDetectModelDirectory(store),
+                logger: logger,
+                packageManager: manager);
+            Assert.True(detector.HasRequiredModel());
+
+            var recLoads = 0;
+            var ppLoads = 0;
+            PpOcrV5LineRecognizer? ppResult = null;
+            using var engine = new MeikiOcrEngine(
+                () => MeikiOcrWordRecognizer.ResolveRecModelDirectory(store),
+                () => MeikiOcrWordRecognizer.ResolvePpOcrV5ModelDirectory(store),
+                detector,
+                maxBatchSize: 8,
+                logger: logger,
+                recLoaderOverride: _ => { recLoads++; return true; },
+                ppOcrLoaderOverride: _ => { ppLoads++; return ppResult; });
+            Assert.True(engine.HasRequiredModels());
+
+            // Initial refresh loads both once.
+            Assert.True(engine.RefreshFromStore());
+            Assert.Equal(1, recLoads);
+            Assert.Equal(1, ppLoads);
+            Assert.Equal(recDir, engine.LoadedRecDirectory);
+            Assert.Equal(ppDir, engine.LoadedPpOcrDirectory);
+
+            // Repeated refresh with failed/missing PP-OCRv5 (returns null) does NOT retry loading.
+            Assert.False(engine.RefreshFromStore());
+            Assert.Equal(1, recLoads);
+            Assert.Equal(1, ppLoads);
+
+            // Switching ONLY ocr-ppocrv5 invokes pp loader and does NOT invoke rec loader.
+            var ppDir2 = CreateDirectory("ppocrv5-v2");
+            File.WriteAllBytes(Path.Combine(ppDir2, PpOcrV5LineRecognizer.ModelFileName), [5]);
+            File.WriteAllBytes(Path.Combine(ppDir2, PpOcrV5LineRecognizer.DictionaryFileName), [6]);
+            store.SetInstalled(AssetPackageIds.OcrPpOcrV5, formatVersion: 1, "5.0.1", ppDir2);
+            Assert.Equal(ppDir2, MeikiOcrWordRecognizer.ResolvePpOcrV5ModelDirectory(store));
+            Assert.Equal(recDir, MeikiOcrWordRecognizer.ResolveRecModelDirectory(store));
+            Assert.True(engine.RefreshFromStore());
+            Assert.Equal(1, recLoads);
+            Assert.Equal(2, ppLoads);
+            Assert.Equal(recDir, engine.LoadedRecDirectory);
+            Assert.Equal(ppDir2, engine.LoadedPpOcrDirectory);
+
+            // Switching ONLY ocr-meiki-rec invokes rec loader and does NOT invoke pp loader.
+            var recDir2 = CreateDirectory("meiki-rec-v2");
+            File.WriteAllBytes(Path.Combine(recDir2, MeikiOcrInferenceSession.RecModelName), [7]);
+            store.SetInstalled(AssetPackageIds.OcrMeikiRec, formatVersion: 1, "0.2.0", recDir2);
+            Assert.True(engine.RefreshFromStore());
+            Assert.Equal(2, recLoads);
+            Assert.Equal(2, ppLoads);
+            Assert.Equal(recDir2, engine.LoadedRecDirectory);
+            Assert.Equal(ppDir2, engine.LoadedPpOcrDirectory);
+
+            // Deleting rec drops back from store dir to legacy fallback; an engine pointed at an empty rec dir reports unavailable while detect stays true.
+            var emptyRecDir = CreateDirectory("meiki-rec-empty");
+            store.DeletePackage(AssetPackageIds.OcrMeikiRec);
+            Assert.NotEqual(recDir2, MeikiOcrWordRecognizer.ResolveRecModelDirectory(store));
+            Assert.True(detector.HasRequiredModel());
+            using var missingRecEngine = new MeikiOcrEngine(
+                () => emptyRecDir,
+                () => MeikiOcrWordRecognizer.ResolvePpOcrV5ModelDirectory(store),
+                detector,
+                logger: logger);
+            Assert.False(missingRecEngine.HasRequiredModels());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("KOTOBA_MEIKIOCR_MODEL_DIR", prevEnv);
         }
     }
 
@@ -406,7 +577,7 @@ public sealed class AssetRuntimeAdapterTests : IDisposable
         var emptyDir = CreateDirectory("owned-detector-empty");
 
         var recognizer = new MeikiOcrWordRecognizer(
-            capture, logger, settings, () => emptyDir, sharedDetector: null, packageManager: manager);
+            capture, logger, settings, () => emptyDir, () => emptyDir, () => emptyDir, sharedDetector: null, packageManager: manager);
         Assert.False(recognizer.IsAvailable);
         recognizer.RefreshFromStore();
         recognizer.Reload();

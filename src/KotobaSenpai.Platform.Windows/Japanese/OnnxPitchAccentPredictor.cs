@@ -137,7 +137,7 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
 
     private void OnPackageChanged(object? sender, string packageId)
     {
-        if (string.Equals(packageId, AssetPackageIds.PitchAccent, StringComparison.Ordinal))
+        if (string.Equals(packageId, AssetPackageIds.PitchAccentModel, StringComparison.Ordinal))
             RefreshFromStore();
     }
 
@@ -366,7 +366,7 @@ public sealed class OnnxPitchAccentPredictor : INeuralPitchPredictor, IDisposabl
             explicitDirectory,
             EnvironmentVariableName,
             store,
-            AssetPackageIds.PitchAccent,
+            AssetPackageIds.PitchAccentModel,
             HasRequiredModelFiles,
             Path.Combine(AppContext.BaseDirectory, DefaultRelativeDirectory))
             ?? Path.Combine(AppContext.BaseDirectory, DefaultRelativeDirectory);

@@ -11,8 +11,8 @@ namespace KotobaSenpai.Platform.Windows.Speech;
 
 /// <summary>
 /// Installer for VOICEVOX Nemo TTS assets. Bridges to <see cref="IAssetPackageManager"/>
-/// for the decoupled <c>tts-voicevox-nemo</c> voice data package when supplied; retains the legacy
-/// direct-download path for standalone callers and tests.
+/// for the decoupled <c>tts-openjtalk-dic</c> and <c>tts-voicevox-nemo</c> packages when supplied;
+/// retains the legacy direct-download path for standalone callers and tests.
 /// </summary>
 public sealed class VoicevoxVoicePackInstaller : IVoicePackInstaller, IDisposable
 {
@@ -34,7 +34,7 @@ public sealed class VoicevoxVoicePackInstaller : IVoicePackInstaller, IDisposabl
 
     /// <summary>
     /// Bridges <see cref="IVoicePackInstaller"/> to <see cref="IAssetPackageManager"/> for
-    /// <c>tts-voicevox-nemo</c> and refreshes the synthesizer when the package changes.
+    /// <c>tts-openjtalk-dic</c> and <c>tts-voicevox-nemo</c> and refreshes the synthesizer when either package changes.
     /// </summary>
     public VoicevoxVoicePackInstaller(
         IAssetPackageManager packageManager,
@@ -57,14 +57,49 @@ public sealed class VoicevoxVoicePackInstaller : IVoicePackInstaller, IDisposabl
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
-            IProgress<AssetInstallProgress>? bridged = progress is null
-                ? null
-                : new SynchronousProgress<AssetInstallProgress>(p => progress.Report(MapProgress(p)));
-            await _packageManager.InstallOrUpgradePackageAsync(
-                AssetPackageIds.TtsVoicevoxNemo,
-                bridged,
-                cancellationToken).ConfigureAwait(false);
+
+            var pending = AssetPackageIds.VoicePackPackageIds
+                .Select(_packageManager.GetStatus)
+                .Where(s => s.State != AssetPackageState.Installed)
+                .ToArray();
+
+            if (pending.Length == 0)
+            {
+                _synthesizer.RefreshAvailability();
+                progress?.Report(new VoicePackInstallProgress(VoicePackInstallStage.Completed, 100));
+                return;
+            }
+
+            var totalExpected = pending.Sum(s => Math.Max(0L, s.LatestCompatibleRelease?.SizeBytes ?? 0L));
+            long completedBytes = 0;
+
+            for (var i = 0; i < pending.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var member = pending[i];
+                var memberExpected = Math.Max(0L, member.LatestCompatibleRelease?.SizeBytes ?? 0L);
+                var memberIndex = i;
+                var memberCount = pending.Length;
+                var offsetBytes = completedBytes;
+
+                IProgress<AssetInstallProgress>? bridged = progress is null
+                    ? null
+                    : new SynchronousProgress<AssetInstallProgress>(p =>
+                    {
+                        if (p.Stage == AssetInstallStage.Completed)
+                            return;
+                        progress.Report(MapAggregateProgress(p, memberIndex, memberCount, offsetBytes, memberExpected, totalExpected));
+                    });
+
+                await _packageManager.InstallOrUpgradePackageAsync(
+                    member.Definition.Id,
+                    bridged,
+                    cancellationToken).ConfigureAwait(false);
+                completedBytes += memberExpected;
+            }
+
             _synthesizer.RefreshAvailability();
+            progress?.Report(new VoicePackInstallProgress(VoicePackInstallStage.Completed, 100));
             return;
         }
 
@@ -252,8 +287,11 @@ public sealed class VoicevoxVoicePackInstaller : IVoicePackInstaller, IDisposabl
 
     private void OnPackageChanged(object? sender, string packageId)
     {
-        if (string.Equals(packageId, AssetPackageIds.TtsVoicevoxNemo, StringComparison.Ordinal))
+        if (string.Equals(packageId, AssetPackageIds.TtsVoicevoxNemo, StringComparison.Ordinal)
+            || string.Equals(packageId, AssetPackageIds.TtsOpenJtalkDic, StringComparison.Ordinal))
+        {
             _synthesizer.RefreshAvailability();
+        }
     }
 
     private sealed class SynchronousProgress<T>(Action<T> handler) : IProgress<T>
@@ -261,28 +299,60 @@ public sealed class VoicevoxVoicePackInstaller : IVoicePackInstaller, IDisposabl
         public void Report(T value) => handler(value);
     }
 
-    private static VoicePackInstallProgress MapProgress(AssetInstallProgress progress)
+    private static VoicePackInstallProgress MapAggregateProgress(
+        AssetInstallProgress progress,
+        int memberIndex,
+        int memberCount,
+        long offsetBytes,
+        long memberExpectedBytes,
+        long totalExpectedBytes)
     {
-        var (stage, fallbackPercent) = progress.Stage switch
+        var stage = progress.Stage switch
         {
-            AssetInstallStage.Probing => (VoicePackInstallStage.Downloading, 0.0),
-            AssetInstallStage.Downloading => (VoicePackInstallStage.Downloading, 0.0),
-            AssetInstallStage.Verifying => (VoicePackInstallStage.Verifying, 90.0),
-            AssetInstallStage.Extracting => (VoicePackInstallStage.Extracting, 95.0),
-            AssetInstallStage.Installing => (VoicePackInstallStage.Extracting, 97.0),
-            AssetInstallStage.Completed => (VoicePackInstallStage.Completed, 100.0),
-            _ => (VoicePackInstallStage.Downloading, 0.0),
+            AssetInstallStage.Probing => VoicePackInstallStage.Downloading,
+            AssetInstallStage.Downloading => VoicePackInstallStage.Downloading,
+            AssetInstallStage.Verifying => VoicePackInstallStage.Verifying,
+            AssetInstallStage.Extracting => VoicePackInstallStage.Extracting,
+            AssetInstallStage.Installing => VoicePackInstallStage.Extracting,
+            AssetInstallStage.Completed => VoicePackInstallStage.Completed,
+            _ => VoicePackInstallStage.Downloading,
         };
 
-        double? percent = fallbackPercent;
-        if (progress.Stage == AssetInstallStage.Downloading)
+        if (totalExpectedBytes > 0)
         {
-            percent = progress.TotalBytes is > 0
-                ? 88.0 * Math.Clamp((double)progress.BytesReceived / progress.TotalBytes.Value, 0.0, 1.0)
-                : null;
+            var memberProgress = progress.Stage switch
+            {
+                AssetInstallStage.Downloading => progress.TotalBytes is > 0
+                    ? 0.88 * Math.Clamp((double)progress.BytesReceived / progress.TotalBytes.Value, 0.0, 1.0)
+                    : 0.0,
+                AssetInstallStage.Verifying => 0.90,
+                AssetInstallStage.Extracting => 0.95,
+                AssetInstallStage.Installing => 0.97,
+                _ => 0.0,
+            };
+            var effectiveCurrent = memberExpectedBytes > 0
+                ? memberExpectedBytes * memberProgress
+                : 0.0;
+            var pct = 100.0 * Math.Clamp((offsetBytes + effectiveCurrent) / totalExpectedBytes, 0.0, 1.0);
+            return new VoicePackInstallProgress(stage, pct);
         }
 
-        return new VoicePackInstallProgress(stage, percent);
+        var localFraction = progress.Stage switch
+        {
+            AssetInstallStage.Downloading => progress.TotalBytes is > 0
+                ? 0.88 * Math.Clamp((double)progress.BytesReceived / progress.TotalBytes.Value, 0.0, 1.0)
+                : (double?)null,
+            AssetInstallStage.Verifying => 0.90,
+            AssetInstallStage.Extracting => 0.95,
+            AssetInstallStage.Installing => 0.97,
+            _ => 0.0,
+        };
+        if (localFraction is null)
+            return new VoicePackInstallProgress(stage, null);
+
+        var sliceWidth = 100.0 / Math.Max(1, memberCount);
+        var aggregatePct = sliceWidth * (memberIndex + localFraction.Value);
+        return new VoicePackInstallProgress(stage, aggregatePct);
     }
 
     private static void TryDeleteDirectory(string path)

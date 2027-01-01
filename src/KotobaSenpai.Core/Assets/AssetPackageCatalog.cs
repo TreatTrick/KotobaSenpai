@@ -25,7 +25,8 @@ public sealed record AssetPackageDefinition(
     AssetPackageTier Tier,
     int SupportedFormatVersion,
     IReadOnlyList<string> RequiredFiles,
-    long MaxBytes);
+    long MaxBytes,
+    string LegacyBaselineVersion);
 
 /// <summary>A single downloadable release entry published in the signed asset catalog.</summary>
 public sealed record AssetPackageRelease(
@@ -177,7 +178,7 @@ public sealed class AssetVersionComparer : IComparer<string>
     }
 }
 
-/// <summary>Pinned definitions and compatibility resolution rules for all 6 asset packages.</summary>
+/// <summary>Pinned definitions and compatibility resolution rules for all 10 single-upstream asset packages.</summary>
 public static class AssetCatalogRegistry
 {
     public const int CurrentSchemaVersion = 1;
@@ -190,36 +191,64 @@ public static class AssetCatalogRegistry
             AssetPackageTier.Core,
             CurrentFormatVersion,
             [.. UniDicAssets.RequiredRuntimeFiles, UniDicAssets.DicrcFileName],
-            MaxBytes: 1024L * 1024 * 1024),
+            MaxBytes: 1024L * 1024 * 1024,
+            LegacyBaselineVersion: "3.1.0"),
         new(
             AssetPackageIds.Jmdict,
             AssetPackageTier.Core,
             CurrentFormatVersion,
             ["jmdict.db"],
-            MaxBytes: 256L * 1024 * 1024),
+            MaxBytes: 256L * 1024 * 1024,
+            LegacyBaselineVersion: "3.6.2"),
         new(
-            AssetPackageIds.PitchAccent,
+            AssetPackageIds.PitchAccentDict,
             AssetPackageTier.Core,
             CurrentFormatVersion,
-            ["pitch-accent.db", "pitch-accent.onnx", "vocab.json", "model_config.json"],
-            MaxBytes: 256L * 1024 * 1024),
+            ["pitch-accent.db"],
+            MaxBytes: 128L * 1024 * 1024,
+            LegacyBaselineVersion: "1.0.0"),
         new(
-            AssetPackageIds.OcrCore,
+            AssetPackageIds.PitchAccentModel,
             AssetPackageTier.Core,
             CurrentFormatVersion,
-            [
-                "meiki.text.detect.v0.1.960x544.onnx",
-                "meiki.text.rec.v0.960x32.onnx",
-                "ppocrv5_mobile_rec.onnx",
-                "ppocrv5_dict.txt",
-            ],
-            MaxBytes: 256L * 1024 * 1024),
+            ["pitch-accent.onnx", "vocab.json", "model_config.json"],
+            MaxBytes: 128L * 1024 * 1024,
+            LegacyBaselineVersion: "1.0.0"),
+        new(
+            AssetPackageIds.OcrMeikiDetect,
+            AssetPackageTier.Core,
+            CurrentFormatVersion,
+            ["meiki.text.detect.v0.1.960x544.onnx"],
+            MaxBytes: 128L * 1024 * 1024,
+            LegacyBaselineVersion: "0.1.0"),
+        new(
+            AssetPackageIds.OcrMeikiRec,
+            AssetPackageTier.Core,
+            CurrentFormatVersion,
+            ["meiki.text.rec.v0.960x32.onnx"],
+            MaxBytes: 128L * 1024 * 1024,
+            LegacyBaselineVersion: "0.1.0"),
+        new(
+            AssetPackageIds.OcrPpOcrV5,
+            AssetPackageTier.Core,
+            CurrentFormatVersion,
+            ["ppocrv5_mobile_rec.onnx", "ppocrv5_dict.txt"],
+            MaxBytes: 128L * 1024 * 1024,
+            LegacyBaselineVersion: "5.0.0"),
+        new(
+            AssetPackageIds.TtsOpenJtalkDic,
+            AssetPackageTier.Optional,
+            CurrentFormatVersion,
+            ["open_jtalk_dic_utf_8-1.11/sys.dic"],
+            MaxBytes: 256L * 1024 * 1024,
+            LegacyBaselineVersion: "1.11.1"),
         new(
             AssetPackageIds.TtsVoicevoxNemo,
             AssetPackageTier.Optional,
             CurrentFormatVersion,
-            ["n0.vvm", "open_jtalk_dic_utf_8-1.11/sys.dic"],
-            MaxBytes: 512L * 1024 * 1024),
+            ["n0.vvm"],
+            MaxBytes: 256L * 1024 * 1024,
+            LegacyBaselineVersion: "0.18.0"),
         new(
             AssetPackageIds.OcrVerticalNdlocr,
             AssetPackageTier.Optional,
@@ -229,7 +258,8 @@ public static class AssetCatalogRegistry
                 "parseq-ndl-24x768-100-tiny-153epoch-261124.onnx",
                 "NDLmoji.yaml",
             ],
-            MaxBytes: 256L * 1024 * 1024),
+            MaxBytes: 256L * 1024 * 1024,
+            LegacyBaselineVersion: "2.0.0"),
     ];
 
     private static readonly Dictionary<string, AssetPackageDefinition> DefinitionsById =

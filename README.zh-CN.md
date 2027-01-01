@@ -137,7 +137,7 @@ KotobaSenpai 是基于 **.NET 10** 和 **WPF** 开发的 Windows 桌面软件。
 
 ## 🚀 上手只需几步
 
-精简安装包在首次引导时自动从双源镜像（ModelScope 与 GitHub Releases）下载必需的**核心资源包**（`unidic`、`jmdict`、`pitch-accent`、`ocr-core`）。从 `v1.4.0` 升级时会自动校验并零重下迁移本地已有资源。之后可随时在 **设置 → 模型与资源** 中管理、更新或卸载可选扩展包。详见[模块化资源包说明](docs/asset-packages.md)。
+精简安装包在首次引导时自动从双源镜像（ModelScope 与 GitHub Releases）下载必需的**核心资源包**（`unidic`、`jmdict`、`pitch-accent-dict`、`pitch-accent-model`、`ocr-meiki-detect`、`ocr-meiki-rec`、`ocr-ppocrv5`）。从 `v1.4.0` 升级时会自动校验并零重下迁移本地已有资源。之后可随时在 **设置 → 模型与资源** 中管理、更新或卸载可选扩展包（语音包：`tts-openjtalk-dic` + `tts-voicevox-nemo`；竖排识别包：`ocr-vertical-ndlocr`）。详见[模块化资源包说明](docs/asset-packages.md)。
 
 打开**关于**页即可检查 GitHub 最新正式版。下载完成后点击**更新并重启**，设置和已安装的资源包会保留。详见[更新与发布说明](docs/app-updates.md)。
 

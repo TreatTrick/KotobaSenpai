@@ -73,19 +73,32 @@ public sealed class LegacyAssetMigratorTests : IDisposable
         var migrator = new LegacyAssetMigrator(_store, _appBaseDir, _legacyLocalDir);
         var migrated = migrator.MigrateLegacyAssets();
 
-        Assert.Equal(6, migrated.Count);
+        Assert.Equal(10, migrated.Count);
+        var baselineCatalog = AssetCatalogDefaults.CreateFallbackCatalog();
         foreach (var id in AssetPackageIds.AllPackageIds)
         {
+            var definition = AssetCatalogRegistry.GetDefinition(id);
             var installed = _store.GetInstalled(id);
             Assert.NotNull(installed);
-            Assert.Equal(LegacyAssetMigrator.LegacyMigratedVersion, installed.Version);
+            Assert.Equal(definition.LegacyBaselineVersion, installed.Version);
+
+            var status = AssetCatalogRegistry.ResolveStatus(definition, installed, baselineCatalog);
+            Assert.Equal(AssetPackageState.Installed, status.State);
         }
 
-        // Bundled native DLLs must NOT be copied into the package store and must remain in app dir.
-        var ttsDir = _store.ResolveActiveDirectory(AssetPackageIds.TtsVoicevoxNemo)!;
-        Assert.False(File.Exists(Path.Combine(ttsDir, VoicevoxAssetPaths.CoreDllFileName)));
-        Assert.False(File.Exists(Path.Combine(ttsDir, VoicevoxAssetPaths.OnnxRuntimeDllFileName)));
-        Assert.True(File.Exists(Path.Combine(ttsDir, VoicevoxAssetPaths.NemoVvmFileName)));
+        // Bundled native DLLs must NOT be copied into either TTS package and must remain in app dir.
+        var voiceModelDir = _store.ResolveActiveDirectory(AssetPackageIds.TtsVoicevoxNemo)!;
+        var openJtalkDir = _store.ResolveActiveDirectory(AssetPackageIds.TtsOpenJtalkDic)!;
+        Assert.False(File.Exists(Path.Combine(voiceModelDir, VoicevoxAssetPaths.CoreDllFileName)));
+        Assert.False(File.Exists(Path.Combine(voiceModelDir, VoicevoxAssetPaths.OnnxRuntimeDllFileName)));
+        Assert.True(File.Exists(Path.Combine(voiceModelDir, VoicevoxAssetPaths.NemoVvmFileName)));
+        Assert.False(Directory.Exists(Path.Combine(voiceModelDir, VoicevoxAssetPaths.OpenJtalkDicDirectoryName)));
+
+        Assert.False(File.Exists(Path.Combine(openJtalkDir, VoicevoxAssetPaths.CoreDllFileName)));
+        Assert.False(File.Exists(Path.Combine(openJtalkDir, VoicevoxAssetPaths.OnnxRuntimeDllFileName)));
+        Assert.False(File.Exists(Path.Combine(openJtalkDir, VoicevoxAssetPaths.NemoVvmFileName)));
+        Assert.True(File.Exists(Path.Combine(openJtalkDir, VoicevoxAssetPaths.OpenJtalkDicDirectoryName, VoicevoxAssetPaths.OpenJtalkSentinelFileName)));
+
         Assert.True(File.Exists(Path.Combine(ttsAppDir, VoicevoxAssetPaths.CoreDllFileName)));
         Assert.True(File.Exists(Path.Combine(ttsAppDir, VoicevoxAssetPaths.OnnxRuntimeDllFileName)));
         Assert.True(File.Exists(Path.Combine(_appBaseDir, "jmdict.db")));
@@ -155,18 +168,27 @@ public sealed class LegacyAssetMigratorTests : IDisposable
             "NDLmoji.yaml");
 
         var migrator = new LegacyAssetMigrator(_store, _appBaseDir, _legacyLocalDir);
-        Assert.Equal(2, migrator.MigrateLegacyAssets().Count);
+        Assert.Equal(3, migrator.MigrateLegacyAssets().Count);
+        Assert.True(_store.HasBeenMigrated(AssetPackageIds.TtsOpenJtalkDic));
         Assert.True(_store.HasBeenMigrated(AssetPackageIds.TtsVoicevoxNemo));
         Assert.True(_store.HasBeenMigrated(AssetPackageIds.OcrVerticalNdlocr));
 
-        // Uninstall both optional packs while legacy files still exist on disk.
+        // Uninstall all optional packs while legacy files still exist on disk.
+        _store.DeletePackage(AssetPackageIds.TtsOpenJtalkDic);
         _store.DeletePackage(AssetPackageIds.TtsVoicevoxNemo);
         _store.DeletePackage(AssetPackageIds.OcrVerticalNdlocr);
+        Assert.True(_store.IsUninstalled(AssetPackageIds.TtsOpenJtalkDic));
         Assert.True(_store.IsUninstalled(AssetPackageIds.TtsVoicevoxNemo));
         Assert.True(_store.IsUninstalled(AssetPackageIds.OcrVerticalNdlocr));
 
         // Runtime availability must agree with Settings (Not installed) even with legacy files intact.
-        Assert.False(VoicevoxAssetPaths.TryResolveVoiceDataDirectory(
+        Assert.False(VoicevoxAssetPaths.TryResolveOpenJtalkDirectory(
+            explicitDirectory: null,
+            out _,
+            _store,
+            ttsBundledDir,
+            Path.Combine(_legacyLocalDir, "tts")));
+        Assert.False(VoicevoxAssetPaths.TryResolveVoiceModelDirectory(
             explicitDirectory: null,
             out _,
             _store,
@@ -179,25 +201,35 @@ public sealed class LegacyAssetMigratorTests : IDisposable
             ndlLegacyDir);
         Assert.False(ndlStatus.IsAvailable);
 
-        // Next startup migration must not resurrect either uninstalled pack.
+        // Next startup migration must not resurrect any uninstalled pack.
         Assert.Empty(migrator.MigrateLegacyAssets());
+        Assert.Null(_store.GetInstalled(AssetPackageIds.TtsOpenJtalkDic));
         Assert.Null(_store.GetInstalled(AssetPackageIds.TtsVoicevoxNemo));
         Assert.Null(_store.GetInstalled(AssetPackageIds.OcrVerticalNdlocr));
 
-        // Explicit reinstall clears the uninstalled flag and makes the pack available again.
-        var reinstallDir = Path.Combine(_packagesDir, ".staging", "reinstall-tts");
-        WriteFiles(reinstallDir,
-            VoicevoxAssetPaths.NemoVvmFileName,
-            Path.Combine(VoicevoxAssetPaths.OpenJtalkDicDirectoryName, VoicevoxAssetPaths.OpenJtalkSentinelFileName));
-        _store.CommitStagedPackage(AssetPackageIds.TtsVoicevoxNemo, 1, "1.1.0", new string('b', 64), 20, reinstallDir);
+        // Explicit reinstall clears the uninstalled flag and makes each pack available again.
+        var reinstallVoiceDir = Path.Combine(_packagesDir, ".staging", "reinstall-tts-vvm");
+        WriteFiles(reinstallVoiceDir, VoicevoxAssetPaths.NemoVvmFileName);
+        _store.CommitStagedPackage(AssetPackageIds.TtsVoicevoxNemo, 1, "0.19.0", new string('b', 64), 20, reinstallVoiceDir);
+        var reinstallDicDir = Path.Combine(_packagesDir, ".staging", "reinstall-tts-dic");
+        WriteFiles(reinstallDicDir, Path.Combine(VoicevoxAssetPaths.OpenJtalkDicDirectoryName, VoicevoxAssetPaths.OpenJtalkSentinelFileName));
+        _store.CommitStagedPackage(AssetPackageIds.TtsOpenJtalkDic, 1, "1.11.2", new string('c', 64), 20, reinstallDicDir);
         Assert.False(_store.IsUninstalled(AssetPackageIds.TtsVoicevoxNemo));
-        Assert.True(VoicevoxAssetPaths.TryResolveVoiceDataDirectory(
+        Assert.False(_store.IsUninstalled(AssetPackageIds.TtsOpenJtalkDic));
+        Assert.True(VoicevoxAssetPaths.TryResolveVoiceModelDirectory(
             explicitDirectory: null,
-            out var resolvedTts,
+            out var resolvedVoice,
             _store,
             ttsBundledDir,
             Path.Combine(_legacyLocalDir, "tts")));
-        Assert.Equal(_store.ResolveActiveDirectory(AssetPackageIds.TtsVoicevoxNemo), resolvedTts);
+        Assert.True(VoicevoxAssetPaths.TryResolveOpenJtalkDirectory(
+            explicitDirectory: null,
+            out var resolvedDic,
+            _store,
+            ttsBundledDir,
+            Path.Combine(_legacyLocalDir, "tts")));
+        Assert.Equal(_store.ResolveActiveDirectory(AssetPackageIds.TtsVoicevoxNemo), resolvedVoice);
+        Assert.Equal(_store.ResolveActiveDirectory(AssetPackageIds.TtsOpenJtalkDic), resolvedDic);
     }
 
     private static void WriteFiles(string root, params string[] relativePaths)

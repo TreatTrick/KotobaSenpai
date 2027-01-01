@@ -18,23 +18,27 @@ public sealed class AssetManagementViewModelTests
         manager.InstallCoreBundleHandler = async (progress, ct) =>
         {
             order.Add("core");
-            progress?.Report(new CoreBundleInstallProgress(0, 4, AssetPackageIds.UniDic, AssetInstallStage.Downloading, 50, 100));
+            progress?.Report(new CoreBundleInstallProgress(0, 7, AssetPackageIds.UniDic, AssetInstallStage.Downloading, 50, 100));
             foreach (var def in AssetCatalogRegistry.Core)
                 await manager.CommitReleaseAsync(def.Id, manager.GetStatus(def.Id).LatestCompatibleRelease!);
-            progress?.Report(new CoreBundleInstallProgress(4, 4, AssetPackageIds.OcrCore, AssetInstallStage.Completed, 100, 100));
+            progress?.Report(new CoreBundleInstallProgress(7, 7, AssetPackageIds.OcrPpOcrV5, AssetInstallStage.Completed, 100, 100));
         };
-        manager.SetInstallHandler(AssetPackageIds.TtsVoicevoxNemo, async (id, progress, ct) =>
+        foreach (var memberId in AssetPackageIds.VoicePackPackageIds)
         {
-            order.Add(id);
-            progress?.Report(new AssetInstallProgress(id, AssetInstallStage.Downloading, 10, 20));
-            await manager.CommitReleaseAsync(id, manager.GetStatus(id).LatestCompatibleRelease!);
-        });
+            manager.SetInstallHandler(memberId, async (id, progress, ct) =>
+            {
+                order.Add(id);
+                progress?.Report(new AssetInstallProgress(id, AssetInstallStage.Downloading, 10, 20));
+                await manager.CommitReleaseAsync(id, manager.GetStatus(id).LatestCompatibleRelease!);
+            });
+        }
 
         using var vm = ViewModelDependencies.Assets(manager: manager);
         Assert.Equal(AssetPackageState.NotInstalled, vm.CoreState);
         Assert.False(vm.IsCoreReady);
         Assert.True(vm.NeedsCoreDownload);
         Assert.True(vm.CoreDownloadBytes > 0);
+        Assert.Equal(2, vm.OptionalPackages.Count);
 
         var voice = vm.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
         var verticalOcr = vm.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.OcrVerticalNdlocr);
@@ -44,7 +48,7 @@ public sealed class AssetManagementViewModelTests
         var allOk = await vm.InstallSelectedForOnboardingAsync();
 
         Assert.True(allOk);
-        Assert.Equal(["core", AssetPackageIds.TtsVoicevoxNemo], order);
+        Assert.Equal(["core", AssetPackageIds.TtsOpenJtalkDic, AssetPackageIds.TtsVoicevoxNemo], order);
         Assert.True(vm.IsCoreReady);
         Assert.True(voice.IsInstalled);
         Assert.False(verticalOcr.IsInstalled);
@@ -98,9 +102,9 @@ public sealed class AssetManagementViewModelTests
         var manager = new FakeAssetPackageManager(coreInstalled: true);
         const long pitchBytes = 31L * 1024 * 1024;
         manager.SetStatus(
-            AssetPackageIds.PitchAccent,
+            AssetPackageIds.PitchAccentDict,
             AssetPackageState.UpgradeRequired,
-            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.PitchAccent, "1.0.0", 20L * 1024 * 1024, formatVersion: 0),
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.PitchAccentDict, "1.0.0", 20L * 1024 * 1024, formatVersion: 0),
             FakeAssetPackageManager.MakeRelease("2.0.0", pitchBytes, formatVersion: 1));
 
         var upgradedIds = new List<string>();
@@ -121,7 +125,7 @@ public sealed class AssetManagementViewModelTests
 
         await vm.InstallOrUpdateCoreCommand.ExecuteAsync(null);
 
-        Assert.Equal([AssetPackageIds.PitchAccent], upgradedIds);
+        Assert.Equal([AssetPackageIds.PitchAccentDict], upgradedIds);
         Assert.True(vm.IsCoreReady);
         Assert.Equal(AssetPackageState.Installed, vm.CoreState);
     }
@@ -189,7 +193,7 @@ public sealed class AssetManagementViewModelTests
         var voice = vm.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
 
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        manager.SetInstallHandler(AssetPackageIds.TtsVoicevoxNemo, async (_, _, ct) =>
+        manager.SetInstallHandler(AssetPackageIds.TtsOpenJtalkDic, async (_, _, ct) =>
         {
             started.SetResult();
             await Task.Delay(Timeout.Infinite, ct);
@@ -204,7 +208,9 @@ public sealed class AssetManagementViewModelTests
         Assert.True(voice.HasError);
         Assert.False(voice.IsInstalled);
 
-        // Now allow install to succeed and then uninstall.
+        // Now allow install to succeed and then uninstall both member packages.
+        manager.SetInstallHandler(AssetPackageIds.TtsOpenJtalkDic, async (id, _, _) =>
+            await manager.CommitReleaseAsync(id, manager.GetStatus(id).LatestCompatibleRelease!));
         manager.SetInstallHandler(AssetPackageIds.TtsVoicevoxNemo, async (id, _, _) =>
             await manager.CommitReleaseAsync(id, manager.GetStatus(id).LatestCompatibleRelease!));
         await voice.InstallCommand.ExecuteAsync(null);
@@ -215,7 +221,151 @@ public sealed class AssetManagementViewModelTests
         await voice.UninstallCommand.ExecuteAsync(null);
         Assert.False(voice.IsInstalled);
         Assert.True(voice.ShowInstallButton);
+        Assert.Contains(AssetPackageIds.TtsOpenJtalkDic, manager.UninstalledPackageCalls);
         Assert.Contains(AssetPackageIds.TtsVoicevoxNemo, manager.UninstalledPackageCalls);
+    }
+
+    [Fact]
+    public async Task Voice_pack_update_downloads_only_outdated_member_and_uninstall_removes_both()
+    {
+        var manager = new FakeAssetPackageManager(coreInstalled: true);
+        manager.SetStatus(
+            AssetPackageIds.TtsOpenJtalkDic,
+            AssetPackageState.Installed,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsOpenJtalkDic, "1.11.1", 25L * 1024 * 1024),
+            FakeAssetPackageManager.MakeRelease("1.11.1", 25L * 1024 * 1024));
+        manager.SetStatus(
+            AssetPackageIds.TtsVoicevoxNemo,
+            AssetPackageState.UpdateAvailable,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsVoicevoxNemo, "0.18.0", 115L * 1024 * 1024),
+            FakeAssetPackageManager.MakeRelease("0.19.0", 120L * 1024 * 1024));
+
+        var localizer = new ResourceManagerStringLocalizer();
+        localizer.ApplyCulture(new CultureInfo("en"));
+        using var vm = ViewModelDependencies.Assets(localizer, manager);
+        var voice = vm.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
+
+        Assert.Equal(AssetPackageState.UpdateAvailable, voice.State);
+        Assert.Equal(120L * 1024 * 1024, voice.DisplaySizeBytes);
+        Assert.True(voice.ShowUpdateButton);
+
+        await voice.UpdateCommand.ExecuteAsync(null);
+        Assert.Equal([AssetPackageIds.TtsVoicevoxNemo], manager.InstalledPackageCalls);
+        Assert.Equal(AssetPackageState.Installed, voice.State);
+
+        // Now mark only the non-primary member (tts-openjtalk-dic) as having an update.
+        manager.InstalledPackageCalls.Clear();
+        manager.SetStatus(
+            AssetPackageIds.TtsOpenJtalkDic,
+            AssetPackageState.UpdateAvailable,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsOpenJtalkDic, "1.11.1", 25L * 1024 * 1024),
+            FakeAssetPackageManager.MakeRelease("1.11.2", 26L * 1024 * 1024));
+        vm.RefreshStatuses();
+
+        Assert.Equal(AssetPackageState.UpdateAvailable, voice.State);
+        Assert.Equal(26L * 1024 * 1024, voice.DisplaySizeBytes);
+        Assert.True(voice.HasAnyUpdate);
+        Assert.Contains("Update", voice.StatusText, StringComparison.OrdinalIgnoreCase);
+
+        await voice.UpdateCommand.ExecuteAsync(null);
+        Assert.Equal([AssetPackageIds.TtsOpenJtalkDic], manager.InstalledPackageCalls);
+        Assert.Equal(AssetPackageState.Installed, voice.State);
+
+        await voice.UninstallCommand.ExecuteAsync(null);
+        Assert.Equal(AssetPackageIds.VoicePackPackageIds, manager.UninstalledPackageCalls);
+        Assert.Equal(AssetPackageState.NotInstalled, voice.State);
+    }
+
+    [Fact]
+    public async Task Mixed_upgrade_and_update_states_complete_all_pending_members_in_one_action()
+    {
+        var manager = new FakeAssetPackageManager(coreInstalled: true);
+
+        // Mixed Core state: one UpgradeRequired + one UpdateAvailable.
+        const long pitchBytes = 31L * 1024 * 1024;
+        const long jmdictBytes = 44L * 1024 * 1024;
+        manager.SetStatus(
+            AssetPackageIds.PitchAccentDict,
+            AssetPackageState.UpgradeRequired,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.PitchAccentDict, "1.0.0", 20L * 1024 * 1024, formatVersion: 0),
+            FakeAssetPackageManager.MakeRelease("2.0.0", pitchBytes, formatVersion: 1));
+        manager.SetStatus(
+            AssetPackageIds.Jmdict,
+            AssetPackageState.UpdateAvailable,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.Jmdict, "3.6.2", 42L * 1024 * 1024, formatVersion: 1),
+            FakeAssetPackageManager.MakeRelease("3.7.0", jmdictBytes, formatVersion: 1));
+
+        // Mixed Voice Pack state: tts-openjtalk-dic UpgradeRequired + tts-voicevox-nemo UpdateAvailable.
+        const long dicBytes = 28L * 1024 * 1024;
+        const long vvmBytes = 120L * 1024 * 1024;
+        manager.SetStatus(
+            AssetPackageIds.TtsOpenJtalkDic,
+            AssetPackageState.UpgradeRequired,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsOpenJtalkDic, "1.11.1", 25L * 1024 * 1024, formatVersion: 0),
+            FakeAssetPackageManager.MakeRelease("1.11.2", dicBytes, formatVersion: 1));
+        manager.SetStatus(
+            AssetPackageIds.TtsVoicevoxNemo,
+            AssetPackageState.UpdateAvailable,
+            FakeAssetPackageManager.MakeInstalled(AssetPackageIds.TtsVoicevoxNemo, "0.18.0", 115L * 1024 * 1024, formatVersion: 1),
+            FakeAssetPackageManager.MakeRelease("0.19.0", vvmBytes, formatVersion: 1));
+
+        using var vm = ViewModelDependencies.Assets(manager: manager);
+        Assert.Equal(AssetPackageState.UpgradeRequired, vm.CoreState);
+        Assert.Equal(pitchBytes + jmdictBytes, vm.CoreDownloadBytes);
+
+        await vm.InstallOrUpdateCoreCommand.ExecuteAsync(null);
+        Assert.Equal(AssetPackageState.Installed, vm.CoreState);
+        Assert.Equal(AssetPackageState.Installed, manager.GetStatus(AssetPackageIds.PitchAccentDict).State);
+        Assert.Equal(AssetPackageState.Installed, manager.GetStatus(AssetPackageIds.Jmdict).State);
+
+        var voice = vm.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
+        Assert.Equal(AssetPackageState.UpgradeRequired, voice.State);
+        Assert.Equal(dicBytes + vvmBytes, voice.DisplaySizeBytes);
+
+        await voice.UpdateCommand.ExecuteAsync(null);
+        Assert.Equal(AssetPackageIds.VoicePackPackageIds, manager.InstalledPackageCalls);
+        Assert.Equal(AssetPackageState.Installed, voice.State);
+        Assert.Equal(AssetPackageState.Installed, manager.GetStatus(AssetPackageIds.TtsOpenJtalkDic).State);
+        Assert.Equal(AssetPackageState.Installed, manager.GetStatus(AssetPackageIds.TtsVoicevoxNemo).State);
+    }
+
+    [Fact]
+    public async Task Multi_member_progress_does_not_spike_when_first_member_has_unknown_size()
+    {
+        var manager = new FakeAssetPackageManager(coreInstalled: true);
+        manager.SetStatus(
+            AssetPackageIds.TtsOpenJtalkDic,
+            AssetPackageState.NotInstalled,
+            installed: null,
+            FakeAssetPackageManager.MakeRelease("1.11.1", sizeBytes: 0));
+        manager.SetStatus(
+            AssetPackageIds.TtsVoicevoxNemo,
+            AssetPackageState.NotInstalled,
+            installed: null,
+            FakeAssetPackageManager.MakeRelease("0.18.0", sizeBytes: 100));
+
+        double observedProgress = -1;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        manager.SetInstallHandler(AssetPackageIds.TtsOpenJtalkDic, async (id, progress, ct) =>
+        {
+            progress?.Report(new AssetInstallProgress(id, AssetInstallStage.Downloading, 5000, null));
+            entered.SetResult();
+            await release.Task.WaitAsync(ct);
+            await manager.CommitReleaseAsync(id, manager.GetStatus(id).LatestCompatibleRelease!);
+        });
+
+        using var vm = ViewModelDependencies.Assets(manager: manager);
+        var voice = vm.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
+
+        var installTask = voice.InstallCommand.ExecuteAsync(null);
+        await entered.Task;
+        observedProgress = voice.InstallProgress;
+        release.SetResult();
+        await installTask;
+
+        Assert.Equal(0.0, observedProgress);
+        Assert.Equal(AssetPackageState.Installed, voice.State);
     }
 
     [Fact]
@@ -300,7 +450,7 @@ public sealed class AssetManagementViewModelTests
         var manager = new FakeAssetPackageManager(coreInstalled: true);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        manager.SetInstallHandler(AssetPackageIds.TtsVoicevoxNemo, async (id, _, ct) =>
+        manager.SetInstallHandler(AssetPackageIds.TtsOpenJtalkDic, async (id, _, ct) =>
         {
             entered.SetResult();
             await release.Task.WaitAsync(ct);
@@ -383,7 +533,7 @@ public sealed class AssetManagementViewModelTests
         var voiceItem = assets.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
         var voiceEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var voiceRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        manager.SetInstallHandler(AssetPackageIds.TtsVoicevoxNemo, async (id, _, ct) =>
+        manager.SetInstallHandler(AssetPackageIds.TtsOpenJtalkDic, async (id, _, ct) =>
         {
             voiceEntered.SetResult();
             await voiceRelease.Task.WaitAsync(ct);
@@ -407,7 +557,7 @@ public sealed class AssetManagementViewModelTests
         var midRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         manager.InstallCoreBundleHandler = async (progress, ct) =>
         {
-            progress?.Report(new CoreBundleInstallProgress(1, 4, AssetPackageIds.UniDic, AssetInstallStage.Completed, 260, 425));
+            progress?.Report(new CoreBundleInstallProgress(1, 7, AssetPackageIds.UniDic, AssetInstallStage.Completed, 260, 425));
             midEntered.SetResult();
             await midRelease.Task.WaitAsync(ct);
             throw new AssetException(ErrorCodes.AssetDownloadFailed, "Network error");

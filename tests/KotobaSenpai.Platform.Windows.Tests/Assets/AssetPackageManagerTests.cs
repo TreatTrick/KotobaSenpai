@@ -39,14 +39,15 @@ public sealed class AssetPackageManagerTests : IDisposable
 
         await _manager.InstallCoreBundleAsync(progress);
 
-        Assert.Equal(4, changedIds.Count);
+        Assert.Equal(7, changedIds.Count);
         Assert.Equal(AssetPackageIds.CorePackageIds.OrderBy(x => x), changedIds.OrderBy(x => x));
         Assert.NotEmpty(progressReports);
-        Assert.Equal(4, progressReports[^1].CompletedPackages);
-        Assert.Equal(4, progressReports[^1].TotalPackages);
+        Assert.Equal(7, progressReports[^1].CompletedPackages);
+        Assert.Equal(7, progressReports[^1].TotalPackages);
         Assert.Equal(progressReports[^1].AggregateTotalBytes, progressReports[^1].AggregateBytesReceived);
 
         // Optional packages must remain not installed.
+        Assert.Equal(AssetPackageState.NotInstalled, _manager.GetStatus(AssetPackageIds.TtsOpenJtalkDic).State);
         Assert.Equal(AssetPackageState.NotInstalled, _manager.GetStatus(AssetPackageIds.TtsVoicevoxNemo).State);
         Assert.Equal(AssetPackageState.NotInstalled, _manager.GetStatus(AssetPackageIds.OcrVerticalNdlocr).State);
 
@@ -117,8 +118,8 @@ public sealed class AssetPackageManagerTests : IDisposable
         await _manager.InstallCoreBundleAsync(progress);
 
         var completedEvents = completed.Where(p => p.Stage == AssetInstallStage.Completed).ToList();
-        Assert.Equal(4, completedEvents.Count);
-        Assert.Equal([1, 2, 3, 4], completedEvents.Select(e => e.CompletedPackages).ToArray());
+        Assert.Equal(7, completedEvents.Count);
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7], completedEvents.Select(e => e.CompletedPackages).ToArray());
     }
 
     [Fact]

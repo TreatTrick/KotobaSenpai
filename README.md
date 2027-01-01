@@ -137,7 +137,7 @@ KotobaSenpai is a Windows desktop app built with **.NET 10** and **WPF**. Its fo
 
 ## 🚀 A simple first run
 
-The slim installer downloads the required **Core Resource Pack** (`unidic`, `jmdict`, `pitch-accent`, `ocr-core`) during first-run onboarding from dual mirrors (ModelScope and GitHub Releases). Existing `v1.4.0` installs auto-migrate verified local assets with zero re-download. Manage, update, or remove optional packs anytime in **Settings → Models & Resources**. See [modular asset package docs](docs/asset-packages.md).
+The slim installer downloads the required **Core Resource Pack** (`unidic`, `jmdict`, `pitch-accent-dict`, `pitch-accent-model`, `ocr-meiki-detect`, `ocr-meiki-rec`, `ocr-ppocrv5`) during first-run onboarding from dual mirrors (ModelScope and GitHub Releases). Existing `v1.4.0` installs auto-migrate verified local assets with zero re-download. Manage, update, or remove optional packs (Voice Pack: `tts-openjtalk-dic` + `tts-voicevox-nemo`; Vertical OCR Pack: `ocr-vertical-ndlocr`) anytime in **Settings → Models & Resources**. See [modular asset package docs](docs/asset-packages.md).
 
 Open **About** to check GitHub for the latest stable release. Download the update, then choose **Update and restart** to install it while keeping your settings and installed resource packs. See [update and release instructions](docs/app-updates.md).
 

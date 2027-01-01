@@ -81,7 +81,7 @@ public sealed class AssetPackageManager : IAssetPackageManager
                 definition,
                 installed.GetValueOrDefault(definition.Id),
                 catalog);
-            if (status.State is AssetPackageState.NotInstalled or AssetPackageState.UpgradeRequired)
+            if (status.State != AssetPackageState.Installed)
             {
                 if (status.LatestCompatibleRelease is null)
                 {
@@ -116,7 +116,7 @@ public sealed class AssetPackageManager : IAssetPackageManager
 
                     var currentReceived = packageExpectedBytes > 0
                         ? Math.Min(p.BytesReceived, packageExpectedBytes)
-                        : p.BytesReceived;
+                        : 0L;
                     progress.Report(new CoreBundleInstallProgress(
                         CompletedPackages: packageIndex,
                         TotalPackages: pending.Count,
@@ -127,7 +127,7 @@ public sealed class AssetPackageManager : IAssetPackageManager
                 });
 
             await InstallPackageInternalAsync(
-                definition, release, adapterProgress, cancellationToken, skipIfCompatibleInstalled: true)
+                definition, release, adapterProgress, cancellationToken, skipIfCompatibleUpToDate: true)
                 .ConfigureAwait(false);
             completedBytes += packageExpectedBytes;
 
@@ -191,7 +191,7 @@ public sealed class AssetPackageManager : IAssetPackageManager
         AssetPackageRelease release,
         IProgress<AssetInstallProgress>? progress,
         CancellationToken cancellationToken,
-        bool skipIfCompatibleInstalled = false)
+        bool skipIfCompatibleUpToDate = false)
     {
         var gate = _packageLocks.GetOrAdd(definition.Id, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -199,11 +199,15 @@ public sealed class AssetPackageManager : IAssetPackageManager
         var committed = false;
         try
         {
-            if (skipIfCompatibleInstalled)
+            if (skipIfCompatibleUpToDate)
             {
                 var current = _store.GetInstalled(definition.Id);
-                if (current is not null && current.FormatVersion == definition.SupportedFormatVersion)
+                if (current is not null
+                    && current.FormatVersion == definition.SupportedFormatVersion
+                    && AssetVersionComparer.CompareVersions(current.Version, release.Version) >= 0)
+                {
                     return;
+                }
             }
 
             var downloaded = await _downloader.DownloadAndExtractAsync(
