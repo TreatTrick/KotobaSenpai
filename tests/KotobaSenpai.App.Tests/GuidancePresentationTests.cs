@@ -97,16 +97,17 @@ public sealed class GuidancePresentationTests
     {
         var directory = Path.Combine(AppContext.BaseDirectory, "previews", "guidance");
         Directory.CreateDirectory(directory);
-        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "KotobaSenpai.App.Tests.exe"))
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+            [GuidanceDesktopFixture.DirectoryEnvironmentVariable] = directory,
         };
-        start.Environment[GuidanceDesktopFixture.DirectoryEnvironmentVariable] = directory;
-        using var process = Process.Start(start)!;
-        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(45)); }
-        finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        var result = await HiddenDesktopProcessLauncher.RunAsync(
+            Path.Combine(AppContext.BaseDirectory, "KotobaSenpai.App.Tests.exe"),
+            environment,
+            TimeSpan.FromSeconds(45),
+            allowHiddenDesktop: true);
         var failure = Path.Combine(directory, GuidanceDesktopFixture.FailureFileName);
-        Assert.True(process.ExitCode == 0, File.Exists(failure) ? File.ReadAllText(failure) : "Guidance desktop fixture failed.");
+        Assert.True(result.ExitCode == 0, File.Exists(failure) ? File.ReadAllText(failure) : "Guidance desktop fixture failed.");
     }
 
     internal static void CheckSmallViewport(double width, double height)

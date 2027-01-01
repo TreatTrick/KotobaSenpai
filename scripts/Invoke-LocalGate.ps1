@@ -2,11 +2,14 @@ param(
     [switch]$Fast,
     [switch]$Full,
     [switch]$WithAssets,
-    [switch]$Website
+    [switch]$Website,
+    [switch]$VisibleDesktop
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'HiddenDesktop.ps1')
 
 if (-not $Fast -and -not $Full -and -not $WithAssets -and -not $Website) {
     $Fast = $true
@@ -44,7 +47,8 @@ function Invoke-DotnetTestSuite {
         [Parameter(Mandatory = $true)][string]$Name,
         [Parameter(Mandatory = $true)][string]$Project,
         [string]$Filter,
-        [string]$TrxFileName = 'results.trx'
+        [string]$TrxFileName = 'results.trx',
+        [switch]$UseHiddenDesktop
     )
 
     $resultsDir = Join-Path $repoRoot 'TestResults'
@@ -63,7 +67,20 @@ function Invoke-DotnetTestSuite {
     }
 
     Invoke-Step -Name $Name -Action {
-        & dotnet @argsList
+        if ($UseHiddenDesktop -and (Test-KotobaHiddenDesktopRequested -VisibleDesktop:$VisibleDesktop)) {
+            $dotnetPath = (Get-Command dotnet).Source
+            $result = Invoke-OnHiddenDesktop -FilePath $dotnetPath -ArgumentList $argsList -WorkingDirectory $repoRoot
+            if (-not [string]::IsNullOrEmpty($result.StdOut)) {
+                [Console]::Out.Write($result.StdOut)
+            }
+            if (-not [string]::IsNullOrEmpty($result.StdErr)) {
+                [Console]::Error.Write($result.StdErr)
+            }
+            $global:LASTEXITCODE = $result.ExitCode
+        }
+        else {
+            & dotnet @argsList
+        }
     }
 }
 
@@ -81,8 +98,8 @@ try {
             Invoke-DotnetTestSuite -Name 'Test / Core' -Project 'tests/KotobaSenpai.Core.Tests/KotobaSenpai.Core.Tests.csproj' -TrxFileName 'core.trx'
             Invoke-DotnetTestSuite -Name 'Test / Architecture' -Project 'tests/KotobaSenpai.Architecture.Tests/KotobaSenpai.Architecture.Tests.csproj' -TrxFileName 'architecture.trx'
             Invoke-DotnetTestSuite -Name 'Test / Platform.Windows' -Project 'tests/KotobaSenpai.Platform.Windows.Tests/KotobaSenpai.Platform.Windows.Tests.csproj' -Filter 'Category!=RequiresAssets' -TrxFileName 'platform-windows.trx'
-            Invoke-DotnetTestSuite -Name 'Test / Presentation.Wpf' -Project 'tests/KotobaSenpai.Presentation.Wpf.Tests/KotobaSenpai.Presentation.Wpf.Tests.csproj' -TrxFileName 'presentation-wpf.trx'
-            Invoke-DotnetTestSuite -Name 'Test / App' -Project 'tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj' -Filter 'Category!=InteractiveDesktop' -TrxFileName 'app.trx'
+            Invoke-DotnetTestSuite -Name 'Test / Presentation.Wpf' -Project 'tests/KotobaSenpai.Presentation.Wpf.Tests/KotobaSenpai.Presentation.Wpf.Tests.csproj' -TrxFileName 'presentation-wpf.trx' -UseHiddenDesktop
+            Invoke-DotnetTestSuite -Name 'Test / App' -Project 'tests/KotobaSenpai.App.Tests/KotobaSenpai.App.Tests.csproj' -Filter 'Category!=InteractiveDesktop' -TrxFileName 'app.trx' -UseHiddenDesktop
         }
         else {
             Write-Host 'Skipping fast test suites because the Release build failed.'

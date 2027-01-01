@@ -5,7 +5,7 @@ description: Verify KotobaSenpai UI layout, theme, culture, and CLI behavior usi
 
 # Verify KotobaSenpai
 
-Tier 1 runtime verification runs presentation scenarios and CLI contract checks against isolated temporary `LOCALAPPDATA` directories so `%LOCALAPPDATA%\KotobaSenpai` is never modified.
+Tier 1 runtime verification runs presentation scenarios and CLI contract checks against isolated temporary `LOCALAPPDATA` directories so `%LOCALAPPDATA%\KotobaSenpai` is never modified. Non-interactive `ui` scenarios run on a temporary hidden Windows desktop by default (pass `-VisibleDesktop` to observe windows on the active desktop).
 
 ## Launch
 

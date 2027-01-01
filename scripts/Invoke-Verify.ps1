@@ -34,10 +34,14 @@ param(
 
     [switch]$IncludeInteractive,
 
+    [switch]$VisibleDesktop,
+
     [int]$TimeoutSeconds = 60
 )
 
 $ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'HiddenDesktop.ps1')
 
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $appTestsProject = Join-Path $repoRoot 'tests\KotobaSenpai.App.Tests\KotobaSenpai.App.Tests.csproj'
@@ -78,8 +82,19 @@ function Invoke-BoundedProcess {
         [string]$FilePath,
         [string]$Arguments,
         [hashtable]$Environment,
-        [int]$TimeoutSec
+        [int]$TimeoutSec,
+        [switch]$UseHiddenDesktop
     )
+    if ($UseHiddenDesktop -and [string]::IsNullOrEmpty($Arguments)) {
+        $result = Invoke-OnHiddenDesktop -FilePath $FilePath -ArgumentList @() -WorkingDirectory $repoRoot -Environment $Environment -TimeoutSeconds $TimeoutSec
+        return [PSCustomObject]@{
+            ExitCode = $result.ExitCode
+            TimedOut = $result.TimedOut
+            StdOut   = $result.StdOut
+            StdErr   = $result.StdErr
+        }
+    }
+
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = $FilePath
     $startInfo.Arguments = $Arguments
@@ -305,8 +320,9 @@ function Invoke-UiVerification {
     foreach ($name in $targets) {
         $tempLocalAppData = New-IsolatedTempDir -Prefix 'kotoba-verify-'
         Write-Host ("[RUN]  {0} (Theme={1}, Culture={2})" -f $name, $Theme, $Culture)
+        $useHidden = (Test-KotobaHiddenDesktopRequested -VisibleDesktop:$VisibleDesktop) -and ($interactiveScenarios -notcontains $name)
         try {
-            $result = Invoke-BoundedProcess -FilePath $appTestsExe -Arguments '' -TimeoutSec $TimeoutSeconds -Environment @{
+            $result = Invoke-BoundedProcess -FilePath $appTestsExe -Arguments '' -TimeoutSec $TimeoutSeconds -UseHiddenDesktop:$useHidden -Environment @{
                 'KOTOBA_DESKTOP_SCENARIO' = $name
                 'KOTOBA_VERIFY_OUT'       = $resolvedOutDir
                 'KOTOBA_VERIFY_THEME'     = $Theme
