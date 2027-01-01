@@ -163,7 +163,7 @@ public sealed partial class OverlayAppearanceViewModel : ObservableObject
     {
         try
         {
-            if (!_settings.TryUpdate(_settings.GetSnapshot(changes.Keys), changes))
+            if (!OverlayAppearanceSettings.TrySave(_settings, changes))
                 return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

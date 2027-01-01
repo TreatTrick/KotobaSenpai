@@ -21,11 +21,11 @@ public interface IWindowPickingSession
 public interface IWindowPickerNativeHost
 {
     WindowPickerCandidate? ReadCandidate(
-        nint handle,
+        WindowHandle handle,
         int excludedProcessId,
         IOverlayWindowRegistry? windowRegistry = null);
 
-    bool HasSameIdentity(nint handle, uint threadId, uint processId);
+    bool HasSameIdentity(WindowHandle handle, uint threadId, uint processId);
 
     ScreenRect GetWorkAreaAt(int x, int y, ScreenRect fallback);
 

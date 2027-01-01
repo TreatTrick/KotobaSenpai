@@ -1,10 +1,11 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using KotobaSenpai.App.Resources;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Settings;
-using KotobaSenpai.App.Resources;
+using KotobaSenpai.Core.Threading;
 
 namespace KotobaSenpai.App.ViewModels;
 
@@ -21,15 +22,15 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
     private readonly ISettingsService _settings;
     private readonly ILlmModelCatalog _catalog;
     private readonly IStringLocalizer _localizer;
-    private CancellationTokenSource? _fetchCancellation;
+    private readonly LlmConfigurationService _configuration;
+    private readonly LatestOperationSlot _fetchSlot = new();
+    private readonly LatestOperationSlot _configurationSlot = new();
+
     private string? _modelStatusKey;
     private object[] _modelStatusArguments = [];
     private bool _disposed;
-    private readonly LlmConfigurationService _configuration;
     private string? _configurationStatusKey;
     private string? _promptCopyStatusKey;
-    private CancellationTokenSource? _configurationCancellation;
-    private int _configurationRevision;
     private AgentResultCode? _validationErrorCode;
     private string? _validationErrorKey;
     private string? _validationErrorDetail;
@@ -41,10 +42,11 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         _catalog = catalog;
         _localizer = localizer;
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-        _protocol = LlmProtocolIds.Normalize(settings.GetValue(LlmSettingsKeys.Protocol));
-        _endpoint = settings.GetValue(LlmSettingsKeys.Endpoint) ?? string.Empty;
-        _apiKey = settings.GetValue(LlmSettingsKeys.ApiKey) ?? string.Empty;
-        _model = settings.GetValue(LlmSettingsKeys.Model) ?? string.Empty;
+        var initial = LlmSettingsPreferences.Load(settings);
+        _protocol = initial.Protocol;
+        _endpoint = initial.Endpoint;
+        _apiKey = initial.ApiKey;
+        _model = initial.Model;
         RefreshProtocolChoices();
         IsConfigurationUsable = _configuration.GetStatus().Verified;
         _localizer.CultureChanged += OnCultureChanged;
@@ -102,28 +104,35 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 
     partial void OnProtocolChanged(string value)
     {
-        SaveField(LlmSettingsKeys.Protocol, value);
+        LlmSettingsPreferences.SaveProtocol(_settings, value);
+        OnFieldSaved();
         CancelStaleFetch();
     }
 
     partial void OnEndpointChanged(string value)
     {
-        SaveField(LlmSettingsKeys.Endpoint, value);
+        LlmSettingsPreferences.SaveEndpoint(_settings, value);
+        OnFieldSaved();
         CancelStaleFetch();
     }
 
     partial void OnApiKeyChanged(string value)
     {
-        SaveField(LlmSettingsKeys.ApiKey, value);
+        LlmSettingsPreferences.SaveApiKey(_settings, value);
+        OnFieldSaved();
         CancelStaleFetch();
     }
-    partial void OnModelChanged(string value) => SaveField(LlmSettingsKeys.Model, value);
 
-    private void SaveField(string key, string value)
+    partial void OnModelChanged(string value)
     {
-        _settings.SetValue(key, value);
-        _configurationRevision++;
-        _configurationCancellation?.Cancel();
+        LlmSettingsPreferences.SaveModel(_settings, value);
+        OnFieldSaved();
+    }
+
+    private void OnFieldSaved()
+    {
+        _configurationSlot.Cancel();
+        IsCheckingConfiguration = false;
         SetValidation(null);
         SetConfigurationStatus(null);
     }
@@ -142,23 +151,32 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
     public void ReportErrorCopy(bool succeeded) => SetConfigurationStatus(succeeded ? "Agent_ErrorCopied" : "Agent_ErrorCopyFailed");
 
     [RelayCommand]
-    private void CancelConfiguration() => _configurationCancellation?.Cancel();
+    private void CancelConfiguration()
+    {
+        if (!IsCheckingConfiguration)
+            return;
+        _configurationSlot.Cancel();
+        IsCheckingConfiguration = false;
+        SetConfigurationStatus(ResourceKeys.Llm_FetchCancelled);
+    }
 
     [RelayCommand]
     private async Task CheckConfigurationAsync(CancellationToken cancellationToken)
     {
-        if (IsCheckingConfiguration)
+        if (IsCheckingConfiguration || _disposed)
             return;
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _configurationCancellation = linked;
+
+        using var lease = _configurationSlot.BeginNext(cancellationToken);
+        if (lease.Token.IsCancellationRequested && !lease.IsCurrent)
+            return;
+
         IsCheckingConfiguration = true;
-        var revision = _configurationRevision;
         SetValidation(null);
         SetConfigurationStatus("Agent_Checking");
         try
         {
-            var result = await _configuration.CheckCurrentAsync(linked.Token);
-            if (_disposed || revision != _configurationRevision)
+            var result = await _configuration.CheckCurrentAsync(lease.Token);
+            if (_disposed || !lease.IsCurrent)
                 return;
             SetConfigurationStatus(result.Code == AgentResultCode.Cancelled ? ResourceKeys.Llm_FetchCancelled : null);
             if (result.Code == AgentResultCode.Ok)
@@ -168,12 +186,12 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException)
         {
-            if (!_disposed && revision == _configurationRevision)
+            if (!_disposed && lease.IsCurrent)
                 SetConfigurationStatus(ResourceKeys.Llm_FetchCancelled);
         }
         catch (Exception)
         {
-            if (!_disposed && revision == _configurationRevision)
+            if (!_disposed && lease.IsCurrent)
             {
                 SetConfigurationStatus(null);
                 SetLocalValidationFailure("Agent_CheckFailed");
@@ -181,11 +199,8 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            _configurationCancellation = null;
-            if (!_disposed)
-            {
+            if (!_disposed && lease.IsCurrent)
                 IsCheckingConfiguration = false;
-            }
         }
     }
 
@@ -258,9 +273,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task FetchModelsAsync()
     {
-        _fetchCancellation?.Cancel();
-        _fetchCancellation?.Dispose();
-        _fetchCancellation = null;
+        _fetchSlot.Cancel();
         IsFetchingModels = false;
         if (string.IsNullOrWhiteSpace(Endpoint))
         {
@@ -273,14 +286,16 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var cancellation = new CancellationTokenSource();
-        _fetchCancellation = cancellation;
+        using var lease = _fetchSlot.BeginNext();
+        if (lease.Token.IsCancellationRequested)
+            return;
+
         IsFetchingModels = true;
         SetModelStatus(ResourceKeys.Llm_LoadingModels);
         try
         {
-            var result = await _catalog.GetModelsAsync(new LlmModelCatalogRequest(Endpoint, ApiKey, Protocol), cancellation.Token);
-            if (!ReferenceEquals(_fetchCancellation, cancellation))
+            var result = await _catalog.GetModelsAsync(new LlmModelCatalogRequest(Endpoint, ApiKey, Protocol), lease.Token);
+            if (_disposed || !lease.IsCurrent)
                 return;
             if (result.Succeeded)
             {
@@ -307,22 +322,18 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                 });
             }
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        catch (OperationCanceledException) when (lease.Token.IsCancellationRequested)
         {
         }
         catch
         {
-            if (ReferenceEquals(_fetchCancellation, cancellation))
+            if (!_disposed && lease.IsCurrent)
                 SetModelStatus(ResourceKeys.Llm_FetchFailed);
         }
         finally
         {
-            if (ReferenceEquals(_fetchCancellation, cancellation))
-            {
+            if (!_disposed && lease.IsCurrent)
                 IsFetchingModels = false;
-                _fetchCancellation = null;
-            }
-            cancellation.Dispose();
         }
     }
 
@@ -363,10 +374,9 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 
     private void CancelStaleFetch()
     {
-        if (_fetchCancellation is not { } cancellation)
+        if (!IsFetchingModels)
             return;
-        _fetchCancellation = null;
-        cancellation.Cancel();
+        _fetchSlot.Cancel();
         IsFetchingModels = false;
         _modelStatusKey = null;
         ModelStatus = string.Empty;
@@ -378,8 +388,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             return;
         _disposed = true;
         _localizer.CultureChanged -= OnCultureChanged;
-        _configurationCancellation?.Cancel();
-        _fetchCancellation?.Cancel();
-        _fetchCancellation?.Dispose();
+        _configurationSlot.Dispose();
+        _fetchSlot.Dispose();
     }
 }

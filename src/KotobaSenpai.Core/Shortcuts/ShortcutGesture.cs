@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace KotobaSenpai.Core.Shortcuts;
 
 [Flags]
@@ -28,8 +30,8 @@ public readonly record struct ShortcutGesture(string Key, ShortcutModifiers Modi
             modifiers |= modifier;
         }
         var key = parts[^1].ToUpperInvariant();
-        var function = key.StartsWith('F') && int.TryParse(key.AsSpan(1), out var number) && number is >= 1 and <= 11;
-        if (function) key = "F" + int.Parse(key.AsSpan(1));
+        if (key.StartsWith('F') && int.TryParse(key.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number is >= 1 and <= 11)
+            key = "F" + number.ToString(CultureInfo.InvariantCulture);
         else
         {
             if (modifiers == ShortcutModifiers.None) return false;

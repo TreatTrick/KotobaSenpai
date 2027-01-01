@@ -91,10 +91,11 @@ public sealed partial class PhrasePopup : Window
         {
             ConfigureMouseInput();
             var handle = new WindowInteropHelper(this).Handle;
+            var windowHandle = new WindowHandle(handle);
             HwndSource.FromHwnd(handle)?.AddHook(WindowProc);
-            _windowRegistry?.Register(handle);
+            _windowRegistry?.Register(windowHandle);
             // WPF resets WindowInteropHelper.Handle before raising Closed.
-            Closed += (_, _) => _windowRegistry?.Unregister(handle);
+            Closed += (_, _) => _windowRegistry?.Unregister(windowHandle);
         };
     }
 
@@ -390,7 +391,7 @@ public sealed partial class PhrasePopup : Window
     {
         if (!IsVisible)
             return false;
-        var handle = new WindowInteropHelper(this).Handle;
+        var handle = new WindowHandle(new WindowInteropHelper(this).Handle);
         if (!_nativeHost.TryGetWindowBounds(handle, out var bounds))
             return false;
         return _hoverTracker.ShouldRemainOpen(bounds, cursorX, cursorY,
@@ -478,7 +479,7 @@ public sealed partial class PhrasePopup : Window
             return;
         }
 
-        var handle = new WindowInteropHelper(this).Handle;
+        var handle = new WindowHandle(new WindowInteropHelper(this).Handle);
         // Native bounds and anchors share physical pixels; WPF Left/Top use DIPs.
         // A move to another monitor may change the popup's DPI and native size once.
         for (var attempt = 0; attempt < 2; attempt++)
@@ -548,7 +549,7 @@ public sealed partial class PhrasePopup : Window
 
     private void ConfigureMouseInput()
     {
-        var handle = new WindowInteropHelper(this).Handle;
+        var handle = new WindowHandle(new WindowInteropHelper(this).Handle);
         _nativeHost.ConfigureInput(handle, clickThrough: false);
     }
 

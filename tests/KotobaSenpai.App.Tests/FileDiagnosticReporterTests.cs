@@ -18,7 +18,7 @@ public sealed class FileDiagnosticReporterTests
         var dir = NewTempDir();
         var recognitionId = Guid.Parse("0123456789abcdef0123456789abcdef");
         var reporter = new FileDiagnosticReporter(new FakeSettings(true), dir);
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
 
         reporter.RecordTokens(recognitionId, target, []);
         reporter.RecordPhraseAnalysis(recognitionId, PhraseAnalysisOutcome.Success, [], null);
@@ -65,7 +65,7 @@ public sealed class FileDiagnosticReporterTests
         var dir = NewTempDir();
         var recognitionId = Guid.NewGuid();
         var reporter = new FileDiagnosticReporter(new FakeSettings(true), dir);
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var token = new Token("額", "額", "額", "ガク", "ガク", "ガク", new("noun", "", "", ""), "", "", "0", 0);
         var word = new GroupedWord(token, new ScreenRect(5, 5, 20, 20)).WithSegmentId("s0-0");
         var path = Path.Combine(dir, $"tokens-{recognitionId:N}.txt");
@@ -85,7 +85,7 @@ public sealed class FileDiagnosticReporterTests
         var dir = NewTempDir();
         var recognitionId = Guid.NewGuid();
         var reporter = new FileDiagnosticReporter(new FakeSettings(true), dir);
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var token = new Token("いる", "居る", "居る", "イル", "イル", "イル", new("動詞", "非自立可能", "", ""), "", "", "0", 0);
         var word = new GroupedWord(token, new ScreenRect(5, 5, 20, 20))
         {
@@ -117,7 +117,7 @@ public sealed class FileDiagnosticReporterTests
         var dir = NewTempDir();
         var reporter = new FileDiagnosticReporter(new FakeSettings(false), dir);
         var id = Guid.NewGuid();
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
 
         reporter.RecordTokens(id, target, []);
         reporter.RecordPhraseAnalysis(id, PhraseAnalysisOutcome.Success, [], null);
@@ -131,7 +131,7 @@ public sealed class FileDiagnosticReporterTests
     {
         var dir = NewTempDir();
         var reporter = new FileDiagnosticReporter(new FakeSettings(true), dir);
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
 
         for (var i = 0; i < 11; i++)
             reporter.RecordTokens(Guid.NewGuid(), target, []);

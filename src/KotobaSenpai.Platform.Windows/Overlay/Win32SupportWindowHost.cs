@@ -23,26 +23,28 @@ public sealed class Win32SupportWindowHost : ISupportWindowHost
             && rect.Right >= screen.Right - 2 && rect.Bottom >= screen.Bottom - 2;
     }
 
-    public void PositionNearOwner(nint windowHandle, nint ownerHandle, double logicalWidth, double logicalHeight, bool centerOnOwner)
+    public void PositionNearOwner(WindowHandle windowHandle, WindowHandle ownerHandle, double logicalWidth, double logicalHeight, bool centerOnOwner)
     {
-        if (windowHandle == 0 || ownerHandle == 0) return;
-        var monitor = MonitorFromWindow(ownerHandle, 2);
+        if (!windowHandle.IsValid || !ownerHandle.IsValid) return;
+        var nativeWindow = windowHandle.Value;
+        var nativeOwner = ownerHandle.Value;
+        var monitor = MonitorFromWindow(nativeOwner, 2);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfo(monitor, ref info)) return;
-        var dpi = GetDpiForWindow(ownerHandle) / 96.0;
+        var dpi = GetDpiForWindow(nativeOwner) / 96.0;
         var width = (int)Math.Round(logicalWidth * dpi);
         var height = (int)Math.Round(logicalHeight * dpi);
         var margin = (int)Math.Round(20 * dpi);
         var x = info.Work.Right - width - margin;
         var y = info.Work.Bottom - height - margin;
-        if (centerOnOwner && GetWindowRect(ownerHandle, out var ownerRect))
+        if (centerOnOwner && GetWindowRect(nativeOwner, out var ownerRect))
         {
             x = ownerRect.Left + (ownerRect.Right - ownerRect.Left - width) / 2;
             y = ownerRect.Top + (ownerRect.Bottom - ownerRect.Top - height) / 2;
             x = Math.Clamp(x, info.Work.Left, Math.Max(info.Work.Left, info.Work.Right - width));
             y = Math.Clamp(y, info.Work.Top, Math.Max(info.Work.Top, info.Work.Bottom - height));
         }
-        SetWindowPos(windowHandle, 0, x, y, width, height, 0x0014);
+        SetWindowPos(nativeWindow, 0, x, y, width, height, 0x0014);
     }
 
     [StructLayout(LayoutKind.Sequential)]

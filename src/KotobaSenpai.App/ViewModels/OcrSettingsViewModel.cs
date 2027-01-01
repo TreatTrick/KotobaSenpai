@@ -18,7 +18,7 @@ public sealed partial class OcrOrientationChoice(OcrOrientationMode orientation,
     private string _displayLabel = displayLabel;
 }
 
-/// <summary>Owns Settings → OCR state: reading orientation selection and NDLOCR-Lite v2 model installation.</summary>
+/// <summary>Owns Settings -> OCR state: reading orientation selection and NDLOCR-Lite v2 model installation.</summary>
 public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
 {
     private readonly OcrOrientationPreferences _preferences;
@@ -26,9 +26,8 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
     private readonly IStringLocalizer _localizer;
     private readonly IUiThread _uiThread;
     private readonly ILogger _logger;
+    private readonly LatestOperationSlot _installSlot = new();
     private readonly object _gate = new();
-    private CancellationTokenSource? _installCts;
-    private long _installVersion;
     private NdlocrLiteInstallStage? _installStage;
     private string? _statusKey;
     private string? _saveErrorKey;
@@ -130,23 +129,29 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task InstallVerticalModelAsync()
     {
-        CancellationTokenSource cts;
-        long version;
         lock (_gate)
         {
             if (_disposed || IsInstalling || IsVerticalModelAvailable)
                 return;
 
-            _installCts?.Cancel();
-            _installCts?.Dispose();
-            cts = new CancellationTokenSource();
-            _installCts = cts;
-            version = ++_installVersion;
             IsInstalling = true;
             _statusKey = null;
             _installStage = NdlocrLiteInstallStage.Downloading;
             InstallProgress = 0;
             IsInstallIndeterminate = true;
+        }
+
+        using var lease = _installSlot.BeginNext();
+        if (!lease.IsCurrent)
+        {
+            lock (_gate)
+            {
+                IsInstalling = false;
+                _installStage = null;
+                IsInstallIndeterminate = false;
+                InstallProgress = 0;
+            }
+            return;
         }
 
         NotifyInstallState();
@@ -157,7 +162,7 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
             {
                 lock (_gate)
                 {
-                    if (_disposed || version != _installVersion || !IsInstalling)
+                    if (_disposed || !lease.IsCurrent || !IsInstalling)
                         return;
                     _installStage = update.Stage;
                     if (update.ProgressPercent is double pct)
@@ -178,10 +183,10 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
 
         try
         {
-            await _installer.InstallAsync(progress, cts.Token);
+            await _installer.InstallAsync(progress, lease.Token);
             lock (_gate)
             {
-                if (!_disposed && version == _installVersion)
+                if (!_disposed && lease.IsCurrent)
                     _statusKey = null;
             }
         }
@@ -189,7 +194,7 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
         {
             lock (_gate)
             {
-                if (!_disposed && version == _installVersion)
+                if (!_disposed && lease.IsCurrent)
                     _statusKey = ResourceKeys.Ocr_InstallCancelled;
             }
         }
@@ -198,7 +203,7 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
             _logger.LogWarning("Failed to install NDLOCR-Lite v2 models: {0}", ex.Message);
             lock (_gate)
             {
-                if (!_disposed && version == _installVersion)
+                if (!_disposed && lease.IsCurrent)
                     _statusKey = ResourceKeys.Ocr_InstallFailed;
             }
         }
@@ -207,9 +212,7 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
             var shouldNotify = false;
             lock (_gate)
             {
-                if (ReferenceEquals(_installCts, cts))
-                    _installCts = null;
-                if (version == _installVersion)
+                if (lease.IsCurrent)
                 {
                     IsInstalling = false;
                     _installStage = null;
@@ -218,14 +221,13 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
                     shouldNotify = !_disposed;
                 }
             }
-            cts.Dispose();
             if (shouldNotify)
             {
                 _uiThread.Post(() =>
                 {
                     lock (_gate)
                     {
-                        if (_disposed || version != _installVersion)
+                        if (_disposed || !lease.IsCurrent)
                             return;
                     }
                     NotifyInstallState();
@@ -245,25 +247,16 @@ public sealed partial class OcrSettingsViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        CancellationTokenSource? ctsToDispose;
         lock (_gate)
         {
             if (_disposed)
                 return;
             _disposed = true;
-            _installVersion++;
-            ctsToDispose = _installCts;
-            _installCts = null;
         }
 
         _preferences.Changed -= OnPreferenceChanged;
         _installer.AvailabilityChanged -= OnAvailabilityChanged;
-        if (ctsToDispose is not null)
-        {
-            // Cancel only; InstallVerticalModelAsync's finally block owns disposal so in-flight token registrations stay valid.
-            try { ctsToDispose.Cancel(); }
-            catch (ObjectDisposedException) { }
-        }
+        _installSlot.Dispose();
     }
 
     private void OnPreferenceChanged(object? sender, EventArgs e)

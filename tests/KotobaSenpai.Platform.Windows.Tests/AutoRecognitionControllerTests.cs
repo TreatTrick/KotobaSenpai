@@ -13,7 +13,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public void Timer_posts_are_coalesced_and_stopped_generations_cannot_sample_a_restarted_run()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var capture = new SequencedCapture(new CapturedFrame(2, 1, new byte[8]));
         var thread = new InlineUiThread();
         using var controller = new AutoRecognitionController(capture, new FakeTracker(target), new FakeSettings(), thread);
@@ -39,7 +39,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task Small_typewriter_changes_accumulate_against_the_last_OCR_trigger()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 200, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 200, 1));
         var oneCharacter = new byte[800];
         oneCharacter[0] = 255;
         var twoCharacters = (byte[])oneCharacter.Clone();
@@ -62,7 +62,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task Stopping_during_capture_cancels_the_run_and_discards_its_late_sample()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var capture = new DeferredCapture();
         var controller = new AutoRecognitionController(capture, new FakeTracker(target), new FakeSettings(), new InlineUiThread());
         var changes = 0;
@@ -87,7 +87,7 @@ public sealed class AutoRecognitionControllerTests
     [InlineData("failure")]
     public async Task Incompatible_samples_rebuild_the_baseline_without_recognizing(string change)
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var tracker = new FakeTracker(target);
         var settings = new FakeSettings();
         var capture = new SequencedCapture(new CapturedFrame(2, 1, new byte[8]),
@@ -118,7 +118,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task Region_saved_for_another_window_does_not_invalidate_baseline_or_crop_target()
     {
-        var target = new WindowTarget((nint)42, "Target Window", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target Window", new ScreenRect(0, 0, 2, 1));
         var tracker = new FakeTracker(target);
         var settings = new FakeSettings();
         var capture = new SequencedCapture(
@@ -139,7 +139,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task Occlusion_keeps_the_baseline_and_static_frames_do_not_repeat_recognition()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var tracker = new FakeTracker(target);
         var capture = new SequencedCapture(new CapturedFrame(2, 1, new byte[8]),
             new CapturedFrame(2, 1, Enumerable.Repeat((byte)255, 8).ToArray()));
@@ -159,7 +159,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task Skips_unavailable_targets_and_triggers_after_a_changed_frame()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var tracker = new FakeTracker(target);
         var capture = new SequencedCapture(
             new CapturedFrame(2, 1, new byte[8]),
@@ -193,7 +193,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task Post_stabilization_confirmation_advances_the_baseline_without_a_second_ocr_cycle()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var trigger = Filled(255);
         var settled = Filled(128);
         var later = Filled(200);
@@ -206,7 +206,7 @@ public sealed class AutoRecognitionControllerTests
         controller.Start(target, _ =>
         {
             changes++;
-            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            confirmedFrame.Record(target.Handle.Value, null, 2, 1, settled);
             return Task.CompletedTask;
         });
 
@@ -226,7 +226,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task A_confirmation_that_recognized_nothing_keeps_the_trigger_frame_baseline()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var trigger = Filled(255);
         var settled = Filled(128);
         var capture = new SequencedCapture(Blank(), trigger, settled);
@@ -257,7 +257,7 @@ public sealed class AutoRecognitionControllerTests
     [InlineData("generation")]
     public async Task An_incompatible_confirmed_frame_never_advances_the_baseline(string mismatch)
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var trigger = Filled(255);
         var settled = Filled(128);
         var capture = new SequencedCapture(Blank(), trigger, settled, settled);
@@ -269,7 +269,7 @@ public sealed class AutoRecognitionControllerTests
         {
             changes++;
             confirmedFrame.Record(
-                mismatch == "handle" ? (nint)43 : target.Handle,
+                mismatch == "handle" ? (nint)43 : target.Handle.Value,
                 mismatch == "crop" ? new ScreenRect(0, 0, 1, 1) : null,
                 mismatch == "client-size" ? 3 : 2,
                 1,
@@ -294,7 +294,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task A_failed_confirmation_clears_the_baseline_instead_of_syncing_a_frame()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var settled = Filled(128);
         var capture = new SequencedCapture(Blank(), Filled(255), Filled(200));
         using var confirmedFrame = new LatestRecognizedFrame();
@@ -304,7 +304,7 @@ public sealed class AutoRecognitionControllerTests
         controller.Start(target, _ =>
         {
             changes++;
-            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            confirmedFrame.Record(target.Handle.Value, null, 2, 1, settled);
             throw new InvalidOperationException("OCR failed.");
         });
 
@@ -320,7 +320,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task A_cancelled_confirmation_clears_the_baseline_instead_of_syncing_a_frame()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var settled = Filled(128);
         var capture = new SequencedCapture(Blank(), Filled(255), Filled(200));
         using var confirmedFrame = new LatestRecognizedFrame();
@@ -330,7 +330,7 @@ public sealed class AutoRecognitionControllerTests
         controller.Start(target, _ =>
         {
             changes++;
-            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            confirmedFrame.Record(target.Handle.Value, null, 2, 1, settled);
             throw new OperationCanceledException();
         });
 
@@ -345,7 +345,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task Stopping_while_awaiting_the_confirmation_skips_the_baseline_sync()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var settled = Filled(128);
         var capture = new SequencedCapture(Blank(), Filled(255), Filled(200));
         using var confirmedFrame = new LatestRecognizedFrame();
@@ -355,7 +355,7 @@ public sealed class AutoRecognitionControllerTests
         controller.Start(target, _ =>
         {
             changes++;
-            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            confirmedFrame.Record(target.Handle.Value, null, 2, 1, settled);
             controller.Stop();
             return Task.CompletedTask;
         });
@@ -374,7 +374,7 @@ public sealed class AutoRecognitionControllerTests
     [Fact]
     public async Task A_swallowed_failure_that_cleared_the_latest_frame_keeps_the_trigger_frame_baseline()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 2, 1));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 2, 1));
         var trigger = Filled(255);
         var settled = Filled(128);
         var capture = new SequencedCapture(Blank(), trigger, settled);
@@ -387,7 +387,7 @@ public sealed class AutoRecognitionControllerTests
             changes++;
             // Sample 1 recorded a frame, then sample 2 failed and cleared LatestRecognizedFrame before returning normally
             // (matching RecognitionSessionController.RunAutomaticAsync catching workflow exceptions).
-            confirmedFrame.Record(target.Handle, null, 2, 1, settled);
+            confirmedFrame.Record(target.Handle.Value, null, 2, 1, settled);
             confirmedFrame.Clear();
             return Task.CompletedTask;
         });

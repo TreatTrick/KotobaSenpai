@@ -21,4 +21,10 @@ public static class LogConfiguration
 
         return LogLevel.Information;
     }
+
+    public static void SaveMinimumLevel(ISettingsService settings, LogLevel level)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.SetValue(MinimumLogLevelKey, level.ToString());
+    }
 }

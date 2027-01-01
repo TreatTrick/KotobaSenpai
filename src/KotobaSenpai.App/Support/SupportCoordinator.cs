@@ -35,10 +35,15 @@ internal sealed class SupportCoordinator : IDisposable
         support.MainViewReady += OnMainViewReady;
     }
 
-    private async void OnMainViewReady(object? sender, EventArgs e)
+    private void OnMainViewReady(object? sender, EventArgs e)
     {
         if (_scheduled || _disposed) return;
         _scheduled = true;
+        _ = ScheduleStartupPromptAsync();
+    }
+
+    private async Task ScheduleStartupPromptAsync()
+    {
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(3), _lifetime.Token);

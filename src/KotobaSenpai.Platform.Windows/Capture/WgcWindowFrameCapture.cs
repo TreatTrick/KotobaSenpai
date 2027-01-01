@@ -47,9 +47,9 @@ public sealed class WgcWindowFrameCapture : IWindowFrameCapture, IDisposable
                 {
                     ObjectDisposedException.ThrowIf(_disposed, this);
                     if (version != _stopVersion) throw new OperationCanceledException("Capture was stopped before initialization.");
-                    if (_session is not null && (_session.Handle != target.Handle || _session.IsStopped))
+                    if (_session is not null && (_session.Handle != target.Handle.Value || _session.IsStopped))
                         ReleaseSession();
-                    session = _session ??= new Session(target.Handle, _borderPreferences?.ShowBorder ?? false);
+                    session = _session ??= new Session(target.Handle.Value, _borderPreferences?.ShowBorder ?? false);
                 }
                 try { return await session.CaptureAsync(target, region, TimeSpan.FromSeconds(2) - clock.Elapsed, cancellationToken).ConfigureAwait(false); }
                 catch (LayoutChangedException) when (attempt == 0)
@@ -108,7 +108,7 @@ public sealed class WgcWindowFrameCapture : IWindowFrameCapture, IDisposable
     {
         lock (_gate)
         {
-            if (_session is null || (snapshot.Handle == _session.Handle && snapshot.IsCapturable)) return;
+            if (_session is null || (snapshot.Handle.Value == _session.Handle && snapshot.IsCapturable)) return;
             _session.Stop(new WindowsPlatformException(ErrorCodes.TargetWindowUnavailable, "The tracked capture target is no longer available."));
             _stopVersion++;
             ReleaseSession();

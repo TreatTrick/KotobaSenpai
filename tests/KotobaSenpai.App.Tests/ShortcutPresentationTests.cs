@@ -251,7 +251,8 @@ public sealed class NativeShortcutAcceptanceTests
             Assert.NotEqual(shell, foreground);
             if (foreground == 0)
                 return;
-            GetWindowThreadProcessId(foreground, out var owner);
+            if (GetWindowThreadProcessId(foreground, out var owner) == 0)
+                return;
             Assert.NotEqual((uint)Environment.ProcessId, owner);
         }
     }

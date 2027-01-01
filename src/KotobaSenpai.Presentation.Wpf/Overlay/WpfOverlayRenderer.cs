@@ -96,7 +96,7 @@ public sealed class WpfOverlayRenderer : IOverlayRenderer, IDisposable
 
     /// <summary>Reads the configurable furigana font scale (proportion of OCR text height); missing/invalid falls back to the default 1/3.</summary>
     private double ResolveFontScale()
-        => FuriganaFontSettings.ResolveFontScale(_settings?.GetValue(FuriganaFontSettings.FontScaleKey));
+        => _settings is null ? FuriganaFontSettings.DefaultFontScale : FuriganaFontSettings.LoadFontScale(_settings);
 
     private OverlayAppearance ResolveAppearance()
         => _settings is null ? OverlayAppearanceSettings.Default : OverlayAppearanceSettings.Load(_settings);

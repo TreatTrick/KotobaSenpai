@@ -68,7 +68,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         OverlayAppearance = overlayAppearance;
         _selectedTheme = ThemePreferences.Load(_settings) ?? AppThemeMode.Auto;
         _selectedLogLevel = LogConfiguration.LoadMinimumLevel(settings);
-        _furiganaFontScale = NormalizeFontScale(FuriganaFontSettings.ResolveFontScale(settings.GetValue(FuriganaFontSettings.FontScaleKey)));
+        _furiganaFontScale = NormalizeFontScale(FuriganaFontSettings.LoadFontScale(settings));
         ThemeModes = [new(AppThemeMode.Auto, string.Empty), new(AppThemeMode.Light, string.Empty), new(AppThemeMode.Dark, string.Empty)];
         RefreshThemeNames();
         _localizer.CultureChanged += OnCultureChanged;
@@ -153,7 +153,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
         set
         {
             if (SetProperty(ref _furiganaFontScale, NormalizeFontScale(value)))
-                _settings.SetValue(FuriganaFontSettings.FontScaleKey, _furiganaFontScale.ToString(CultureInfo.InvariantCulture));
+                FuriganaFontSettings.SaveFontScale(_settings, _furiganaFontScale);
         }
     }
 
@@ -187,7 +187,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
             if (value == _selectedLogLevel || !Enum.IsDefined(value)) return;
             try
             {
-                _settings.SetValue(LogConfiguration.MinimumLogLevelKey, value.ToString());
+                LogConfiguration.SaveMinimumLevel(_settings, value);
                 _selectedLogLevel = value;
                 _logLevelErrorKey = null;
             }
@@ -210,7 +210,7 @@ public sealed partial class SettingsPageViewModel : ObservableObject, IDisposabl
             if (value == DiagnosticRecordingEnabled) return;
             try
             {
-                _settings.SetValue(DiagnosticRecordingSettings.EnabledKey, value ? "true" : "false");
+                DiagnosticRecordingSettings.SetEnabled(_settings, value);
                 _diagnosticRecordingSaveFailed = false;
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)

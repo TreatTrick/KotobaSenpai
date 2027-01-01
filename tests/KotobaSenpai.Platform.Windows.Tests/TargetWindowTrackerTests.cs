@@ -51,7 +51,7 @@ public sealed class TargetWindowTrackerTests
             (nint)1,
             0,
             0,
-            new HashSet<nint> { (nint)2 }));
+            new HashSet<WindowHandle> { new((nint)2) }));
         Assert.False(WinEventTargetWindowTracker.IsRelevantEvent(0x800B, (nint)1, (nint)1, 1, 0));
         Assert.False(WinEventTargetWindowTracker.IsRelevantEvent(0x800B, (nint)1, (nint)1, 0, 1));
     }
@@ -68,7 +68,7 @@ public sealed class TargetWindowTrackerTests
     public void Invalid_target_is_reported_uncapturable_and_can_be_detached()
     {
         using var tracker = new WinEventTargetWindowTracker(new InlineUiThread());
-        var target = new WindowTarget((nint)int.MaxValue, "missing", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)int.MaxValue), "missing", new ScreenRect(0, 0, 100, 100));
 
         var snapshot = tracker.Attach(target);
 

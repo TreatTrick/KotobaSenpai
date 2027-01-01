@@ -20,7 +20,7 @@ public sealed class AutoRecognitionSettingsTests
     public void Explicitly_enabling_auto_recognition_starts_a_selected_target()
     {
         var controller = new FakeAutoRecognitionController();
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var settings = new RecordingSettings();
         settings.SetValue(AutoRecognitionSettings.EnabledKey, "false");
         using var viewModel = Create(settings, controller, target);
@@ -64,7 +64,7 @@ public sealed class AutoRecognitionSettingsTests
     {
         var settings = new RecordingSettings();
         var controller = new FakeAutoRecognitionController();
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         using var viewModel = Create(settings, controller, target);
 
         viewModel.Selection.SelectedWindow = target;

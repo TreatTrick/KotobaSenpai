@@ -138,12 +138,13 @@ public sealed class LlmParticleGlossaryGeneratorTests
             : "<omitted>";
     }
 
+    private static readonly JsonSerializerOptions RelaxedJsonOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     /// <summary>Provider bodies escape non-ASCII as \\uXXXX, so re-serialize without escaping for text assertions.</summary>
     private static string Decoded(string body)
     {
         using var document = JsonDocument.Parse(body);
-        return JsonSerializer.Serialize(document.RootElement,
-            new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        return JsonSerializer.Serialize(document.RootElement, RelaxedJsonOptions);
     }
 
     private static string Envelope(string protocol, bool includeAuxiliaries = true, string? extraHeadword = null)

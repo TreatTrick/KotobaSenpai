@@ -34,7 +34,8 @@ public sealed class WindowPickerTests
             target.Show();
             var candidate = WindowPickerCandidates.ReadCandidate(new WindowInteropHelper(target).Handle, 0, windowRegistry: registry)!;
             nint[] Helpers() => registry.Snapshot()
-                .Where(handle => Native.GetWindowThreadProcessId(handle, out _) == candidate.ThreadId).ToArray();
+                .Where(handle => Native.GetWindowThreadProcessId(handle.Value, out _) == candidate.ThreadId)
+                .Select(handle => handle.Value).ToArray();
             picker.Highlight(candidate.Target, 0);
             var handle = Assert.Single(Helpers());
             var outline = Assert.IsType<RainbowWindow>(Window.GetWindow(HwndSource.FromHwnd(handle)!.RootVisual));
@@ -91,7 +92,7 @@ public sealed class WindowPickerTests
             target.Close();
             Pump(TimeSpan.FromMilliseconds(100));
             Assert.True(closed);
-            Assert.DoesNotContain(handle, registry.Snapshot());
+            Assert.DoesNotContain(new WindowHandle(handle), registry.Snapshot());
             Pump(TimeSpan.FromMilliseconds(100));
             Assert.False(outline.IsVisible);
             Assert.Empty(logger.Errors);
@@ -113,9 +114,9 @@ public sealed class WindowPickerTests
             var candidate = WindowPickerCandidates.ReadCandidate(handle, 0)!;
             var x = candidate.Target.Bounds.X + 30;
             var y = candidate.Target.Bounds.Y + 30;
-            Assert.Equal(handle, WindowPickerCandidates.ResolveAt(x, y, 0)?.Target.Handle);
+            Assert.Equal(new WindowHandle(handle), WindowPickerCandidates.ResolveAt(x, y, 0)?.Target.Handle);
             dialog.Hide();
-            Assert.Equal(new WindowInteropHelper(target).Handle, WindowPickerCandidates.ResolveAt(x, y, 0)?.Target.Handle);
+            Assert.Equal(new WindowHandle(new WindowInteropHelper(target).Handle), WindowPickerCandidates.ResolveAt(x, y, 0)?.Target.Handle);
         }
         finally { dialog.Close(); target.Close(); }
     });
@@ -129,7 +130,7 @@ public sealed class WindowPickerTests
             window.Show();
             var handle = new WindowInteropHelper(window).Handle;
             var candidate = Assert.IsType<WindowPickerCandidate>(WindowPickerCandidates.ReadCandidate(handle, 0));
-            Assert.Equal(handle, candidate.Target.Handle);
+            Assert.Equal(new WindowHandle(handle), candidate.Target.Handle);
             Assert.Empty(candidate.Target.Title);
             Assert.True(candidate.Target.Bounds.Y > candidate.FrameBounds.Y);
             Assert.True(candidate.Target.Bounds.Height < candidate.FrameBounds.Height);
@@ -154,7 +155,7 @@ public sealed class WindowPickerTests
             var style = Native.GetWindowLongPtr(handle, -20).ToInt64();
             Assert.Equal(0x08000020, style & 0x08000020);
             Assert.Equal(active, Native.GetActiveWindow());
-            Assert.Contains(handle, registry.Snapshot());
+            Assert.Contains(new WindowHandle(handle), registry.Snapshot());
             Assert.Null(WindowPickerCandidates.ReadCandidate(handle, 0, windowRegistry: registry));
             var pixels = new Rect(-240, -100, 160, 90);
             var mapped = surface.FromScreenPixels(pixels);
@@ -162,7 +163,7 @@ public sealed class WindowPickerTests
             Assert.Equal(pixels.BottomRight, surface.PointToScreen(mapped.BottomRight));
         }
         finally { surface.Close(); }
-        Assert.DoesNotContain(handle, registry.Snapshot());
+        Assert.DoesNotContain(new WindowHandle(handle), registry.Snapshot());
     });
 
     [Fact]
@@ -182,7 +183,7 @@ public sealed class WindowPickerTests
             var hintText = Assert.IsType<TextBlock>(hintBorder.Child);
 
             var elevated = new WindowPickerCandidate(
-                new WindowTarget((nint)0x1234, "Admin Game", new ScreenRect(100, 100, 640, 480)),
+                new WindowTarget(new WindowHandle((nint)0x1234), "Admin Game", new ScreenRect(100, 100, 640, 480)),
                 new ScreenRect(96, 96, 648, 488),
                 ProcessId: 4242,
                 ThreadId: 1111,

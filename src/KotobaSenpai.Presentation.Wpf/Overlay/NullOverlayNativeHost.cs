@@ -12,19 +12,19 @@ internal sealed class NullOverlayNativeHost : IOverlayNativeHost
 
     public ScreenRect DesktopBounds { get; } = new(0, 0, 1920, 1080);
 
-    public void PositionOverDesktop(nint handle) { }
+    public void PositionOverDesktop(WindowHandle handle) { }
 
-    public double ReadDpiScale(nint handle) => 1d;
+    public double ReadDpiScale(WindowHandle handle) => 1d;
 
-    public bool TryReadDpiScale(nint handle, out double scale)
+    public bool TryReadDpiScale(WindowHandle handle, out double scale)
     {
         scale = 1d;
         return false;
     }
 
-    public void ConfigureInput(nint handle, bool clickThrough) { }
+    public void ConfigureInput(WindowHandle handle, bool clickThrough) { }
 
-    public void PositionAboveTarget(nint handle, WindowTarget target, int edgePaddingPixels = 0, ILogger? logger = null) { }
+    public void PositionAboveTarget(WindowHandle handle, WindowTarget target, int edgePaddingPixels = 0, ILogger? logger = null) { }
 
     public bool TryGetCursorPosition(out int x, out int y)
     {
@@ -33,9 +33,9 @@ internal sealed class NullOverlayNativeHost : IOverlayNativeHost
         return false;
     }
 
-    public uint ReadDpi(nint handle) => 96;
+    public uint ReadDpi(WindowHandle handle) => 96;
 
-    public bool TryGetWindowBounds(nint handle, out ScreenRect bounds)
+    public bool TryGetWindowBounds(WindowHandle handle, out ScreenRect bounds)
     {
         bounds = default;
         return false;
@@ -48,7 +48,7 @@ internal sealed class NullOverlayNativeHost : IOverlayNativeHost
         return true;
     }
 
-    public bool TrySetWindowPosition(nint handle, ScreenRect placement, out int error)
+    public bool TrySetWindowPosition(WindowHandle handle, ScreenRect placement, out int error)
     {
         error = 0;
         return true;
@@ -56,8 +56,8 @@ internal sealed class NullOverlayNativeHost : IOverlayNativeHost
 
     public void LogDiagnostics(
         ILogger logger,
-        nint handle,
-        nint ownerHandle,
+        WindowHandle handle,
+        WindowHandle ownerHandle,
         string reason,
         string sessionId,
         bool isVisible,

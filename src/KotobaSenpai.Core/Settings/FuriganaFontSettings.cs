@@ -12,4 +12,16 @@ public static class FuriganaFontSettings
     public static double ResolveFontScale(string? raw)
         => double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var scale)
             && double.IsFinite(scale) && scale > 0 ? scale : DefaultFontScale;
+
+    public static double LoadFontScale(ISettingsService settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ResolveFontScale(settings.GetValue(FontScaleKey));
+    }
+
+    public static void SaveFontScale(ISettingsService settings, double scale)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.SetValue(FontScaleKey, scale.ToString(CultureInfo.InvariantCulture));
+    }
 }

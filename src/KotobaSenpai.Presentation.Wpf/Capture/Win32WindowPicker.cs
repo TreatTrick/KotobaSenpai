@@ -18,7 +18,7 @@ public sealed class Win32WindowPicker(
     private readonly IOverlayNativeHost _overlayHost = overlayHost ?? throw new ArgumentNullException(nameof(overlayHost));
     private int _active;
     private RainbowWindow? _highlight;
-    private nint _highlightTarget;
+    private WindowHandle _highlightTarget;
 
     public WindowTarget? LastBlockedElevatedTarget { get; private set; }
 
@@ -27,10 +27,10 @@ public sealed class Win32WindowPicker(
     internal void Highlight(WindowTarget? target, int excludedProcessId)
     {
         // Keep a retired binding pinned after identity loss until the selection is explicitly reset.
-        if (_highlightTarget == (target?.Handle ?? 0)) return;
+        if (_highlightTarget == (target?.Handle ?? WindowHandle.Zero)) return;
         _highlight?.Close();
         _highlight = null;
-        _highlightTarget = 0;
+        _highlightTarget = WindowHandle.Zero;
         if (target is null || _pickerHost.ReadCandidate(target.Handle, excludedProcessId, windowRegistry: windowRegistry) is not { } candidate) return;
         _highlightTarget = target.Handle;
         var outline = new RainbowWindow(_pickerHost, windowRegistry: windowRegistry, nativeHost: _overlayHost);

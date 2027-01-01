@@ -24,6 +24,7 @@
     if (!element) return;
     loaded = eager;
     const observer = new IntersectionObserver(([entry]) => {
+      if (!entry) return;
       visible = entry.isIntersecting;
       if (visible) loaded = true;
     }, { threshold: 0.12 });

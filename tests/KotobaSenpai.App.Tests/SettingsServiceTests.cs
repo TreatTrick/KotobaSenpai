@@ -159,7 +159,7 @@ public sealed class SettingsServiceTests : IDisposable
         {
             for (var index = 1; index < 50; index++)
                 svc.TryUpdate(new Dictionary<string, string?>(), new Dictionary<string, string?>
-                    { ["Endpoint"] = index.ToString(), ["Key"] = index.ToString() });
+                    { ["Endpoint"] = index.ToString(System.Globalization.CultureInfo.InvariantCulture), ["Key"] = index.ToString(System.Globalization.CultureInfo.InvariantCulture) });
         });
         do
         {

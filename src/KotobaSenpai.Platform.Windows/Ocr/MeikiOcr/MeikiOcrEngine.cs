@@ -23,6 +23,9 @@ namespace KotobaSenpai.Platform.Windows.Ocr.MeikiOcr;
 /// </summary>
 public sealed class MeikiOcrEngine : IDisposable
 {
+    internal const float DefaultDetectionThreshold = 0.75f;
+    internal const float DefaultRecognitionThreshold = 0.2f;
+
     private readonly MeikiOcrInferenceSession _session;
     private readonly PpOcrV5LineRecognizer? _ppRecognizer;
     private readonly int _maxBatchSize;
@@ -59,8 +62,8 @@ public sealed class MeikiOcrEngine : IDisposable
         ReadOnlyMemory<byte> bgra32,
         int width,
         int height,
-        float detThreshold = 0.75f,
-        float recThreshold = 0.2f,
+        float detThreshold = DefaultDetectionThreshold,
+        float recThreshold = DefaultRecognitionThreshold,
         float punctConfFactor = 0.2f,
         CancellationToken cancellationToken = default,
         IReadOnlyList<ScreenRect>? preDetectedBoxes = null)

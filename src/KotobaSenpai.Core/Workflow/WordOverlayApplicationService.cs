@@ -88,29 +88,20 @@ public sealed class WordOverlayApplicationService : IDisposable
     internal SessionEpoch SessionEpoch => _sessionEpoch;
 
     private void OnOcrOrientationChanged(object? sender, EventArgs e)
-    {
-        lock (_textStateGate)
-        {
-            _preferenceStamp = new object();
-            _completedFrame = null;
-            _inFlightFrame = null;
-        }
-    }
+        => InvalidatePreferenceState(clearPhraseCache: false);
 
     private void OnSentenceTranslationChanged(object? sender, EventArgs e)
-    {
-        lock (_textStateGate)
-        {
-            _preferenceStamp = new object();
-            _completedFrame = null;
-            _inFlightFrame = null;
-        }
-    }
+        => InvalidatePreferenceState(clearPhraseCache: false);
 
     private void OnExplanationLanguageChanged(object? sender, EventArgs e)
-    {
         // In-flight requests finish normally; add cancellation only if mid-analysis language switching needs support.
-        _phraseOrchestrator.ClearCache();
+        => InvalidatePreferenceState(clearPhraseCache: true);
+
+    private void InvalidatePreferenceState(bool clearPhraseCache)
+    {
+        if (clearPhraseCache)
+            _phraseOrchestrator.ClearCache();
+
         lock (_textStateGate)
         {
             _preferenceStamp = new object();

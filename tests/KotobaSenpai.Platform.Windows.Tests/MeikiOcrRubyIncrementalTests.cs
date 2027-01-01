@@ -46,7 +46,7 @@ public sealed class MeikiOcrRubyIncrementalTests
                 analyzer,
                 new SentenceSegmenter(),
                 new SentenceTokenBuilder(tokenizer, spanResolver)));
-        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, frames.Width, frames.Height));
+        var target = new WindowTarget(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, frames.Width, frames.Height));
 
         var first = await service.RecognizeAndShowAsync(target);
         Assert.Single(first.Lines);
@@ -106,7 +106,7 @@ public sealed class MeikiOcrRubyIncrementalTests
                 analyzer,
                 new SentenceSegmenter(),
                 new SentenceTokenBuilder(tokenizer, spanResolver)));
-        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, frames.Width, frames.Height));
+        var target = new WindowTarget(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, frames.Width, frames.Height));
 
         var first = await service.RecognizeAndShowAsync(target);
         Assert.Contains("新校舎", string.Concat(first.Lines.Select(line => line.Text)), StringComparison.Ordinal);

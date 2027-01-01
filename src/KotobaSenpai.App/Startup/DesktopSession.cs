@@ -61,7 +61,7 @@ internal sealed class DesktopSession(MainWindowViewModel main, ReadingShortcutCo
     private void OnOverlayAppearanceChanged(object? sender, EventArgs e) => recognition.RefreshAppearance();
     private void OnUpdateInstallStarted(object? sender, EventArgs e) => _window?.Close();
 
-    private async void OnMainWindowClosing(object? sender, CancelEventArgs e)
+    private void OnMainWindowClosing(object? sender, CancelEventArgs e)
     {
         if (_closeAllowed) return;
         e.Cancel = true;
@@ -71,6 +71,11 @@ internal sealed class DesktopSession(MainWindowViewModel main, ReadingShortcutCo
         shortcuts.Detach();
         _support?.Dispose();
         window.IsEnabled = false;
+        _ = FinishClosingAsync(window);
+    }
+
+    private async Task FinishClosingAsync(Window window)
+    {
         try { await main.StopAsync(); }
         catch (Exception exception) { logger.LogError(exception, "Failed to finish cancellation during shutdown."); }
         _closeAllowed = true;

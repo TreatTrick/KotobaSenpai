@@ -1,0 +1,5 @@
+[*.cs]
+# Test naming uses underscores; inline test data arrays and generic Exception assertions are idiomatic.
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none

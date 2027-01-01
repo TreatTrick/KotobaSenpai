@@ -1,3 +1,4 @@
+using System.Globalization;
 using KotobaSenpai.Core.Japanese;
 using System.Windows.Controls;
 using KotobaSenpai.Core.Dictionary;
@@ -21,7 +22,7 @@ public sealed class OverlayAnnotationLayerTests
         {
             try
             {
-                var target = new WindowTarget((nint)42, "Target", new ScreenRect(100, 100, 700, 400));
+                var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(100, 100, 700, 400));
                 var layer = new OverlayAnnotationLayer();
                 GroupedWord Word(string surface, string reading, int row) => new GroupedWord(new Token(
                     surface, surface, surface, reading, reading, reading, new("noun", "", "", ""), "", "", "1", 0),
@@ -178,9 +179,9 @@ public sealed class OverlayAnnotationLayerTests
         Assert.Null(annotations[2].Glyph);
         var style = new OverlayAnnotationStyle(OverlayAppearanceSettings.Default);
         var glyphs = new[] { firstMora, secondMora, "げ", "つ" }
-            .Select(text => OverlayAnnotation.CreateText(text, 12, OverlayColorRole.Furigana, style).Glyph!.ToString());
+            .Select(text => OverlayAnnotation.CreateText(text, 12, OverlayColorRole.Furigana, style).Glyph!.ToString(CultureInfo.InvariantCulture));
         Assert.Equal(glyphs, annotations.Where(annotation => annotation.Glyph is not null)
-            .Select(annotation => annotation.Glyph!.ToString()));
+            .Select(annotation => annotation.Glyph!.ToString(CultureInfo.InvariantCulture)));
     });
 
     [Theory]
@@ -747,13 +748,13 @@ public sealed class OverlayAnnotationLayerTests
         var expected = OverlayAnnotation.CreateText(reading, fontSize, OverlayColorRole.Furigana,
             new OverlayAnnotationStyle(OverlayAppearanceSettings.Default));
         Assert.Equal(expected.Role, annotation.Role);
-        Assert.Equal(expected.Glyph!.ToString(), annotation.Glyph?.ToString());
+        Assert.Equal(expected.Glyph!.ToString(CultureInfo.InvariantCulture), annotation.Glyph?.ToString(CultureInfo.InvariantCulture));
         Assert.Equal(bounds.X - target.Bounds.X + bounds.Width / 2d,
             Canvas.GetLeft(annotation) + annotation.DesiredSize.Width / 2d, precision: 6);
         Assert.Equal(bounds.Y - target.Bounds.Y - fontSize - 2, Canvas.GetTop(annotation), precision: 6);
     }
 
-    private static WindowTarget Target() => new((nint)42, "Target", new ScreenRect(100, 100, 700, 400));
+    private static WindowTarget Target() => new(new WindowHandle((nint)42), "Target", new ScreenRect(100, 100, 700, 400));
 
     private static Token Token(string surface, string reading, int start = 0, string aType = "0")
         => new(surface, surface, surface, reading, reading, reading, new("noun", "", "", ""), "", "", aType, start);

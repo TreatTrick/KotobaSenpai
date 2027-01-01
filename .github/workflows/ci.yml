@@ -240,10 +240,38 @@ jobs:
         shell: pwsh
         run: ./tests/Check-AgentCli.ps1 -PublishDirectory ./artifacts/publish
 
+  website:
+    name: Website
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          lfs: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: website/package.json
+          cache: true
+          cache_dependency_path: website/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check Svelte and TypeScript
+        run: pnpm check
+      - name: Run website tests
+        run: pnpm test
+      - name: Build static website
+        run: pnpm build
+
   gate:
     name: Gate
     # Single required status check: "Gate" fails unless every gating job succeeded.
-    needs: [build, test, integration-assets, cli-contract]
+    needs: [build, test, integration-assets, cli-contract, website]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -254,11 +282,12 @@ jobs:
           TEST: ${{ needs.test.result }}
           INTEGRATION_ASSETS: ${{ needs.integration-assets.result }}
           CLI_CONTRACT: ${{ needs.cli-contract.result }}
+          WEBSITE: ${{ needs.website.result }}
         run: |
-          echo "build=$BUILD test=$TEST integration-assets=$INTEGRATION_ASSETS cli-contract=$CLI_CONTRACT"
-          for result in "$BUILD" "$TEST" "$INTEGRATION_ASSETS" "$CLI_CONTRACT"; do
+          echo "build=$BUILD test=$TEST integration-assets=$INTEGRATION_ASSETS cli-contract=$CLI_CONTRACT website=$WEBSITE"
+          for result in "$BUILD" "$TEST" "$INTEGRATION_ASSETS" "$CLI_CONTRACT" "$WEBSITE"; do
             if [ "$result" != "success" ]; then
-              echo "::error::A required job did not succeed ($BUILD / $TEST / $INTEGRATION_ASSETS / $CLI_CONTRACT)."
+              echo "::error::A required job did not succeed ($BUILD / $TEST / $INTEGRATION_ASSETS / $CLI_CONTRACT / $WEBSITE)."
               exit 1
             fi
           done

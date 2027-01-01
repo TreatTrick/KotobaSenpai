@@ -1,4 +1,4 @@
-using System.Text;
+using System.Globalization;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.TargetWindow;
@@ -52,7 +52,7 @@ internal sealed class WindowOcclusionEvaluator(ILogger? logger, IOverlayWindowRe
             if (!HasPositiveAreaIntersection(targetBounds, occluderBounds))
                 continue;
             var extendedStyle = WindowNativeMethods.GetWindowLongPtr(above, GwlExStyle).ToInt64();
-            var isAuxiliary = auxiliaryWindowHandles?.Contains(above) == true;
+            var isAuxiliary = auxiliaryWindowHandles?.Contains(new WindowHandle(above)) == true;
             var cloakResult = WindowNativeMethods.DwmGetWindowAttribute(above, DwmwaCloaked, out var cloaked, sizeof(uint));
             rawCandidates.Add(new OcclusionCandidate(above, occluderBounds, extendedStyle, isAuxiliary, cloakResult, cloaked));
         }
@@ -103,12 +103,14 @@ internal sealed class WindowOcclusionEvaluator(ILogger? logger, IOverlayWindowRe
             targetHandle, targetBounds, ratio, OcclusionHideThreshold, occluded, occluderCount, candidates.Count);
         foreach (var window in candidates)
         {
-            var className = new StringBuilder(256);
-            WindowNativeMethods.GetClassName(window.Handle, className, className.Capacity);
-            WindowNativeMethods.GetWindowThreadProcessId(window.Handle, out var processId);
+            var classNameBuffer = new char[256];
+            var classNameLength = WindowNativeMethods.GetClassName(window.Handle, classNameBuffer, classNameBuffer.Length);
+            var className = classNameLength > 0 ? new string(classNameBuffer, 0, classNameLength) : string.Empty;
+            var threadId = WindowNativeMethods.GetWindowThreadProcessId(window.Handle, out var processId);
+            if (threadId == 0) processId = 0;
             _logger.Log(LogLevel.Trace, null, "[OVERLAY] Occlusion candidate: hwnd={0}, processId={1}, className={2}, exStyle=0x{3:X}, bounds={4}, clientIntersection={5}, exclusion={6}, cloaked={7}.",
-                window.Handle, processId, className.ToString(), window.ExtendedStyle, window.Bounds,
-                window.Bounds.ClampTo(targetBounds), window.Exclusion, window.CloakResult >= 0 ? window.CloakedFlags.ToString() : "unknown");
+                window.Handle, processId, className, window.ExtendedStyle, window.Bounds,
+                window.Bounds.ClampTo(targetBounds), window.Exclusion, window.CloakResult >= 0 ? window.CloakedFlags.ToString(CultureInfo.InvariantCulture) : "unknown");
         }
     }
 

@@ -55,7 +55,7 @@ public partial class SupportWindow : Window
         Opacity = 0;
         Show();
         UpdateLayout();
-        _windowHost?.PositionNearOwner(new WindowInteropHelper(this).Handle, new WindowInteropHelper(owner).Handle,
+        _windowHost?.PositionNearOwner(new WindowHandle(new WindowInteropHelper(this).Handle), new WindowHandle(new WindowInteropHelper(owner).Handle),
             ActualWidth, ActualHeight, centerOnOwner: manually);
         if (Animate)
         {
@@ -72,7 +72,7 @@ public partial class SupportWindow : Window
         BeginAnimation(TopProperty, null);
         if (Owner is not null)
         {
-            _windowHost?.PositionNearOwner(new WindowInteropHelper(this).Handle, new WindowInteropHelper(Owner).Handle,
+            _windowHost?.PositionNearOwner(new WindowHandle(new WindowInteropHelper(this).Handle), new WindowHandle(new WindowInteropHelper(Owner).Handle),
                 ActualWidth, ActualHeight, centerOnOwner: true);
         }
         Activate();

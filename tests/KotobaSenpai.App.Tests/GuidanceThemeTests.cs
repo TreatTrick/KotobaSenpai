@@ -129,7 +129,7 @@ internal static class GuidanceDesktopFixture
                 var targetHost = new Window { Width = 800, Height = 450, Left = -10000, Top = -10000,
                     ShowActivated = false, WindowStyle = WindowStyle.None, Style = null };
                 targetHost.Show();
-                var target = new WindowTarget(new System.Windows.Interop.WindowInteropHelper(targetHost).Handle,
+                var target = new WindowTarget(new WindowHandle(new System.Windows.Interop.WindowInteropHelper(targetHost).Handle),
                     "Guidance target", new ScreenRect(-10000, -10000, 800, 450));
                 var selector = new RegionSelectorWindow(new GuidanceTests.MemorySettings(), localizer,
                     guidance: new TourPresentation(regionGuidance.Region, localizer),

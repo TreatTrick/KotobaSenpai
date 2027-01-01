@@ -2,3 +2,28 @@ root = true
 
 [*.cs]
 dotnet_diagnostic.IDE0130.severity = error
+
+# High-value correctness, disposal, cancellation, localization, and interop rules.
+dotnet_diagnostic.CA1001.severity = error
+dotnet_diagnostic.CA2016.severity = error
+dotnet_diagnostic.CA1305.severity = error
+dotnet_diagnostic.CA1310.severity = error
+dotnet_diagnostic.CA1806.severity = error
+dotnet_diagnostic.CA2101.severity = error
+dotnet_diagnostic.CA1838.severity = error
+
+# Cross-language or pedantic recommendations suppressed repository-wide.
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1000.severity = none
+dotnet_diagnostic.CA1068.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1822.severity = none
+
+# Throw helper modernization suggestions (non-blocking).
+dotnet_diagnostic.CA1512.severity = suggestion
+dotnet_diagnostic.CA1513.severity = suggestion
+
+[src/KotobaSenpai.App/Resources/ResourceKeys.cs]
+# Resource key constants intentionally mirror .resx identifier names with underscores.
+dotnet_diagnostic.CA1707.severity = none

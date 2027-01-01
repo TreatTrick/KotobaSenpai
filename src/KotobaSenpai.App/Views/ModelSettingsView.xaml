@@ -183,7 +183,9 @@
             </ui:Card>
         <controls:SettingsCard Header="{loc:Loc Key=Label_LlmProtocol}" Description="{loc:Loc Key=Description_LlmProtocol}"
                                Icon="{ui:SymbolIcon PlugConnected24}">
-          <ComboBox Style="{StaticResource SettingInput}" ItemsSource="{Binding Protocols}"
+          <ComboBox x:Name="LlmProtocolComboBox" Style="{StaticResource SettingInput}"
+                    Width="Auto" MinWidth="{StaticResource SettingsInputWidth}" MaxWidth="380"
+                    ItemsSource="{Binding Protocols}"
                     ToolTip="{Binding SelectedItem.Name, RelativeSource={RelativeSource Self}}"
                     SelectedValuePath="Id" DisplayMemberPath="Name"
                     SelectedValue="{Binding Protocol, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=Label_LlmProtocol}" />

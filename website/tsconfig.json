@@ -1,5 +1,11 @@
 {
   "extends": "$app/tsconfig",
-  "compilerOptions": { "strict": true },
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true
+  },
   "include": ["src", "vite.config.ts"]
 }

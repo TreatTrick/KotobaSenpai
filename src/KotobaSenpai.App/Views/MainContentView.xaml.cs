@@ -5,7 +5,7 @@ using KotobaSenpai.App.ViewModels;
 
 namespace KotobaSenpai.App.Views;
 
-public partial class MainContentView : UserControl
+public partial class MainContentView : UserControl, IDisposable
 {
     private MainInterfaceTourPresenter? _guide;
 
@@ -20,6 +20,13 @@ public partial class MainContentView : UserControl
                     new TourPresentation(main.Guidance.Main, localizer));
             main.Support?.NotifyMainViewReady();
         };
-        Unloaded += (_, _) => { _guide?.Dispose(); _guide = null; };
+        Unloaded += (_, _) => Dispose();
+    }
+
+    public void Dispose()
+    {
+        _guide?.Dispose();
+        _guide = null;
+        GC.SuppressFinalize(this);
     }
 }

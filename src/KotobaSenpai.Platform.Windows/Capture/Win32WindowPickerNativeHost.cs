@@ -10,13 +10,13 @@ public sealed class Win32WindowPickerNativeHost : IWindowPickerNativeHost
     public static Win32WindowPickerNativeHost Instance { get; } = new();
 
     public WindowPickerCandidate? ReadCandidate(
-        nint handle,
+        WindowHandle handle,
         int excludedProcessId,
         IOverlayWindowRegistry? windowRegistry = null)
-        => WindowPickerCandidates.ReadCandidate(handle, excludedProcessId, windowRegistry: windowRegistry);
+        => WindowPickerCandidates.ReadCandidate(handle.Value, excludedProcessId, windowRegistry: windowRegistry);
 
-    public bool HasSameIdentity(nint handle, uint threadId, uint processId)
-        => WindowPickerCandidates.HasSameIdentity(handle, threadId, processId);
+    public bool HasSameIdentity(WindowHandle handle, uint threadId, uint processId)
+        => WindowPickerCandidates.HasSameIdentity(handle.Value, threadId, processId);
 
     public ScreenRect GetWorkAreaAt(int x, int y, ScreenRect fallback)
         => WindowPickerCandidates.GetWorkAreaAt(x, y, fallback);

@@ -17,6 +17,9 @@ internal static class DesktopScenarioRunner
             RedirectStandardError = true,
         };
         start.Environment[ScenarioEnvironmentVariable] = scenario;
+        start.Environment.Remove(DesktopPresentationFixture.OutputDirectoryEnvironmentVariable);
+        start.Environment.Remove(DesktopPresentationFixture.ThemeEnvironmentVariable);
+        start.Environment.Remove(DesktopPresentationFixture.CultureEnvironmentVariable);
         using var process = Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();
         try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60)); }

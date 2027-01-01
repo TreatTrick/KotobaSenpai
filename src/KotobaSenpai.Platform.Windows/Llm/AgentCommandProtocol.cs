@@ -17,6 +17,7 @@ public static class AgentCommandProtocol
         // The agent CLI contract keeps snake_case code strings; the enum is an implementation detail.
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { MaxDepth = 16 };
         options.Converters.Add(new AgentResultCodeJsonConverter());
+        options.Converters.Add(new UiRestoreOutcomeJsonConverter());
         return options;
     }
 

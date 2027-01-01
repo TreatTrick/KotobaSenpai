@@ -35,7 +35,7 @@ public sealed partial class PhrasePopup
 
     private bool InterceptMouseEvent(PopupMouseEvent mouseEvent)
     {
-        var overPopup = IsVisible && mouseEvent.WindowHandleAtPoint == new WindowInteropHelper(this).Handle;
+        var overPopup = IsVisible && mouseEvent.WindowHandleAtPoint.Value == new WindowInteropHelper(this).Handle;
         var hitButton = overPopup ? FindHitButtonBase(PointFromScreen(new Point(mouseEvent.ScreenX, mouseEvent.ScreenY))) : null;
         return HandleButtonMouseInput(mouseEvent.Kind, overPopup, hitButton, mouseEvent.WheelDelta);
     }

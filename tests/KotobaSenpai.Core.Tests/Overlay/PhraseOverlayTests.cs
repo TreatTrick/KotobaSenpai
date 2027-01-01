@@ -247,7 +247,7 @@ public sealed class PhraseSessionTests
     [InlineData(40)]
     public void Group_membership_excludes_the_empty_area_inside_a_wrapped_words_union_bounds(int y)
     {
-        var target = new WindowTarget((nint)1, "Target", new ScreenRect(0, 0, 300, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "Target", new ScreenRect(0, 0, 300, 100));
         var wrapped = new GroupedWord(TokenOf("気がかり", "きがかり"),
             [new ScreenRect(200, 0, 10, 20), new ScreenRect(0, 40, 30, 20)]);
         var neighbor = new GroupedWord(TokenOf("彼女", "かのじょ"), new ScreenRect(100, y, 20, 10));
@@ -263,7 +263,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Session_carries_phrase_groups_and_warning()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var group = new PhraseGroupView(Guid.NewGuid(), "label", "type", "m", "g", 0, 1,
             [new PhrasePartView([new ScreenRect(0, 0, 10, 10)])]);
         var session = WordOverlaySession.Start(target, [], [group], "provider timed out");
@@ -275,7 +275,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Session_defaults_to_empty_phrase_groups()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var session = WordOverlaySession.Start(target, []);
         Assert.Empty(session.PhraseGroups);
         Assert.Null(session.PhraseWarning);
@@ -284,7 +284,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Session_maps_word_meaning_by_merged_surface_and_reading()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var word = new GroupedWord(TokenOf("でも", "でも"), new ScreenRect(0, 0, 20, 20));
         var meaning = new WordMeaningView("でも", "でも", "接続助詞", "即使", "让步");
         var session = WordOverlaySession.Start(target, [word], wordMeanings: [meaning]);
@@ -296,7 +296,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Covered_word_meanings_fall_back_to_local_reading_and_pitch()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var word = new GroupedWord(TokenOf("東京", "とうきょう", "2"), new ScreenRect(0, 0, 20, 20));
         var group = new PhraseGroupView(Guid.NewGuid(), "label", "type", "m", "g", 0, 1,
             [new PhrasePartView([word.Bounds])]);
@@ -312,7 +312,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Session_lines_emit_one_per_rect_for_a_cross_line_word()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var word = new GroupedWord(TokenOf("世界", "せかい"),
             [new ScreenRect(0, 0, 10, 20), new ScreenRect(0, 100, 10, 20)]);
         var session = WordOverlaySession.Start(target, [word]);
@@ -325,7 +325,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Session_lines_include_only_requested_successful_segments()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var first = new GroupedWord(TokenOf("彼", "かれ"), new ScreenRect(0, 0, 10, 20)).WithSegmentId("s0-0");
         var second = new GroupedWord(TokenOf("は", "は"), new ScreenRect(10, 0, 10, 20)).WithSegmentId("s1-1");
         var session = WordOverlaySession.Start(target, [first, second], underlineSegmentIds: ["s0-0"]);
@@ -337,7 +337,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Group_member_meanings_filters_words_without_meaning()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var w0 = new GroupedWord(TokenOf("あ", "あ"), new ScreenRect(0, 0, 10, 20));
         var w1 = new GroupedWord(TokenOf("食べる", "たべる"), new ScreenRect(10, 0, 10, 20));
         var w2 = new GroupedWord(TokenOf("う", "う"), new ScreenRect(20, 0, 10, 20));
@@ -358,7 +358,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Session_maps_repeated_word_to_single_meaning_without_throwing()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var meaning = new WordMeaningView("は", "ハ", "助詞", "（主题）", "提示主题");
         var session = WordOverlaySession.Start(target,
             [
@@ -374,7 +374,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Session_uses_corrected_local_reading_for_hover_meaning()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         var word = new GroupedWord(TokenOf("草十郎", "くさじゅうろう"), new ScreenRect(0, 0, 30, 20))
             .WithOverriddenReading("そうじゅうろう")
             .WithSegment("s0-0", 0);
@@ -394,7 +394,7 @@ public sealed class PhraseSessionTests
     [Fact]
     public void Group_hover_covers_only_member_word_underlines()
     {
-        var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 100, 100));
         // Words at x=0..10 (w0), x=10..20 (w1), x=20..30 (w2); a group covering only w1's rect.
         var w0 = new GroupedWord(TokenOf("あ", "あ"), new ScreenRect(0, 0, 10, 20));
         var w1 = new GroupedWord(TokenOf("でも", "でも"), new ScreenRect(10, 0, 10, 20));
@@ -549,7 +549,7 @@ public sealed class PhraseFallbackTests
         Assert.Equal(recognizer.RecognitionIds, diagnostics.TokenRecognitionIds);
     }
 
-    private static WindowTarget Target() => new((nint)42, "VN", new ScreenRect(0, 0, 200, 100));
+    private static WindowTarget Target() => new(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 200, 100));
 
 public sealed class PhraseOrchestratorConcurrencyTests
 {

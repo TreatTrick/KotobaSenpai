@@ -17,8 +17,9 @@
   let activeStep = $state(0);
   let motionEnabled = $state(false);
   let systemReducedMotion = $state(false);
-  const language = $derived(LANGUAGES[activeLanguage]);
-  const chapter = $derived(text.chapters[activeChapter]);
+  const language = $derived(LANGUAGES[activeLanguage] ?? LANGUAGES[0]);
+  const chapter = $derived(text.chapters[activeChapter] ?? text.chapters[0]);
+  const step = $derived(text.steps[activeStep] ?? text.steps[0]);
   const chapterMedia = $derived<DemoName>(chapter.media === 'furigana' ? 'furigana' : `${chapter.media}-${suffix}`);
   const currentUrl = $derived(`${SITE_URL}/${locale === 'zh' ? 'zh/' : ''}`);
   const celebrate = () => { celebration += 1; };
@@ -198,7 +199,7 @@
           {/each}
         </div>
         <div class="onboarding-screen screen-frame" role="tabpanel" id="step-panel" aria-labelledby={`step-tab-${activeStep}`} tabindex="0">
-          {#key activeStep}<DemoPlayer name={`${activeStep === 1 ? 'setup' : 'onboarding'}-${suffix}`} label={text.steps[activeStep].title} pauseLabel={text.pause} playLabel={text.play} {motionEnabled} />{/key}
+          {#key activeStep}<DemoPlayer name={`${activeStep === 1 ? 'setup' : 'onboarding'}-${suffix}`} label={step.title} pauseLabel={text.pause} playLabel={text.play} {motionEnabled} />{/key}
         </div>
       </div>
     </section>

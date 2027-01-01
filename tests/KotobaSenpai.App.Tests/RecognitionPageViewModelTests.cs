@@ -26,7 +26,7 @@ public sealed class RecognitionPageViewModelTests
     {
         var tracker = new FakeTargetWindowTracker();
         var selector = new FakeRegionSelector();
-        var target = new WindowTarget((nint)2, "Reading target", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Reading target", new ScreenRect(0, 0, 200, 100));
         var (vm, overlay, _, _) = CreateVm(new FakeWindowPicker(target), tracker, regionSelector: selector);
         using (vm)
         {
@@ -47,7 +47,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Buttons_and_keyboard_actions_share_pause_preferences_and_stop_during_region_selection()
     {
-        var target = new WindowTarget((nint)2, "Reading target", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Reading target", new ScreenRect(0, 0, 200, 100));
         var selector = new FakeRegionSelector();
         var automatic = new RecordingAutoController();
         var (vm, overlay, _, _) = CreateVm(new FakeWindowPicker(target), controller: automatic, regionSelector: selector);
@@ -105,7 +105,7 @@ public sealed class RecognitionPageViewModelTests
         Assert.False(vm.RecognizeCommand.CanExecute(null));
         Assert.False(vm.SetRecognitionRegionCommand.CanExecute(null));
 
-        vm.Selection.SelectedWindow = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        vm.Selection.SelectedWindow = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
 
         Assert.True(vm.RecognizeCommand.CanExecute(null));
         Assert.True(vm.SetRecognitionRegionCommand.CanExecute(null));
@@ -132,7 +132,7 @@ public sealed class RecognitionPageViewModelTests
     {
         var settings = new SupportSettings();
         using var support = new KotobaSenpai.App.Support.SupportService(settings, new FakeStringLocalizer(), new FakeLogger());
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var result = hasWords
             ? new WordRecognitionResult(100, 100, [new OcrLine([new OcrWord("日", new ScreenRect(0, 0, 10, 10))])])
             : new WordRecognitionResult(100, 100, []);
@@ -153,7 +153,7 @@ public sealed class RecognitionPageViewModelTests
     public async Task Cancelled_manual_results_do_not_count_as_support_usage()
     {
         using var support = new KotobaSenpai.App.Support.SupportService(new SupportSettings(), new FakeStringLocalizer(), new FakeLogger());
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var recognizer = new DeferredRecognizer();
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(target), recognizer: recognizer, support: support);
         using var lifetime = vm;
@@ -178,7 +178,7 @@ public sealed class RecognitionPageViewModelTests
     public async Task Failed_or_expired_automatic_results_do_not_increase_usage(bool cancelSession)
     {
         using var support = new KotobaSenpai.App.Support.SupportService(new SupportSettings(), new FakeStringLocalizer(), new FakeLogger());
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var pending = new TaskCompletionSource<WordRecognitionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var recognizer = new QueuedRecognizer(Task.FromResult(new WordRecognitionResult(100, 100, [])), pending.Task);
         var controller = new RecordingAutoController();
@@ -208,7 +208,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Shared_selection_retains_a_small_preview_without_a_page_or_an_event_subscriber()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var capture = new PreviewCapture();
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(target), capture: capture);
         using var lifetime = vm;
@@ -224,7 +224,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Selection_stays_highlighted_through_preview_failure_and_retry_until_recognition_starts()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var picker = new FakeWindowPicker(target);
         var capture = new PreviewCapture { Pending = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         var recognizer = new DeferredRecognizer();
@@ -260,7 +260,7 @@ public sealed class RecognitionPageViewModelTests
     [InlineData(true)]
     public async Task Cancelling_reselection_restores_only_a_highlight_that_was_waiting_for_recognition(bool alreadyRecognized)
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var picker = new DeferredPicker();
         var (vm, _, _, _) = CreateVm(picker);
         using var lifetime = vm;
@@ -282,7 +282,7 @@ public sealed class RecognitionPageViewModelTests
     [InlineData("dispose")]
     public void A_pending_highlight_preserves_its_binding_while_unavailable_and_is_cleared_at_the_end_of_its_lifetime(string action)
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var picker = new FakeWindowPicker(target);
         var tracker = new FakeTargetWindowTracker();
         var (vm, _, _, _) = CreateVm(picker, tracker);
@@ -308,7 +308,7 @@ public sealed class RecognitionPageViewModelTests
     [InlineData("dispose")]
     public async Task Ending_a_session_stops_capture_and_rejects_late_manual_results(string action)
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var recognizer = new DeferredRecognizer();
         var capture = new RecordingCapture();
         var controller = new RecordingAutoController();
@@ -319,7 +319,7 @@ public sealed class RecognitionPageViewModelTests
         var stoppedBefore = capture.StopCount;
         var pending = vm.RecognizeCommand.ExecuteAsync(null);
         if (action == "hide") vm.HideCommand.Execute(null);
-        if (action == "switch") vm.Selection.SelectedWindow = new WindowTarget((nint)3, "Other", target.Bounds);
+        if (action == "switch") vm.Selection.SelectedWindow = new WindowTarget(new WindowHandle((nint)3), "Other", target.Bounds);
         if (action == "clear") vm.Selection.SelectedWindow = null;
         if (action == "dispose") { vm.Dispose(); vm.Dispose(); }
         var status = vm.Status;
@@ -339,7 +339,7 @@ public sealed class RecognitionPageViewModelTests
     [InlineData("0.1,0.6,0.8,0.3")]
     public async Task Empty_manual_recognition_flashes_the_saved_region_and_can_be_repeated(string? savedRegion)
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 200, 100));
         var recognizer = new DeferredRecognizer();
         recognizer.Completion.SetResult(new WordRecognitionResult(200, 100, []));
         var selector = new FakeRegionSelector();
@@ -364,7 +364,7 @@ public sealed class RecognitionPageViewModelTests
     {
         var settings = new FakeSettings();
         WindowRecognitionRegions.SaveForWindow(settings, "Window A", new RecognitionRegion(0.1, 0.6, 0.8, 0.3));
-        var targetB = new WindowTarget((nint)3, "Window B", new ScreenRect(0, 0, 200, 100));
+        var targetB = new WindowTarget(new WindowHandle((nint)3), "Window B", new ScreenRect(0, 0, 200, 100));
         var recognizer = new DeferredRecognizer();
         recognizer.Completion.SetResult(new WordRecognitionResult(200, 100, []));
         var selector = new FakeRegionSelector();
@@ -388,7 +388,7 @@ public sealed class RecognitionPageViewModelTests
     [InlineData(true)]
     public async Task Automatic_empty_results_do_not_flash_while_manual_empty_results_still_do(bool manualStartsEmpty)
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 200, 100));
         var empty = new WordRecognitionResult(200, 100, []);
         var text = new WordRecognitionResult(200, 100,
             [new OcrLine([new OcrWord("日", new ScreenRect(10, 5, 10, 10))])]);
@@ -426,7 +426,7 @@ public sealed class RecognitionPageViewModelTests
     [InlineData("dispose")]
     public async Task Ending_a_session_stops_empty_result_feedback(string action)
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 200, 100));
         var recognizer = new DeferredRecognizer();
         recognizer.Completion.SetResult(new WordRecognitionResult(200, 100, []));
         var selector = new FakeRegionSelector();
@@ -436,7 +436,7 @@ public sealed class RecognitionPageViewModelTests
         var stoppedBefore = selector.StopFlashingCount;
 
         if (action == "hide") vm.HideCommand.Execute(null);
-        if (action == "switch") vm.Selection.SelectedWindow = new WindowTarget((nint)3, "Other", target.Bounds);
+        if (action == "switch") vm.Selection.SelectedWindow = new WindowTarget(new WindowHandle((nint)3), "Other", target.Bounds);
         if (action == "clear") vm.Selection.SelectedWindow = null;
         if (action == "dispose") vm.Dispose();
 
@@ -449,7 +449,7 @@ public sealed class RecognitionPageViewModelTests
         var recognizer = new DeferredRecognizer();
         var capture = new RecordingCapture();
         var (vm, overlay, _, logger) = CreateVm(new FakeWindowPicker(), recognizer: recognizer, capture: capture);
-        vm.Selection.SelectedWindow = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        vm.Selection.SelectedWindow = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var stoppedBefore = capture.StopCount;
         var pending = vm.RecognizeCommand.ExecuteAsync(null);
         recognizer.Completion.SetException(new WindowsPlatformException(ErrorCodes.WindowCaptureTimedOut, "Native capture timed out."));
@@ -463,7 +463,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public void A_new_view_model_has_no_implicit_selection()
     {
-        var (vm, _, _, _) = CreateVm(new FakeWindowPicker(new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100))));
+        var (vm, _, _, _) = CreateVm(new FakeWindowPicker(new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100))));
         Assert.Null(vm.Selection.SelectedWindow);
     }
 
@@ -481,7 +481,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Recognize_reports_count_and_shows_overlay()
     {
-        var target = new WindowTarget((nint)2, "Other", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Other", new ScreenRect(0, 0, 200, 100));
         var selector = new FakeRegionSelector();
         var (vm, overlay, _, _) = CreateVm(new FakeWindowPicker(target), regionSelector: selector);
         vm.Selection.SelectedWindow = target;
@@ -508,7 +508,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public void Culture_changed_re_derives_status_from_current_state()
     {
-        var target = new WindowTarget((nint)2, "Other", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Other", new ScreenRect(0, 0, 200, 100));
         var (vm, _, localizer, _) = CreateVm(new FakeWindowPicker(target));
         vm.Selection.SelectedWindow = target;
         Assert.Equal($"{ResourceKeys.Status_Selected}:Other", vm.Status);
@@ -523,7 +523,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public void Selecting_window_attaches_tracker_and_clearing_selection_detaches_it()
     {
-        var target = new WindowTarget((nint)2, "Other", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Other", new ScreenRect(0, 0, 200, 100));
         var tracker = new FakeTargetWindowTracker();
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(), tracker);
 
@@ -538,7 +538,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public void Set_recognition_region_shows_selector_for_selected_window()
     {
-        var target = new WindowTarget((nint)2, "Other", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Other", new ScreenRect(0, 0, 200, 100));
         var tracker = new FakeTargetWindowTracker();
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(target), tracker);
         vm.Selection.SelectedWindow = target;
@@ -556,7 +556,7 @@ public sealed class RecognitionPageViewModelTests
     [InlineData(true)]
     public async Task Region_selection_temporarily_hides_only_a_pending_selection_highlight(bool alreadyRecognized)
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 200, 100));
         var picker = new FakeWindowPicker(target);
         var selector = new FakeRegionSelector();
         var (vm, _, _, _) = CreateVm(picker, regionSelector: selector);
@@ -581,7 +581,7 @@ public sealed class RecognitionPageViewModelTests
     [InlineData("dispose")]
     public async Task Completing_region_selection_does_not_restore_an_expired_highlight(string action)
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 200, 100));
         var picker = new FakeWindowPicker(target);
         var selector = new FakeRegionSelector();
         var tracker = new FakeTargetWindowTracker();
@@ -612,7 +612,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public void Set_recognition_region_refresh_failure_logs_and_reports_target_error()
     {
-        var target = new WindowTarget((nint)2, "Other", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Other", new ScreenRect(0, 0, 200, 100));
         var tracker = new FakeTargetWindowTracker { ThrowOnRefresh = true };
         var (vm, _, _, logger) = CreateVm(new FakeWindowPicker(target), tracker);
         vm.Selection.SelectedWindow = target;
@@ -629,7 +629,7 @@ public sealed class RecognitionPageViewModelTests
     public async Task Picker_failure_logs_once_and_preserves_the_selection()
     {
         var (vm, _, _, logger) = CreateVm(new ThrowingPicker());
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         vm.Selection.SelectedWindow = target;
 
         await vm.Selection.SelectWindowCommand.ExecuteAsync(null);
@@ -646,7 +646,7 @@ public sealed class RecognitionPageViewModelTests
         var picker = new DeferredPicker();
         var controller = new RecordingAutoController();
         var (vm, _, _, _) = CreateVm(picker, controller: controller);
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         vm.AutoRecognitionEnabled = true;
         vm.Selection.SelectedWindow = target;
         await vm.RecognizeCommand.ExecuteAsync(null);
@@ -666,7 +666,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Selection_captures_the_full_client_once_without_recognition_and_stops_preview_capture()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(-200, 40, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(-200, 40, 100, 100));
         var capture = new PreviewCapture();
         var controller = new RecordingAutoController();
         var (vm, overlay, _, _) = CreateVm(new FakeWindowPicker(target), capture: capture, controller: controller);
@@ -692,7 +692,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Reselecting_the_same_window_ends_recognition_and_replaces_the_preview()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var capture = new PreviewCapture();
         var controller = new RecordingAutoController();
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(target), capture: capture, controller: controller);
@@ -713,7 +713,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Failed_preview_keeps_the_new_target_and_retry_never_starts_recognition_or_flight()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var capture = new PreviewCapture { Failure = new InvalidOperationException("Capture failed.") };
         var (vm, overlay, _, _) = CreateVm(new FakeWindowPicker(target), capture: capture);
         var previews = new List<WindowPreviewEventArgs>();
@@ -736,7 +736,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Disposing_during_capture_rejects_a_late_frame()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var capture = new PreviewCapture { Pending = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(target), capture: capture);
         var published = 0;
@@ -755,7 +755,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Minimizing_and_restoring_a_target_does_not_refresh_its_static_preview()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var tracker = new FakeTargetWindowTracker();
         var capture = new PreviewCapture();
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(target), tracker, capture: capture);
@@ -771,8 +771,8 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Closing_the_original_target_does_not_cancel_picking_another_window()
     {
-        var original = new WindowTarget((nint)2, "Original", new ScreenRect(0, 0, 100, 100));
-        var next = new WindowTarget((nint)3, "Next", original.Bounds);
+        var original = new WindowTarget(new WindowHandle((nint)2), "Original", new ScreenRect(0, 0, 100, 100));
+        var next = new WindowTarget(new WindowHandle((nint)3), "Next", original.Bounds);
         var picker = new DeferredPicker();
         var tracker = new FakeTargetWindowTracker();
         var (vm, _, _, _) = CreateVm(picker, tracker, capture: new PreviewCapture());
@@ -790,7 +790,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Closing_the_committed_target_rejects_a_late_preview()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var tracker = new FakeTargetWindowTracker();
         var capture = new PreviewCapture { Pending = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(target), tracker, capture: capture);
@@ -809,7 +809,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Preview_retry_cannot_stop_an_active_recognition_session()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var capture = new PreviewCapture { Failure = new InvalidOperationException("Capture failed.") };
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(target), capture: capture);
         await vm.Selection.SelectWindowCommand.ExecuteAsync(null);
@@ -828,7 +828,7 @@ public sealed class RecognitionPageViewModelTests
     [InlineData(ErrorCodes.WindowCaptureFailed)]
     public async Task Preview_failures_keep_their_stable_localized_code_and_stop_capture(string code)
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var capture = new PreviewCapture { Failure = new WindowsPlatformException(code, "Native capture failed.") };
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker(target), capture: capture);
         await vm.Selection.SelectWindowCommand.ExecuteAsync(null);
@@ -841,7 +841,7 @@ public sealed class RecognitionPageViewModelTests
     [Fact]
     public async Task Cancelling_preview_preserves_the_committed_target_and_allows_retry()
     {
-        var target = new WindowTarget((nint)2, "Target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)2), "Target", new ScreenRect(0, 0, 100, 100));
         var capture = new PreviewCapture { Pending = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         var (vm, _, _, logger) = CreateVm(new FakeWindowPicker(target), capture: capture);
         var selecting = vm.Selection.SelectWindowCommand.ExecuteAsync(null);
@@ -889,7 +889,7 @@ public sealed class RecognitionPageViewModelTests
         public FakeWindowPicker(params WindowTarget[] windows) => _windows = windows;
         public WindowTarget? Highlighted { get; private set; }
         public void Highlight(WindowTarget? target) => Highlighted = target;
-        public Task<WindowTarget?> PickAsync(CancellationToken cancellationToken = default) => Task.FromResult(_windows.FirstOrDefault());
+        public Task<WindowTarget?> PickAsync(CancellationToken cancellationToken = default) => Task.FromResult(_windows.Count > 0 ? _windows[0] : null);
     }
 
     private sealed class ThrowingPicker : IWindowPicker

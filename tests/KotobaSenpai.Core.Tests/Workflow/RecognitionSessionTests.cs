@@ -12,7 +12,7 @@ namespace KotobaSenpai.Core.Tests.Workflow;
 
 public sealed class RecognitionSessionTests
 {
-    private static readonly WindowTarget Target = new((nint)42, "Reading target", new(0, 0, 1000, 500));
+    private static readonly WindowTarget Target = new(new WindowHandle((nint)42), "Reading target", new(0, 0, 1000, 500));
 
     [Theory]
     [InlineData(null, true)]

@@ -34,7 +34,7 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
     private readonly RegionSelectionDragController _drag;
 
     private WindowTarget? _target;
-    private nint _ownerHandle;
+    private WindowHandle _ownerHandle;
     private RecognitionRegion _normalizedRegion = RecognitionRegion.Full;
     private ScreenRect _region;   // window-relative pixels
     private double _scale = 1.0;
@@ -82,7 +82,7 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
         {
             SetOwnerHandle();
             SetNoActivate();
-            var handle = new WindowInteropHelper(this).Handle;
+            var handle = new WindowHandle(new WindowInteropHelper(this).Handle);
             _windowRegistry?.Register(handle);
             // WPF clears the native handle before raising Closed.
             Closed += (_, _) => _windowRegistry?.Unregister(handle);
@@ -323,7 +323,7 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
 
     private void PositionAndRedraw()
     {
-        var handle = new WindowInteropHelper(this).Handle;
+        var handle = new WindowHandle(new WindowInteropHelper(this).Handle);
         var scale = _nativeHost.ReadDpiScale(handle);
         if (_scale != scale)
             _drag.End();
@@ -358,14 +358,14 @@ public sealed class RegionSelectorWindow : Window, IRegionSelector, IDisposable
     }
 
     private void SetNoActivate()
-        => _nativeHost.ConfigureInput(new WindowInteropHelper(this).Handle, clickThrough: _feedback.IsActive);
+        => _nativeHost.ConfigureInput(new WindowHandle(new WindowInteropHelper(this).Handle), clickThrough: _feedback.IsActive);
 
     private void SetOwnerHandle()
     {
-        if (_ownerHandle == nint.Zero)
+        if (!_ownerHandle.IsValid)
             return;
         var helper = new WindowInteropHelper(this);
         if (helper.Handle != nint.Zero)
-            helper.Owner = _ownerHandle;
+            helper.Owner = _ownerHandle.Value;
     }
 }

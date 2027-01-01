@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
+using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.Platform.Windows.Overlay;
 
@@ -54,7 +55,7 @@ public sealed class Win32PopupMouseHook(ILogger? logger = null) : IPopupMouseHoo
                 };
                 var handleAtPoint = PhrasePopupNativeMethods.WindowFromPoint(input.Point);
                 var wheelDelta = unchecked((short)(input.MouseData >> 16));
-                var evt = new PopupMouseEvent(mappedKind, input.Point.X, input.Point.Y, wheelDelta, handleAtPoint);
+                var evt = new PopupMouseEvent(mappedKind, input.Point.X, input.Point.Y, wheelDelta, new WindowHandle(handleAtPoint));
                 if (_handler(evt))
                     return 1;
             }

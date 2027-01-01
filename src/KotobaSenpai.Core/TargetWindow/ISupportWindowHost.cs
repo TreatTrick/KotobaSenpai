@@ -5,5 +5,5 @@ public interface ISupportWindowHost
 {
     (int X, int Y) GetCursorScreenPosition();
     bool IsForegroundFullScreen();
-    void PositionNearOwner(nint windowHandle, nint ownerHandle, double logicalWidth, double logicalHeight, bool centerOnOwner);
+    void PositionNearOwner(WindowHandle windowHandle, WindowHandle ownerHandle, double logicalWidth, double logicalHeight, bool centerOnOwner);
 }

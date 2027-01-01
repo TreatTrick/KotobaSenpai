@@ -12,7 +12,7 @@ namespace KotobaSenpai.Core.Tests.Ocr;
 
 public sealed class StableWindowWordRecognizerTests
 {
-    private static readonly WindowTarget Target = new((nint)42, "Target", new(0, 0, 1000, 500));
+    private static readonly WindowTarget Target = new(new WindowHandle((nint)42), "Target", new(0, 0, 1000, 500));
 
     [Fact]
     public async Task The_recorded_typewriter_sequence_analyzes_the_complete_first_sentence_once_and_only_adds_the_second_sentence()

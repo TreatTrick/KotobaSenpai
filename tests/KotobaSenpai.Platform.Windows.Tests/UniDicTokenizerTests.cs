@@ -92,7 +92,7 @@ public sealed class UniDicTokenizerTests
         var plan = orchestrator.PrepareAnalysis(Guid.NewGuid(), current);
         var preview = orchestrator.GetCachedAnalysis(plan);
         var words = grouping.Group(plan.Lines, plan.Segments);
-        var session = WordOverlaySession.Start(new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 1000, 500)),
+        var session = WordOverlaySession.Start(new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 1000, 500)),
             words, preview.Groups, underlineSegmentIds: preview.SuccessfulSegmentIds);
 
         Assert.Equal(original.Groups.Select(group => group.SessionGroupId), preview.Groups.Select(group => group.SessionGroupId));

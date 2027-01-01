@@ -13,6 +13,8 @@ public sealed class ContributionConventionTests
     private static readonly Regex StringLiteralRegex = new(@"""([^""\\]*(?:\\.[^""\\]*)*)""", RegexOptions.Compiled);
     private static readonly Regex QuotedSampleRegex = new(@"'[^']*'", RegexOptions.Compiled);
     private static readonly Regex GlobalDesktopStateRegex = new(@"\b(GetForegroundWindow|Process\.GetProcesses)\b", RegexOptions.Compiled);
+    private static readonly Regex AsyncVoidRegex = new(@"\basync\s+void\b", RegexOptions.Compiled);
+    private static readonly Regex BehaviorTestSmellRegex = new(@"\b(Thread\.Sleep|BindingFlags\.NonPublic)\b", RegexOptions.Compiled);
     private static readonly Regex TestAttributeMethodRegex = new(
         @"\[(?:Fact|Theory|RequiresAssetsFact|RequiresAssetsTheory)\b[^\]]*\]\s*(?:\[[^\]]+\]\s*)*(?:public|internal|private|protected)\s+(?:static\s+)?(?:async\s+)?[\w<>.,\[\]?\s]+\s+([^\s(<]+)\s*\(",
         RegexOptions.Compiled | RegexOptions.Singleline);
@@ -252,13 +254,68 @@ public sealed class ContributionConventionTests
             el => string.Equals(el.Value.Trim(), "enable", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(rootProps.Descendants("Nullable"),
             el => string.Equals(el.Value.Trim(), "enable", StringComparison.OrdinalIgnoreCase));
-
-        var srcProps = XDocument.Load(Path.Combine(root, "src", "Directory.Build.props"));
-        Assert.Contains(srcProps.Descendants("TreatWarningsAsErrors"),
+        Assert.Contains(rootProps.Descendants("TreatWarningsAsErrors"),
             el => string.Equals(el.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(rootProps.Descendants("EnableNETAnalyzers"),
+            el => string.Equals(el.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(rootProps.Descendants("AnalysisLevel"),
+            el => string.Equals(el.Value.Trim(), "latest-recommended", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(rootProps.Descendants("EnforceCodeStyleInBuild"),
+            el => string.Equals(el.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+
+        Assert.False(File.Exists(Path.Combine(root, "src", "Directory.Build.props")),
+            "src/Directory.Build.props should be removed now that TreatWarningsAsErrors is enforced in root Directory.Build.props.");
 
         var editorConfig = File.ReadAllText(Path.Combine(root, ".editorconfig"));
         Assert.Matches(new Regex(@"^\s*dotnet_diagnostic\.IDE0130\.severity\s*=\s*error\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase), editorConfig);
+    }
+
+    [Fact]
+    public void Source_files_must_not_declare_async_void()
+    {
+        var root = FindRepositoryRoot();
+        var offenders = new List<string>();
+
+        foreach (var file in EnumerateCSharpFiles(Path.Combine(root, "src")))
+        {
+            var lines = File.ReadAllLines(file);
+            for (var index = 0; index < lines.Length; index++)
+            {
+                var line = lines[index];
+                if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
+                if (AsyncVoidRegex.IsMatch(line))
+                    offenders.Add($"{Path.GetRelativePath(root, file)}:{index + 1}");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            $"Source files must not declare async void methods; delegate to a Task-returning helper or use AsyncRelayCommand: {string.Join(", ", offenders)}");
+    }
+
+    [Fact]
+    public void Behavior_tests_must_not_use_Thread_Sleep_or_non_public_reflection()
+    {
+        var root = FindRepositoryRoot();
+        var offenders = new List<string>();
+        var architectureTestsDir = Path.Combine(root, "tests", "KotobaSenpai.Architecture.Tests") + Path.DirectorySeparatorChar;
+
+        foreach (var file in EnumerateCSharpFiles(Path.Combine(root, "tests")))
+        {
+            if (file.StartsWith(architectureTestsDir, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var lines = File.ReadAllLines(file);
+            for (var index = 0; index < lines.Length; index++)
+            {
+                var line = lines[index];
+                if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
+                if (BehaviorTestSmellRegex.IsMatch(line))
+                    offenders.Add($"{Path.GetRelativePath(root, file)}:{index + 1}");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            $"Behavior tests must not use Thread.Sleep or BindingFlags.NonPublic reflection; use deterministic synchronization and public/internal seams: {string.Join(", ", offenders)}");
     }
 
     [Fact]

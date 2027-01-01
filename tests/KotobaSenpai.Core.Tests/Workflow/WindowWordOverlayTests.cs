@@ -26,7 +26,7 @@ public sealed class WindowWordOverlayTests
                 new StubSpanResolver(new LookupSpan([Token("日")], "日", []))), overlay,
             KotobaSenpai.TestSupport.PhraseAnalysisStub.Create());
         using var cancellation = new CancellationTokenSource();
-        await service.RecognizeAndShowAsync(new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 200, 100)), cancellation.Token);
+        await service.RecognizeAndShowAsync(new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 200, 100)), cancellation.Token);
         if (hide) service.Hide();
         else cancellation.Cancel();
         overlay.Commit();
@@ -50,7 +50,7 @@ public sealed class WindowWordOverlayTests
     [Fact]
     public void Session_creates_one_line_per_grouped_word()
     {
-        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 800, 600));
+        var target = new WindowTarget(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 800, 600));
         var session = WordOverlaySession.Start(target,
         [
             new GroupedWord(Token("彼"), new ScreenRect(10, 20, 30, 40)),
@@ -66,7 +66,7 @@ public sealed class WindowWordOverlayTests
     [Fact]
     public void Session_handles_empty_word_list_without_throwing()
     {
-        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 800, 600));
+        var target = new WindowTarget(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 800, 600));
         var session = WordOverlaySession.Start(target, Array.Empty<GroupedWord>());
 
         Assert.Empty(session.Words);
@@ -76,7 +76,7 @@ public sealed class WindowWordOverlayTests
     [Fact]
     public async Task Application_service_groups_and_maps_words_to_overlay()
     {
-        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 200, 100));
         var overlay = new FakeOverlay();
         var tokenizer = new StubTokenizer(new TokenSpec("日", 0));
         var segmenter = new SentenceSegmenter();
@@ -100,7 +100,7 @@ public sealed class WindowWordOverlayTests
     [Fact]
     public async Task Application_service_preserves_precomputed_lookup_while_mapping_bounds()
     {
-        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 200, 100));
         var overlay = new FakeOverlay();
         var entry = new DictionaryEntry("日", "にち", []);
         var tokenizer = new StubTokenizer(new TokenSpec("日", 0));
@@ -125,7 +125,7 @@ public sealed class WindowWordOverlayTests
     public async Task Application_service_hides_previous_overlay_before_recognition()
     {
         var events = new List<string>();
-        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 200, 100));
+        var target = new WindowTarget(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 200, 100));
         var service = new WordOverlayApplicationService(
             new RecordingRecognizer(events),
             new WordGroupingService(
@@ -142,7 +142,7 @@ public sealed class WindowWordOverlayTests
     [Fact]
     public async Task Application_service_applies_line_authenticity_filter_before_grouping_and_llm_analysis()
     {
-        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 400, 200));
+        var target = new WindowTarget(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 400, 200));
         var overlay = new FakeOverlay();
         var analyzer = new RecordingPhraseAnalyzer();
         var spanResolver = new PassThroughSpanResolver();
@@ -194,7 +194,7 @@ public sealed class WindowWordOverlayTests
     [Fact]
     public async Task Application_service_keeps_all_lines_when_authenticity_filter_is_null()
     {
-        var target = new WindowTarget((nint)42, "VN", new ScreenRect(0, 0, 400, 200));
+        var target = new WindowTarget(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 400, 200));
         var overlay = new FakeOverlay();
         var recognizer = new MultiLineRecognizer(
         [

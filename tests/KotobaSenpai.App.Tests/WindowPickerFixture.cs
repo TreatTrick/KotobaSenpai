@@ -68,7 +68,7 @@ internal static class WindowPickerFixture
         var previews = 0;
         void Save() => File.WriteAllText(Path.Combine(directory, "host-state.json"), JsonSerializer.Serialize(new
         {
-            selected = vm.Selection.SelectedWindow?.Handle.ToInt64(), title = vm.Selection.TargetTitle, status = vm.Selection.TargetStatus,
+            selected = vm.Selection.SelectedWindow?.Handle.Value.ToInt64(), title = vm.Selection.TargetTitle, status = vm.Selection.TargetStatus,
             picking = vm.Selection.IsPickingWindow, busy = vm.Selection.IsSelectingWindow, preview = vm.Selection.HasPreview,
             failed = vm.Selection.HasPreviewError, version = vm.Selection.SelectionVersion, previews,
         }));

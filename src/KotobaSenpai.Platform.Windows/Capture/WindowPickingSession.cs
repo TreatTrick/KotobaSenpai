@@ -216,7 +216,7 @@ public sealed class WindowPickingSession(
         => hovered is { RequiresElevation: true }
             && currentForeground != nint.Zero
             && currentForeground != initialForeground
-            && currentForeground == hovered.Target.Handle;
+            && currentForeground == hovered.Target.Handle.Value;
 
     private void UpdateHover()
     {

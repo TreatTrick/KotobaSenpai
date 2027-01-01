@@ -257,7 +257,7 @@ public sealed class VerticalOcrCoreTests
     [Fact]
     public void WordOverlaySession_emits_left_edge_vertical_lines_and_filters_degenerate_rects()
     {
-        var target = new WindowTarget(new nint(1), "Test", new ScreenRect(0, 0, 400, 400));
+        var target = new WindowTarget(new WindowHandle(new nint(1)), "Test", new ScreenRect(0, 0, 400, 400));
         var verticalWord = new GroupedWord(CreateToken("桜", "サクラ", 0), [new ScreenRect(200, 50, 24, 96)])
             .WithOrientation(TextOrientation.Vertical);
         var horizontalWord = new GroupedWord(CreateToken("猫", "ネコ", 2), new ScreenRect(20, 300, 60, 24));
@@ -286,7 +286,7 @@ public sealed class VerticalOcrCoreTests
         Assert.Equal(1, changedCount);
         Assert.Equal(OcrOrientationMode.Vertical, OcrOrientationSettings.Load(settings));
 
-        var target = new WindowTarget(new nint(1), "VN", new ScreenRect(0, 0, 400, 400));
+        var target = new WindowTarget(new WindowHandle(new nint(1)), "VN", new ScreenRect(0, 0, 400, 400));
         var recognizer = new StaticRecognizer("同じ文。");
         var tokenizer = new PerCharTokenizer();
         var orchestrator = new PhraseAnalysisOrchestrator(new StubPhraseAnalyzer(), new SentenceSegmenter(), new SentenceTokenBuilder(tokenizer));

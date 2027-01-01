@@ -74,6 +74,6 @@ internal static class PhrasePopupNativeMethods
     [DllImport("user32.dll")]
     public static extern nint WindowFromPoint(Point point);
 
-    [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW")]
+    [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", CharSet = CharSet.Unicode)]
     public static extern nint GetModuleHandle(string? name);
 }

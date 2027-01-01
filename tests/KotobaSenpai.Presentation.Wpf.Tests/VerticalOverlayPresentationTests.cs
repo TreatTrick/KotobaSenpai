@@ -73,7 +73,7 @@ public sealed class VerticalOverlayPresentationTests
     {
         var windowWidth = 300;
         var windowHeight = 200;
-        var target = new WindowTarget(new nint(999), "VerticalGame", new ScreenRect(0, 0, windowWidth, windowHeight));
+        var target = new WindowTarget(new WindowHandle(new nint(999)), "VerticalGame", new ScreenRect(0, 0, windowWidth, windowHeight));
         // Word with digraph reading きょう placed right at the top-right edge to exercise clamping and left-side fallback.
         var token = new Token("今日", "今日", "今日", "きょう", "きょう", "キョウ",
             new PartsOfSpeech("名詞", "*", "*", "*"), "", "", "1", 0);
@@ -88,9 +88,9 @@ public sealed class VerticalOverlayPresentationTests
             renderer.Show(session);
             Pump();
             Assert.NotNull(host.LastPosition);
-            Assert.NotEqual(nint.Zero, host.LastHandle);
+            Assert.True(host.LastHandle.IsValid);
 
-            var source = HwndSource.FromHwnd(host.LastHandle);
+            var source = HwndSource.FromHwnd(host.LastHandle.Value);
             Assert.NotNull(source);
             var overlayWindow = Assert.IsAssignableFrom<Window>(source!.RootVisual);
             overlayWindow.UpdateLayout();
@@ -260,7 +260,7 @@ public sealed class VerticalOverlayPresentationTests
         while (!condition() && Environment.TickCount64 < deadline)
         {
             Pump();
-            Thread.Sleep(10);
+            Thread.Yield();
         }
         Assert.True(condition(), "Timed out waiting for async UI action.");
     }
@@ -269,22 +269,22 @@ public sealed class VerticalOverlayPresentationTests
     {
         public ScreenRect DesktopBounds => workArea;
         public ScreenRect? LastPosition { get; private set; }
-        public nint LastHandle { get; private set; }
-        public void PositionOverDesktop(nint handle) { }
-        public double ReadDpiScale(nint handle) => 1d;
-        public bool TryReadDpiScale(nint handle, out double scale) { scale = 1d; return true; }
-        public void ConfigureInput(nint hwnd, bool clickThrough) { }
-        public void PositionAboveTarget(nint handle, WindowTarget target, int edgePaddingPixels = 0, KotobaSenpai.Core.Logging.ILogger? logger = null)
+        public WindowHandle LastHandle { get; private set; }
+        public void PositionOverDesktop(WindowHandle handle) { }
+        public double ReadDpiScale(WindowHandle handle) => 1d;
+        public bool TryReadDpiScale(WindowHandle handle, out double scale) { scale = 1d; return true; }
+        public void ConfigureInput(WindowHandle hwnd, bool clickThrough) { }
+        public void PositionAboveTarget(WindowHandle handle, WindowTarget target, int edgePaddingPixels = 0, KotobaSenpai.Core.Logging.ILogger? logger = null)
         {
             LastHandle = handle;
             LastPosition = target.Bounds;
         }
-        public uint ReadDpi(nint hwnd) => 96;
+        public uint ReadDpi(WindowHandle hwnd) => 96;
         public bool TryGetWorkArea(ScreenRect anchor, out ScreenRect area, out int error) { area = workArea; error = 0; return true; }
-        public bool TryGetWindowBounds(nint hwnd, out ScreenRect bounds) { bounds = LastPosition ?? new ScreenRect(0, 0, 320, 220); return true; }
-        public bool TrySetWindowPosition(nint hwnd, ScreenRect position, out int error) { LastPosition = position; error = 0; return true; }
+        public bool TryGetWindowBounds(WindowHandle hwnd, out ScreenRect bounds) { bounds = LastPosition ?? new ScreenRect(0, 0, 320, 220); return true; }
+        public bool TrySetWindowPosition(WindowHandle hwnd, ScreenRect position, out int error) { LastPosition = position; error = 0; return true; }
         public bool TryGetCursorPosition(out int x, out int y) { x = 0; y = 0; return false; }
-        public void LogDiagnostics(KotobaSenpai.Core.Logging.ILogger logger, nint handle, nint ownerHandle, string reason,
+        public void LogDiagnostics(KotobaSenpai.Core.Logging.ILogger logger, WindowHandle handle, WindowHandle ownerHandle, string reason,
             string sessionId, bool isVisible, string visibility, string windowState) { }
     }
 

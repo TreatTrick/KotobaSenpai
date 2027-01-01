@@ -12,7 +12,7 @@ using KotobaSenpai.Core.TargetWindow;
 namespace KotobaSenpai.App.Views;
 
 /// <summary>Presents the shared target card and owns its temporary window animation.</summary>
-public partial class TargetSelectionView : UserControl
+public partial class TargetSelectionView : UserControl, IDisposable
 {
     public static readonly DependencyProperty IsOnboardingProperty = DependencyProperty.Register(
         nameof(IsOnboarding), typeof(bool), typeof(TargetSelectionView), new PropertyMetadata(false));
@@ -192,5 +192,11 @@ public partial class TargetSelectionView : UserControl
         var transform = (ScaleTransform)TargetPreviewImage.RenderTransform;
         transform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         transform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+    }
+
+    public void Dispose()
+    {
+        Detach();
+        GC.SuppressFinalize(this);
     }
 }

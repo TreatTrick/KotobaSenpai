@@ -1,5 +1,6 @@
 ﻿using KotobaSenpai.Core.Workflow;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.IO;
@@ -218,6 +219,12 @@ public sealed class DependencyDirectionTests
                 "System.IO.Directory",
                 "System.IO.Path",
                 "System.IO.Compression",
+                "System.IO.FileStream",
+                "System.IO.StreamReader",
+                "System.IO.StreamWriter",
+                "System.IO.FileInfo",
+                "System.IO.DirectoryInfo",
+                "System.IO.MemoryStream",
                 "System.Net.Http",
                 "System.Diagnostics.Process")
             .GetResult();
@@ -316,6 +323,65 @@ public sealed class DependencyDirectionTests
         var loadMinLevel = typeof(LogConfiguration).GetMethod(nameof(LogConfiguration.LoadMinimumLevel));
         Assert.NotNull(loadMinLevel);
         Assert.Contains(loadMinLevel!.GetParameters(), p => p.ParameterType == typeof(ISettingsService));
+
+        var saveMinLevel = typeof(LogConfiguration).GetMethod(nameof(LogConfiguration.SaveMinimumLevel));
+        Assert.NotNull(saveMinLevel);
+        Assert.Contains(saveMinLevel!.GetParameters(), p => p.ParameterType == typeof(ISettingsService));
+
+        Assert.Contains(typeof(KotobaSenpai.Core.Llm.LlmSettingsPreferences).GetMethod(nameof(KotobaSenpai.Core.Llm.LlmSettingsPreferences.Load))!.GetParameters(),
+            p => p.ParameterType == typeof(ISettingsService));
+        Assert.Contains(typeof(FuriganaFontSettings).GetMethod(nameof(FuriganaFontSettings.LoadFontScale))!.GetParameters(),
+            p => p.ParameterType == typeof(ISettingsService));
+        Assert.Contains(typeof(FuriganaFontSettings).GetMethod(nameof(FuriganaFontSettings.SaveFontScale))!.GetParameters(),
+            p => p.ParameterType == typeof(ISettingsService));
+        Assert.Contains(typeof(DiagnosticRecordingSettings).GetMethod(nameof(DiagnosticRecordingSettings.SetEnabled))!.GetParameters(),
+            p => p.ParameterType == typeof(ISettingsService));
+        Assert.Contains(typeof(OverlayAppearanceSettings).GetMethod(nameof(OverlayAppearanceSettings.TrySave))!.GetParameters(),
+            p => p.ParameterType == typeof(ISettingsService));
+    }
+
+    /// <summary>
+    /// ViewModels, Controls, and Presentation.Wpf must access settings through typed preferences helpers
+    /// rather than calling raw <see cref="ISettingsService"/> accessors directly.
+    /// </summary>
+    [Fact]
+    public void Ui_layers_do_not_call_raw_settings_service_accessors()
+    {
+        var forbiddenMethods = new HashSet<string>(StringComparer.Ordinal)
+        {
+            nameof(ISettingsService.GetValue),
+            nameof(ISettingsService.SetValue),
+            nameof(ISettingsService.TryUpdate),
+        };
+        var appAssembly = typeof(KotobaSenpai.App.App).Assembly;
+        var presentationAssembly = typeof(KotobaSenpai.Presentation.Wpf.Overlay.PhrasePopup).Assembly;
+        var targets = new[]
+        {
+            (Assembly: appAssembly, Prefix: "KotobaSenpai.App.ViewModels"),
+            (Assembly: appAssembly, Prefix: "KotobaSenpai.App.Controls"),
+            (Assembly: presentationAssembly, Prefix: "KotobaSenpai.Presentation.Wpf"),
+        };
+
+        var violations = new List<string>();
+        foreach (var (assembly, prefix) in targets)
+        {
+            foreach (var type in assembly.GetTypes().Where(type => IsInNamespaceOrNestedIn(type, prefix)))
+            {
+                const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic
+                    | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+                foreach (var method in type.GetMethods(flags).Cast<MethodBase>().Concat(type.GetConstructors(flags)))
+                {
+                    foreach (var target in EnumerateCalledMethods(method))
+                    {
+                        if (target.DeclaringType == typeof(ISettingsService) && forbiddenMethods.Contains(target.Name))
+                            violations.Add($"{type.FullName}.{method.Name} -> ISettingsService.{target.Name}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0,
+            $"UI layers must use typed preferences helpers instead of calling ISettingsService directly:{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
     }
 
     /// <summary>ViewModels must access settings through the Core port rather than the file adapter.</summary>
@@ -464,6 +530,70 @@ public sealed class DependencyDirectionTests
             typeof(KotobaSenpai.Core.Llm.AgentApiResult).GetProperty(nameof(KotobaSenpai.Core.Llm.AgentApiResult.Code))!.PropertyType);
         Assert.Equal(typeof(KotobaSenpai.Core.Llm.AgentResultCode),
             typeof(KotobaSenpai.Core.Llm.LlmDetectionResult).GetProperty(nameof(KotobaSenpai.Core.Llm.LlmDetectionResult.Code))!.PropertyType);
+        Assert.Equal(typeof(KotobaSenpai.Core.Llm.UiRestoreOutcome),
+            typeof(KotobaSenpai.Core.Llm.AgentApiResult).GetProperty(nameof(KotobaSenpai.Core.Llm.AgentApiResult.UiRestore))!.PropertyType);
+    }
+
+    private static readonly Dictionary<short, OpCode> IlOpCodes = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Where(field => field.FieldType == typeof(OpCode))
+        .Select(field => (OpCode)field.GetValue(null)!)
+        .ToDictionary(opCode => opCode.Value);
+
+    private static bool IsInNamespaceOrNestedIn(Type type, string namespacePrefix)
+    {
+        var current = type;
+        while (current.DeclaringType is not null)
+            current = current.DeclaringType;
+        var ns = current.Namespace;
+        return ns is not null && (ns == namespacePrefix || ns.StartsWith(namespacePrefix + ".", StringComparison.Ordinal));
+    }
+
+    private static IEnumerable<MethodBase> EnumerateCalledMethods(MethodBase method)
+    {
+        var body = method.GetMethodBody();
+        var il = body?.GetILAsByteArray();
+        if (il is null || il.Length == 0)
+            yield break;
+
+        var typeArgs = method.DeclaringType?.IsGenericType == true ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethod ? method.GetGenericArguments() : null;
+        var module = method.Module;
+
+        var offset = 0;
+        while (offset < il.Length)
+        {
+            short code = il[offset++];
+            if (code == 0xFE && offset < il.Length)
+                code = (short)((code << 8) | il[offset++]);
+
+            if (!IlOpCodes.TryGetValue(code, out var opCode))
+                yield break;
+
+            if (opCode == OpCodes.Call || opCode == OpCodes.Callvirt || opCode == OpCodes.Ldftn || opCode == OpCodes.Ldvirtftn)
+            {
+                var token = BitConverter.ToInt32(il, offset);
+                MethodBase? resolved = null;
+                try { resolved = module.ResolveMethod(token, typeArgs, methodArgs); }
+                catch (ArgumentException) { }
+                catch (BadImageFormatException) { }
+                if (resolved is not null)
+                    yield return resolved;
+            }
+
+            offset += opCode.OperandType switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI
+                    or OperandType.InlineMethod or OperandType.InlineSig or OperandType.InlineString
+                    or OperandType.InlineTok or OperandType.InlineType or OperandType.ShortInlineR => 4,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => 4 + BitConverter.ToInt32(il, offset) * 4,
+                _ => 0,
+            };
+        }
     }
     private static string FormatFailure(string rule, TestResult result) =>
         result.IsSuccessful

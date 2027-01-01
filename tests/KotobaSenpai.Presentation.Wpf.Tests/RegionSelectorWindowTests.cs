@@ -39,7 +39,7 @@ public sealed class RegionSelectorWindowTests
                 tracker.Attach(created.Target);
                 selector.Show(created.Target);
                 handle = new WindowInteropHelper(selector).Handle;
-                Assert.Contains(handle, registry.Snapshot());
+                Assert.Contains(new WindowHandle(handle), registry.Snapshot());
             }
 
             selector.Dispose();
@@ -48,7 +48,7 @@ public sealed class RegionSelectorWindowTests
             Assert.False(selector.IsVisible);
             Assert.Equal(0, localizer.SubscriberCount);
             Assert.Equal(0, tracker.SubscriberCount);
-            Assert.DoesNotContain(handle, registry.Snapshot());
+            Assert.DoesNotContain(new WindowHandle(handle), registry.Snapshot());
         }
         finally { selector.Dispose(); target?.Close(); }
     });
@@ -87,7 +87,7 @@ public sealed class RegionSelectorWindowTests
             }
             if (action == "close") selector.Close();
             if (action == "target-close") tracker.Publish(snapshot with { IsValid = false });
-            if (action == "target-switch") tracker.Publish(snapshot with { Handle = (nint)999 });
+            if (action == "target-switch") tracker.Publish(snapshot with { Handle = new WindowHandle((nint)999) });
 
             Assert.False(selector.IsVisible);
             Assert.False(selector.IsSelecting);
@@ -233,7 +233,7 @@ public sealed class RegionSelectorWindowTests
             Assert.Equal(activeBefore, Native.GetActiveWindow());
             var handle = new WindowInteropHelper(selector).Handle;
             Assert.Equal(0x20, Native.GetWindowLongPtr(handle, -20).ToInt64() & 0x20);
-            Assert.Contains(handle, registry.Snapshot());
+            Assert.Contains(new WindowHandle(handle), registry.Snapshot());
             var scale = PresentationSource.FromVisual(selector)!.CompositionTarget!.TransformToDevice.M11;
             var pixels = (region ?? RecognitionRegion.Full).ToPixelRect(target.Bounds.Width, target.Bounds.Height);
             Assert.Equal(pixels.X / scale, Canvas.GetLeft(outline), precision: 3);
@@ -313,7 +313,7 @@ public sealed class RegionSelectorWindowTests
             selector.Close();
             window.Close();
         }
-        Assert.DoesNotContain(handle, registry.Snapshot());
+        Assert.DoesNotContain(new WindowHandle(handle), registry.Snapshot());
     });
 
     [Fact]
@@ -373,7 +373,7 @@ public sealed class RegionSelectorWindowTests
             Assert.Equal(moved.Bounds.X, bounds.Left);
             tracker.Publish(change switch
             {
-                "switch" => moved with { Handle = (nint)999 },
+                "switch" => moved with { Handle = new WindowHandle((nint)999) },
                 "minimize" => moved with { IsMinimized = true },
                 "occlude" => moved with { IsOccluded = true },
                 _ => moved with { IsValid = false },
@@ -444,7 +444,7 @@ public sealed class RegionSelectorWindowTests
         window.Show();
         var handle = new WindowInteropHelper(window).Handle;
         Assert.True(Native.GetWindowRect(handle, out var bounds));
-        return (window, new WindowTarget(handle, "Target",
+        return (window, new WindowTarget(new WindowHandle(handle), "Target",
             new ScreenRect(bounds.Left, bounds.Top, bounds.Right - bounds.Left, bounds.Bottom - bounds.Top)));
     }
 

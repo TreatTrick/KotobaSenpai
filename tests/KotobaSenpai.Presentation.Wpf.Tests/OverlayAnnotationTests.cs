@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -14,13 +15,13 @@ public sealed class OverlayAnnotationTests
     {
         var appearance = new OverlayAppearance(OutlineEnabled: false);
         var marker = OverlayAnnotation.CreatePill(5, 2, OverlayColorRole.Heiban, new OverlayAnnotationStyle(appearance));
-        Assert.Contains(Render(marker, 1), color => color.ToString() == "#FF88FF88");
+        Assert.Contains(Render(marker, 1), color => color.ToString(CultureInfo.InvariantCulture) == "#FF88FF88");
 
         marker.ApplyStyle(new OverlayAnnotationStyle(appearance with { PitchHeibanColor = "#ABCDEF" }));
 
         var recolored = Render(marker, 1);
-        Assert.Contains(recolored, color => color.ToString() == "#FFABCDEF");
-        Assert.DoesNotContain(recolored, color => color.ToString() == "#FF88FF88");
+        Assert.Contains(recolored, color => color.ToString(CultureInfo.InvariantCulture) == "#FFABCDEF");
+        Assert.DoesNotContain(recolored, color => color.ToString(CultureInfo.InvariantCulture) == "#FF88FF88");
     });
 
     [Theory]
@@ -34,7 +35,7 @@ public sealed class OverlayAnnotationTests
         shape.ApplyStyle(new OverlayAnnotationStyle(appearance with { OutlineThickness = 3 }));
         var thick = Render(shape, 1);
 
-        Assert.Contains(thick, color => color.ToString() == expected);
+        Assert.Contains(thick, color => color.ToString(CultureInfo.InvariantCulture) == expected);
         Assert.True(thick.Count(color => color.A > 0) > thin.Count(color => color.A > 0));
         shape.ApplyStyle(new OverlayAnnotationStyle(appearance with { OutlineEnabled = false, OutlineThickness = 3 }));
         Assert.True(Render(shape, 1).Count(color => color.A > 0) < thick.Count(color => color.A > 0));
@@ -75,13 +76,13 @@ public sealed class OverlayAnnotationTests
         })
         {
             var shape = OverlayAnnotation.CreatePill(20, 4, role, style);
-            Assert.Contains(Render(shape, 1), color => color.ToString() == expected);
+            Assert.Contains(Render(shape, 1), color => color.ToString(CultureInfo.InvariantCulture) == expected);
         }
         var underline = OverlayAnnotation.CreatePill(30, 2, OverlayColorRole.Underline, style);
         underline.Role = OverlayColorRole.Hover;
-        Assert.Contains(Render(underline, 1), color => color.ToString() == "#FFFF4500");
+        Assert.Contains(Render(underline, 1), color => color.ToString(CultureInfo.InvariantCulture) == "#FFFF4500");
         underline.Role = OverlayColorRole.Underline;
-        Assert.Contains(Render(underline, 1), color => color.ToString() == "#FFABCDEF");
+        Assert.Contains(Render(underline, 1), color => color.ToString(CultureInfo.InvariantCulture) == "#FFABCDEF");
     });
 
     private static Color[] Render(FrameworkElement element, double scale)

@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace KotobaSenpai.Platform.Windows.Overlay;
 
@@ -110,7 +109,7 @@ internal static class WindowNativeMethods
     public static extern bool ClientToScreen(nint hwnd, out POINT point);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern int GetClassName(nint hwnd, StringBuilder className, int maximumCount);
+    public static extern int GetClassName(nint hwnd, [Out] char[] className, int maximumCount);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
     public static extern int GetWindowLong(nint hwnd, int index);

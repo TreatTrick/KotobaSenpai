@@ -73,6 +73,6 @@ public sealed class WindowPickGestureTests
     private static WindowPickerCandidate Candidate(int handle, uint processId, uint threadId)
     {
         var bounds = new ScreenRect(-100, 20, 120, 80);
-        return new(new WindowTarget((nint)handle, "Target", bounds), bounds, processId, threadId, 96);
+        return new(new WindowTarget(new WindowHandle((nint)handle), "Target", bounds), bounds, processId, threadId, 96);
     }
 }

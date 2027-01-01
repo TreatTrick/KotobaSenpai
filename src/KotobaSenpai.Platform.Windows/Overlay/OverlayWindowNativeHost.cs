@@ -41,8 +41,9 @@ public static class OverlayWindowNativeHost
     public static void PositionAboveTarget(nint handle, WindowTarget target, int edgePaddingPixels = 0, ILogger? logger = null)
     {
         var overlayIsTopmost = IsTopmostStyle(WindowNativeMethods.GetWindowLongPtr(handle, WindowNativeMethods.GwlExStyle).ToInt64());
-        var targetIsTopmost = IsTopmostStyle(WindowNativeMethods.GetWindowLongPtr(target.Handle, WindowNativeMethods.GwlExStyle).ToInt64());
-        var targetPrevHandle = WindowNativeMethods.GetWindow(target.Handle, WindowNativeMethods.GwHwndPrev);
+        var targetHandle = target.Handle.Value;
+        var targetIsTopmost = IsTopmostStyle(WindowNativeMethods.GetWindowLongPtr(targetHandle, WindowNativeMethods.GwlExStyle).ToInt64());
+        var targetPrevHandle = WindowNativeMethods.GetWindow(targetHandle, WindowNativeMethods.GwHwndPrev);
         var plan = ComputeZOrderPlan(handle, overlayIsTopmost, targetIsTopmost, targetPrevHandle);
 
         if (plan.BandTransitionInsertAfter is { } bandInsertAfter)

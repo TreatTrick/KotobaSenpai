@@ -9,8 +9,8 @@ public sealed class TargetSelectionElevationTests
     [Fact]
     public async Task Cancelled_pick_after_hovering_elevated_window_surfaces_status_and_restart_action()
     {
-        var elevatedWindow = new WindowTarget((nint)1001, "Admin Game", new ScreenRect(0, 0, 800, 600));
-        var normalWindow = new WindowTarget((nint)1002, "Normal App", new ScreenRect(0, 0, 800, 600));
+        var elevatedWindow = new WindowTarget(new WindowHandle((nint)1001), "Admin Game", new ScreenRect(0, 0, 800, 600));
+        var normalWindow = new WindowTarget(new WindowHandle((nint)1002), "Normal App", new ScreenRect(0, 0, 800, 600));
         var picker = new MutablePicker { BlockedTarget = elevatedWindow };
         var elevation = new RecordingElevationService { NextOutcome = ElevationRestartOutcome.CancelledByUser };
         var localizer = ViewModelDependencies.Localizer();

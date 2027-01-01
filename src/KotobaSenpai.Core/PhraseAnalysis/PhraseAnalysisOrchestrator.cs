@@ -14,7 +14,7 @@ namespace KotobaSenpai.Core.PhraseAnalysis;
 /// warning and never throws through the recognition flow; local words/spans remain usable.
 /// Supports sentence-level LLM result caching: unchanged sentences reuse cached results across incremental recognition cycles.
 /// </summary>
-public sealed class PhraseAnalysisOrchestrator
+public sealed class PhraseAnalysisOrchestrator : IDisposable
 {
     private readonly SentenceBlockLayout _layout;
     private readonly PhraseAnalysisCache _cache;
@@ -215,6 +215,8 @@ public sealed class PhraseAnalysisOrchestrator
     }
 
     public void ClearCache() => _cache.ClearCache();
+
+    public void Dispose() => _cache.Dispose();
 
     internal SessionEpochSnapshot ClearCacheAndCaptureEpoch() => _cache.ClearCache();
 

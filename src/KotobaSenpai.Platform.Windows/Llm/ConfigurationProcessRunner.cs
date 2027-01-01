@@ -34,7 +34,8 @@ public sealed class ConfigurationProcessRunner(string appPath, string? ownership
                             result = AgentApiResult.Failure(AgentResultCode.AppBusy, 4);
                             break;
                         }
-                        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
+                        // CloseMainWindow already posted WM_CLOSE; finish waiting for exit so RestoreGuiAsync can run.
+                        try { await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
                         catch (TimeoutException)
                         {
                             result = AgentApiResult.Failure(AgentResultCode.AppBusy, 4);
@@ -71,7 +72,7 @@ public sealed class ConfigurationProcessRunner(string appPath, string? ownership
             result = result! with
             {
                 UiRestore = restored,
-                NextAction = restored is "failed" or "deferred"
+                NextAction = restored is UiRestoreOutcome.Failed or UiRestoreOutcome.Deferred
                     ? "The GUI could not be restored. Start KotobaSenpai manually after the settings owner exits; do not repeat a completed save."
                     : result!.NextAction,
             };
@@ -127,7 +128,7 @@ public sealed class ConfigurationProcessRunner(string appPath, string? ownership
         return result;
     }
 
-    private async Task<string> RestoreGuiAsync()
+    private async Task<UiRestoreOutcome> RestoreGuiAsync()
     {
         try
         {
@@ -135,29 +136,29 @@ public sealed class ConfigurationProcessRunner(string appPath, string? ownership
             if (existing.Count > 0)
             {
                 existing.ForEach(process => process.Dispose());
-                return "already_running";
+                return UiRestoreOutcome.AlreadyRunning;
             }
             using (var lease = ConfigurationProcessLock.TryAcquire(ownershipLockName))
                 if (lease is null)
-                    return "deferred";
+                    return UiRestoreOutcome.Deferred;
             using var gui = Process.Start(new ProcessStartInfo(Path.GetFullPath(appPath))
                 { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(appPath))! });
             if (gui is null)
-                return "failed";
+                return UiRestoreOutcome.Failed;
             var timer = Stopwatch.StartNew();
             while (timer.Elapsed < TimeSpan.FromSeconds(10))
             {
                 gui.Refresh();
                 if (gui.HasExited)
-                    return "failed";
+                    return UiRestoreOutcome.Failed;
                 if (gui.MainWindowHandle != nint.Zero)
-                    return "restored";
-                await Task.Delay(50);
+                    return UiRestoreOutcome.Restored;
+                await Task.Delay(50, CancellationToken.None);
             }
-            return "failed";
+            return UiRestoreOutcome.Failed;
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
-        { return "failed"; }
+        { return UiRestoreOutcome.Failed; }
     }
 
     [DllImport("advapi32.dll", SetLastError = true)]

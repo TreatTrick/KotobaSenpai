@@ -4,9 +4,9 @@ namespace KotobaSenpai.Core.TargetWindow;
 /// <summary>A short-lived reference to the target window; the handle is used only within the current process and is not persisted.</summary>
 public sealed record WindowTarget
 {
-    public WindowTarget(nint handle, string? title, ScreenRect bounds)
+    public WindowTarget(WindowHandle handle, string? title, ScreenRect bounds)
     {
-        if (handle == nint.Zero)
+        if (!handle.IsValid)
             throw new ArgumentException("Window handle is invalid.", nameof(handle));
 
         Handle = handle;
@@ -14,7 +14,7 @@ public sealed record WindowTarget
         Bounds = bounds;
     }
 
-    public nint Handle { get; }
+    public WindowHandle Handle { get; }
 
     public string Title { get; }
 

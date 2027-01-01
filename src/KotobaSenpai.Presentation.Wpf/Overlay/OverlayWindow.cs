@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -32,7 +33,7 @@ internal sealed class OverlayWindow : Window
     private bool IsPresentationSuppressed => _presentationSuspended || _regionSelector?.IsSelecting == true;
     private TargetWindowSnapshot? _renderedSnapshot;
     private HwndSource? _hwndSource;
-    private nint _ownerHandle;
+    private WindowHandle _ownerHandle;
     private double _fontScale;
     private double _renderedDpiScale = 1d;
     private double _pendingDpiScale;
@@ -86,14 +87,15 @@ internal sealed class OverlayWindow : Window
             SetOwnerHandle();
             SetClickThrough();
             var handle = new WindowInteropHelper(this).Handle;
+            var windowHandle = new WindowHandle(handle);
             _hwndSource = HwndSource.FromHwnd(handle);
             _hwndSource?.AddHook(OnWindowMessage);
-            _windowRegistry?.Register(handle);
+            _windowRegistry?.Register(windowHandle);
             Closed += (_, _) =>
             {
                 _hwndSource?.RemoveHook(OnWindowMessage);
                 _hwndSource = null;
-                _windowRegistry?.Unregister(handle);
+                _windowRegistry?.Unregister(windowHandle);
             };
         };
         IsVisibleChanged += (_, _) => _diagnostics.LogWindowState(this, _ownerHandle, _session, "visibility-changed");
@@ -298,7 +300,7 @@ internal sealed class OverlayWindow : Window
             Show();
 
         _session = session;
-        var handle = new WindowInteropHelper(this).Handle;
+        var handle = new WindowHandle(new WindowInteropHelper(this).Handle);
         var initialScale = ResolveRenderDpiScale(ReadTargetDpiScale(session.Target.Handle), _nativeHost.ReadDpiScale(handle));
         _edgePaddingPixels = (int)Math.Ceiling(OverlayAppearanceSettings.MaximumOutlineThickness * initialScale);
         // Move onto the target monitor before final DPI read and annotation layout to prevent cross-DPI lag.
@@ -341,9 +343,9 @@ internal sealed class OverlayWindow : Window
     }
 
     private void PositionAboveTarget(WindowTarget target)
-        => _nativeHost.PositionAboveTarget(new WindowInteropHelper(this).Handle, target, _edgePaddingPixels, _logger);
+        => _nativeHost.PositionAboveTarget(new WindowHandle(new WindowInteropHelper(this).Handle), target, _edgePaddingPixels, _logger);
 
-    private double? ReadTargetDpiScale(nint targetHandle)
+    private double? ReadTargetDpiScale(WindowHandle targetHandle)
     {
         if (_nativeHost.TryReadDpiScale(targetHandle, out var targetDpi))
             return targetDpi;
@@ -398,7 +400,7 @@ internal sealed class OverlayWindow : Window
                 sessionToRender = _session.Reproject(snapshot.Target);
             }
 
-            var handle = new WindowInteropHelper(this).Handle;
+            var handle = new WindowHandle(new WindowInteropHelper(this).Handle);
             var effectiveScale = ResolveRenderDpiScale(ReadTargetDpiScale(sessionToRender.Target.Handle),
                 _nativeHost.ReadDpiScale(handle));
             if (!geometryChanged
@@ -463,11 +465,11 @@ internal sealed class OverlayWindow : Window
 
     private void SetOwnerHandle()
     {
-        if (_ownerHandle == nint.Zero)
+        if (!_ownerHandle.IsValid)
             return;
         var helper = new WindowInteropHelper(this);
         if (helper.Handle != nint.Zero)
-            helper.Owner = _ownerHandle;
+            helper.Owner = _ownerHandle.Value;
     }
 
     public void StopHover() => _hover.Stop();
@@ -476,7 +478,7 @@ internal sealed class OverlayWindow : Window
 
     private void SetClickThrough()
     {
-        var handle = new WindowInteropHelper(this).Handle;
+        var handle = new WindowHandle(new WindowInteropHelper(this).Handle);
         _nativeHost.ConfigureInput(handle, clickThrough: true);
     }
 

@@ -227,7 +227,7 @@ public sealed class LlmEndpointFallbackTests
         Assert.Equal(PhraseAnalysisOutcome.Refused, result.Outcome);
         // HTTP 400 may be retried with a compatibility downgrade, but the address must never change.
         Assert.Single(handler.Requests.Select(request => request.Uri).Distinct());
-        Assert.Contains(((int)status).ToString(), result.Warning!);
+        Assert.Contains(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture), result.Warning!);
     }
 
     [Fact]

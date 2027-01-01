@@ -70,7 +70,7 @@ public sealed class NdlocrLiteAdapterTests
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-absent-{Guid.NewGuid():N}");
         using var recognizer = new NdlocrLiteWordRecognizer(new StubCapture(), modelDirectory: tempDir);
-        var target = new WindowTarget(new nint(1), "Novel", new ScreenRect(0, 0, 800, 600));
+        var target = new WindowTarget(new WindowHandle(new nint(1)), "Novel", new ScreenRect(0, 0, 800, 600));
 
         Assert.False(recognizer.GetModelStatus().IsAvailable);
         var ex = await Assert.ThrowsAsync<WindowsPlatformException>(
@@ -92,7 +92,7 @@ public sealed class NdlocrLiteAdapterTests
         var vertical = new DisposableStubRecognizer("縦");
         var mode = OcrOrientationMode.Horizontal;
         var router = new RoutingWindowWordRecognizer(horizontal, vertical, () => mode, ownsChildren: true);
-        var target = new WindowTarget(new nint(1), "Game", new ScreenRect(0, 0, 400, 400));
+        var target = new WindowTarget(new WindowHandle(new nint(1)), "Game", new ScreenRect(0, 0, 400, 400));
 
         var hResult = await router.RecognizeAsync(Guid.NewGuid(), target);
         mode = OcrOrientationMode.Vertical;
@@ -122,7 +122,7 @@ public sealed class NdlocrLiteAdapterTests
             () => OcrOrientationMode.Auto,
             ownsChildren: false,
             isVerticalAvailable: () => verticalAvailable);
-        var target = new WindowTarget(new nint(2), "Novel", new ScreenRect(0, 0, 400, 400));
+        var target = new WindowTarget(new WindowHandle(new nint(2)), "Novel", new ScreenRect(0, 0, 400, 400));
 
         var vResult = await router.RecognizeAsync(Guid.NewGuid(), target);
         Assert.Equal("縦", vResult.Lines[0].Text);
@@ -153,7 +153,7 @@ public sealed class NdlocrLiteAdapterTests
     {
         var horizontal = new DisposableStubRecognizer("横");
         var router = new RoutingWindowWordRecognizer(horizontal, null, () => OcrOrientationMode.Auto);
-        var target = new WindowTarget(new nint(3), "Game", new ScreenRect(0, 0, 400, 400));
+        var target = new WindowTarget(new WindowHandle(new nint(3)), "Game", new ScreenRect(0, 0, 400, 400));
 
         using var cts = new CancellationTokenSource();
         cts.Cancel();
@@ -238,7 +238,7 @@ public sealed class NdlocrLiteAdapterTests
         var pixels = new byte[width * height * 4];
         var capture = new CountingFrameCapture(width, height, pixels);
         var latestFrame = new LatestRecognizedFrame();
-        var target = new WindowTarget(new nint(10), "Decoupled", new ScreenRect(0, 0, width, height));
+        var target = new WindowTarget(new WindowHandle(new nint(10)), "Decoupled", new ScreenRect(0, 0, width, height));
         IReadOnlyList<ScreenRect> preBoxes = [new ScreenRect(20, 20, 200, 40)];
 
         var horizontal = new StubCapturedRecognizer("横", TextOrientation.Horizontal, latestFrame);
@@ -356,7 +356,7 @@ public sealed class NdlocrLiteAdapterTests
             // 1. SHA-256 mismatch leaves target absent and cleans up temp/staging directories.
             using var mismatchClient = new HttpClient(new StubHandler(_ =>
                 new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3, 4]) }));
-            var mismatchInstaller = new NdlocrLiteModelInstaller(mismatchClient, availability, targetDirectory: targetDir);
+            using var mismatchInstaller = new NdlocrLiteModelInstaller(mismatchClient, availability, targetDirectory: targetDir);
             await Assert.ThrowsAsync<InvalidDataException>(() => mismatchInstaller.InstallAsync(null));
             Assert.False(Directory.Exists(targetDir));
             Assert.Empty(Directory.GetDirectories(tempRoot));
@@ -364,7 +364,7 @@ public sealed class NdlocrLiteAdapterTests
             // 2. HTTP 500 cleans up temp/staging directories.
             using var errorClient = new HttpClient(new StubHandler(_ =>
                 new HttpResponseMessage(HttpStatusCode.InternalServerError)));
-            var errorInstaller = new NdlocrLiteModelInstaller(errorClient, availability, targetDirectory: targetDir);
+            using var errorInstaller = new NdlocrLiteModelInstaller(errorClient, availability, targetDirectory: targetDir);
             await Assert.ThrowsAsync<HttpRequestException>(() => errorInstaller.InstallAsync(null));
             Assert.False(Directory.Exists(targetDir));
             Assert.Empty(Directory.GetDirectories(tempRoot));
@@ -372,7 +372,7 @@ public sealed class NdlocrLiteAdapterTests
             // 3. Cancellation cleans up temp/staging directories.
             using var cts = new CancellationTokenSource();
             cts.Cancel();
-            var cancelInstaller = new NdlocrLiteModelInstaller(errorClient, availability, targetDirectory: targetDir);
+            using var cancelInstaller = new NdlocrLiteModelInstaller(errorClient, availability, targetDirectory: targetDir);
             await Assert.ThrowsAsync<OperationCanceledException>(() => cancelInstaller.InstallAsync(null, cts.Token));
             Assert.False(Directory.Exists(targetDir));
             Assert.Empty(Directory.GetDirectories(tempRoot));
@@ -397,7 +397,7 @@ public sealed class NdlocrLiteAdapterTests
 
             using var unusedClient = new HttpClient(new StubHandler(_ =>
                 new HttpResponseMessage(HttpStatusCode.InternalServerError)));
-            var installer = new NdlocrLiteModelInstaller(unusedClient, availability, targetDirectory: targetDir);
+            using var installer = new NdlocrLiteModelInstaller(unusedClient, availability, targetDirectory: targetDir);
 
             // 1. IsInstalled getter must be side-effect-free and never fire AvailabilityChanged.
             Directory.CreateDirectory(targetDir);
@@ -419,7 +419,7 @@ public sealed class NdlocrLiteAdapterTests
                 downloadRequests++;
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
             }));
-            var recheckInstaller = new NdlocrLiteModelInstaller(countingClient, availability, targetDirectory: targetDir);
+            using var recheckInstaller = new NdlocrLiteModelInstaller(countingClient, availability, targetDirectory: targetDir);
             await Assert.ThrowsAsync<InvalidDataException>(() => recheckInstaller.InstallAsync(null));
             Assert.True(downloadRequests > 0, "Expected InstallAsync to re-download corrupt existing required files.");
 
@@ -432,7 +432,7 @@ public sealed class NdlocrLiteAdapterTests
                 content.Headers.ContentLength = NdlocrLiteModelAssets.DefaultMaxModelBytes + 1;
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
             }));
-            var declaredOversizedInstaller = new NdlocrLiteModelInstaller(
+            using var declaredOversizedInstaller = new NdlocrLiteModelInstaller(
                 declaredOversizedClient, oversizedAvailability, targetDirectory: oversizedTarget);
             await Assert.ThrowsAsync<InvalidDataException>(() => declaredOversizedInstaller.InstallAsync(null));
             Assert.False(Directory.Exists(oversizedTarget));
@@ -444,7 +444,7 @@ public sealed class NdlocrLiteAdapterTests
                 {
                     Content = new StreamContent(new RepeatedByteStream(NdlocrLiteModelAssets.DefaultMaxModelBytes + 1024)),
                 }));
-            var streamedOversizedInstaller = new NdlocrLiteModelInstaller(
+            using var streamedOversizedInstaller = new NdlocrLiteModelInstaller(
                 streamedOversizedClient, oversizedAvailability, targetDirectory: oversizedTarget);
             await Assert.ThrowsAsync<InvalidDataException>(() => streamedOversizedInstaller.InstallAsync(null));
             Assert.False(Directory.Exists(oversizedTarget));
@@ -476,7 +476,7 @@ public sealed class NdlocrLiteAdapterTests
             }));
 
             var availability = new NdlocrLiteModelAvailability(targetDir);
-            var installer = new NdlocrLiteModelInstaller(client, availability, targetDirectory: targetDir);
+            using var installer = new NdlocrLiteModelInstaller(client, availability, targetDirectory: targetDir);
             using var cts = new CancellationTokenSource();
             cts.Cancel();
 
@@ -487,6 +487,266 @@ public sealed class NdlocrLiteAdapterTests
         {
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task NdlocrLiteModelInstaller_serializes_concurrent_installs_and_downloads_each_asset_once()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-concurrent-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(tempRoot, "ndlocr-lite");
+        try
+        {
+            var (assets, payloadsByUrl) = CreateSyntheticRequiredAssets();
+            var requestCount = 0;
+            var activeRequests = 0;
+            var maxActiveRequests = 0;
+            var firstDownloadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseFirstDownload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            using var client = new HttpClient(new AsyncStubHandler(async (req, ct) =>
+            {
+                var currentActive = Interlocked.Increment(ref activeRequests);
+                UpdateMax(ref maxActiveRequests, currentActive);
+                try
+                {
+                    if (Interlocked.Increment(ref requestCount) == 1)
+                    {
+                        firstDownloadEntered.TrySetResult();
+                        await releaseFirstDownload.Task.WaitAsync(ct).ConfigureAwait(false);
+                    }
+
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent(payloadsByUrl[req.RequestUri!.AbsoluteUri]),
+                    };
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref activeRequests);
+                }
+            }));
+
+            var availability = new NdlocrLiteModelAvailability(targetDir);
+            using var installerA = new NdlocrLiteModelInstaller(client, availability, logger: null, targetDirectory: targetDir, assets);
+            using var installerB = new NdlocrLiteModelInstaller(client, availability, logger: null, targetDirectory: targetDir, assets);
+
+            var call1 = installerA.InstallAsync(null);
+            await firstDownloadEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Concurrent callers on both the same installer instance and a second instance targeting the same directory.
+            var call2 = installerA.InstallAsync(null);
+            var call3 = installerB.InstallAsync(null);
+            releaseFirstDownload.TrySetResult();
+
+            await Task.WhenAll(call1, call2, call3).WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal(assets.Count, Volatile.Read(ref requestCount));
+            Assert.Equal(1, Volatile.Read(ref maxActiveRequests));
+            Assert.True(installerA.IsInstalled);
+            Assert.True(installerB.IsInstalled);
+            Assert.Single(Directory.GetDirectories(tempRoot));
+            foreach (var asset in assets)
+            {
+                var path = Path.Combine(targetDir, asset.FileName);
+                Assert.True(File.Exists(path));
+                Assert.Equal(asset.Sha256, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), ignoreCase: true);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task NdlocrLiteModelInstaller_recovers_verified_backup_and_sweeps_orphaned_temp_dirs_without_redownloading()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-recover-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(tempRoot, "ndlocr-lite");
+        try
+        {
+            var (assets, payloadsByUrl) = CreateSyntheticRequiredAssets();
+            var backupDir = Path.Combine(tempRoot, $"ndlocr-backup-{Guid.NewGuid():N}");
+            var staleDownloadDir = Path.Combine(tempRoot, $"ndlocr-download-{Guid.NewGuid():N}");
+            var staleStagingDir = Path.Combine(tempRoot, $"ndlocr-staging-{Guid.NewGuid():N}");
+            var otherTargetHash = "0011223344556677";
+            var otherTargetTempDir = Path.Combine(tempRoot, $"ndlocr-download-{otherTargetHash}-{Guid.NewGuid():N}");
+
+            Directory.CreateDirectory(backupDir);
+            foreach (var asset in assets)
+                File.WriteAllBytes(Path.Combine(backupDir, asset.FileName), payloadsByUrl[asset.DownloadUrl]);
+            Directory.CreateDirectory(staleDownloadDir);
+            File.WriteAllBytes(Path.Combine(staleDownloadDir, "partial.bin"), [1, 2, 3]);
+            Directory.CreateDirectory(staleStagingDir);
+            Directory.CreateDirectory(otherTargetTempDir);
+
+            var httpCalls = 0;
+            using var client = new HttpClient(new StubHandler(_ =>
+            {
+                Interlocked.Increment(ref httpCalls);
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            }));
+
+            var availability = new NdlocrLiteModelAvailability(targetDir);
+            using var installer = new NdlocrLiteModelInstaller(client, availability, logger: null, targetDirectory: targetDir, assets);
+
+            await installer.InstallAsync(null);
+
+            Assert.Equal(0, Volatile.Read(ref httpCalls));
+            Assert.True(installer.IsInstalled);
+            Assert.True(Directory.Exists(targetDir));
+            Assert.False(Directory.Exists(backupDir));
+            Assert.False(Directory.Exists(staleDownloadDir));
+            Assert.False(Directory.Exists(staleStagingDir));
+            Assert.True(Directory.Exists(otherTargetTempDir), "Temp directory belonging to a different target hash must not be swept.");
+
+            foreach (var asset in assets)
+            {
+                var path = Path.Combine(targetDir, asset.FileName);
+                Assert.True(File.Exists(path));
+                Assert.Equal(asset.Sha256, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), ignoreCase: true);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task NdlocrLiteModelInstaller_dispose_is_idempotent_and_rejects_subsequent_install()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-dispose-{Guid.NewGuid():N}");
+        using var client = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)));
+        var availability = new NdlocrLiteModelAvailability(tempDir);
+        var installer = new NdlocrLiteModelInstaller(client, availability, targetDirectory: tempDir);
+
+        installer.Dispose();
+        installer.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => installer.InstallAsync(null));
+    }
+
+    [Fact]
+    public async Task NdlocrLiteModelInstaller_dispose_cancels_active_and_queued_waiters_without_hanging()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-dispose-race-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(tempRoot, "ndlocr-lite");
+        try
+        {
+            var (assets, payloadsByUrl) = CreateSyntheticRequiredAssets();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var client = new HttpClient(new AsyncStubHandler(async (req, ct) =>
+            {
+                entered.TrySetResult();
+                await release.Task.WaitAsync(ct).ConfigureAwait(false);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(payloadsByUrl[req.RequestUri!.AbsoluteUri]),
+                };
+            }));
+
+            var availability = new NdlocrLiteModelAvailability(targetDir);
+            var installer = new NdlocrLiteModelInstaller(client, availability, logger: null, targetDirectory: targetDir, assets);
+
+            var call1 = installer.InstallAsync(null, CancellationToken.None);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            var call2 = installer.InstallAsync(null, CancellationToken.None);
+            installer.Dispose();
+            release.TrySetResult();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call1.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call2.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task NdlocrLiteModelInstaller_preserves_non_guid_dirs_destination_with_temp_prefix_and_sibling_legacy_dirs()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"kotoba-ndlocr-allowlist-{Guid.NewGuid():N}");
+        var targetDir = Path.Combine(tempRoot, "ndlocr-backup-custom");
+        try
+        {
+            var (assets, payloadsByUrl) = CreateSyntheticRequiredAssets();
+            var manualBackupDir = Path.Combine(tempRoot, "ndlocr-backup-manual");
+            var manualDownloadDir = Path.Combine(tempRoot, "ndlocr-download-keep");
+            var legacyBackupDir = Path.Combine(tempRoot, $"ndlocr-backup-{Guid.NewGuid():N}");
+            var legacyDownloadDir = Path.Combine(tempRoot, $"ndlocr-download-{Guid.NewGuid():N}");
+
+            Directory.CreateDirectory(manualBackupDir);
+            Directory.CreateDirectory(manualDownloadDir);
+            Directory.CreateDirectory(legacyBackupDir);
+            Directory.CreateDirectory(legacyDownloadDir);
+            foreach (var asset in assets)
+                File.WriteAllBytes(Path.Combine(legacyBackupDir, asset.FileName), payloadsByUrl[asset.DownloadUrl]);
+
+            var httpCalls = 0;
+            using var client = new HttpClient(new StubHandler(req =>
+            {
+                Interlocked.Increment(ref httpCalls);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(payloadsByUrl[req.RequestUri!.AbsoluteUri]),
+                };
+            }));
+
+            var availability = new NdlocrLiteModelAvailability(targetDir);
+            using var installer = new NdlocrLiteModelInstaller(client, availability, logger: null, targetDirectory: targetDir, assets);
+
+            await installer.InstallAsync(null);
+            // Second call verifies an already-installed target starting with a temp prefix is never swept.
+            await installer.InstallAsync(null);
+
+            Assert.Equal(assets.Count, Volatile.Read(ref httpCalls));
+            Assert.True(installer.IsInstalled);
+            Assert.True(Directory.Exists(targetDir), "Destination directory starting with a temp prefix must never be swept.");
+            Assert.True(Directory.Exists(manualBackupDir), "Non-GUID ndlocr-backup-* directory must not be swept.");
+            Assert.True(Directory.Exists(manualDownloadDir), "Non-GUID ndlocr-download-* directory must not be swept.");
+            Assert.True(Directory.Exists(legacyBackupDir), "Legacy unhashed backup must not be claimed by a non-default target directory.");
+            Assert.True(Directory.Exists(legacyDownloadDir), "Legacy unhashed download dir must not be swept by a non-default target directory.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private static (IReadOnlyList<NdlocrLiteModelAsset> Assets, Dictionary<string, byte[]> PayloadsByUrl) CreateSyntheticRequiredAssets()
+    {
+        var assets = new List<NdlocrLiteModelAsset>(NdlocrLiteModelAssets.RequiredModelFiles.Count);
+        var payloads = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        for (var i = 0; i < NdlocrLiteModelAssets.RequiredModelFiles.Count; i++)
+        {
+            var fileName = NdlocrLiteModelAssets.RequiredModelFiles[i];
+            var bytes = System.Text.Encoding.UTF8.GetBytes($"synthetic-ndlocr-asset-{i}-{fileName}");
+            var sha = Convert.ToHexString(SHA256.HashData(bytes));
+            var url = $"https://example.invalid/ndlocr/{fileName}";
+            assets.Add(new NdlocrLiteModelAsset(fileName, url, sha, MaxBytes: 1024 * 1024));
+            payloads[url] = bytes;
+        }
+        return (assets, payloads);
+    }
+
+    private static void UpdateMax(ref int location, int value)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref location);
+            if (value <= current)
+                return;
+            if (Interlocked.CompareExchange(ref location, value, current) == current)
+                return;
         }
     }
 
@@ -515,7 +775,7 @@ public sealed class NdlocrLiteAdapterTests
                     Content = new ByteArrayContent(byUrl[req.RequestUri!.AbsoluteUri]),
                 }));
 
-            var installer = new NdlocrLiteModelInstaller(
+            using var installer = new NdlocrLiteModelInstaller(
                 client, availability, targetDirectory: targetDirWithTrailingSeparator);
             await installer.InstallAsync(null);
 
@@ -570,7 +830,7 @@ public sealed class NdlocrLiteAdapterTests
                     Content = new ByteArrayContent(byUrl[req.RequestUri!.AbsoluteUri]),
                 }));
 
-            var installer = new NdlocrLiteModelInstaller(client, availability, targetDirectory: targetDir);
+            using var installer = new NdlocrLiteModelInstaller(client, availability, targetDirectory: targetDir);
             await installer.InstallAsync(null);
 
             foreach (var asset in NdlocrLiteModelAssets.RequiredAssets)
@@ -623,7 +883,7 @@ public sealed class NdlocrLiteAdapterTests
 
             var stages = new List<NdlocrLiteInstallStage>();
             var progress = new SyncProgress(p => stages.Add(p.Stage));
-            var installer = new NdlocrLiteModelInstaller(client, availability, targetDirectory: targetDir);
+            using var installer = new NdlocrLiteModelInstaller(client, availability, targetDirectory: targetDir);
 
             Assert.False(installer.IsInstalled);
             await installer.InstallAsync(progress);
@@ -663,7 +923,7 @@ public sealed class NdlocrLiteAdapterTests
         var pixels = RenderVerticalColumnsBitmap(width, height, "日本語の縦書き", "テスト文章です");
         var capture = new CountingFrameCapture(width, height, pixels);
         var latestFrame = new LatestRecognizedFrame();
-        var target = new WindowTarget(new nint(42), "VerticalNovel", new ScreenRect(0, 0, width, height));
+        var target = new WindowTarget(new WindowHandle(new nint(42)), "VerticalNovel", new ScreenRect(0, 0, width, height));
 
         using var recognizer = new NdlocrLiteWordRecognizer(
             capture,
@@ -735,7 +995,7 @@ public sealed class NdlocrLiteAdapterTests
             var hPixels = RenderHorizontalLinesBitmap(hWidth, hHeight, "人気が高い店だ。", "次の角を曲がる。");
             var hCapture = new CountingFrameCapture(hWidth, hHeight, hPixels);
             var hLatest = new LatestRecognizedFrame();
-            var hTarget = new WindowTarget(new nint(101), "HorizontalGame", new ScreenRect(0, 0, hWidth, hHeight));
+            var hTarget = new WindowTarget(new WindowHandle(new nint(101)), "HorizontalGame", new ScreenRect(0, 0, hWidth, hHeight));
             using var hDetector = new MeikiTextDetector(meikiModelDir, logger: logger);
             var hOrientation = new TextBoxOrientationDetector(hDetector, logger);
             using var hMeiki = new MeikiOcrWordRecognizer(hCapture, logger, settings, hLatest, hDetector);
@@ -763,7 +1023,7 @@ public sealed class NdlocrLiteAdapterTests
             var vPixels = RenderVerticalColumnsBitmap(vWidth, vHeight, "日本語の縦書き", "テスト文章です");
             var vCapture = new CountingFrameCapture(vWidth, vHeight, vPixels);
             var vLatest = new LatestRecognizedFrame();
-            var vTarget = new WindowTarget(new nint(102), "VerticalNovel", new ScreenRect(0, 0, vWidth, vHeight));
+            var vTarget = new WindowTarget(new WindowHandle(new nint(102)), "VerticalNovel", new ScreenRect(0, 0, vWidth, vHeight));
             using var vDetector = new MeikiTextDetector(meikiModelDir, logger: logger);
             var vOrientation = new TextBoxOrientationDetector(vDetector, logger);
             using var vMeiki = new MeikiOcrWordRecognizer(vCapture, logger, settings, vLatest, vDetector);
@@ -989,7 +1249,7 @@ public sealed class NdlocrLiteAdapterTests
             if (ThrowMissingOnFirstCall && CapturedCallCount == 1)
                 throw new WindowsPlatformException(ErrorCodes.OcrModelMissing, "missing");
             latestRecognizedFrame?.Record(
-                context.Target.Handle, context.Crop, context.FrameWidth, context.FrameHeight, context.Frame);
+                context.Target.Handle.Value, context.Crop, context.FrameWidth, context.FrameHeight, context.Frame);
             return BuildResult(context.FrameWidth, context.FrameHeight);
         }
 
@@ -1038,6 +1298,15 @@ public sealed class NdlocrLiteAdapterTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(handler(request));
+        }
+    }
+
+    private sealed class AsyncStubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return handler(request, cancellationToken);
         }
     }
 

@@ -9,30 +9,30 @@ public interface IOverlayNativeHost
 {
     ScreenRect DesktopBounds { get; }
 
-    void PositionOverDesktop(nint handle);
+    void PositionOverDesktop(WindowHandle handle);
 
-    double ReadDpiScale(nint handle);
+    double ReadDpiScale(WindowHandle handle);
 
-    bool TryReadDpiScale(nint handle, out double scale);
+    bool TryReadDpiScale(WindowHandle handle, out double scale);
 
-    void ConfigureInput(nint handle, bool clickThrough);
+    void ConfigureInput(WindowHandle handle, bool clickThrough);
 
-    void PositionAboveTarget(nint handle, WindowTarget target, int edgePaddingPixels = 0, ILogger? logger = null);
+    void PositionAboveTarget(WindowHandle handle, WindowTarget target, int edgePaddingPixels = 0, ILogger? logger = null);
 
     bool TryGetCursorPosition(out int x, out int y);
 
-    uint ReadDpi(nint handle);
+    uint ReadDpi(WindowHandle handle);
 
-    bool TryGetWindowBounds(nint handle, out ScreenRect bounds);
+    bool TryGetWindowBounds(WindowHandle handle, out ScreenRect bounds);
 
     bool TryGetWorkArea(ScreenRect anchor, out ScreenRect workArea, out int error);
 
-    bool TrySetWindowPosition(nint handle, ScreenRect placement, out int error);
+    bool TrySetWindowPosition(WindowHandle handle, ScreenRect placement, out int error);
 
     void LogDiagnostics(
         ILogger logger,
-        nint handle,
-        nint ownerHandle,
+        WindowHandle handle,
+        WindowHandle ownerHandle,
         string reason,
         string sessionId,
         bool isVisible,

@@ -66,9 +66,9 @@ internal static class Program
                 targetWindow.WindowState = WindowState.Normal;
                 targetWindow.WindowStyle = style == "Borderless" ? WindowStyle.None : WindowStyle.SingleBorderWindow;
                 targetWindow.WindowState = style == "Maximized" ? WindowState.Maximized : WindowState.Normal;
-                if (style == "Negative origin") SetWindowPos(target.Handle, 0, -40, 40, 450, 320, 0x0014);
+                if (style == "Negative origin") SetWindowPos(target.Handle.Value, 0, -40, 40, 450, 320, 0x0014);
                 await Task.Delay(200);
-                target = ReadTarget(target.Handle);
+                target = ReadTarget(target.Handle.Value);
                 var initial = await capture.CaptureAsync(target);
                 var sampleX = Math.Max(4, -target.Bounds.X + 4);
                 CheckPixel(initial, sampleX, 4, $"{style}: visible client pixel");
@@ -104,7 +104,7 @@ internal static class Program
                 Console.WriteLine($"PASS: {gameTitle} covered capture {coveredGame.Width}x{coveredGame.Height}; occluderPixels={greenPixels}; backgroundUpdated={!SHA256.HashData(before.Bgra32.Span).SequenceEqual(SHA256.HashData(coveredGame.Bgra32.Span))}");
             }
             else Console.WriteLine($"NOT RUN: {gameTitle} is not visible and restored.");
-            Console.WriteLine($"PASS: native window geometry and occlusion; OS={Environment.OSVersion.Version}; DPI={GetDpiForWindow(target.Handle)}");
+            Console.WriteLine($"PASS: native window geometry and occlusion; OS={Environment.OSVersion.Version}; DPI={GetDpiForWindow(target.Handle.Value)}");
         }
         finally
         {
@@ -126,7 +126,7 @@ internal static class Program
         GetClientRect(hwnd, out var rect);
         var origin = new Point();
         ClientToScreen(hwnd, ref origin);
-        return new WindowTarget(hwnd, "Probe target", new ScreenRect(origin.X, origin.Y, rect.Right, rect.Bottom));
+        return new WindowTarget(new WindowHandle(hwnd), "Probe target", new ScreenRect(origin.X, origin.Y, rect.Right, rect.Bottom));
     }
 
     private static WindowTarget? FindVisibleWindowByTitle(string title)
@@ -139,9 +139,9 @@ internal static class Program
             var length = GetWindowTextLength(hwnd);
             if (length <= 0)
                 return true;
-            var buffer = new System.Text.StringBuilder(length + 1);
-            GetWindowText(hwnd, buffer, buffer.Capacity);
-            if (buffer.ToString() != title)
+            var buffer = new char[length + 1];
+            var copied = GetWindowText(hwnd, buffer, buffer.Length);
+            if (copied <= 0 || !buffer.AsSpan(0, copied).SequenceEqual(title.AsSpan()))
                 return true;
             match = ReadTarget(hwnd);
             return false;
@@ -158,7 +158,7 @@ internal static class Program
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(nint hwnd);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint hwnd, System.Text.StringBuilder text, int maxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint hwnd, [Out] char[] text, int maxCount);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd, ref Point point);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);

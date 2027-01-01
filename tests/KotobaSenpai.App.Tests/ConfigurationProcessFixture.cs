@@ -46,7 +46,7 @@ public static class ConfigurationProcessFixture
             Left = -10000, Top = -10000, Opacity = 0, ShowActivated = false,
         };
         window.Closing += (_, e) => e.Cancel = Mode() == "ignore_close";
-        window.Loaded += (_, _) => File.WriteAllText(Path.Combine(directory, "gui-ready"), Environment.ProcessId.ToString());
+        window.Loaded += (_, _) => File.WriteAllText(Path.Combine(directory, "gui-ready"), Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         window.Closed += (_, _) => File.WriteAllText(Path.Combine(directory, "gui-closed"), "closed");
         return application.Run(window);
     }

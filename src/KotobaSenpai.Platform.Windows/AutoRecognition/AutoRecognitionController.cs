@@ -169,7 +169,7 @@ public sealed class AutoRecognitionController : IAutoRecognitionController
                     return;
                 var baseline = _baseline;
                 var previous = baseline is not null
-                    && baseline.Handle == snapshot.Handle && baseline.Region == region
+                    && baseline.Handle == snapshot.Handle.Value && baseline.Region == region
                     && baseline.ClientWidth == snapshot.Bounds.Width && baseline.ClientHeight == snapshot.Bounds.Height
                     && baseline.Frame.Width == frame.Width && baseline.Frame.Height == frame.Height
                     && baseline.Frame.CaptureGeneration == frame.CaptureGeneration
@@ -177,7 +177,7 @@ public sealed class AutoRecognitionController : IAutoRecognitionController
                 changed = FrameDifference.Exceeds(previous, frame, threshold);
                 // Keep the last trigger as the baseline so slow typewriter updates can accumulate.
                 if (previous is null || changed)
-                    _baseline = new Baseline(snapshot.Handle, region, snapshot.Bounds.Width, snapshot.Bounds.Height, frame);
+                    _baseline = new Baseline(snapshot.Handle.Value, region, snapshot.Bounds.Width, snapshot.Bounds.Height, frame);
             }
 
             if (!changed || onChange is null)
@@ -219,7 +219,7 @@ public sealed class AutoRecognitionController : IAutoRecognitionController
         if (_latestRecognizedFrame?.Current is not { } confirmed || confirmed.Sequence <= sequenceBefore)
             return;
         var resolvedCrop = CropRegion.Resolve(region, snapshot.Bounds.Width, snapshot.Bounds.Height);
-        if (confirmed.Handle != snapshot.Handle
+        if (confirmed.Handle != snapshot.Handle.Value
             || confirmed.Crop != resolvedCrop
             || confirmed.ClientWidth != snapshot.Bounds.Width
             || confirmed.ClientHeight != snapshot.Bounds.Height
@@ -231,7 +231,7 @@ public sealed class AutoRecognitionController : IAutoRecognitionController
         {
             if (_cancellation?.Token != cancellationToken || cancellationToken.IsCancellationRequested)
                 return;
-            _baseline = new Baseline(snapshot.Handle, region, snapshot.Bounds.Width, snapshot.Bounds.Height, confirmed.Frame);
+            _baseline = new Baseline(snapshot.Handle.Value, region, snapshot.Bounds.Width, snapshot.Bounds.Height, confirmed.Frame);
         }
     }
 

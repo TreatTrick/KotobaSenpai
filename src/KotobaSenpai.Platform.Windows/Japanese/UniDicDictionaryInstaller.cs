@@ -15,7 +15,7 @@ namespace KotobaSenpai.Platform.Windows.Japanese;
 /// Failures throw <see cref="WindowsPlatformException"/>: hash/format mismatches throw <c>UniDicDictionaryInvalid</c>,
 /// extraction/installation I/O failures throw <c>UniDicInstallFailed</c>.
 /// </summary>
-public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller
+public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller, IDisposable
 {
     private const string MutexName = @"Local\KotobaSenpai.UniDic.Install";
 
@@ -25,6 +25,11 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller
     private readonly UniDicManifest _manifest;
     private readonly Func<string?> _dictionaryOverride;
     private readonly SemaphoreSlim _inProcessLock = new(1, 1);
+    private readonly CancellationTokenSource _disposeCts = new();
+    private readonly object _lifecycleGate = new();
+    private int _activeCallers;
+    private bool _disposed;
+    private bool _resourcesDisposed;
 
     /// <summary>The final dictionary directory (<c>&lt;cacheRoot&gt;/dicdir</c>).</summary>
     public string DictionaryDirectory => _dicDir;
@@ -95,7 +100,8 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller
             return;
         }
 
-        await _inProcessLock.WaitAsync(ct);
+        await using var lockScope = await EnterLockAsync(ct).ConfigureAwait(false);
+        var linkedCt = lockScope.Token;
         try
         {
             if (IsCacheInstalled)
@@ -109,8 +115,8 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller
             Directory.CreateDirectory(stagingRoot);
             try
             {
-                ct.ThrowIfCancellationRequested();
-                await InstallFromArchiveCoreAsync(_archivePath, stagingRoot, ct, stages).ConfigureAwait(false);
+                linkedCt.ThrowIfCancellationRequested();
+                await InstallFromArchiveCoreAsync(_archivePath, stagingRoot, linkedCt, stages).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -134,7 +140,7 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller
         }
         finally
         {
-            _inProcessLock.Release();
+            lockScope.ReleaseLock();
         }
     }
 
@@ -146,14 +152,15 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller
         if (!File.Exists(archivePath))
             throw new FileNotFoundException("Archive not found.", archivePath);
 
-        await _inProcessLock.WaitAsync(ct);
+        await using var lockScope = await EnterLockAsync(ct).ConfigureAwait(false);
+        var linkedCt = lockScope.Token;
         try
         {
             var stagingRoot = Path.Combine(_cacheRoot, "staging-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stagingRoot);
             try
             {
-                await InstallFromArchiveCoreAsync(archivePath, stagingRoot, ct, stages).ConfigureAwait(false);
+                await InstallFromArchiveCoreAsync(archivePath, stagingRoot, linkedCt, stages).ConfigureAwait(false);
             }
             finally
             {
@@ -162,7 +169,7 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller
         }
         finally
         {
-            _inProcessLock.Release();
+            lockScope.ReleaseLock();
         }
     }
 
@@ -337,6 +344,90 @@ public sealed class UniDicDictionaryInstaller : IUniDicDictionaryInstaller
     private static string DefaultCacheRoot() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "KotobaSenpai", "UniDic");
+
+    private async Task<LockScope> EnterLockAsync(CancellationToken ct)
+    {
+        CancellationToken disposeToken;
+        lock (_lifecycleGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            // Hold a ref before WaitAsync so Dispose cancels instead of disposing _inProcessLock under waiters.
+            _activeCallers++;
+            disposeToken = _disposeCts.Token;
+        }
+
+        var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, disposeToken);
+        try
+        {
+            await _inProcessLock.WaitAsync(linked.Token).ConfigureAwait(false);
+            return new LockScope(this, linked);
+        }
+        catch
+        {
+            linked.Dispose();
+            ReleaseCallerRef();
+            throw;
+        }
+    }
+
+    private void ReleaseCallerRef()
+    {
+        SemaphoreSlim? lockToDispose = null;
+        CancellationTokenSource? ctsToDispose = null;
+        lock (_lifecycleGate)
+        {
+            _activeCallers--;
+            if (_disposed && _activeCallers == 0 && !_resourcesDisposed)
+            {
+                _resourcesDisposed = true;
+                lockToDispose = _inProcessLock;
+                ctsToDispose = _disposeCts;
+            }
+        }
+        lockToDispose?.Dispose();
+        ctsToDispose?.Dispose();
+    }
+
+    public void Dispose()
+    {
+        lock (_lifecycleGate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            _activeCallers++;
+        }
+
+        _disposeCts.Cancel();
+        ReleaseCallerRef();
+    }
+
+    private sealed class LockScope(UniDicDictionaryInstaller owner, CancellationTokenSource linked) : IAsyncDisposable
+    {
+        private bool _lockReleased;
+        private bool _disposed;
+
+        public CancellationToken Token => linked.Token;
+
+        public void ReleaseLock()
+        {
+            if (_lockReleased)
+                return;
+            _lockReleased = true;
+            owner._inProcessLock.Release();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            if (_disposed)
+                return ValueTask.CompletedTask;
+            _disposed = true;
+            ReleaseLock();
+            linked.Dispose();
+            owner.ReleaseCallerRef();
+            return ValueTask.CompletedTask;
+        }
+    }
 
     private static UniDicManifest DefaultManifest() => new(
         UniDicAssets.Version,

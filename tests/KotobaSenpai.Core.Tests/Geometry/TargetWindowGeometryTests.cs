@@ -46,7 +46,7 @@ public sealed class TargetWindowGeometryTests
     [Fact]
     public void Session_reprojects_words_from_stable_geometry()
     {
-        var original = new WindowTarget((nint)42, "target", new ScreenRect(100, 50, 1000, 500));
+        var original = new WindowTarget(new WindowHandle((nint)42), "target", new ScreenRect(100, 50, 1000, 500));
         var session = WordOverlaySession.Start(
             original,
             [new GroupedWord(Token("日本"), new ScreenRect(350, 175, 200, 100))]);
@@ -63,7 +63,7 @@ public sealed class TargetWindowGeometryTests
     [Fact]
     public void Session_reprojects_source_token_line_geometry_with_the_word()
     {
-        var original = new WindowTarget((nint)42, "target", new ScreenRect(100, 50, 1000, 500));
+        var original = new WindowTarget(new WindowHandle((nint)42), "target", new ScreenRect(100, 50, 1000, 500));
         var first = Token("困っ", 0);
         var second = Token("ちゃう", 2);
         var span = new LookupSpan([first, second], "困っちゃう", []);
@@ -85,7 +85,7 @@ public sealed class TargetWindowGeometryTests
     [Fact]
     public void Session_reprojects_phrase_parts_with_the_same_baseline()
     {
-        var original = new WindowTarget((nint)42, "target", new ScreenRect(100, 50, 1000, 500));
+        var original = new WindowTarget(new WindowHandle((nint)42), "target", new ScreenRect(100, 50, 1000, 500));
         var group = new PhraseGroupView(
             Guid.NewGuid(), "label", "type", "meaning", "grammar", 0, 1,
             [new PhrasePartView([new ScreenRect(350, 175, 200, 100)])]);
@@ -104,7 +104,7 @@ public sealed class TargetWindowGeometryTests
     public async Task Application_service_allows_occlusion_but_rejects_unavailable_targets(bool visible, bool minimized, bool valid, bool expectedCapture)
     {
         var recognizer = new CountingRecognizer();
-        var target = new WindowTarget((nint)42, "target", new ScreenRect(0, 0, 100, 100));
+        var target = new WindowTarget(new WindowHandle((nint)42), "target", new ScreenRect(0, 0, 100, 100));
         var tracker = new FakeTracker(new TargetWindowSnapshot(
             target.Handle, target.Title, target.Bounds, 1, visible, minimized, false, true, valid));
         var service = new WordOverlayApplicationService(

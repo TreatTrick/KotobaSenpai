@@ -15,7 +15,7 @@ namespace KotobaSenpai.Core.Tests.Workflow;
 
 public sealed class WordOverlayConcurrencyTests
 {
-    private static readonly WindowTarget Target = new((nint)42, "VN", new ScreenRect(0, 0, 800, 600));
+    private static readonly WindowTarget Target = new(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 800, 600));
 
     [Fact]
     public async Task Disposing_service_cancels_in_flight_and_queued_publications_cleanly()
@@ -326,6 +326,267 @@ public sealed class WordOverlayConcurrencyTests
         Assert.Equal(countBeforeStop + 2, overlay.Snapshot().Count);
     }
 
+    [Fact]
+    public async Task StopAsync_drains_active_publication_worker_before_returning()
+    {
+        var manualDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var workerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseWorker = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var workerExited = 0;
+        var calls = 0;
+        RecognitionSessionController? controller = null;
+
+        var analyzer = new PhaseControlledAnalyzer(async (_, _) =>
+        {
+            var call = Interlocked.Increment(ref calls);
+            if (call == 1)
+                return new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, []);
+
+            // Simulate Stop() advancing the session epoch synchronously inside Enqueue->RunWorkerAsync
+            // before BeginChangedAndShowAsync returns to RunAutomaticAsync, leaving CompleteAutomaticAsync untracked.
+            controller!.Stop();
+            workerEntered.TrySetResult();
+            await releaseWorker.Task.ConfigureAwait(false);
+            Interlocked.Exchange(ref workerExited, 1);
+            return new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, []);
+        });
+
+        var recognizer = new SequencedRecognizer("最初の台詞。", "停止中の台詞。");
+        var overlay = new RecordingOverlay();
+        var settings = new MemorySettings();
+        var auto = new FakeAutoRecognitionController();
+        var tokenizer = new CharTokenizer();
+        var segmenter = new SentenceSegmenter();
+        var spanResolver = new IdentitySpanResolver();
+        var orchestrator = new PhraseAnalysisOrchestrator(analyzer, segmenter, new SentenceTokenBuilder(tokenizer, spanResolver));
+        using var service = new WordOverlayApplicationService(
+            recognizer, new WordGroupingService(tokenizer, segmenter, spanResolver), overlay, orchestrator);
+        controller = new RecognitionSessionController(service, settings, auto);
+        using var controllerLifetime = controller;
+        controller.Completed += (_, args) =>
+        {
+            if (!args.IsAutomatic)
+                manualDone.TrySetResult();
+        };
+
+        await controller.RecognizeAsync(Target);
+        await manualDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var autoTask = auto.TriggerAsync();
+        await workerEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await autoTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(service.DrainPublicationsAsync().IsCompleted, "Publication worker should still be blocked before StopAsync.");
+
+        var stopTask = controller.StopAsync();
+        try
+        {
+            Assert.False(stopTask.IsCompleted, "StopAsync must not return while the active publication worker is still running.");
+        }
+        finally
+        {
+            releaseWorker.TrySetResult();
+        }
+
+        await stopTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, Volatile.Read(ref workerExited));
+        Assert.True(service.DrainPublicationsAsync().IsCompleted);
+    }
+
+    [Fact]
+    public async Task Preference_changes_during_in_flight_publication_never_commit_stale_frame()
+    {
+        var settings = new MemorySettings();
+        settings.SetValue(SentenceTranslationPreferences.EnabledKey, "true");
+        settings.SetValue(OcrOrientationSettings.OrientationKey, OcrOrientationMode.Horizontal.ToString());
+        var language = new MutableLanguagePreferences();
+        var translation = new SentenceTranslationPreferences(settings);
+        var orientation = new OcrOrientationPreferences(settings);
+
+        // Sub-case 1: Orientation and sentence translation toggles (do not advance epoch) during in-flight analysis.
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var recordedFlags = new List<bool>();
+        var analyzer = new PhaseControlledAnalyzer(async (request, _) =>
+        {
+            int count;
+            lock (recordedFlags)
+            {
+                recordedFlags.Add(request.IncludeSentenceTranslation);
+                count = recordedFlags.Count;
+            }
+            if (count == 1)
+            {
+                entered.TrySetResult();
+                await release.Task.ConfigureAwait(false);
+            }
+            return new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, []);
+        });
+
+        var tokenizer = new CharTokenizer();
+        var segmenter = new SentenceSegmenter();
+        var spanResolver = new IdentitySpanResolver();
+        var orchestrator = new PhraseAnalysisOrchestrator(
+            analyzer, segmenter, new SentenceTokenBuilder(tokenizer, spanResolver), sentenceTranslation: translation);
+        var recognizer = new SequencedRecognizer("設定変更テスト。", "設定変更テスト。", "設定変更テスト。");
+        var overlay = new RecordingOverlay();
+        using var service = new WordOverlayApplicationService(
+            recognizer,
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
+            overlay,
+            orchestrator,
+            new WordOverlayWorkflowOptions(
+                ExplanationLanguage: language,
+                SentenceTranslation: translation,
+                OcrOrientation: orientation));
+
+        var first = await service.BeginChangedAndShowAsync(Target);
+        Assert.NotNull(first);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        orientation.Current = OcrOrientationMode.Vertical;
+        translation.Enabled = false;
+        release.TrySetResult();
+        Assert.True(await first.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        // The stale first frame must not have committed to _completedFrame, so identical text re-runs with updated preferences.
+        var second = await service.BeginChangedAndShowAsync(Target);
+        Assert.NotNull(second);
+        Assert.True(await second.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        // Sub-case 2: Explanation language change clears cache and invalidates in-flight/completed state.
+        var languageEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var languageRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondCalls = 0;
+        var languageAnalyzer = new PhaseControlledAnalyzer(async (_, _) =>
+        {
+            if (Interlocked.Increment(ref secondCalls) == 1)
+            {
+                languageEntered.TrySetResult();
+                await languageRelease.Task.ConfigureAwait(false);
+            }
+            return new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, []);
+        });
+        var langOrchestrator = new PhraseAnalysisOrchestrator(
+            languageAnalyzer, segmenter, new SentenceTokenBuilder(tokenizer, spanResolver), sentenceTranslation: translation);
+        var langOverlay = new RecordingOverlay();
+        using var langService = new WordOverlayApplicationService(
+            new SequencedRecognizer("言語切替。", "言語切替。"),
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
+            langOverlay,
+            langOrchestrator,
+            new WordOverlayWorkflowOptions(
+                ExplanationLanguage: language,
+                SentenceTranslation: translation,
+                OcrOrientation: orientation));
+
+        var langFirst = await langService.BeginChangedAndShowAsync(Target);
+        Assert.NotNull(langFirst);
+        await languageEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var overlayCountBeforeLangChange = langOverlay.Snapshot().Count;
+
+        language.EffectiveLanguage = "Chinese";
+        language.RaiseChanged();
+        languageRelease.TrySetResult();
+        await langFirst.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await langService.DrainPublicationsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(overlayCountBeforeLangChange, langOverlay.Snapshot().Count);
+
+        var langSecond = await langService.BeginChangedAndShowAsync(Target);
+        Assert.NotNull(langSecond);
+        Assert.True(await langSecond.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        lock (recordedFlags)
+            Assert.Equal([true, false], recordedFlags.ToArray());
+        Assert.Equal(2, secondCalls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Deferred_queue_item_does_not_paint_preview_when_hide_or_suspend_runs_during_handoff(bool hide)
+    {
+        // Case A: Hide/Suspend runs while item A is blocked and item B is queued as deferred.
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var analyzer = new BlockingAnalyzer(firstEntered, releaseFirst);
+        var recognizer = new SequencedRecognizer("先行フレーム。", "待機フレーム。", "待機フレーム。");
+        var overlay = new RecordingOverlay();
+        using var service = CreateService(recognizer, analyzer, overlay);
+
+        var first = await service.BeginChangedAndShowAsync(Target);
+        Assert.NotNull(first);
+        await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var deferred = await service.BeginChangedAndShowAsync(Target);
+        Assert.NotNull(deferred);
+        var countBeforeStop = overlay.Snapshot().Count;
+
+        if (hide)
+            service.Hide();
+        else
+            service.Suspend();
+
+        releaseFirst.TrySetResult();
+        Assert.False(await deferred.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        await service.DrainPublicationsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(countBeforeStop, overlay.Snapshot().Count);
+
+        // Identical text after Hide/Suspend must not be suppressed by deduplication.
+        var afterStop = await service.BeginChangedAndShowAsync(Target);
+        Assert.NotNull(afterStop);
+        Assert.True(await afterStop.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(countBeforeStop + 2, overlay.Snapshot().Count);
+
+        // Case B: Hide/Suspend fires inside deferred re-preparation right before ShowPreview.
+        var handoffFirstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handoffReleaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handoffOverlay = new RecordingOverlay();
+        var groupCalls = 0;
+        var countBeforeHandoffStop = 0;
+        WordOverlayApplicationService? handoffService = null;
+        var tokenizer = new CharTokenizer();
+        var segmenter = new SentenceSegmenter();
+        var spanResolver = new IdentitySpanResolver();
+        var grouping = new GroupingHook(
+            new WordGroupingService(tokenizer, segmenter, spanResolver),
+            () =>
+            {
+                // Call 1: initial prepare for A. Call 2: initial prepare for B. Call 3: deferred re-prepare for B.
+                if (Interlocked.Increment(ref groupCalls) == 3)
+                {
+                    countBeforeHandoffStop = handoffOverlay.Snapshot().Count;
+                    if (hide)
+                        handoffService!.Hide();
+                    else
+                        handoffService!.Suspend();
+                }
+            });
+        var orchestrator = new PhraseAnalysisOrchestrator(
+            new BlockingAnalyzer(handoffFirstEntered, handoffReleaseFirst),
+            segmenter,
+            new SentenceTokenBuilder(tokenizer, spanResolver));
+        handoffService = new WordOverlayApplicationService(
+            new SequencedRecognizer("先頭。", "遅延。"),
+            grouping,
+            handoffOverlay,
+            orchestrator);
+        using var handoffLifetime = handoffService;
+
+        var handoffFirst = await handoffService.BeginChangedAndShowAsync(Target);
+        Assert.NotNull(handoffFirst);
+        await handoffFirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var handoffDeferred = await handoffService.BeginChangedAndShowAsync(Target);
+        Assert.NotNull(handoffDeferred);
+        handoffReleaseFirst.TrySetResult();
+
+        Assert.False(await handoffDeferred.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        await handoffService.DrainPublicationsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(3, Volatile.Read(ref groupCalls));
+        Assert.Equal(countBeforeHandoffStop, handoffOverlay.Snapshot().Count);
+    }
+
     private static WordOverlayApplicationService CreateService(
         IWindowWordRecognizer recognizer,
         ILlmPhraseAnalyzer analyzer,
@@ -462,7 +723,7 @@ public sealed class WordOverlayConcurrencyTests
     private sealed class MutableLanguagePreferences : IExplanationLanguagePreferences
     {
         public string? CustomLanguage => null;
-        public string EffectiveLanguage => "English";
+        public string EffectiveLanguage { get; set; } = "English";
         public event EventHandler? EffectiveLanguageChanged;
         public void RaiseChanged() => EffectiveLanguageChanged?.Invoke(this, EventArgs.Empty);
         public bool TrySave(string? language) => true;

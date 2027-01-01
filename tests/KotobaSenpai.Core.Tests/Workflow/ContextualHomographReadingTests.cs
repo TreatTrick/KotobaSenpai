@@ -353,7 +353,7 @@ public sealed class ContextualHomographReadingTests
             new WordOverlayWorkflowOptions(PitchResolver: pitchResolver));
     }
 
-    private static WindowTarget Target() => new((nint)42, "VN", new ScreenRect(0, 0, 1000, 500));
+    private static WindowTarget Target() => new(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 1000, 500));
 
     private sealed class SingleSentenceRecognizer(string sentence) : IWindowWordRecognizer
     {

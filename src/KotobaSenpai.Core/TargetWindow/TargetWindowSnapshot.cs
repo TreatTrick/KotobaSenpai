@@ -3,7 +3,7 @@ namespace KotobaSenpai.Core.TargetWindow;
 
 /// <summary>The current state of a tracked target window.</summary>
 public sealed record TargetWindowSnapshot(
-    nint Handle,
+    WindowHandle Handle,
     string Title,
     ScreenRect Bounds,
     double DpiScale,

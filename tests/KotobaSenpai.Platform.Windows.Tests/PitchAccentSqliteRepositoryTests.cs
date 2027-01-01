@@ -62,7 +62,7 @@ public sealed class PitchAccentSqliteRepositoryTests
         public void Log(LogLevel level, Exception? exception, string message, params object[] args)
         {
             if (level == LogLevel.Warning)
-                Warnings.Add(string.Format(message, args));
+                Warnings.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, message, args));
         }
     }
 }

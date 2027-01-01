@@ -267,7 +267,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
                 ? new[] { PhraseGeometryMapper.MapGroup(new PhraseGroup("wrapped", "Type",
                     [new PhraseGroupPart([reference])], "Phrase", "Meaning", "Grammar", Guid.NewGuid())) }
                 : Array.Empty<PhraseGroupView>();
-            overlay.Render(WordOverlaySession.Start(new WindowTarget(handle, "Target",
+            overlay.Render(WordOverlaySession.Start(new WindowTarget(new WindowHandle(handle), "Target",
                 new ScreenRect(targetBounds.Left, targetBounds.Top, targetBounds.Right - targetBounds.Left, targetBounds.Bottom - targetBounds.Top)),
                 [word, .. neighbors], groups), 1d / 3);
 
@@ -320,7 +320,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
                 new Token(surface, surface, surface, reading, reading, reading,
                     new PartsOfSpeech("Noun", "", "", ""), "", "", accent, 0),
                 new ScreenRect(bounds.Left + x, bounds.Top + 60, 100, 40));
-            overlay.Render(WordOverlaySession.Start(new WindowTarget(handle, "Target",
+            overlay.Render(WordOverlaySession.Start(new WindowTarget(new WindowHandle(handle), "Target",
                 new ScreenRect(bounds.Left, bounds.Top, bounds.Right - bounds.Left, bounds.Bottom - bounds.Top)),
                 [Word("語", "ゴ", "invalid", 0), Word("日本語", "ニホンゴ", "2", 150), Word("かな", "カナ", "0", 300)]), 1d / 3);
             overlay.UpdateLayout();
@@ -570,7 +570,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             Assert.Equal(0, Native.GetWindowLongPtr(handle, -20).ToInt64() & 0x20);
             Assert.Equal((nint)3, Native.SendMessage(handle, 0x0021, targetHandle, (nint)0x02010001));
             Assert.Equal(activeBefore, Native.GetActiveWindow());
-            Assert.Contains(handle, registry.Snapshot());
+            Assert.Contains(new WindowHandle(handle), registry.Snapshot());
             Assert.True(Native.GetWindowRect(handle, out var bounds));
             // Isolate the native hit-test probe from unrelated desktop windows without taking focus.
             const uint positionFlags = 0x0001 | 0x0002 | 0x0010;
@@ -591,7 +591,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
 
             popup.HidePopup();
             Assert.False(popup.IsVisible);
-            Assert.Contains(handle, registry.Snapshot());
+            Assert.Contains(new WindowHandle(handle), registry.Snapshot());
             popup.ShowWordWithoutMeaning(new WordMeaningView("Word", "", "", "", ""), anchor);
             Assert.Equal(handle, new WindowInteropHelper(popup).Handle);
             Assert.True(popup.IsVisible);
@@ -614,7 +614,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             popup.Close();
             target.Close();
         }
-        Assert.DoesNotContain(handle, registry.Snapshot());
+        Assert.DoesNotContain(new WindowHandle(handle), registry.Snapshot());
     });
 
     private static ContentControl Section(PhrasePopup popup, string name)
@@ -673,7 +673,7 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             var groups = phrase
                 ? new[] { new PhraseGroupView(Guid.NewGuid(), "Phrase", "Type", meaning, "", 0, 1, [new([source])]) }
                 : Array.Empty<PhraseGroupView>();
-            overlay.Render(WordOverlaySession.Start(new WindowTarget(targetHandle, "Target",
+            overlay.Render(WordOverlaySession.Start(new WindowTarget(new WindowHandle(targetHandle), "Target",
                 new ScreenRect(targetBounds.Left, targetBounds.Top, targetBounds.Right - targetBounds.Left, targetBounds.Bottom - targetBounds.Top)),
                 [word, behind], groups, wordMeanings: [new WordMeaningView("Word", "", "Noun", meaning, "")]), 1d / 3);
             overlayHandle = new WindowInteropHelper(overlay).Handle;
@@ -733,8 +733,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             Assert.False(popup.IsVisible);
         }
         finally { overlay.Close(); target.Close(); }
-        Assert.DoesNotContain(overlayHandle, registry.Snapshot());
-        Assert.DoesNotContain(popupHandle, registry.Snapshot());
+        Assert.DoesNotContain(new WindowHandle(overlayHandle), registry.Snapshot());
+        Assert.DoesNotContain(new WindowHandle(popupHandle), registry.Snapshot());
     });
 
     [Fact]

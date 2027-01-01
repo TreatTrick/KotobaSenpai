@@ -129,7 +129,7 @@ public sealed class NdlocrLiteWordRecognizer : ICapturedFrameWordRecognizer, IDi
         EnsureSessionsLoaded(status.ModelDirectory);
 
         IReadOnlyList<OcrLine> ordered;
-        if (updateFrameCache && _frameCache.TryGet(context.Target.Handle, context.Crop, context.Frame, out var cachedLines, engineId: EngineId))
+        if (updateFrameCache && _frameCache.TryGet(context.Target.Handle.Value, context.Crop, context.Frame, out var cachedLines, engineId: EngineId))
         {
             ordered = cachedLines;
         }
@@ -139,10 +139,10 @@ public sealed class NdlocrLiteWordRecognizer : ICapturedFrameWordRecognizer, IDi
             if (_settings is not null && DiagnosticRecordingSettings.IsEnabled(_settings))
                 MeikiOcrWordRecognizer.DumpOcrLineDiagnostics(context.RecognitionId, context.Frame, ordered, context.Target, EngineId);
             if (updateFrameCache)
-                _frameCache.Remember(context.Target.Handle, context.Crop, context.Frame, ordered, engineId: EngineId);
+                _frameCache.Remember(context.Target.Handle.Value, context.Crop, context.Frame, ordered, engineId: EngineId);
         }
 
-        _latestRecognizedFrame?.Record(context.Target.Handle, context.Crop, context.FrameWidth, context.FrameHeight, context.Frame);
+        _latestRecognizedFrame?.Record(context.Target.Handle.Value, context.Crop, context.FrameWidth, context.FrameHeight, context.Frame);
         return new WordRecognitionResult(context.FrameWidth, context.FrameHeight, ordered);
     }
 

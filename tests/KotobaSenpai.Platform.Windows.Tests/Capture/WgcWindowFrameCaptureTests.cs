@@ -7,7 +7,7 @@ namespace KotobaSenpai.Platform.Windows.Tests.Capture;
 
 public sealed class WgcWindowFrameCaptureTests
 {
-    private static WindowTarget MissingTarget() => new((nint)int.MaxValue, "Missing", new ScreenRect(0, 0, 100, 100));
+    private static WindowTarget MissingTarget() => new(new WindowHandle((nint)int.MaxValue), "Missing", new ScreenRect(0, 0, 100, 100));
 
     [Fact]
     public async Task Precancelled_requests_do_not_initialize_native_capture()

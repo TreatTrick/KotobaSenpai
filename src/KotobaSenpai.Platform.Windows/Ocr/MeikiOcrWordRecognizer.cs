@@ -100,7 +100,7 @@ public sealed class MeikiOcrWordRecognizer : ICapturedFrameWordRecognizer, IDisp
         cancellationToken.ThrowIfCancellationRequested();
 
         IReadOnlyList<MeikiLine> lines;
-        if (updateFrameCache && _frameCache.TryGet(context.Target.Handle, context.Crop, context.Frame, out var cachedLines, engineId: EngineId))
+        if (updateFrameCache && _frameCache.TryGet(context.Target.Handle.Value, context.Crop, context.Frame, out var cachedLines, engineId: EngineId))
         {
             lines = cachedLines;
         }
@@ -128,11 +128,11 @@ public sealed class MeikiOcrWordRecognizer : ICapturedFrameWordRecognizer, IDisp
             if (DiagnosticRecordingSettings.IsEnabled(_settings))
                 DumpDiagnostics(context.RecognitionId, context.Frame, lines, context.Target);
             if (updateFrameCache)
-                _frameCache.Remember(context.Target.Handle, context.Crop, context.Frame, lines, engineId: EngineId);
+                _frameCache.Remember(context.Target.Handle.Value, context.Crop, context.Frame, lines, engineId: EngineId);
         }
 
         // Both paths recognized this exact frame, so auto-recognition may treat it as the settled baseline.
-        _latestRecognizedFrame?.Record(context.Target.Handle, context.Crop, context.FrameWidth, context.FrameHeight, context.Frame);
+        _latestRecognizedFrame?.Record(context.Target.Handle.Value, context.Crop, context.FrameWidth, context.FrameHeight, context.Frame);
 
         // Preserve line structure: one OcrLine per line, so the tokenizer service can re-assemble words line by line.
         // Boxes from a region OCR are offset back to full-frame coordinates by the crop origin.

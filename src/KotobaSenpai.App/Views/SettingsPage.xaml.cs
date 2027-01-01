@@ -15,7 +15,10 @@ public partial class SettingsPage : UserControl
 {
     public SettingsPage() => InitializeComponent();
 
-    private async void ExportDiagnosticBundle_OnClick(object sender, RoutedEventArgs e)
+    private void ExportDiagnosticBundle_OnClick(object sender, RoutedEventArgs e)
+        => _ = ExportDiagnosticBundleAsync();
+
+    private async Task ExportDiagnosticBundleAsync()
     {
         var localizer = LocalizationHost.Find(this)?.Localizer;
         if (localizer is null) return;

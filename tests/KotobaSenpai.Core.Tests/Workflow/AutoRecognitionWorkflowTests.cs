@@ -686,7 +686,7 @@ public sealed class AutoRecognitionWorkflowTests
                 SentenceTranslation: translation,
                 PitchResolver: pitchResolver));
 
-    private static WindowTarget Target() => new((nint)42, "VN", new ScreenRect(0, 0, 1000, 500));
+    private static WindowTarget Target() => new(new WindowHandle((nint)42), "VN", new ScreenRect(0, 0, 1000, 500));
 
     private static OcrLine Line(string text, int y = 0)
         => new(text.Select((character, index) => new OcrWord(character.ToString(), new ScreenRect(index * 10, y, 10, 20))).ToArray());

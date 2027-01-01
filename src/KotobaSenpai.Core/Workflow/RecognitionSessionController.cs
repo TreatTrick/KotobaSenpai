@@ -156,9 +156,11 @@ public sealed class RecognitionSessionController : IDisposable
         {
             Task[] pending;
             lock (_taskGate) pending = _tasks.ToArray();
-            if (pending.Length == 0) return;
-            // An observation can register its publication while shutdown is awaiting that observation.
-            await Task.WhenAll(pending);
+            var drain = _workflow.DrainPublicationsAsync();
+            if (pending.Length == 0 && drain.IsCompleted) return;
+            // An observation can register its publication while shutdown is awaiting that observation,
+            // and a publication worker may still be unwinding after Stop() advances the session epoch.
+            await Task.WhenAll([.. pending, drain]);
         }
     }
 

@@ -128,9 +128,9 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
             var frame = await capture.CaptureAsync(target, cancellationToken, crop).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (_autoFrameCache.TryGet(target.Handle, crop, frame, out var cachedLines, engineId: AutoEngineId))
+            if (_autoFrameCache.TryGet(target.Handle.Value, crop, frame, out var cachedLines, engineId: AutoEngineId))
             {
-                _latestRecognizedFrame?.Record(target.Handle, crop, frameWidth, frameHeight, frame);
+                _latestRecognizedFrame?.Record(target.Handle.Value, crop, frameWidth, frameHeight, frame);
                 return new WordRecognitionResult(frameWidth, frameHeight, cachedLines);
             }
 
@@ -161,7 +161,7 @@ public sealed class RoutingWindowWordRecognizer : IWindowWordRecognizer, IDispos
             }
 
             if (shouldCache)
-                _autoFrameCache.Remember(target.Handle, crop, frame, result.Lines, engineId: AutoEngineId);
+                _autoFrameCache.Remember(target.Handle.Value, crop, frame, result.Lines, engineId: AutoEngineId);
             return result;
         }
         catch

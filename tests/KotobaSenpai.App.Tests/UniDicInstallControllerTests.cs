@@ -1,5 +1,4 @@
 using KotobaSenpai.Core.Errors;
-using System.Reflection;
 using KotobaSenpai.App.Japanese;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.Core.Japanese;
@@ -60,17 +59,66 @@ public sealed class UniDicInstallControllerTests
     }
 
     [Fact]
-    public void Local_install_reports_preparation_stages()
+    public async Task Local_install_reports_preparation_stages()
     {
-        using var controller = Create(_ => Task.CompletedTask);
-        var reportStage = typeof(UniDicInstallController).GetMethod("ReportStage", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var observedStages = new List<DictionaryInstallStage>();
+        var observedChanges = new List<DictionaryInstallStage>();
+        StageReportingInstallerStub? installer = null;
+        UniDicInstallController? controller = null;
+        installer = new StageReportingInstallerStub(
+            [DictionaryInstallStage.Validating, DictionaryInstallStage.Extracting, DictionaryInstallStage.Installing, DictionaryInstallStage.Ready],
+            () => observedStages.Add(controller!.Stage));
+        controller = new UniDicInstallController(installer, new UserMessageResolver(new FakeLocalizer()));
+        using (controller)
+        {
+            controller.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(UniDicInstallController.Stage))
+                    observedChanges.Add(controller.Stage);
+            };
 
-        reportStage.Invoke(controller, [new DictionaryInstallProgress(DictionaryInstallStage.Validating)]);
-        Assert.Equal(DictionaryInstallStage.Validating, controller.Stage);
-        reportStage.Invoke(controller, [new DictionaryInstallProgress(DictionaryInstallStage.Extracting)]);
-        Assert.Equal(DictionaryInstallStage.Extracting, controller.Stage);
-        reportStage.Invoke(controller, [new DictionaryInstallProgress(DictionaryInstallStage.Ready)]);
-        Assert.Equal(DictionaryInstallStage.Ready, controller.Stage);
+            var previousContext = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
+            try
+            {
+                await controller.InstallAsync();
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previousContext);
+            }
+
+            Assert.Equal(
+                [DictionaryInstallStage.Validating, DictionaryInstallStage.Extracting, DictionaryInstallStage.Installing, DictionaryInstallStage.Ready],
+                observedStages);
+            Assert.Equal(
+                [DictionaryInstallStage.Extracting, DictionaryInstallStage.Installing, DictionaryInstallStage.Ready],
+                observedChanges);
+            Assert.Equal(DictionaryInstallStage.Ready, controller.Stage);
+            Assert.True(controller.IsInstalled);
+        }
+    }
+
+    private sealed class StageReportingInstallerStub(DictionaryInstallStage[] stagesToReport, Action onStageReported) : IUniDicDictionaryInstaller
+    {
+        public bool IsInstalled { get; private set; }
+
+        public Task EnsureInstalledAsync(CancellationToken ct = default,
+            IProgress<DictionaryInstallProgress>? stages = null)
+        {
+            foreach (var stage in stagesToReport)
+            {
+                stages?.Report(new(stage));
+                onStageReported();
+            }
+            IsInstalled = true;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class InlineSynchronizationContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => d(state);
     }
 
     private sealed class FakeLocalizer : IStringLocalizer

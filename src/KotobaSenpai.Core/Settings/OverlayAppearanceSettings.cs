@@ -59,6 +59,13 @@ public static class OverlayAppearanceSettings
             Resolve(values[PitchHeibanColorKey], Default.PitchHeibanColor));
     }
 
+    public static bool TrySave(ISettingsService settings, IReadOnlyDictionary<string, string?> changes)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(changes);
+        return settings.TryUpdate(settings.GetSnapshot(changes.Keys), changes);
+    }
+
     public static IReadOnlyDictionary<string, string?> Colors(OverlayAppearance appearance) => new Dictionary<string, string?>
     {
         [FuriganaColorKey] = appearance.FuriganaColor,

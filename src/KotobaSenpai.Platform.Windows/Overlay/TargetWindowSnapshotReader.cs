@@ -15,9 +15,10 @@ internal sealed class TargetWindowSnapshotReader(ILogger? logger, IOverlayWindow
         uint expectedThread, uint expectedProcess, bool destroyed)
     {
         var threadId = WindowNativeMethods.GetWindowThreadProcessId(handle, out var processId);
+        var windowHandle = new WindowHandle(handle);
         if (!WindowNativeMethods.IsWindow(handle)
             || !IsSameIdentity(expectedThread, expectedProcess, threadId, processId, destroyed))
-            return new TargetWindowSnapshot(handle, title, fallbackBounds, 1, false, true, false, false, false);
+            return new TargetWindowSnapshot(windowHandle, title, fallbackBounds, 1, false, true, false, false, false);
 
         var visible = WindowNativeMethods.IsWindowVisible(handle);
         var minimized = WindowNativeMethods.IsIconic(handle);
@@ -25,11 +26,11 @@ internal sealed class TargetWindowSnapshotReader(ILogger? logger, IOverlayWindow
             || !WindowNativeMethods.ClientToScreen(handle, out var origin)
             || rect.Right <= rect.Left
             || rect.Bottom <= rect.Top)
-            return new TargetWindowSnapshot(handle, title, fallbackBounds, OverlayWindowNativeHost.ReadDpiScale(handle), visible, minimized, false);
+            return new TargetWindowSnapshot(windowHandle, title, fallbackBounds, OverlayWindowNativeHost.ReadDpiScale(handle), visible, minimized, false);
 
         var bounds = new ScreenRect(origin.X, origin.Y, rect.Right - rect.Left, rect.Bottom - rect.Top);
         return new TargetWindowSnapshot(
-            handle,
+            windowHandle,
             title,
             bounds,
             OverlayWindowNativeHost.ReadDpiScale(handle),

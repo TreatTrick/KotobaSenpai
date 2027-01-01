@@ -16,7 +16,7 @@ public sealed class OverlayHoverTests
     [InlineData("title")]
     public void Non_geometry_window_events_preserve_the_hover_popup(string change)
     {
-        var rendered = new TargetWindowSnapshot((nint)42, "Target", new ScreenRect(100, 100, 800, 600), 1, true, false, true);
+        var rendered = new TargetWindowSnapshot(new WindowHandle((nint)42), "Target", new ScreenRect(100, 100, 800, 600), 1, true, false, true);
         var current = change switch
         {
             "foreground" => rendered with { IsForeground = false },
@@ -30,7 +30,7 @@ public sealed class OverlayHoverTests
     [Fact]
     public void Geometry_changes_and_restoring_a_hidden_overlay_still_rebuild_it()
     {
-        var rendered = new TargetWindowSnapshot((nint)42, "Target", new ScreenRect(100, 100, 800, 600), 1, true, false, true);
+        var rendered = new TargetWindowSnapshot(new WindowHandle((nint)42), "Target", new ScreenRect(100, 100, 800, 600), 1, true, false, true);
 
         Assert.True(OverlayWindow.RequiresGeometryRender(null, rendered, isVisible: true));
         Assert.True(OverlayWindow.RequiresGeometryRender(rendered, rendered, isVisible: false));
@@ -65,7 +65,7 @@ public sealed class OverlayHoverTests
     [Fact]
     public void Layout_preserving_updates_refresh_in_place_and_text_or_geometry_changes_reset_hover()
     {
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 800, 600));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 800, 600));
         var word = new GroupedWord(Token("あ"), new ScreenRect(10, 10, 20, 20)).WithSegmentId("s0");
         var rendered = WordOverlaySession.Start(target, [word]);
         var enriched = WordOverlaySession.Start(target, [word],

@@ -1,6 +1,6 @@
 # CI 与发布运维指南
 
-门禁流水线定义在 `.github/workflows/ci.yml`（仅在针对 `main` 的 PR 上自动触发，也支持 `workflow_dispatch` 手动触发；不会在普通分支 `push` 上自动触发）。发布流水线定义在 `.github/workflows/release.yml`（推送 `v*` 标签或手动 `workflow_dispatch` 时触发，自动完成全量含资产测试、构建签名与 GitHub Release 草稿发布）。本文件仅保留无法由工作流或测试自动检查的离线资产、仓库保护配置与排障步骤。
+门禁流水线定义在 `.github/workflows/ci.yml`（仅在针对 `main` 的 PR 上自动触发，也支持 `workflow_dispatch` 手动触发；不会在普通分支 `push` 上自动触发，且不设路径过滤）。`Gate` 汇总 .NET 构建、单元测试、含资产集成测试、发布 CLI 契约以及 `Website` 静态站点检查（`pnpm check`、`pnpm test`、`pnpm build`）。发布流水线定义在 `.github/workflows/release.yml`（推送 `v*` 标签或手动 `workflow_dispatch` 时触发，自动完成全量含资产测试、构建签名与 GitHub Release 草稿发布）。本文件仅保留无法由工作流或测试自动检查的离线资产、仓库保护配置与排障步骤。
 
 ## 1. 离线词典与安装包资产
 
@@ -129,5 +129,6 @@ gh pr checks <PR编号>     # 应看到 Gate 为 required
 - **`Test / Platform.Windows (assets)` 失败或报零跳过校验错误**：确认 `Prepare-*.ps1` 均成功下载/校验资产，并查看 `test-results-Platform.Windows-assets` 中的 `integration-assets.trx`。
 - **卡住不退出**：超时会把挂起进程的调用栈写入 `TestResults` 工件（`--blame-hang-timeout 10m`）。
 - **`Agent CLI contract` 失败**：多半是 `AgentApiContract` 版本号/命令表被改动，或 `PublishAgentCli` 拷贝目标失效；可在发布后运行 `./tests/Check-AgentCli.ps1 -PublishDirectory ./artifacts/publish` 复现。
+- **`Website` 失败**：在 `website/` 目录运行 `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm test`、`pnpm build` 复现。
 - **`Desktop acceptance` 红**：下载 `previews/*.png` 区分「无人值守 runner 未授予前台锁」与真实渲染/交互回归。
 

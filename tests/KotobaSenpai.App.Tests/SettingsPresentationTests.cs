@@ -168,6 +168,7 @@ public sealed class SettingsPresentationTests
                     var scroll = Assert.IsType<ScrollViewer>(page.FindName("SettingsScrollViewer"));
                     scroll.ScrollToVerticalOffset(agentCard.TranslatePoint(new Point(0, 0), (UIElement)scroll.Content).Y);
                     frame.UpdateLayout();
+                    CheckProtocolComboBoxFits(page, model, frame, llm);
                     DesktopPresentationFixture.SavePreview(frame, $"agent-settings-{culture}-{theme}-{(failed ? "error" : "success")}");
 
                     detector.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -204,6 +205,43 @@ public sealed class SettingsPresentationTests
         {
             if (previousLocalization is null) application.Resources.Remove(LocalizationHost.ResourceKey);
             else application.Resources[LocalizationHost.ResourceKey] = previousLocalization;
+        }
+    }
+
+    private static void CheckProtocolComboBoxFits(SettingsPage page, ModelSettingsView model, FrameworkElement frame, LlmSettingsViewModel llm)
+    {
+        var protocolCombo = Assert.IsType<ComboBox>(model.FindName("LlmProtocolComboBox"));
+        var originalProtocol = llm.Protocol;
+        try
+        {
+            foreach (var choice in llm.Protocols)
+            {
+                llm.Protocol = choice.Id;
+                frame.UpdateLayout();
+                Assert.True(protocolCombo.ActualWidth >= 280,
+                    $"Protocol ComboBox must stay at least 280px wide for '{choice.Name}' (got {protocolCombo.ActualWidth}).");
+                Assert.True(protocolCombo.TranslatePoint(new Point(protocolCombo.ActualWidth, 0), page).X <= page.ActualWidth,
+                    $"Protocol ComboBox overflows page width for '{choice.Name}'.");
+                var textBlock = DesktopPresentationFixture.Descendants(protocolCombo)
+                    .OfType<System.Windows.Controls.TextBlock>()
+                    .FirstOrDefault(tb => tb.IsVisible && tb.Text == choice.Name);
+                Assert.NotNull(textBlock);
+                var formatted = new FormattedText(
+                    textBlock!.Text,
+                    CultureInfo.CurrentUICulture,
+                    textBlock.FlowDirection,
+                    new Typeface(textBlock.FontFamily, textBlock.FontStyle, textBlock.FontWeight, textBlock.FontStretch),
+                    textBlock.FontSize,
+                    textBlock.Foreground,
+                    VisualTreeHelper.GetDpi(textBlock).PixelsPerDip);
+                Assert.True(formatted.Width <= textBlock.ActualWidth + 1.0,
+                    $"Protocol ComboBox label '{choice.Name}' is truncated (text={formatted.Width:0.#}, available={textBlock.ActualWidth:0.#}).");
+            }
+        }
+        finally
+        {
+            llm.Protocol = originalProtocol;
+            frame.UpdateLayout();
         }
     }
 

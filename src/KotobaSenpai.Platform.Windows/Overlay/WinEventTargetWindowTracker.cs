@@ -59,8 +59,8 @@ public sealed class WinEventTargetWindowTracker : ITargetWindowTracker
         return InvokeOnUiThread(() =>
         {
             ThrowIfDisposed();
-            var threadId = WindowNativeMethods.GetWindowThreadProcessId(target.Handle, out var processId);
-            if (_targetHandle == target.Handle && _hooks?.IsRegistered == true
+            var threadId = WindowNativeMethods.GetWindowThreadProcessId(target.Handle.Value, out var processId);
+            if (_targetHandle == target.Handle.Value && _hooks?.IsRegistered == true
                 && IsSameIdentity(_targetThreadId, _targetProcessId, threadId, processId, _targetDestroyed))
             {
                 _logger?.Log(
@@ -74,7 +74,7 @@ public sealed class WinEventTargetWindowTracker : ITargetWindowTracker
             }
 
             DetachCore();
-            _targetHandle = target.Handle;
+            _targetHandle = target.Handle.Value;
             _targetThreadId = threadId;
             _targetProcessId = processId;
             try
@@ -178,13 +178,13 @@ public sealed class WinEventTargetWindowTracker : ITargetWindowTracker
         nint targetHandle,
         int idObject,
         int idChild,
-        IReadOnlySet<nint>? auxiliaryWindowHandles = null)
+        IReadOnlySet<WindowHandle>? auxiliaryWindowHandles = null)
     {
         if (targetHandle == nint.Zero)
             return false;
         if (eventType == EventSystemForeground)
             return true;
-        if (hwnd == nint.Zero || auxiliaryWindowHandles?.Contains(hwnd) == true)
+        if (hwnd == nint.Zero || auxiliaryWindowHandles?.Contains(new WindowHandle(hwnd)) == true)
             return false;
         if (eventType is EventSystemMinimizeStart or EventSystemMinimizeEnd)
             return true;

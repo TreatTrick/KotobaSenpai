@@ -44,6 +44,30 @@ public sealed class AgentCommandTransportTests
         Assert.Contains("REDACTED", json);
     }
 
+    [Theory]
+    [InlineData(UiRestoreOutcome.NotNeeded, "not_needed")]
+    [InlineData(UiRestoreOutcome.AlreadyRunning, "already_running")]
+    [InlineData(UiRestoreOutcome.Deferred, "deferred")]
+    [InlineData(UiRestoreOutcome.Restored, "restored")]
+    [InlineData(UiRestoreOutcome.Failed, "failed")]
+    public void Ui_restore_outcome_round_trips_as_snake_case_json(UiRestoreOutcome outcome, string wire)
+    {
+        var json = AgentCommandProtocol.Serialize(new AgentApiResult { UiRestore = outcome });
+        Assert.Contains($"\"uiRestore\":\"{wire}\"", json, StringComparison.Ordinal);
+
+        var parsed = System.Text.Json.JsonSerializer.Deserialize<AgentApiResult>(json, AgentCommandProtocol.JsonOptions);
+        Assert.NotNull(parsed);
+        Assert.Equal(outcome, parsed!.UiRestore);
+    }
+
+    [Fact]
+    public void Unknown_ui_restore_outcome_json_is_rejected()
+    {
+        const string json = """{"schemaVersion":1,"status":"success","code":"ok","exitCode":0,"uiRestore":"bogus"}""";
+        Assert.Throws<System.Text.Json.JsonException>(() =>
+            System.Text.Json.JsonSerializer.Deserialize<AgentApiResult>(json, AgentCommandProtocol.JsonOptions));
+    }
+
     private sealed class CallbackHandler(Func<HttpRequestMessage, HttpResponseMessage> callback) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

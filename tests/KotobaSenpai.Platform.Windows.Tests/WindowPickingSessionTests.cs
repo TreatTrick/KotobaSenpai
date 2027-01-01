@@ -54,7 +54,7 @@ public sealed class WindowPickingSessionTests
         const nint elevatedHandle = 200;
         var bounds = new ScreenRect(0, 0, 800, 600);
         var elevatedCandidate = new WindowPickerCandidate(
-            new WindowTarget(elevatedHandle, "Admin Game", bounds),
+            new WindowTarget(new WindowHandle(elevatedHandle), "Admin Game", bounds),
             bounds,
             ProcessId: 4242,
             ThreadId: 1111,

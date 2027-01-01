@@ -110,7 +110,7 @@ public sealed class CorrectedWordPitchTests
             reverted.PitchAccents.Select(pitch => (pitch.Surface, pitch.AccentPosition)));
 
         var session = KotobaSenpai.Core.Overlay.WordOverlaySession.Start(
-            new KotobaSenpai.Core.TargetWindow.WindowTarget((nint)1, "App", new ScreenRect(0, 0, 200, 100)),
+            new KotobaSenpai.Core.TargetWindow.WindowTarget(new KotobaSenpai.Core.TargetWindow.WindowHandle((nint)1), "App", new ScreenRect(0, 0, 200, 100)),
             [reverted.WithSegment("s0-0", 0)],
             wordMeanings:
             [

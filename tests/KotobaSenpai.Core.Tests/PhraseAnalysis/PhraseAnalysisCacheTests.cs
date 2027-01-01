@@ -446,6 +446,23 @@ public sealed class PhraseAnalysisCacheTests
     }
 
     [Fact]
+    public async Task Dispose_cancels_queued_and_in_flight_requests_without_hanging()
+    {
+        var analyzer = new PendingAnalyzer();
+        using var orchestrator = Create(analyzer);
+        var analyzeTask = orchestrator.AnalyzeAsync(Guid.NewGuid(),
+            [Line("一。"), Line("二。"), Line("三。"), Line("四。"), Line("五。")]);
+
+        Assert.Equal(4, analyzer.Requests.Count);
+        orchestrator.Dispose();
+        orchestrator.Dispose();
+
+        var run = await analyzeTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(PhraseAnalysisOutcome.Cancelled, run.Outcome);
+        analyzer.Release.TrySetResult(new PhraseAnalysisResult(PhraseAnalysisOutcome.Success, []));
+    }
+
+    [Fact]
     public async Task Cancelling_a_shared_waiter_does_not_cancel_the_provider_owner()
     {
         var analyzer = new PendingAnalyzer();
@@ -556,13 +573,13 @@ public sealed class PhraseAnalysisCacheTests
             new SentenceTranslation("first", "彼は来ない。", "English", true, "He will not come."),
             new SentenceTranslation("second", "彼は来た。", "English", true, "He came.")
         };
-        var target = new WindowTarget((nint)42, "Target", new ScreenRect(0, 0, 500, 300));
+        var target = new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(0, 0, 500, 300));
         var session = WordOverlaySession.Start(target, [first, second], sentences: sentences);
         Assert.Equal("He will not come.", session.GetSentenceTranslation(first.SegmentId)?.Translation);
         Assert.Equal("He came.", session.GetSentenceTranslation(second.SegmentId)?.Translation);
         Assert.Null(session.GetSentenceTranslation(null));
         Assert.Null(session.GetSentenceTranslation("unknown"));
-        var moved = session.Reproject(new WindowTarget((nint)42, "Target", new ScreenRect(100, 100, 1000, 600)));
+        var moved = session.Reproject(new WindowTarget(new WindowHandle((nint)42), "Target", new ScreenRect(100, 100, 1000, 600)));
         Assert.Same(sentences[1], moved.GetSentenceTranslation(second.SegmentId));
     }
 

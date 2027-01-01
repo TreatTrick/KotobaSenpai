@@ -59,7 +59,7 @@ internal static class WgcInterop
             }
             finally { Marshal.Release(factory); }
         }
-        finally { WindowsDeleteString(hstring); }
+        finally { _ = WindowsDeleteString(hstring); }
     }
 
     internal static IDirect3DDevice CreateWinrtDevice(ID3D11Device device)
@@ -89,7 +89,7 @@ internal static class WgcInterop
             }
             finally { Marshal.Release(factory); }
         }
-        finally { WindowsDeleteString(hstring); }
+        finally { _ = WindowsDeleteString(hstring); }
     }
 
     internal static void SetCaptureBorder(GraphicsCaptureSession session, bool required)

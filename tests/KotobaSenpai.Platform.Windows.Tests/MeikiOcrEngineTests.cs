@@ -64,7 +64,7 @@ public sealed class MeikiOcrEngineTests
             {
                 new MeikiLine("日", [new MeikiChar("日", 0, 0, 1, 1, 1f)]),
             };
-            var target = new WindowTarget((nint)1, "VN", new ScreenRect(0, 0, 1, 1));
+            var target = new WindowTarget(new WindowHandle((nint)1), "VN", new ScreenRect(0, 0, 1, 1));
 
             MeikiOcrWordRecognizer.DumpDiagnostics(recognitionId, frame, lines, target, dir);
 
@@ -126,15 +126,8 @@ public sealed class MeikiOcrEngineTests
     [Fact]
     public void RunOcr_defaults_keep_calibrated_detection_and_recognition_thresholds()
     {
-        var method = typeof(MeikiOcrEngine).GetMethod(
-            "RunOcr",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        Assert.NotNull(method);
-
-        var detParam = Assert.Single(method!.GetParameters(), p => p.Name == "detThreshold");
-        var recParam = Assert.Single(method.GetParameters(), p => p.Name == "recThreshold");
-        Assert.Equal(0.75f, detParam.DefaultValue);
-        Assert.Equal(0.2f, recParam.DefaultValue);
+        Assert.Equal(0.75f, MeikiOcrEngine.DefaultDetectionThreshold);
+        Assert.Equal(0.2f, MeikiOcrEngine.DefaultRecognitionThreshold);
     }
 
     [RequiresAssetsFact(TestAssetRequirement.MeikiOcr | TestAssetRequirement.PpOcrV5)]
@@ -319,7 +312,7 @@ public sealed class MeikiOcrEngineTests
         public List<string> Messages { get; } = [];
 
         public void Log(LogLevel level, Exception? exception, string message, params object[] args)
-            => Messages.Add(args.Length == 0 ? message : string.Format(message, args));
+            => Messages.Add(args.Length == 0 ? message : string.Format(System.Globalization.CultureInfo.InvariantCulture, message, args));
     }
 
     private static MeikiLine CreateLine(string text, float confidence)

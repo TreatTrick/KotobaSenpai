@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Overlay;
+using KotobaSenpai.Core.TargetWindow;
 
 namespace KotobaSenpai.Presentation.Wpf.Overlay;
 
@@ -15,17 +16,17 @@ internal sealed class OverlayDiagnostics(ILogger? logger, IOverlayNativeHost? na
     private readonly IOverlayNativeHost _nativeHost = nativeHost ?? NullOverlayNativeHost.Instance;
     private int _layoutGeneration;
 
-    public void LogWindowState(Window window, nint ownerHandle, WordOverlaySession? session, string reason)
+    public void LogWindowState(Window window, WindowHandle ownerHandle, WordOverlaySession? session, string reason)
     {
         if (_logger is null)
             return;
-        var handle = new WindowInteropHelper(window).Handle;
+        var handle = new WindowHandle(new WindowInteropHelper(window).Handle);
         _nativeHost.LogDiagnostics(_logger, handle, ownerHandle, reason,
             session?.Id.ToString() ?? "<none>", window.IsVisible, window.Visibility.ToString(), window.WindowState.ToString());
     }
 
     public void ScheduleAfterLayout(Window window, Canvas canvas, OverlayAnnotationLayer annotations,
-        double fontScale, nint ownerHandle, WordOverlaySession? session)
+        double fontScale, WindowHandle ownerHandle, WordOverlaySession? session)
     {
         if (_logger is null)
             return;

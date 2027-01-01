@@ -50,10 +50,10 @@ public sealed class ConfigurationProcessTests : IDisposable
         var result = await ExecuteAsync();
         Assert.True(gui.HasExited);
         Assert.True(File.Exists(Path.Combine(_directory, "gui-closed")));
-        Assert.Equal(Environment.ProcessId.ToString(), File.ReadAllText(Path.Combine(_directory, "operation-ready")));
+        Assert.Equal(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), File.ReadAllText(Path.Combine(_directory, "operation-ready")));
         Assert.Equal(exitCode, result.ExitCode);
         Assert.Equal(applied, result.Applied);
-        Assert.Equal("restored", result.UiRestore);
+        Assert.Equal(UiRestoreOutcome.Restored, result.UiRestore);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class ConfigurationProcessTests : IDisposable
         var result = await ExecuteAsync();
         Assert.Equal(5, result.ExitCode);
         Assert.Null(result.Applied);
-        Assert.Equal("restored", result.UiRestore);
+        Assert.Equal(UiRestoreOutcome.Restored, result.UiRestore);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class ConfigurationProcessTests : IDisposable
         var runner = new ConfigurationProcessRunner(Path.Combine(_directory, "missing-app.exe"), _lockName);
         var result = await runner.ExecuteAsync("configure", Request, token => ExecuteConfigurationAsync("configure", token));
         Assert.True(result.Applied);
-        Assert.Equal("not_needed", result.UiRestore);
+        Assert.Equal(UiRestoreOutcome.NotNeeded, result.UiRestore);
         Assert.False(File.Exists(Path.Combine(_directory, "gui-ready")));
     }
 
@@ -85,7 +85,7 @@ public sealed class ConfigurationProcessTests : IDisposable
         var result = await ExecuteAsync();
         Assert.Equal(0, result.ExitCode);
         Assert.True(result.Applied);
-        Assert.Equal("failed", result.UiRestore);
+        Assert.Equal(UiRestoreOutcome.Failed, result.UiRestore);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class ConfigurationProcessTests : IDisposable
         var result = await ExecuteAsync(cancellationToken: cancellation.Token);
         Assert.Equal(130, result.ExitCode);
         Assert.False(result.Applied);
-        Assert.Equal("restored", result.UiRestore);
+        Assert.Equal(UiRestoreOutcome.Restored, result.UiRestore);
         Assert.False(File.Exists(Path.Combine(_directory, "applied")));
     }
 
@@ -160,7 +160,7 @@ public sealed class ConfigurationProcessTests : IDisposable
         }, cancellation.Token);
         Assert.Equal(0, result.ExitCode);
         Assert.True(result.Applied);
-        Assert.Equal("restored", result.UiRestore);
+        Assert.Equal(UiRestoreOutcome.Restored, result.UiRestore);
     }
 
     private Task<AgentApiResult> ExecuteAsync(string command = "configure", CancellationToken cancellationToken = default)
@@ -169,7 +169,7 @@ public sealed class ConfigurationProcessTests : IDisposable
 
     private async Task<AgentApiResult> ExecuteConfigurationAsync(string command, CancellationToken cancellationToken)
     {
-        File.WriteAllText(Path.Combine(_directory, "operation-ready"), Environment.ProcessId.ToString());
+        File.WriteAllText(Path.Combine(_directory, "operation-ready"), Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var mode = File.ReadAllText(Path.Combine(_directory, "mode"));
         if (mode == "wait_for_cancel")
             await Task.Delay(Timeout.Infinite, cancellationToken);

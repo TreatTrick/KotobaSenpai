@@ -49,15 +49,16 @@ public class DesktopOverlayWindow : Window
     {
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
-        _nativeHost.ConfigureInput(handle, clickThrough: true);
+        var windowHandle = new WindowHandle(handle);
+        _nativeHost.ConfigureInput(windowHandle, clickThrough: true);
         _hwndSource = HwndSource.FromHwnd(handle);
         _hwndSource?.AddHook(OnWindowMessage);
-        _windowRegistry?.Register(handle);
+        _windowRegistry?.Register(windowHandle);
         Closed += (_, _) =>
         {
             _hwndSource?.RemoveHook(OnWindowMessage);
             _hwndSource = null;
-            _windowRegistry?.Unregister(handle);
+            _windowRegistry?.Unregister(windowHandle);
         };
         DpiChanged += (_, _) => SchedulePositionOverDesktop();
     }
@@ -84,6 +85,6 @@ public class DesktopOverlayWindow : Window
     private void PositionOverDesktop()
     {
         if (!IsVisible) return;
-        _nativeHost.PositionOverDesktop(new WindowInteropHelper(this).Handle);
+        _nativeHost.PositionOverDesktop(new WindowHandle(new WindowInteropHelper(this).Handle));
     }
 }

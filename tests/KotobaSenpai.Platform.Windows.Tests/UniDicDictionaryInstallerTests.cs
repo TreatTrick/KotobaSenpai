@@ -184,6 +184,38 @@ public sealed class UniDicDictionaryInstallerTests : IDisposable
         Assert.Equal(installer.DictionaryDirectory, Assert.Single(Directory.EnumerateDirectories(cacheRoot)));
     }
 
+    [Fact]
+    public async Task Dispose_cancels_active_and_queued_waiters_without_hanging()
+    {
+        var (cacheRoot, fixture) = CreateFixture(populate: true);
+        using var installer = CreateInstaller(cacheRoot, fixture);
+        using var enteredFirst = new ManualResetEventSlim();
+        using var releaseFirst = new ManualResetEventSlim();
+        var progress = new InlineProgress<DictionaryInstallProgress>(value =>
+        {
+            if (value.Stage == DictionaryInstallStage.Validating)
+            {
+                enteredFirst.Set();
+                releaseFirst.Wait(TimeSpan.FromSeconds(5));
+            }
+        });
+
+        var first = Task.Run(() => installer.EnsureInstalledAsync(stages: progress));
+        Assert.True(enteredFirst.Wait(TimeSpan.FromSeconds(5)));
+
+        var second = Task.Run(() => installer.EnsureInstalledAsync());
+        Assert.NotSame(second, await Task.WhenAny(second, Task.Delay(TimeSpan.FromMilliseconds(50))));
+
+        installer.Dispose();
+        installer.Dispose();
+        releaseFirst.Set();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(TimeSpan.FromSeconds(5)));
+        var secondException = await Record.ExceptionAsync(() => second.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(secondException is OperationCanceledException or ObjectDisposedException,
+            $"Expected cancellation or disposal for queued waiter, got {secondException?.GetType().Name ?? "<none>"}.");
+    }
+
     private static UniDicDictionaryInstaller CreateInstaller(string cacheRoot, (string ZipPath, string Sha) fixture)
         => new(fixture.ZipPath, cacheRoot, Manifest(fixture.Sha));
 

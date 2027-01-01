@@ -31,7 +31,7 @@ public sealed class RegionSelectionOverlayTests
             };
             target.Show();
             var tracker = new DesktopPresentationFixture.PresentationTracker();
-            var snapshot = tracker.Attach(new(new WindowInteropHelper(target).Handle,
+            var snapshot = tracker.Attach(new(new WindowHandle(new WindowInteropHelper(target).Handle),
                 "Region selection target", new(-10000, -10000, 400, 200)));
             var settings = new DesktopPresentationFixture.MemorySettings();
             using var selector = new RegionSelectorWindow(settings, tracker: tracker);
@@ -81,7 +81,7 @@ public sealed class RegionSelectionOverlayTests
                 if (ending == "hide") renderer.Hide();
                 if (ending == "dispose") renderer.Dispose();
                 if (ending == "target-close") tracker.Publish(snapshot with { IsValid = false });
-                else if (ending == "target-switch") tracker.Publish(snapshot with { Handle = (nint)999 });
+                else if (ending == "target-switch") tracker.Publish(snapshot with { Handle = new WindowHandle((nint)999) });
                 else if (ending == "confirm")
                     Assert.Single(Assert.IsType<Canvas>(selector.Content).Children.OfType<Button>())
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

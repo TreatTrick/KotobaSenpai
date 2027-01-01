@@ -91,20 +91,26 @@ public sealed class ProcessElevationTests
     public async Task Configuration_process_lock_waits_for_previous_owner_release_when_timeout_is_specified()
     {
         var mutexName = @"Local\KotobaSenpai.Tests." + Guid.NewGuid().ToString("N");
-        var firstAcquired = new ManualResetEventSlim();
+        using var firstAcquired = new ManualResetEventSlim();
+        using var releaseHolder = new ManualResetEventSlim();
         var holderTask = Task.Run(() =>
         {
             using var lease = ConfigurationProcessLock.TryAcquire(mutexName);
             Assert.NotNull(lease);
             firstAcquired.Set();
-            Thread.Sleep(150);
+            Assert.True(releaseHolder.Wait(TimeSpan.FromSeconds(5)));
         });
 
         Assert.True(firstAcquired.Wait(TimeSpan.FromSeconds(2)));
         Assert.Null(ConfigurationProcessLock.TryAcquire(mutexName, TimeSpan.Zero));
 
-        using (var second = ConfigurationProcessLock.TryAcquire(mutexName, TimeSpan.FromSeconds(3)))
-            Assert.NotNull(second);
+        var waiter = Task.Run(() =>
+        {
+            using var second = ConfigurationProcessLock.TryAcquire(mutexName, TimeSpan.FromSeconds(3));
+            return second is not null;
+        });
+        releaseHolder.Set();
+        Assert.True(await waiter);
         await holderTask;
     }
 }

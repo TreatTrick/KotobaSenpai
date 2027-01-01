@@ -172,7 +172,7 @@ public sealed class GuidancePresentationTests
         var targetWindow = new Window { Left = -10000, Top = -10000, Width = 800, Height = 450,
             ShowActivated = false, ShowInTaskbar = false, Style = null };
         targetWindow.Show();
-        var target = new WindowTarget(new WindowInteropHelper(targetWindow).Handle, "Target", new ScreenRect(-10000, -10000, 800, 450));
+        var target = new WindowTarget(new WindowHandle(new WindowInteropHelper(targetWindow).Handle), "Target", new ScreenRect(-10000, -10000, 800, 450));
         tracker.Publish(new(target.Handle, target.Title, target.Bounds, 1, true, false, true));
         var selector = new RegionSelectorWindow(settings, localizer, tracker, new TourPresentation(guidance.Region, localizer),
             (bubble, button) => GuidanceLight.DecorateBubble(bubble, button, reactToPointerWhenInactive: true));

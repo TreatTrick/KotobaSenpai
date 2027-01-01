@@ -27,7 +27,7 @@ public sealed record AgentApiResult
     public IReadOnlyList<LlmModelInfo> Models { get; init; } = [];
     public LlmConfigurationStatus? Configuration { get; init; }
     public bool? Applied { get; init; } = false;
-    public string UiRestore { get; init; } = "not_needed";
+    public UiRestoreOutcome UiRestore { get; init; } = UiRestoreOutcome.NotNeeded;
     public string? NextAction { get; init; }
     public string? ErrorDetail { get; init; }
 

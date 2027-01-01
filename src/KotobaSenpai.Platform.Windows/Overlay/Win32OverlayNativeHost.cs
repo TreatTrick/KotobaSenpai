@@ -12,37 +12,37 @@ public sealed class Win32OverlayNativeHost : IOverlayNativeHost
 
     public ScreenRect DesktopBounds => DesktopOverlayNativeHost.DesktopBounds;
 
-    public void PositionOverDesktop(nint handle) => DesktopOverlayNativeHost.PositionOverDesktop(handle);
+    public void PositionOverDesktop(WindowHandle handle) => DesktopOverlayNativeHost.PositionOverDesktop(handle.Value);
 
-    public double ReadDpiScale(nint handle) => OverlayWindowNativeHost.ReadDpiScale(handle);
+    public double ReadDpiScale(WindowHandle handle) => OverlayWindowNativeHost.ReadDpiScale(handle.Value);
 
-    public bool TryReadDpiScale(nint handle, out double scale) => OverlayWindowNativeHost.TryReadDpiScale(handle, out scale);
+    public bool TryReadDpiScale(WindowHandle handle, out double scale) => OverlayWindowNativeHost.TryReadDpiScale(handle.Value, out scale);
 
-    public void ConfigureInput(nint handle, bool clickThrough) => OverlayWindowNativeHost.ConfigureInput(handle, clickThrough);
+    public void ConfigureInput(WindowHandle handle, bool clickThrough) => OverlayWindowNativeHost.ConfigureInput(handle.Value, clickThrough);
 
-    public void PositionAboveTarget(nint handle, WindowTarget target, int edgePaddingPixels = 0, ILogger? logger = null)
-        => OverlayWindowNativeHost.PositionAboveTarget(handle, target, edgePaddingPixels, logger);
+    public void PositionAboveTarget(WindowHandle handle, WindowTarget target, int edgePaddingPixels = 0, ILogger? logger = null)
+        => OverlayWindowNativeHost.PositionAboveTarget(handle.Value, target, edgePaddingPixels, logger);
 
     public bool TryGetCursorPosition(out int x, out int y) => OverlayWindowNativeHost.TryGetCursorPosition(out x, out y);
 
-    public uint ReadDpi(nint handle) => PhrasePopupNativeHost.ReadDpi(handle);
+    public uint ReadDpi(WindowHandle handle) => PhrasePopupNativeHost.ReadDpi(handle.Value);
 
-    public bool TryGetWindowBounds(nint handle, out ScreenRect bounds) => PhrasePopupNativeHost.TryGetWindowBounds(handle, out bounds);
+    public bool TryGetWindowBounds(WindowHandle handle, out ScreenRect bounds) => PhrasePopupNativeHost.TryGetWindowBounds(handle.Value, out bounds);
 
     public bool TryGetWorkArea(ScreenRect anchor, out ScreenRect workArea, out int error)
         => PhrasePopupNativeHost.TryGetWorkArea(anchor, out workArea, out error);
 
-    public bool TrySetWindowPosition(nint handle, ScreenRect placement, out int error)
-        => PhrasePopupNativeHost.TrySetWindowPosition(handle, placement, out error);
+    public bool TrySetWindowPosition(WindowHandle handle, ScreenRect placement, out int error)
+        => PhrasePopupNativeHost.TrySetWindowPosition(handle.Value, placement, out error);
 
     public void LogDiagnostics(
         ILogger logger,
-        nint handle,
-        nint ownerHandle,
+        WindowHandle handle,
+        WindowHandle ownerHandle,
         string reason,
         string sessionId,
         bool isVisible,
         string visibility,
         string windowState)
-        => OverlayWindowNativeHost.LogDiagnostics(logger, handle, ownerHandle, reason, sessionId, isVisible, visibility, windowState);
+        => OverlayWindowNativeHost.LogDiagnostics(logger, handle.Value, ownerHandle.Value, reason, sessionId, isVisible, visibility, windowState);
 }

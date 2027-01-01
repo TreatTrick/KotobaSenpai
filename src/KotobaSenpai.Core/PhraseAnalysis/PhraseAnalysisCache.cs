@@ -7,7 +7,7 @@ using static KotobaSenpai.Core.PhraseAnalysis.PhraseRunAssembler;
 namespace KotobaSenpai.Core.PhraseAnalysis;
 
 /// <summary>Owns bounded sentence caching, reset epochs, shared requests and provider concurrency.</summary>
-internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRunAssembler assembler, SessionEpoch sessionEpoch)
+internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRunAssembler assembler, SessionEpoch sessionEpoch) : IDisposable
 {
     private readonly record struct CacheKey(string SegmentText, string Language, bool Translation);
 
@@ -20,10 +20,14 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
     private readonly SessionEpoch _sessionEpoch = sessionEpoch;
     private readonly object _cacheGate = new();
     private readonly SemaphoreSlim _providerSlots = new(MaxConcurrency);
+    private readonly CancellationTokenSource _disposeCts = new();
     private readonly Dictionary<CacheKey, PendingAnalysis> _inFlight = new();
     private IReadOnlyList<PhraseAnalysisRequest> _completedBlocks = [];
     private readonly Dictionary<CacheKey, (CachedAnalysis Analysis, LinkedListNode<CacheKey> Node)> _cache = new();
     private readonly LinkedList<CacheKey> _cacheOrder = new();
+    private int _activeSemUsers;
+    private bool _disposed;
+    private bool _resourcesDisposed;
 
     public bool IsCurrent(long epoch) => _sessionEpoch.IsCurrent(epoch);
 
@@ -51,6 +55,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
         var key = GetCacheKey(request);
         lock (_cacheGate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_sessionEpoch.IsCurrent(epoch))
                 throw new OperationCanceledException("The prepared analysis was superseded by a cache reset.");
             // Another batch may have finished between the initial cache lookup and scheduling.
@@ -72,6 +77,8 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
             pending = new PendingAnalysis(request, epoch, cancellationToken,
                 new TaskCompletionSource<PhraseAnalysisResult>(TaskCreationOptions.RunContinuationsAsynchronously));
             _inFlight[key] = pending;
+            // Reserve a ref before releasing _cacheGate so Dispose cannot tear down the semaphore or CTS early.
+            _activeSemUsers++;
         }
         _ = RunProviderAsync(request, pending, cancellationToken);
         // The owner tracks the actual transport lifetime; shared waiters can cancel their own wait independently.
@@ -87,13 +94,14 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
     private async Task RunProviderAsync(PhraseAnalysisRequest request, PendingAnalysis pending, CancellationToken cancellationToken)
     {
         var entered = false;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
         try
         {
-            await _providerSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await _providerSlots.WaitAsync(linked.Token).ConfigureAwait(false);
             entered = true;
-            cancellationToken.ThrowIfCancellationRequested();
-            var result = await _analyzer.AnalyzeAsync(request, cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
+            linked.Token.ThrowIfCancellationRequested();
+            var result = await _analyzer.AnalyzeAsync(request, linked.Token).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
             if (result.Succeeded) CacheResult(request, result, pending.Epoch);
             pending.Completion.TrySetResult(result);
         }
@@ -101,10 +109,23 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
         catch (Exception exception) { pending.Completion.TrySetException(exception); }
         finally
         {
-            if (entered) _providerSlots.Release();
             var key = GetCacheKey(request);
+            SemaphoreSlim? slotsToDispose = null;
+            CancellationTokenSource? ctsToDispose = null;
             lock (_cacheGate)
+            {
+                if (entered) _providerSlots.Release();
                 if (_inFlight.TryGetValue(key, out var current) && ReferenceEquals(current, pending)) _inFlight.Remove(key);
+                _activeSemUsers--;
+                if (_disposed && _activeSemUsers == 0 && !_resourcesDisposed)
+                {
+                    _resourcesDisposed = true;
+                    slotsToDispose = _providerSlots;
+                    ctsToDispose = _disposeCts;
+                }
+            }
+            slotsToDispose?.Dispose();
+            ctsToDispose?.Dispose();
         }
     }
 
@@ -129,6 +150,7 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
         var cached = new CachedAnalysis(request.Tokens, request.LocalSpans, result);
         lock (_cacheGate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_sessionEpoch.IsCurrent(epoch)) return;
             if (_cache.TryGetValue(key, out var existing))
             {
@@ -161,6 +183,45 @@ internal sealed class PhraseAnalysisCache(ILlmPhraseAnalyzer analyzer, PhraseRun
             _assembler.ClearSessionIds();
             return epoch;
         }
+    }
+
+    public void Dispose()
+    {
+        PendingAnalysis[] pendingToCancel;
+        CancellationToken disposeToken;
+        lock (_cacheGate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            // Hold a ref while cancelling so another exiting user cannot dispose _disposeCts mid-Cancel.
+            _activeSemUsers++;
+            pendingToCancel = _inFlight.Values.ToArray();
+            _inFlight.Clear();
+            _completedBlocks = [];
+            _cache.Clear();
+            _cacheOrder.Clear();
+            _assembler.ClearSessionIds();
+            disposeToken = _disposeCts.Token;
+        }
+
+        _disposeCts.Cancel();
+        foreach (var pending in pendingToCancel)
+            pending.Completion.TrySetCanceled(disposeToken);
+
+        SemaphoreSlim? slotsToDispose = null;
+        CancellationTokenSource? ctsToDispose = null;
+        lock (_cacheGate)
+        {
+            _activeSemUsers--;
+            if (_activeSemUsers == 0 && !_resourcesDisposed)
+            {
+                _resourcesDisposed = true;
+                slotsToDispose = _providerSlots;
+                ctsToDispose = _disposeCts;
+            }
+        }
+        slotsToDispose?.Dispose();
+        ctsToDispose?.Dispose();
     }
 
     private bool TryGetCached(PhraseAnalysisRequest request, out PhraseAnalysisResult result)

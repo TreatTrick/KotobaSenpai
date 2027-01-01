@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -51,7 +52,7 @@ public sealed class ShortcutCaptureButton : Wpf.Ui.Controls.Button
         if (key != Key.Escape)
         {
             var modifiers = Keyboard.Modifiers;
-            var name = key is >= Key.D0 and <= Key.D9 ? ((int)key - (int)Key.D0).ToString() : key.ToString();
+            var name = key is >= Key.D0 and <= Key.D9 ? ((int)key - (int)Key.D0).ToString(CultureInfo.InvariantCulture) : key.ToString();
             var raw = (modifiers.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "")
                 + (modifiers.HasFlag(ModifierKeys.Alt) ? "Alt+" : "")
                 + (modifiers.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + name;

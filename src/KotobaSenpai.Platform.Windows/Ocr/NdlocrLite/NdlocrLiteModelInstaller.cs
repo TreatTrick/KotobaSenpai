@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
 
@@ -10,16 +11,50 @@ namespace KotobaSenpai.Platform.Windows.Ocr.NdlocrLite;
 /// Downloads, SHA-256-verifies, and atomically installs the 3 pinned NDLOCR-Lite v2 required files
 /// into <see cref="NdlocrLiteModelAssets.ModelDirEnvironmentVariable"/> when set,
 /// <see cref="NdlocrLiteModelAssets.UserInstallDirectory"/> otherwise, or an explicit target directory for testing.
+/// Serializes installs both in-process and across processes using a lock scoped to the destination directory.
 /// </summary>
-public sealed class NdlocrLiteModelInstaller(
-    HttpClient httpClient,
-    NdlocrLiteModelAvailability availability,
-    ILogger? logger = null,
-    string? targetDirectory = null) : INdlocrLiteModelInstaller
+public sealed class NdlocrLiteModelInstaller : INdlocrLiteModelInstaller, IDisposable
 {
-    private readonly HttpClient _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-    private readonly NdlocrLiteModelAvailability _availability = availability ?? throw new ArgumentNullException(nameof(availability));
-    private readonly string? _targetDirectory = targetDirectory;
+    private const string DownloadDirPrefix = "ndlocr-download-";
+    private const string StagingDirPrefix = "ndlocr-staging-";
+    private const string BackupDirPrefix = "ndlocr-backup-";
+    private const string DefaultInstallDirectoryName = "ndlocr-lite";
+    private static readonly string[] TempDirPrefixes = [DownloadDirPrefix, StagingDirPrefix, BackupDirPrefix];
+    private static readonly TimeSpan MutexWaitTimeout = TimeSpan.FromMinutes(5);
+
+    private readonly HttpClient _httpClient;
+    private readonly NdlocrLiteModelAvailability _availability;
+    private readonly ILogger? _logger;
+    private readonly string? _targetDirectory;
+    private readonly IReadOnlyList<NdlocrLiteModelAsset> _requiredAssets;
+    private readonly object _lifecycleGate = new();
+    private readonly CancellationTokenSource _disposeCts = new();
+    private readonly SemaphoreSlim _inProcessLock = new(1, 1);
+    private int _activeCallers;
+    private bool _disposed;
+
+    public NdlocrLiteModelInstaller(
+        HttpClient httpClient,
+        NdlocrLiteModelAvailability availability,
+        ILogger? logger = null,
+        string? targetDirectory = null)
+        : this(httpClient, availability, logger, targetDirectory, NdlocrLiteModelAssets.RequiredAssets)
+    {
+    }
+
+    internal NdlocrLiteModelInstaller(
+        HttpClient httpClient,
+        NdlocrLiteModelAvailability availability,
+        ILogger? logger,
+        string? targetDirectory,
+        IReadOnlyList<NdlocrLiteModelAsset> requiredAssets)
+    {
+        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _availability = availability ?? throw new ArgumentNullException(nameof(availability));
+        _logger = logger;
+        _targetDirectory = targetDirectory;
+        _requiredAssets = requiredAssets ?? throw new ArgumentNullException(nameof(requiredAssets));
+    }
 
     public event EventHandler? AvailabilityChanged
     {
@@ -31,35 +66,169 @@ public sealed class NdlocrLiteModelInstaller(
 
     public async Task InstallAsync(IProgress<NdlocrLiteInstallProgress>? progress, CancellationToken cancellationToken = default)
     {
-        var destinationDir = ResolveInstallDirectory(_targetDirectory);
-
-        if (await HasVerifiedRequiredFilesAsync(destinationDir, cancellationToken).ConfigureAwait(false))
+        lock (_lifecycleGate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _activeCallers++;
+        }
+
+        CancellationTokenSource? linkedCts = null;
+        var lockAcquired = false;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
+            var effectiveToken = linkedCts.Token;
+
+            var destinationDir = ResolveInstallDirectory(_targetDirectory);
+            var parentDir = Path.GetDirectoryName(destinationDir)
+                ?? throw new InvalidOperationException("Unable to determine parent directory for NDLOCR-Lite assets.");
+            var dirHashPrefix = ComputeDirectoryHashPrefix(destinationDir);
+
+            await _inProcessLock.WaitAsync(effectiveToken).ConfigureAwait(false);
+            lockAcquired = true;
+
+            effectiveToken.ThrowIfCancellationRequested();
+
+            // Run the named Mutex wait and critical section on a dedicated thread so Wait and ReleaseMutex
+            // always execute on the exact same OS thread without blocking the thread pool.
+            await Task.Factory.StartNew(
+                () => RunWithCrossProcessMutex(destinationDir, parentDir, dirHashPrefix, progress, effectiveToken),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (lockAcquired)
+                _inProcessLock.Release();
+            linkedCts?.Dispose();
+            ReleaseLifecycleRef();
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_lifecycleGate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            _activeCallers++;
+        }
+
+        try
+        {
+            _disposeCts.Cancel();
+        }
+        finally
+        {
+            ReleaseLifecycleRef();
+        }
+    }
+
+    private void ReleaseLifecycleRef()
+    {
+        bool shouldDisposeResources;
+        lock (_lifecycleGate)
+        {
+            _activeCallers--;
+            shouldDisposeResources = _disposed && _activeCallers == 0;
+        }
+
+        if (shouldDisposeResources)
+        {
+            _inProcessLock.Dispose();
+            _disposeCts.Dispose();
+        }
+    }
+
+    private void RunWithCrossProcessMutex(
+        string destinationDir,
+        string parentDir,
+        string dirHashPrefix,
+        IProgress<NdlocrLiteInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        using var mutex = new Mutex(initiallyOwned: false, BuildMutexName(dirHashPrefix));
+        var mutexAcquired = false;
+        try
+        {
+            AcquireInstallMutex(mutex, cancellationToken, destinationDir);
+            mutexAcquired = true;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            InstallLockedAsync(destinationDir, parentDir, dirHashPrefix, progress, cancellationToken)
+                .GetAwaiter()
+                .GetResult();
+        }
+        finally
+        {
+            if (mutexAcquired)
+                mutex.ReleaseMutex();
+        }
+    }
+
+    private static void AcquireInstallMutex(Mutex mutex, CancellationToken cancellationToken, string destinationDir)
+    {
+        try
+        {
+            if (cancellationToken.CanBeCanceled)
+            {
+                var waitIndex = WaitHandle.WaitAny([mutex, cancellationToken.WaitHandle], MutexWaitTimeout);
+                if (waitIndex == 1)
+                    throw new OperationCanceledException(cancellationToken);
+                if (waitIndex == WaitHandle.WaitTimeout)
+                    throw new TimeoutException($"Timed out waiting for NDLOCR-Lite install lock for '{destinationDir}'.");
+            }
+            else if (!mutex.WaitOne(MutexWaitTimeout))
+            {
+                throw new TimeoutException($"Timed out waiting for NDLOCR-Lite install lock for '{destinationDir}'.");
+            }
+        }
+        catch (AbandonedMutexException ex) when (!cancellationToken.CanBeCanceled || ex.MutexIndex == 0)
+        {
+            // Prior process exited while holding the mutex; ownership is now transferred to this thread.
+        }
+    }
+
+    private async Task InstallLockedAsync(
+        string destinationDir,
+        string parentDir,
+        string dirHashPrefix,
+        IProgress<NdlocrLiteInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(parentDir);
+
+        // Reconcile any interrupted swap before downloading so a verified backup is restored cleanly
+        // and already-installed files are hashed only once.
+        if (await TryRecoverFromBackupAsync(destinationDir, parentDir, dirHashPrefix, cancellationToken)
+                .ConfigureAwait(false))
+        {
+            SweepOrphanedTempDirectories(parentDir, destinationDir, dirHashPrefix);
             _availability.RefreshAvailability();
             progress?.Report(new NdlocrLiteInstallProgress(NdlocrLiteInstallStage.Completed, 100));
             return;
         }
 
-        var parentDir = Path.GetDirectoryName(destinationDir)
-            ?? throw new InvalidOperationException("Unable to determine parent directory for NDLOCR-Lite assets.");
-        Directory.CreateDirectory(parentDir);
+        SweepOrphanedTempDirectories(parentDir, destinationDir, dirHashPrefix);
 
         var token = Guid.NewGuid().ToString("N");
-        var tempRoot = Path.Combine(parentDir, $"ndlocr-download-{token}");
-        var stagingDir = Path.Combine(parentDir, $"ndlocr-staging-{token}");
-        var backupDir = Path.Combine(parentDir, $"ndlocr-backup-{token}");
+        var tempRoot = Path.Combine(parentDir, $"{DownloadDirPrefix}{dirHashPrefix}-{token}");
+        var stagingDir = Path.Combine(parentDir, $"{StagingDirPrefix}{dirHashPrefix}-{token}");
+        var backupDir = Path.Combine(parentDir, $"{BackupDirPrefix}{dirHashPrefix}-{token}");
 
         Directory.CreateDirectory(tempRoot);
         Directory.CreateDirectory(stagingDir);
 
         try
         {
-            var assets = NdlocrLiteModelAssets.RequiredAssets;
-            var sliceWidth = 90.0 / assets.Count;
-            for (var i = 0; i < assets.Count; i++)
+            var sliceWidth = 90.0 / _requiredAssets.Count;
+            for (var i = 0; i < _requiredAssets.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var asset = assets[i];
+                var asset = _requiredAssets[i];
                 var downloadedPath = Path.Combine(tempRoot, asset.FileName);
                 var sliceStart = i * sliceWidth;
 
@@ -74,7 +243,7 @@ public sealed class NdlocrLiteModelInstaller(
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(new NdlocrLiteInstallProgress(NdlocrLiteInstallStage.Installing, 95));
 
-            if (!NdlocrLiteModelAssets.HasRequiredFiles(stagingDir))
+            if (!HasRequiredFiles(stagingDir))
                 throw new InvalidDataException("Staged NDLOCR-Lite assets are incomplete.");
 
             if (Directory.Exists(destinationDir))
@@ -86,7 +255,7 @@ public sealed class NdlocrLiteModelInstaller(
             TryDeleteDirectory(backupDir);
 
             _availability.RefreshAvailability();
-            logger?.LogInformation("Installed NDLOCR-Lite v2 vertical OCR models to '{0}'.", destinationDir);
+            _logger?.LogInformation("Installed NDLOCR-Lite v2 vertical OCR models to '{0}'.", destinationDir);
             progress?.Report(new NdlocrLiteInstallProgress(NdlocrLiteInstallStage.Completed, 100));
         }
         catch
@@ -94,7 +263,8 @@ public sealed class NdlocrLiteModelInstaller(
             if (!Directory.Exists(destinationDir) && Directory.Exists(backupDir))
             {
                 try { Directory.Move(backupDir, destinationDir); }
-                catch { /* Best-effort rollback. */ }
+                catch (IOException) { /* Best-effort rollback. */ }
+                catch (UnauthorizedAccessException) { /* Best-effort rollback. */ }
             }
             throw;
         }
@@ -102,9 +272,184 @@ public sealed class NdlocrLiteModelInstaller(
         {
             TryDeleteDirectory(tempRoot);
             TryDeleteDirectory(stagingDir);
-            TryDeleteDirectory(backupDir);
+            if (Directory.Exists(destinationDir))
+                TryDeleteDirectory(backupDir);
         }
     }
+
+    private async Task<bool> TryRecoverFromBackupAsync(
+        string destinationDir,
+        string parentDir,
+        string dirHashPrefix,
+        CancellationToken cancellationToken)
+    {
+        if (await HasVerifiedRequiredFilesAsync(destinationDir, cancellationToken).ConfigureAwait(false))
+            return true;
+
+        string[] candidates;
+        try
+        {
+            candidates = Directory.EnumerateDirectories(parentDir, $"{BackupDirPrefix}*")
+                .Where(dir => IsOwnedTempDir(dir, BackupDirPrefix, destinationDir, dirHashPrefix))
+                .OrderByDescending(GetLastWriteTimeUtcSafe)
+                .ThenByDescending(static dir => dir, StringComparer.Ordinal)
+                .ToArray();
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        foreach (var candidate in candidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            bool verified;
+            try
+            {
+                verified = await HasVerifiedRequiredFilesAsync(candidate, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            if (!verified)
+                continue;
+
+            string? displacedDir = null;
+            try
+            {
+                if (Directory.Exists(destinationDir))
+                {
+                    displacedDir = Path.Combine(parentDir, $"{StagingDirPrefix}{dirHashPrefix}-{Guid.NewGuid():N}");
+                    Directory.Move(destinationDir, displacedDir);
+                }
+
+                Directory.Move(candidate, destinationDir);
+                _logger?.LogInformation("Recovered NDLOCR-Lite v2 models to '{0}' from backup '{1}'.", destinationDir, candidate);
+                if (displacedDir is not null)
+                    TryDeleteDirectory(displacedDir);
+                return true;
+            }
+            catch (IOException)
+            {
+                RestoreDisplacedDirectory(displacedDir, destinationDir);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                RestoreDisplacedDirectory(displacedDir, destinationDir);
+            }
+        }
+
+        return false;
+    }
+
+    private static void RestoreDisplacedDirectory(string? displacedDir, string destinationDir)
+    {
+        if (displacedDir is null || !Directory.Exists(displacedDir) || Directory.Exists(destinationDir))
+            return;
+        try { Directory.Move(displacedDir, destinationDir); }
+        catch (IOException) { /* Best-effort rollback. */ }
+        catch (UnauthorizedAccessException) { /* Best-effort rollback. */ }
+    }
+
+    // Strict allowlist cleanup: only sweeps temp dirs carrying this destination's 16-hex hash prefix
+    // (plus legacy unhashed 32-hex GUID dirs solely for the default 'ndlocr-lite' directory name).
+    // Never touches destinationDir itself, non-GUID sibling directories, or another target's hashed dirs.
+    private static void SweepOrphanedTempDirectories(string parentDir, string destinationDir, string dirHashPrefix)
+    {
+        if (!Directory.Exists(parentDir))
+            return;
+
+        foreach (var prefix in TempDirPrefixes)
+        {
+            IEnumerable<string> matches;
+            try
+            {
+                matches = Directory.EnumerateDirectories(parentDir, $"{prefix}*").ToArray();
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            foreach (var dir in matches)
+            {
+                if (!IsOwnedTempDir(dir, prefix, destinationDir, dirHashPrefix))
+                    continue;
+                TryDeleteDirectory(dir);
+            }
+        }
+    }
+
+    private static bool IsOwnedTempDir(string dirPath, string prefix, string destinationDir, string ourDirHashPrefix)
+    {
+        var normalizedDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dirPath));
+        if (string.Equals(normalizedDir, destinationDir, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var dirName = Path.GetFileName(normalizedDir);
+        if (!dirName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var suffix = dirName.AsSpan(prefix.Length);
+        // Current temp directory format: <16-hex-target-hash>-<32-hex-guid>
+        if (suffix.Length == 16 + 1 + 32 && suffix[16] == '-'
+            && IsHex(suffix[..16]) && IsHex(suffix[17..]))
+        {
+            return suffix[..16].Equals(ourDirHashPrefix.AsSpan(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Legacy unhashed temp directory format (<32-hex-guid>) is scoped strictly to the default install dir name.
+        if (suffix.Length == 32 && IsHex(suffix))
+        {
+            return string.Equals(
+                Path.GetFileName(destinationDir),
+                DefaultInstallDirectoryName,
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    private static bool IsHex(ReadOnlySpan<char> value)
+    {
+        foreach (var ch in value)
+        {
+            if (!Uri.IsHexDigit(ch))
+                return false;
+        }
+        return true;
+    }
+
+    private static DateTime GetLastWriteTimeUtcSafe(string path)
+    {
+        try { return Directory.GetLastWriteTimeUtc(path); }
+        catch (IOException) { return DateTime.MinValue; }
+        catch (UnauthorizedAccessException) { return DateTime.MinValue; }
+    }
+
+    private static string ComputeDirectoryHashPrefix(string destinationDir)
+    {
+        var normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationDir)).ToUpperInvariant();
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
+        return Convert.ToHexString(hash)[..16];
+    }
+
+    private static string BuildMutexName(string dirHashPrefix)
+        => $@"Local\KotobaSenpai.NdlocrLite.Install.{dirHashPrefix}";
 
     private static string ResolveInstallDirectory(string? targetDirectory)
     {
@@ -118,13 +463,17 @@ public sealed class NdlocrLiteModelInstaller(
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(NdlocrLiteModelAssets.UserInstallDirectory));
     }
 
-    private static async Task<bool> HasVerifiedRequiredFilesAsync(string directory, CancellationToken cancellationToken)
+    private bool HasRequiredFiles(string directory)
+        => Directory.Exists(directory)
+            && _requiredAssets.All(asset => File.Exists(Path.Combine(directory, asset.FileName)));
+
+    private async Task<bool> HasVerifiedRequiredFilesAsync(string directory, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!Directory.Exists(directory))
             return false;
 
-        foreach (var asset in NdlocrLiteModelAssets.RequiredAssets)
+        foreach (var asset in _requiredAssets)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var path = Path.Combine(directory, asset.FileName);
@@ -191,19 +540,22 @@ public sealed class NdlocrLiteModelInstaller(
 
     private static async Task<bool> MatchesSha256Async(string filePath, string expectedHex, CancellationToken cancellationToken)
     {
-        await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-        var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
-        var actualHex = Convert.ToHexString(hash);
+        var actualHex = await ComputeSha256HexAsync(filePath, cancellationToken).ConfigureAwait(false);
         return string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task VerifySha256Async(string filePath, string expectedHex, string label, CancellationToken cancellationToken)
     {
-        await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-        var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
-        var actualHex = Convert.ToHexString(hash);
+        var actualHex = await ComputeSha256HexAsync(filePath, cancellationToken).ConfigureAwait(false);
         if (!string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA-256 mismatch for '{label}' (got {actualHex}, expected {expectedHex}).");
+    }
+
+    private static async Task<string> ComputeSha256HexAsync(string filePath, CancellationToken cancellationToken)
+    {
+        await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexString(hash);
     }
 
     private static void TryDeleteDirectory(string path)
@@ -211,6 +563,7 @@ public sealed class NdlocrLiteModelInstaller(
         if (!Directory.Exists(path))
             return;
         try { Directory.Delete(path, recursive: true); }
-        catch { /* Best-effort cleanup. */ }
+        catch (IOException) { /* Best-effort cleanup; ignore locked/active directories. */ }
+        catch (UnauthorizedAccessException) { /* Best-effort cleanup; ignore restricted directories. */ }
     }
 }

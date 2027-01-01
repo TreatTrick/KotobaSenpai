@@ -22,7 +22,7 @@ public sealed class OverlaySuspensionPresentationTests
         };
         target.Show();
         var tracker = new DesktopPresentationFixture.PresentationTracker();
-        tracker.Attach(new(new System.Windows.Interop.WindowInteropHelper(target).Handle, "Overlay test target", new(-10000, -10000, 400, 200)));
+        tracker.Attach(new(new KotobaSenpai.Core.TargetWindow.WindowHandle(new System.Windows.Interop.WindowInteropHelper(target).Handle), "Overlay test target", new(-10000, -10000, 400, 200)));
         var settings = new DesktopPresentationFixture.MemorySettings();
         var renderer = new WpfOverlayRenderer(new WpfUiThread(System.Windows.Threading.Dispatcher.CurrentDispatcher), settings: settings, tracker: tracker);
         var session = WordOverlaySession.Start(tracker.Current!.Target, []);

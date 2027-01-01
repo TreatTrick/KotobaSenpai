@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Platform.Windows.Overlay;
@@ -19,16 +18,16 @@ public static class WindowPickerCandidates
         var point = new WindowPickerNativeMethods.Point { X = x, Y = y };
         var helpers = windowRegistry?.Snapshot();
         var hit = WindowPickerNativeMethods.GetAncestor(WindowPickerNativeMethods.WindowFromPoint(point), 2);
-        WindowPickerNativeMethods.GetWindowThreadProcessId(hit, out var processId);
-        if (hit != 0 && processId != excludedProcessId && helpers?.Contains(hit) != true)
+        var hitThreadId = WindowPickerNativeMethods.GetWindowThreadProcessId(hit, out var processId);
+        if (hit != 0 && hitThreadId != 0 && processId != excludedProcessId && helpers?.Contains(new WindowHandle(hit)) != true)
             return ReadCandidate(hit, excludedProcessId, requiresElevation, windowRegistry);
 
         WindowPickerCandidate? result = null;
         // Only our own presentation surfaces are skipped; a real external window blocks windows behind it.
         WindowPickerNativeMethods.EnumWindows((handle, _) =>
         {
-            WindowPickerNativeMethods.GetWindowThreadProcessId(handle, out var pid);
-            if (pid == excludedProcessId || helpers?.Contains(handle) == true || !WindowPickerNativeMethods.IsWindowVisible(handle) || WindowPickerNativeMethods.IsIconic(handle)
+            if (WindowPickerNativeMethods.GetWindowThreadProcessId(handle, out var pid) == 0
+                || pid == excludedProcessId || helpers?.Contains(new WindowHandle(handle)) == true || !WindowPickerNativeMethods.IsWindowVisible(handle) || WindowPickerNativeMethods.IsIconic(handle)
                 || IsCloaked(handle) || !WindowPickerNativeMethods.GetWindowRect(handle, out var bounds)) return true;
             if (WindowPickerNativeMethods.DwmGetWindowAttribute(handle, 9, out WindowPickerNativeMethods.Rect visible, 16) >= 0) bounds = visible;
             if (x < bounds.Left || x >= bounds.Right || y < bounds.Top || y >= bounds.Bottom) return true;
@@ -45,8 +44,8 @@ public static class WindowPickerCandidates
         if (hit == 0)
             return false;
 
-        WindowPickerNativeMethods.GetWindowThreadProcessId(hit, out var hitProcessId);
-        return hitProcessId == processId && windowRegistry?.Snapshot().Contains(hit) != true;
+        return WindowPickerNativeMethods.GetWindowThreadProcessId(hit, out var hitProcessId) != 0
+            && hitProcessId == processId && windowRegistry?.Snapshot().Contains(new WindowHandle(hit)) != true;
     }
 
     private static bool IsCloaked(nint handle)
@@ -60,12 +59,13 @@ public static class WindowPickerCandidates
     {
         var threadId = WindowPickerNativeMethods.GetWindowThreadProcessId(handle, out var processId);
         if (handle == 0 || processId == excludedProcessId || threadId == 0
-            || windowRegistry?.Snapshot().Contains(handle) == true
+            || windowRegistry?.Snapshot().Contains(new WindowHandle(handle)) == true
             || !WindowPickerNativeMethods.IsWindow(handle) || !WindowPickerNativeMethods.IsWindowVisible(handle) || WindowPickerNativeMethods.IsIconic(handle)
             || handle == WindowPickerNativeMethods.GetDesktopWindow() || handle == WindowPickerNativeMethods.GetShellWindow() || IsCloaked(handle)) return null;
-        var className = new StringBuilder(256);
-        WindowPickerNativeMethods.GetClassName(handle, className, className.Capacity);
-        if (className.ToString() is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Progman" or "WorkerW") return null;
+        var classNameBuffer = new char[256];
+        var classNameLength = WindowPickerNativeMethods.GetClassName(handle, classNameBuffer, classNameBuffer.Length);
+        var className = classNameLength > 0 ? new string(classNameBuffer, 0, classNameLength) : string.Empty;
+        if (className is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Progman" or "WorkerW") return null;
         if (!WindowPickerNativeMethods.GetClientRect(handle, out var client) || client.Right <= 0 || client.Bottom <= 0
             || !WindowPickerNativeMethods.GetWindowRect(handle, out var frame)) return null;
         var origin = new WindowPickerNativeMethods.Point();
@@ -73,11 +73,17 @@ public static class WindowPickerCandidates
         if (WindowPickerNativeMethods.DwmGetWindowAttribute(handle, 9, out WindowPickerNativeMethods.Rect visible, 16) >= 0
             && visible.Right > visible.Left && visible.Bottom > visible.Top) frame = visible;
         if (frame.Right <= frame.Left || frame.Bottom <= frame.Top) return null;
-        var title = new StringBuilder(WindowPickerNativeMethods.GetWindowTextLength(handle) + 1);
-        WindowPickerNativeMethods.GetWindowText(handle, title, title.Capacity);
+        var titleLength = WindowPickerNativeMethods.GetWindowTextLength(handle);
+        var title = string.Empty;
+        if (titleLength > 0)
+        {
+            var titleBuffer = new char[titleLength + 1];
+            var copied = WindowPickerNativeMethods.GetWindowText(handle, titleBuffer, titleBuffer.Length);
+            if (copied > 0) title = new string(titleBuffer, 0, copied);
+        }
         if (WindowPickerNativeMethods.GetWindowThreadProcessId(handle, out var latestProcessId) != threadId || latestProcessId != processId)
             return null;
-        return new(new WindowTarget(handle, title.ToString(), new ScreenRect(origin.X, origin.Y, client.Right, client.Bottom)),
+        return new(new WindowTarget(new WindowHandle(handle), title, new ScreenRect(origin.X, origin.Y, client.Right, client.Bottom)),
             new ScreenRect(frame.Left, frame.Top, frame.Right - frame.Left, frame.Bottom - frame.Top),
             processId, threadId, WindowPickerNativeMethods.GetDpiForWindow(handle), requiresElevation?.Invoke(processId) == true);
     }
