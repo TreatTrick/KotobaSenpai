@@ -18,18 +18,24 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
     private readonly IStringLocalizer _localizer;
     private readonly OnboardingStateMachine _flow;
     private readonly AssetManagementViewModel _assets;
+    private readonly Func<OnboardingReadiness> _readiness;
+    private readonly LlmSettingsViewModel? _llm;
     private OnboardingStep _presentedStep;
 
     public OnboardingViewModel(ISettingsService settings, IStringLocalizer localizer,
         Func<OnboardingReadiness> readiness, Func<CancellationToken, Task> prepare, Func<Task> start,
-        Action refreshTarget, AssetManagementViewModel assets)
+        Action refreshTarget, AssetManagementViewModel assets, Action skipModel, LlmSettingsViewModel llm)
     {
         _localizer = localizer;
         _assets = assets ?? throw new ArgumentNullException(nameof(assets));
-        _flow = new(settings, readiness, prepare, start, refreshTarget ?? throw new ArgumentNullException(nameof(refreshTarget)));
+        _readiness = readiness ?? throw new ArgumentNullException(nameof(readiness));
+        _llm = llm ?? throw new ArgumentNullException(nameof(llm));
+        _flow = new(settings, readiness, prepare, start, refreshTarget ?? throw new ArgumentNullException(nameof(refreshTarget)),
+            skipModel ?? throw new ArgumentNullException(nameof(skipModel)));
         _flow.Changed += NotifyPresentation;
         _localizer.CultureChanged += OnCultureChanged;
         _assets.PropertyChanged += OnAssetsPropertyChanged;
+        _llm.PropertyChanged += OnLlmPropertyChanged;
     }
 
     public AssetManagementViewModel Assets => _assets;
@@ -45,7 +51,13 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
     public bool ShowAssetCancelAction => IsAssetsSetupVisible && (_assets.IsOnboardingSetupRunning || _assets.IsCoreInstalling || _assets.IsAnyOptionalInstalling);
     public bool ShowOptionalPackages => IsAssetsSetupVisible && _assets.OptionalPackages.Any(item => item.ShowOnboardingOption);
     public bool ShowBack => IsGuideVisible && Step is (OnboardingStep.Window or OnboardingStep.Ready);
+    public bool ShowSkipModel => _flow.CanHandle(OnboardingAction.SkipModel);
     public bool ShowRetry => State.Phase is OnboardingPhase.PreparationFailed or OnboardingPhase.RepairFailed;
+    public string ReadyModelSummary => !_readiness().LlmEnabled || (_llm is not null && !_llm.IsLlmEnabled)
+        ? _localizer.Get(ResourceKeys.Onboarding_ReadyLocalMode)
+        : !string.IsNullOrWhiteSpace(_llm?.Model)
+            ? _llm!.Model
+            : _localizer.Get(ResourceKeys.Onboarding_ReadyLocalMode);
     public bool IsPreparingRuntime => _flow.IsPreparingRuntime;
     public bool IsPreparingDictionary => _flow.IsPreparingDictionary;
     public bool HasError => State.ErrorKey is not null;
@@ -96,7 +108,16 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
     private bool CanBack() => _flow.CanHandle(OnboardingAction.Back);
     [RelayCommand(CanExecute = nameof(CanBack))]
     private void Back() => _flow.Back();
+    private bool CanSkipModel() => _flow.CanHandle(OnboardingAction.SkipModel);
+    [RelayCommand(CanExecute = nameof(CanSkipModel))]
+    private void SkipModel() => _flow.SkipModel();
     public void Refresh() => _flow.Refresh();
+
+    private void OnLlmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(LlmSettingsViewModel.IsLlmEnabled) or nameof(LlmSettingsViewModel.Model))
+            NotifyPresentation();
+    }
 
     private void OnAssetsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -119,7 +140,8 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
             nameof(IsAssetsSetupVisible), nameof(ShowStandardPreparation),
             nameof(ShowAssetDownloadAction), nameof(ShowAssetContinueAction), nameof(ShowAssetCancelAction),
             nameof(ShowOptionalPackages), nameof(AssetsHeroTitle), nameof(AssetsDescription), nameof(AssetsPrimaryActionText),
-            nameof(ShowBack), nameof(ShowRetry), nameof(IsPreparingRuntime), nameof(IsPreparingDictionary), nameof(HasError), nameof(Error),
+            nameof(ShowBack), nameof(ShowSkipModel), nameof(ShowRetry), nameof(ReadyModelSummary),
+            nameof(IsPreparingRuntime), nameof(IsPreparingDictionary), nameof(HasError), nameof(Error),
             nameof(HeroTitle), nameof(Description), nameof(ProgressText), nameof(PrimaryActionText), nameof(Progress) })
             OnPropertyChanged(name);
         if (_presentedStep != Step)
@@ -132,6 +154,7 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
         ContinueAfterAssetsCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
         BackCommand.NotifyCanExecuteChanged();
+        SkipModelCommand.NotifyCanExecuteChanged();
     }
 
     private void OnCultureChanged(object? sender, EventArgs e) => NotifyPresentation();
@@ -140,6 +163,8 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
         if (State.Phase == OnboardingPhase.Closed) return;
         _localizer.CultureChanged -= OnCultureChanged;
         _assets.PropertyChanged -= OnAssetsPropertyChanged;
+        if (_llm is not null)
+            _llm.PropertyChanged -= OnLlmPropertyChanged;
         _flow.Changed -= NotifyPresentation;
         _assets.CancelAllActiveInstalls();
         InitializeCommand.Cancel();

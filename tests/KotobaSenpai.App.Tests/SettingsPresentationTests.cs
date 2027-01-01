@@ -51,7 +51,7 @@ public sealed class SettingsPresentationTests
         var language = new LanguageService(localizer, settings, applyGlobalCulture: _ => { });
         var detector = new DesktopPresentationFixture.PreviewDetector();
         var catalog = new DesktopPresentationFixture.EmptyCatalog();
-        using var llm = new LlmSettingsViewModel(settings, catalog, localizer, new LlmConfigurationService(settings, detector, catalog));
+        using var llm = new LlmSettingsViewModel(settings, catalog, localizer, new LlmConfigurationService(settings, detector, catalog), new LlmAnalysisPreferences(settings));
         using var shortcuts = new ReadingShortcutCoordinator(settings, new PreviewShortcutRegistrar());
         shortcuts.Start();
         using var shortcutSettings = new ShortcutSettingsViewModel(shortcuts, localizer);

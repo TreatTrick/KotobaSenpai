@@ -44,6 +44,7 @@ internal static class DesktopPresentationFixture
         "onboarding-assets",
         "settings-assets",
         "settings-middle-nav",
+        "onboarding-skip-llm",
         "phrase-popup-speech-missing",
         "overlay-vertical-recommendation",
     ];
@@ -411,6 +412,9 @@ internal static class DesktopPresentationFixture
                 break;
             case "settings-middle-nav":
                 SettingsMiddleNavigationTests.CheckSettingsMiddleNavigation(application);
+                break;
+            case "onboarding-skip-llm":
+                OnboardingSkipLlmTests.CheckOnboardingSkipLlm(application);
                 break;
             case "phrase-popup-speech-missing":
                 SmartRecommendationPresentationTests.CheckPhrasePopupSpeechMissing(application);

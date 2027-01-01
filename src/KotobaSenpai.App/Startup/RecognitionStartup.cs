@@ -27,7 +27,8 @@ internal sealed class RecognitionStartup(UniDicInstallController dictionary, Llm
             && !string.IsNullOrWhiteSpace(llm.Model),
             target?.SelectedWindow is not null, target?.IsTargetReady == true,
             target?.IsSelectingWindow == true, llm.IsCheckingConfiguration || llm.IsFetchingModels,
-            AssetsRequireDownload: assetsRequireDownload);
+            AssetsRequireDownload: assetsRequireDownload,
+            LlmEnabled: llm.IsLlmEnabled);
     }
 
     public async Task PrepareAsync(CancellationToken cancellationToken)
@@ -58,6 +59,7 @@ internal sealed class RecognitionStartup(UniDicInstallController dictionary, Llm
     public Task StartRecognitionAsync()
         => (Current ?? throw new InvalidOperationException("Recognition is not prepared.")).Page.StartRecognitionAsync();
 
+    public void SkipModel() => llm.IsLlmEnabled = false;
     public void RefreshTarget() => Current?.Page.Selection.RefreshTarget();
     public void RefreshAppearance() => Current?.Renderer.RefreshAppearance();
     public void Dispose() => _disposed = true;

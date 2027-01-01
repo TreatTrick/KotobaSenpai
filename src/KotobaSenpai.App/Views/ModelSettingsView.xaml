@@ -43,6 +43,23 @@
       </controls:SettingsCard>
 
       <StackPanel DataContext="{Binding Llm}">
+        <controls:SettingsCard x:Name="LlmEnabledCard"
+                               Header="{loc:Loc Key=Llm_EnabledTitle}"
+                               Description="{loc:Loc Key=Llm_EnabledDescription}"
+                               Icon="{ui:SymbolIcon Sparkle24}">
+          <controls:SettingsCard.DescriptionContent>
+            <TextBlock x:Name="LlmLocalModeNoticeText"
+                       Text="{Binding LocalModeNotice}"
+                       Style="{StaticResource ModelStatus}"
+                       TextWrapping="Wrap"
+                       Visibility="{Binding ShowLocalModeNotice, Converter={StaticResource BoolToVisibility}}"
+                       AutomationProperties.LiveSetting="Polite" />
+          </controls:SettingsCard.DescriptionContent>
+          <ui:ToggleSwitch x:Name="LlmEnabledSwitch"
+                           IsChecked="{Binding IsLlmEnabled, Mode=TwoWay}"
+                           Style="{StaticResource SettingsToggle}"
+                           AutomationProperties.Name="{loc:Loc Key=Llm_EnabledTitle}" />
+        </controls:SettingsCard>
         <controls:SettingsCard x:Name="AgentApiConfigurationCard" Header="{loc:Loc Key=Agent_Title}" Description="{loc:Loc Key=Agent_Description}"
                                Icon="{ui:SymbolIcon Sparkle24}">
           <controls:SettingsCard.DescriptionContent>

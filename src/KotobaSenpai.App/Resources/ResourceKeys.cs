@@ -413,4 +413,10 @@ public static class ResourceKeys
     public const string SettingsNav_GroupAppearance = nameof(SettingsNav_GroupAppearance);
     public const string SettingsNav_GroupAdvanced = nameof(SettingsNav_GroupAdvanced);
     public const string SettingsNav_AutomationName = nameof(SettingsNav_AutomationName);
+    public const string Onboarding_SkipModel = nameof(Onboarding_SkipModel);
+    public const string Onboarding_ReadyLocalMode = nameof(Onboarding_ReadyLocalMode);
+    public const string Llm_EnabledTitle = nameof(Llm_EnabledTitle);
+    public const string Llm_EnabledDescription = nameof(Llm_EnabledDescription);
+    public const string Llm_LocalModeNotice = nameof(Llm_LocalModeNotice);
+    public const string SentenceTranslation_LlmUnavailable = nameof(SentenceTranslation_LlmUnavailable);
 }

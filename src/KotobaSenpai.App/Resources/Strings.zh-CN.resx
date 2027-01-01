@@ -954,4 +954,10 @@ API Key：YOUR_API_KEY
   <data name="SettingsNav_GroupAppearance" xml:space="preserve"><value>交互与外观</value></data>
   <data name="SettingsNav_GroupAdvanced" xml:space="preserve"><value>集成与诊断</value></data>
   <data name="SettingsNav_AutomationName" xml:space="preserve"><value>设置分组导航</value></data>
+  <data name="Onboarding_SkipModel" xml:space="preserve"><value>暂时跳过</value></data>
+  <data name="Onboarding_ReadyLocalMode" xml:space="preserve"><value>纯本地词典模式（UniDic + JMdict，不使用 AI 模型）</value></data>
+  <data name="Llm_EnabledTitle" xml:space="preserve"><value>启用云端 AI 分析</value></data>
+  <data name="Llm_EnabledDescription" xml:space="preserve"><value>关闭后将切换到纯本地词典模式（UniDic + JMdict + 声调），不会发起任何云端 API 请求，且保留已保存的密钥与配置。</value></data>
+  <data name="Llm_LocalModeNotice" xml:space="preserve"><value>当前处于纯本地词典模式：释义来自离线 JMdict 词典；短语分组与整句翻译需要启用云端 AI。</value></data>
+  <data name="SentenceTranslation_LlmUnavailable" xml:space="preserve"><value>未配置或未启用 AI 模型，暂时无法生成整句翻译。可在设置中启用云端 AI 分析以翻译整句。</value></data>
 </root>

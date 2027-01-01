@@ -47,7 +47,7 @@ public sealed class ShortcutFocusRecordingTests
         var language = new LanguageService(localizer, settings, applyGlobalCulture: _ => { });
         var catalog = new DesktopPresentationFixture.EmptyCatalog();
         using var llm = new LlmSettingsViewModel(settings, catalog, localizer,
-            new LlmConfigurationService(settings, new DesktopPresentationFixture.PreviewDetector(), catalog));
+            new LlmConfigurationService(settings, new DesktopPresentationFixture.PreviewDetector(), catalog), new LlmAnalysisPreferences(settings));
         using var shortcuts = new ReadingShortcutCoordinator(settings, new DummyRegistrar());
         shortcuts.Start();
         using var shortcutSettings = new ShortcutSettingsViewModel(shortcuts, localizer);

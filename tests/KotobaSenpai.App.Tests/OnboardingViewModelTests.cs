@@ -278,10 +278,12 @@ public sealed class OnboardingViewModelTests
         settings.SetValue("OnboardingState", "window");
         var readiness = new OnboardingReadiness(true, true, true, true);
         var refreshes = 0;
-        using var vm = new OnboardingViewModel(settings, new ResourceManagerStringLocalizer(), () => readiness,
+        var localizer = new ResourceManagerStringLocalizer();
+        using var llm = ViewModelDependencies.Llm(settings, new DesktopPresentationFixture.EmptyCatalog(), localizer);
+        using var vm = new OnboardingViewModel(settings, localizer, () => readiness,
             _ => Task.CompletedTask, () => throw new InvalidOperationException("Recognition must not start."),
             () => { if (++refreshes == 2) readiness = readiness with { HasTarget = false, TargetReady = false }; },
-            ViewModelDependencies.Assets());
+            ViewModelDependencies.Assets(), () => llm.IsLlmEnabled = false, llm);
         await vm.InitializeCommand.ExecuteAsync(null);
         await vm.NextCommand.ExecuteAsync(null);
         await vm.NextCommand.ExecuteAsync(null);
@@ -310,9 +312,8 @@ public sealed class OnboardingViewModelTests
 
     private static OnboardingViewModel Create(MemorySettings settings, Func<OnboardingReadiness> readiness,
         Func<CancellationToken, Task>? prepare = null, Func<Task>? start = null)
-        => new(settings, new ResourceManagerStringLocalizer(), readiness,
-            prepare ?? (_ => Task.CompletedTask), start ?? (() => Task.CompletedTask), static () => { },
-            ViewModelDependencies.Assets());
+        => ViewModelDependencies.Onboarding(settings, new ResourceManagerStringLocalizer(), readiness,
+            prepare ?? (_ => Task.CompletedTask), start ?? (() => Task.CompletedTask));
 
     private sealed class MemorySettings : SettingsStub
     {

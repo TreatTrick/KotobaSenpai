@@ -16,7 +16,7 @@ public sealed class AgentSettingsViewModelTests
         settings.SetValue(LlmSettingsKeys.Model, "chosen-model");
         var catalog = new EmptyCatalog();
         var service = new LlmConfigurationService(settings, new SuccessfulDetector(), catalog);
-        using var viewModel = new LlmSettingsViewModel(settings, catalog, new ResourceManagerStringLocalizer(), service);
+        using var viewModel = new LlmSettingsViewModel(settings, catalog, new ResourceManagerStringLocalizer(), service, new LlmAnalysisPreferences(settings));
         var before = settings.GetSnapshot(LlmConfiguration.Keys);
         settings.SingleWrites = 0;
 
@@ -29,7 +29,7 @@ public sealed class AgentSettingsViewModelTests
         Assert.Empty(viewModel.ConfigurationStatus);
         Assert.True(viewModel.IsConfigurationUsable);
         Assert.False(viewModel.IsConfigurationUnavailable);
-        using var reopened = new LlmSettingsViewModel(settings, catalog, new ResourceManagerStringLocalizer(), service);
+        using var reopened = new LlmSettingsViewModel(settings, catalog, new ResourceManagerStringLocalizer(), service, new LlmAnalysisPreferences(settings));
         Assert.True(reopened.IsConfigurationUsable);
         reopened.Model = "another-model";
         Assert.False(reopened.IsConfigurationUsable);
@@ -47,7 +47,7 @@ public sealed class AgentSettingsViewModelTests
         var localizer = new ResourceManagerStringLocalizer();
         localizer.ApplyCulture(new System.Globalization.CultureInfo("en"));
         var service = new LlmConfigurationService(settings, new FailedDetector(), catalog);
-        using var viewModel = new LlmSettingsViewModel(settings, catalog, localizer, service);
+        using var viewModel = new LlmSettingsViewModel(settings, catalog, localizer, service, new LlmAnalysisPreferences(settings));
 
         await viewModel.CheckConfigurationCommand.ExecuteAsync(null);
 
@@ -77,7 +77,7 @@ public sealed class AgentSettingsViewModelTests
         var detector = new PendingDetector();
         var catalog = new EmptyCatalog();
         using var viewModel = new LlmSettingsViewModel(settings, catalog, new ResourceManagerStringLocalizer(),
-            new LlmConfigurationService(settings, detector, catalog));
+            new LlmConfigurationService(settings, detector, catalog), new LlmAnalysisPreferences(settings));
         var checking = viewModel.CheckConfigurationCommand.ExecuteAsync(null);
         viewModel.Model = "edited-model";
         detector.Completion.SetResult(new(new(LlmProtocolIds.OpenAiResponses, viewModel.Endpoint, viewModel.ApiKey, "chosen-model")));

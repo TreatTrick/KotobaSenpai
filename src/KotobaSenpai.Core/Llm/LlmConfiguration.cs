@@ -24,6 +24,10 @@ public sealed record LlmConfiguration(string Protocol, string Endpoint, string A
         [LlmSettingsKeys.Model] = Model,
     };
 
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(Endpoint)
+        && !string.IsNullOrWhiteSpace(ApiKey)
+        && !string.IsNullOrWhiteSpace(Model);
+
     /// <summary>
     /// Stable one-way fingerprint of the whole configuration, used to invalidate cached provider-dependent state (such as
     /// the particle-glossary failure cooldown) when the user changes protocol, endpoint, key, or model.

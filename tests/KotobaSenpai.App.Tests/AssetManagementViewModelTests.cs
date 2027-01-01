@@ -68,6 +68,7 @@ public sealed class AssetManagementViewModelTests
         var voice = assets.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
         voice.IsSelectedForOnboarding = true;
 
+        using var llm = ViewModelDependencies.Llm(settings, new DesktopPresentationFixture.EmptyCatalog(), localizer);
         using var onboarding = new OnboardingViewModel(
             settings,
             localizer,
@@ -75,7 +76,9 @@ public sealed class AssetManagementViewModelTests
             _ => Task.CompletedTask,
             () => Task.CompletedTask,
             static () => { },
-            assets);
+            assets,
+            () => llm.IsLlmEnabled = false,
+            llm);
 
         await onboarding.InitializeCommand.ExecuteAsync(null);
         Assert.Equal(OnboardingPhase.AssetsRequired, onboarding.State.Phase);
@@ -461,6 +464,7 @@ public sealed class AssetManagementViewModelTests
         localizer.ApplyCulture(new CultureInfo("en"));
         using var assets = ViewModelDependencies.Assets(localizer, manager);
         var needsAssets = true;
+        using var llm = ViewModelDependencies.Llm(settings, new DesktopPresentationFixture.EmptyCatalog(), localizer);
         using var onboarding = new OnboardingViewModel(
             settings,
             localizer,
@@ -468,7 +472,9 @@ public sealed class AssetManagementViewModelTests
             _ => Task.CompletedTask,
             () => Task.CompletedTask,
             static () => { },
-            assets);
+            assets,
+            () => llm.IsLlmEnabled = false,
+            llm);
         await onboarding.InitializeCommand.ExecuteAsync(null);
         Assert.True(onboarding.IsAssetsSetupVisible);
 

@@ -37,6 +37,7 @@ public static class LlmSettingsKeys
     public const string Endpoint = "LlmEndpoint";
     public const string Model = "LlmModel";
     public const string Protocol = "LlmProtocol";
+    public const string Enabled = "LlmEnabled";
 }
 
 /// <summary>Display metadata for a selectable protocol.</summary>

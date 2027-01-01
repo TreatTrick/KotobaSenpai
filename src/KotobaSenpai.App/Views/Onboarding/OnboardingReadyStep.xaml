@@ -29,7 +29,7 @@
         </DockPanel>
         <DockPanel Margin="0,0,0,13">
           <ui:SymbolIcon Symbol="CheckmarkCircle24" />
-          <TextBlock Text="{Binding Settings.Llm.Model}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Settings.Llm.Model}" />
+          <TextBlock Text="{Binding Onboarding.ReadyModelSummary}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Onboarding.ReadyModelSummary}" />
         </DockPanel>
         <DockPanel>
           <ui:SymbolIcon Symbol="CheckmarkCircle24" />

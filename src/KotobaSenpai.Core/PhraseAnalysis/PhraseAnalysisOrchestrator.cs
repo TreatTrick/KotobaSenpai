@@ -1,3 +1,4 @@
+using KotobaSenpai.Core.Japanese;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Tokenization;
 using KotobaSenpai.Core.Ocr;
@@ -23,6 +24,7 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
     private readonly ILogger? _logger;
     private readonly SentenceTranslationPreferences? _sentenceTranslation;
     private readonly ISettingsService? _settings;
+    private readonly LlmAnalysisPreferences? _llmPreferences;
     private readonly object _providerFingerprintGate = new();
     private (string Protocol, string Endpoint, string Model)? _lastProviderFingerprint;
     private readonly SessionEpoch _sessionEpoch;
@@ -36,7 +38,8 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
         SentenceTranslationPreferences? sentenceTranslation = null,
         SessionEpoch? sessionEpoch = null,
         ParticleGlossaryService? particleGlossary = null,
-        ISettingsService? settings = null)
+        ISettingsService? settings = null,
+        LlmAnalysisPreferences? llmPreferences = null)
     {
         ArgumentNullException.ThrowIfNull(analyzer);
         _layout = new SentenceBlockLayout(segmenter ?? new SentenceSegmenter(),
@@ -49,6 +52,7 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
         _logger = logger;
         _sentenceTranslation = sentenceTranslation;
         _settings = settings;
+        _llmPreferences = llmPreferences;
         _lastProviderFingerprint = ReadProviderFingerprint();
     }
 
@@ -64,6 +68,8 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
         EnsureProviderConfigurationCurrent();
         if (!_cache.IsCurrent(plan.Epoch))
             return new PhraseAnalysisRun(PhraseAnalysisOutcome.Success, [], null);
+        if (plan.IsLocalDictionaryMode)
+            return BuildLocalDictionaryRun(plan);
         var requests = plan.Requests;
         var (cached, _) = _cache.SplitByCache(requests);
         var indices = cached.Keys.Order().ToArray();
@@ -91,6 +97,8 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
         EnsureProviderConfigurationCurrent();
         if (!_cache.IsCurrent(plan.Epoch))
             return Cancelled("The prepared analysis was superseded by a cache reset.");
+        if (plan.IsLocalDictionaryMode)
+            return BuildLocalDictionaryRun(plan);
         var recognitionId = plan.RecognitionId;
         var requests = plan.Requests;
         if (requests.Count == 0)
@@ -210,8 +218,54 @@ public sealed class PhraseAnalysisOrchestrator : IDisposable
 
         var language = _explanationLanguage?.EffectiveLanguage ?? "English";
         var translation = _sentenceTranslation?.Enabled ?? true;
+        var isLocalMode = IsLocalDictionaryMode();
         var (epoch, boundaries) = _cache.CaptureBoundaries();
-        return _layout.Prepare(recognitionId, epoch, lines, boundaries, language, translation);
+        return _layout.Prepare(
+            recognitionId,
+            epoch,
+            lines,
+            isLocalMode ? [] : boundaries,
+            language,
+            translation,
+            skipParticleGlossary: isLocalMode,
+            isLocalDictionaryMode: isLocalMode);
+    }
+
+    private bool IsLocalDictionaryMode()
+    {
+        if (_llmPreferences is null)
+            return false;
+        if (!_llmPreferences.Enabled)
+            return true;
+        return _settings is not null && !LlmConfiguration.Read(_settings).IsConfigured;
+    }
+
+    private static PhraseAnalysisRun BuildLocalDictionaryRun(PhraseAnalysisPlan plan)
+    {
+        var successfulSegmentIds = new HashSet<string>(StringComparer.Ordinal);
+        var sentences = new List<SentenceTranslation>();
+        foreach (var analyzed in plan.AnalyzedSegments)
+        {
+            if (!JapaneseText.ContainsJapanese(analyzed.SegmentText))
+                continue;
+            successfulSegmentIds.Add(analyzed.Segment.SegmentId);
+            sentences.Add(new SentenceTranslation(
+                analyzed.Segment.SegmentId,
+                analyzed.SegmentText,
+                plan.ExplanationLanguage,
+                Requested: false,
+                Translation: null)
+            {
+                State = SentenceTranslationState.LlmUnavailable,
+            });
+        }
+
+        return new PhraseAnalysisRun(PhraseAnalysisOutcome.Success, [], null)
+        {
+            SuccessfulSegmentIds = successfulSegmentIds,
+            Words = LocalDictionaryWordMeaningBuilder.Build(plan.AnalyzedSegments),
+            Sentences = sentences,
+        };
     }
 
     public void ClearCache() => _cache.ClearCache();

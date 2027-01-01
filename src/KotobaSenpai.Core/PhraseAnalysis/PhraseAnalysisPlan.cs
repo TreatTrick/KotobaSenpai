@@ -18,7 +18,8 @@ public sealed class PhraseAnalysisPlan
         IReadOnlyList<AnalyzedSegment> analyzedSegments,
         IReadOnlyList<PhraseAnalysisRequest> requests,
         string explanationLanguage = "English",
-        bool includeSentenceTranslation = true)
+        bool includeSentenceTranslation = true,
+        bool isLocalDictionaryMode = false)
     {
         RecognitionId = recognitionId;
         Epoch = epoch;
@@ -28,11 +29,13 @@ public sealed class PhraseAnalysisPlan
         Requests = requests.ToArray();
         ExplanationLanguage = explanationLanguage;
         IncludeSentenceTranslation = includeSentenceTranslation;
+        IsLocalDictionaryMode = isLocalDictionaryMode;
     }
 
     public IReadOnlyList<OcrLine> Lines { get; }
     public IReadOnlyList<SentenceSegment> Segments { get; }
     public IReadOnlyList<AnalyzedSegment> AnalyzedSegments { get; }
+    public bool IsLocalDictionaryMode { get; }
     internal Guid RecognitionId { get; }
     internal long Epoch { get; }
     internal IReadOnlyList<PhraseAnalysisRequest> Requests { get; }

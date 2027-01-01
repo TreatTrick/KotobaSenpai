@@ -1,21 +1,22 @@
 using System.IO;
+using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Settings;
 
 namespace KotobaSenpai.App.Onboarding;
 
 public enum OnboardingStep { Model, Window, Ready, Main }
 public enum OnboardingPhase { NotStarted, AssetsRequired, Preparing, PreparationFailed, Repairing, RepairFailed, Active, Starting, Main, Closed }
-public enum OnboardingAction { Next, Back }
+public enum OnboardingAction { Next, Back, SkipModel }
 
 public sealed record OnboardingReadiness(bool DictionaryReady, bool ModelReady,
     bool HasTarget = false, bool TargetReady = false, bool TargetBusy = false, bool ModelBusy = false,
-    bool AssetsRequireDownload = false);
+    bool AssetsRequireDownload = false, bool LlmEnabled = true);
 
 public sealed record OnboardingState(OnboardingPhase Phase, OnboardingStep Step, string? ErrorKey = null);
 
 /// <summary>Owns onboarding transitions, guards and effects without depending on presentation objects.</summary>
 public sealed class OnboardingStateMachine(ISettingsService settings, Func<OnboardingReadiness> readiness,
-    Func<CancellationToken, Task> prepare, Func<Task> start, Action? refreshTarget = null) : IDisposable
+    Func<CancellationToken, Task> prepare, Func<Task> start, Action? refreshTarget = null, Action? skipModel = null) : IDisposable
 {
     public const string CheckpointKey = "OnboardingState";
     public OnboardingState State { get; private set; } = new(OnboardingPhase.NotStarted, OnboardingStep.Model);
@@ -73,7 +74,7 @@ public sealed class OnboardingStateMachine(ISettingsService settings, Func<Onboa
     }
 
     private static OnboardingStep ResolveStartupStep(string? checkpoint, OnboardingReadiness ready)
-        => checkpoint == "window" && ready.ModelReady ? OnboardingStep.Window : OnboardingStep.Model;
+        => checkpoint == "window" && (ready.ModelReady || !ready.LlmEnabled) ? OnboardingStep.Window : OnboardingStep.Model;
 
     public bool CanHandle(OnboardingAction action)
         => (State.Phase is OnboardingPhase.Active or OnboardingPhase.PreparationFailed)
@@ -91,6 +92,15 @@ public sealed class OnboardingStateMachine(ISettingsService settings, Func<Onboa
                 _ => null,
             };
         }
+        if (action == OnboardingAction.SkipModel)
+        {
+            return State.Phase == OnboardingPhase.Active
+                && State.Step == OnboardingStep.Model
+                && ready.DictionaryReady
+                && !ready.ModelBusy
+                ? OnboardingStep.Window
+                : null;
+        }
         if (action != OnboardingAction.Next || State.Phase != OnboardingPhase.Active || !ready.DictionaryReady) return null;
         return State.Step switch
         {
@@ -102,7 +112,7 @@ public sealed class OnboardingStateMachine(ISettingsService settings, Func<Onboa
     }
 
     private static bool CanUseTarget(OnboardingReadiness ready)
-        => ready.ModelReady && !ready.ModelBusy && ready.HasTarget && ready.TargetReady && !ready.TargetBusy;
+        => (ready.ModelReady || !ready.LlmEnabled) && !ready.ModelBusy && ready.HasTarget && ready.TargetReady && !ready.TargetBusy;
 
     public async Task NextAsync()
     {
@@ -128,6 +138,28 @@ public sealed class OnboardingStateMachine(ISettingsService settings, Func<Onboa
     public void Back()
     {
         Move(OnboardingAction.Back);
+        Refresh();
+    }
+
+    public void SkipModel()
+    {
+        if (State.Phase != OnboardingPhase.Active) return;
+        var next = Destination(OnboardingAction.SkipModel, readiness());
+        if (next is null) return;
+        try
+        {
+            if (skipModel is not null)
+                skipModel();
+            else
+                settings.SetValue(LlmSettingsKeys.Enabled, "false");
+            SaveStep(next.Value);
+            if (IsClosed) return;
+            SetState(new(State.Phase, next.Value));
+        }
+        catch (Exception)
+        {
+            if (!IsClosed) SetState(State with { ErrorKey = "Onboarding_SaveFailed" });
+        }
         Refresh();
     }
 

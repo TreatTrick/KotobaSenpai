@@ -27,6 +27,7 @@ internal static class CoreDomainRegistration
         services.AddScoped<SessionEpoch>();
         services.AddSingleton<IOverlayWindowRegistry, OverlayWindowRegistry>();
 
+        services.AddSingleton<LlmAnalysisPreferences>();
         services.AddSingleton<LlmConfigurationService>();
         services.AddSingleton<SentenceSegmenter>();
         services.AddSingleton<LocalSegmentAnalyzer>();
@@ -49,7 +50,8 @@ internal static class CoreDomainRegistration
             sp.GetRequiredService<SentenceTranslationPreferences>(),
             sp.GetRequiredService<SessionEpoch>(),
             sp.GetRequiredService<ParticleGlossaryService>(),
-            sp.GetRequiredService<ISettingsService>()));
+            sp.GetRequiredService<ISettingsService>(),
+            sp.GetRequiredService<LlmAnalysisPreferences>()));
 
         services.AddSingleton<IOcrLineAuthenticityFilter, OcrLineAuthenticityFilter>();
         services.AddScoped(sp => new WordOverlayApplicationService(
@@ -65,7 +67,8 @@ internal static class CoreDomainRegistration
                 SentenceTranslation: sp.GetRequiredService<SentenceTranslationPreferences>(),
                 PitchResolver: sp.GetRequiredService<WordPitchResolver>(),
                 LineAuthenticityFilter: sp.GetRequiredService<IOcrLineAuthenticityFilter>(),
-                OcrOrientation: sp.GetRequiredService<OcrOrientationPreferences>())));
+                OcrOrientation: sp.GetRequiredService<OcrOrientationPreferences>(),
+                LlmPreferences: sp.GetRequiredService<LlmAnalysisPreferences>())));
         services.AddScoped<RecognitionSessionController>();
 
         services.AddSingleton<IBatchDictionaryLookup, JmdictLookupService>();

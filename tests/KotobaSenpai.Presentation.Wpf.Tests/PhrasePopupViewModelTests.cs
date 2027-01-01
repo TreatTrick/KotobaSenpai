@@ -248,6 +248,24 @@ public sealed class PhrasePopupViewModelTests
         Assert.Equal("Localized:Llm.WordPitchLabel H↓LL", model.Pitch);
     }
 
+    [Fact]
+    public void Sentence_with_llm_unavailable_state_displays_local_mode_notice_and_keeps_original_text()
+    {
+        var localizer = new TestLocalizer();
+        var sentence = new SentenceTranslation("seg-0", "友達は学校へ行く。", "English", Requested: false, Translation: null)
+        {
+            State = SentenceTranslationState.LlmUnavailable,
+        };
+        var model = PhrasePopupViewModel.ForWord(
+            new WordMeaningView("友達", "ともだち", "名詞", "friend", ""),
+            localizer,
+            sentence: sentence,
+            isSpeechAvailable: false);
+
+        Assert.Equal("友達は学校へ行く。", model.OriginalText);
+        Assert.Equal("Localized:SentenceTranslation_LlmUnavailable", model.TranslationText);
+    }
+
     private sealed class TestLocalizer : IStringLocalizer
     {
         public string Prefix { get; set; } = "Localized";

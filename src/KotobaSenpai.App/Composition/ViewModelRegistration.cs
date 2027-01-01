@@ -105,7 +105,9 @@ internal static class ViewModelRegistration
                 startup.PrepareAsync,
                 startup.StartRecognitionAsync,
                 startup.RefreshTarget,
-                sp.GetRequiredService<AssetManagementViewModel>());
+                sp.GetRequiredService<AssetManagementViewModel>(),
+                startup.SkipModel,
+                sp.GetRequiredService<LlmSettingsViewModel>());
         });
         services.AddScoped<DesktopSession>();
         return services;

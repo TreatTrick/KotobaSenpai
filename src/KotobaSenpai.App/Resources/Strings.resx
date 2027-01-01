@@ -954,4 +954,10 @@ Meet your next word.</value>
   <data name="SettingsNav_GroupAppearance" xml:space="preserve"><value>Interaction &amp; Appearance</value></data>
   <data name="SettingsNav_GroupAdvanced" xml:space="preserve"><value>Integrations &amp; Diagnostics</value></data>
   <data name="SettingsNav_AutomationName" xml:space="preserve"><value>Settings sections</value></data>
+  <data name="Onboarding_SkipModel" xml:space="preserve"><value>Skip for now</value></data>
+  <data name="Onboarding_ReadyLocalMode" xml:space="preserve"><value>Local dictionary mode (UniDic + JMdict, no AI model)</value></data>
+  <data name="Llm_EnabledTitle" xml:space="preserve"><value>Enable cloud AI analysis</value></data>
+  <data name="Llm_EnabledDescription" xml:space="preserve"><value>Turn off to use pure local dictionary mode (UniDic + JMdict + pitch accent) with zero API calls. Saved credentials are preserved.</value></data>
+  <data name="Llm_LocalModeNotice" xml:space="preserve"><value>Running in local dictionary mode. Definitions come from offline JMdict; phrase grouping and sentence translation require cloud AI.</value></data>
+  <data name="SentenceTranslation_LlmUnavailable" xml:space="preserve"><value>Sentence translation is unavailable without an AI model. Enable cloud AI analysis in Settings to translate full sentences.</value></data>
 </root>

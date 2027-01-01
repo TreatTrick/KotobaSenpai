@@ -23,12 +23,14 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
     private readonly ILlmModelCatalog _catalog;
     private readonly IStringLocalizer _localizer;
     private readonly LlmConfigurationService _configuration;
+    private readonly LlmAnalysisPreferences _llmPreferences;
     private readonly LatestOperationSlot _fetchSlot = new();
     private readonly LatestOperationSlot _configurationSlot = new();
 
     private string? _modelStatusKey;
     private object[] _modelStatusArguments = [];
     private bool _disposed;
+    private bool _syncingEnabled;
     private string? _configurationStatusKey;
     private string? _promptCopyStatusKey;
     private AgentResultCode? _validationErrorCode;
@@ -36,24 +38,56 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
     private string? _validationErrorDetail;
 
     public LlmSettingsViewModel(ISettingsService settings, ILlmModelCatalog catalog, IStringLocalizer localizer,
-        LlmConfigurationService configuration)
+        LlmConfigurationService configuration, LlmAnalysisPreferences llmPreferences)
     {
         _settings = settings;
         _catalog = catalog;
         _localizer = localizer;
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        _llmPreferences = llmPreferences ?? throw new ArgumentNullException(nameof(llmPreferences));
         var initial = LlmSettingsPreferences.Load(settings);
         _protocol = initial.Protocol;
         _endpoint = initial.Endpoint;
         _apiKey = initial.ApiKey;
         _model = initial.Model;
+        _isLlmEnabled = _llmPreferences.Enabled;
         RefreshProtocolChoices();
         IsConfigurationUsable = _configuration.GetStatus().Verified;
+        _llmPreferences.Changed += OnLlmPreferencesChanged;
         _localizer.CultureChanged += OnCultureChanged;
     }
 
     public ObservableCollection<LlmModelInfo> Models { get; } = [];
     public ObservableCollection<LlmProtocolChoice> Protocols { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLocalModeNotice))]
+    private bool _isLlmEnabled = true;
+
+    public bool ShowLocalModeNotice => !IsLlmEnabled;
+    public string LocalModeNotice => _localizer.Get(ResourceKeys.Llm_LocalModeNotice);
+
+    partial void OnIsLlmEnabledChanged(bool value)
+    {
+        if (_syncingEnabled)
+            return;
+        _llmPreferences.Enabled = value;
+    }
+
+    private void OnLlmPreferencesChanged(object? sender, EventArgs e)
+    {
+        if (_disposed || IsLlmEnabled == _llmPreferences.Enabled)
+            return;
+        _syncingEnabled = true;
+        try
+        {
+            IsLlmEnabled = _llmPreferences.Enabled;
+        }
+        finally
+        {
+            _syncingEnabled = false;
+        }
+    }
 
     [ObservableProperty]
     private string _protocol = LlmProtocolIds.OpenAiResponses;
@@ -180,7 +214,10 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                 return;
             SetConfigurationStatus(result.Code == AgentResultCode.Cancelled ? ResourceKeys.Llm_FetchCancelled : null);
             if (result.Code == AgentResultCode.Ok)
+            {
+                IsLlmEnabled = true;
                 SetValidation(true);
+            }
             else if (result.Code != AgentResultCode.Cancelled)
                 SetValidation(false, result.Code, result.ErrorDetail);
         }
@@ -362,6 +399,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         if (_promptCopyStatusKey is not null)
             PromptCopyStatus = _localizer.Get(_promptCopyStatusKey);
         OnPropertyChanged(nameof(ConfigurationValidationMessage));
+        OnPropertyChanged(nameof(LocalModeNotice));
         RefreshValidationError();
     }
 
@@ -387,6 +425,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        _llmPreferences.Changed -= OnLlmPreferencesChanged;
         _localizer.CultureChanged -= OnCultureChanged;
         _configurationSlot.Dispose();
         _fetchSlot.Dispose();

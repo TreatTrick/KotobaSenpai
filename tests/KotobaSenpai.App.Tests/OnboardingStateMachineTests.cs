@@ -221,6 +221,77 @@ public sealed class OnboardingStateMachineTests
         Assert.False(machine.IsAssetsSetupVisible);
     }
 
+    [Fact]
+    public async Task SkipModel_persists_local_mode_advances_to_window_and_completes_without_model_ready()
+    {
+        var settings = new MemorySettings("model");
+        var llmEnabled = true;
+        var started = false;
+        using var machine = new OnboardingStateMachine(
+            settings,
+            () => new(DictionaryReady: true, ModelReady: false, HasTarget: true, TargetReady: true, LlmEnabled: llmEnabled),
+            _ => Task.CompletedTask,
+            () => { started = true; return Task.CompletedTask; },
+            skipModel: () =>
+            {
+                llmEnabled = false;
+                settings.SetValue(KotobaSenpai.Core.Llm.LlmSettingsKeys.Enabled, "false");
+            });
+
+        await machine.InitializeAsync();
+        Assert.Equal(new(OnboardingPhase.Active, OnboardingStep.Model), machine.State);
+        Assert.True(machine.CanHandle(OnboardingAction.SkipModel));
+        Assert.False(machine.CanHandle(OnboardingAction.Next));
+
+        machine.SkipModel();
+        Assert.False(llmEnabled);
+        Assert.Equal("false", settings.GetValue(KotobaSenpai.Core.Llm.LlmSettingsKeys.Enabled));
+        Assert.Equal("window", settings.GetValue(OnboardingStateMachine.CheckpointKey));
+        Assert.Equal(new(OnboardingPhase.Active, OnboardingStep.Window), machine.State);
+
+        await machine.NextAsync();
+        Assert.Equal(new(OnboardingPhase.Active, OnboardingStep.Ready), machine.State);
+
+        await machine.NextAsync();
+        Assert.True(started);
+        Assert.Equal(new(OnboardingPhase.Main, OnboardingStep.Main), machine.State);
+        Assert.Equal("completed", settings.GetValue(OnboardingStateMachine.CheckpointKey));
+    }
+
+    [Fact]
+    public async Task Resume_at_window_checkpoint_with_llm_disabled_enters_window_step()
+    {
+        var settings = new MemorySettings("window");
+        using var machine = new OnboardingStateMachine(
+            settings,
+            () => new(DictionaryReady: true, ModelReady: false, LlmEnabled: false),
+            _ => Task.CompletedTask,
+            () => Task.CompletedTask);
+
+        await machine.InitializeAsync();
+        Assert.Equal(new(OnboardingPhase.Active, OnboardingStep.Window), machine.State);
+    }
+
+    [Fact]
+    public async Task SkipModel_is_blocked_while_model_busy_or_dictionary_missing()
+    {
+        var settings = new MemorySettings("model");
+        var modelBusy = true;
+        using var machine = new OnboardingStateMachine(
+            settings,
+            () => new(DictionaryReady: true, ModelReady: false, ModelBusy: modelBusy),
+            _ => Task.CompletedTask,
+            () => Task.CompletedTask);
+
+        await machine.InitializeAsync();
+        Assert.False(machine.CanHandle(OnboardingAction.SkipModel));
+        machine.SkipModel();
+        Assert.Equal(OnboardingStep.Model, machine.State.Step);
+
+        modelBusy = false;
+        Assert.True(machine.CanHandle(OnboardingAction.SkipModel));
+    }
+
     private sealed class MemorySettings(string checkpoint) : SettingsStub
     {
         private readonly Dictionary<string, string?> _values = new() { [OnboardingStateMachine.CheckpointKey] = checkpoint };

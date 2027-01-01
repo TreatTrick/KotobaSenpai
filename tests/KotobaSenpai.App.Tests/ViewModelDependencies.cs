@@ -63,7 +63,7 @@ internal static class ViewModelDependencies
     public static LlmConfigurationService Configuration(ISettingsService settings, ILlmModelCatalog catalog)
         => new(settings, new Detector(), catalog);
     public static LlmSettingsViewModel Llm(ISettingsService settings, ILlmModelCatalog catalog, IStringLocalizer localizer)
-        => new(settings, catalog, localizer, Configuration(settings, catalog));
+        => new(settings, catalog, localizer, Configuration(settings, catalog), new LlmAnalysisPreferences(settings));
     public static AssetManagementViewModel Assets(IStringLocalizer? localizer = null, FakeAssetPackageManager? manager = null)
     {
         var effectiveLocalizer = localizer ?? Localizer();
@@ -71,8 +71,10 @@ internal static class ViewModelDependencies
     }
     public static OnboardingViewModel Onboarding(ISettingsService settings, IStringLocalizer localizer,
         Func<OnboardingReadiness> readiness, Func<CancellationToken, Task> prepare, Func<Task> start,
-        AssetManagementViewModel? assets = null)
-        => new(settings, localizer, readiness, prepare, start, static () => { }, assets ?? Assets(localizer));
+        AssetManagementViewModel? assets = null, Action? skipModel = null, LlmSettingsViewModel? llm = null)
+        => new(settings, localizer, readiness, prepare, start, static () => { }, assets ?? Assets(localizer),
+            skipModel ?? (() => new LlmAnalysisPreferences(settings).Enabled = false),
+            llm ?? Llm(settings, new DesktopPresentationFixture.EmptyCatalog(), localizer));
     public static VerticalSceneRecommendationCoordinator VerticalRecommendation(
         ISettingsService? settings = null,
         IOverlayRenderer? overlay = null,

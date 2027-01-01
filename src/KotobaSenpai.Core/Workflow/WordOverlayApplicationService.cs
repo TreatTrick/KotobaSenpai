@@ -1,5 +1,6 @@
 using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Geometry;
+using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Overlay;
@@ -25,6 +26,7 @@ public sealed class WordOverlayApplicationService : IDisposable
     private readonly IExplanationLanguagePreferences? _explanationLanguage;
     private readonly SentenceTranslationPreferences? _sentenceTranslation;
     private readonly OcrOrientationPreferences? _ocrOrientation;
+    private readonly LlmAnalysisPreferences? _llmPreferences;
     private readonly SessionEpoch _sessionEpoch;
     private readonly WordOverlayPublisher _publisher;
     private readonly LatestPublicationQueue<QueuedPublicationItem> _publicationQueue;
@@ -38,6 +40,7 @@ public sealed class WordOverlayApplicationService : IDisposable
         string ExplanationLanguage,
         bool SentenceTranslationEnabled,
         OcrOrientationMode OrientationMode,
+        bool IsLocalDictionaryMode,
         object PreferenceStamp);
 
     private sealed record InFlightFrame(RecognizedFrameKey Key, SessionEpochSnapshot Epoch);
@@ -66,6 +69,7 @@ public sealed class WordOverlayApplicationService : IDisposable
         _explanationLanguage = options.ExplanationLanguage;
         _sentenceTranslation = options.SentenceTranslation;
         _ocrOrientation = options.OcrOrientation;
+        _llmPreferences = options.LlmPreferences;
         _publisher = new WordOverlayPublisher(
             grouping,
             overlay,
@@ -83,6 +87,8 @@ public sealed class WordOverlayApplicationService : IDisposable
             _explanationLanguage.EffectiveLanguageChanged += OnExplanationLanguageChanged;
         if (_ocrOrientation is not null)
             _ocrOrientation.Changed += OnOcrOrientationChanged;
+        if (_llmPreferences is not null)
+            _llmPreferences.Changed += OnLlmPreferencesChanged;
     }
 
     internal SessionEpoch SessionEpoch => _sessionEpoch;
@@ -92,6 +98,9 @@ public sealed class WordOverlayApplicationService : IDisposable
 
     private void OnSentenceTranslationChanged(object? sender, EventArgs e)
         => InvalidatePreferenceState(clearPhraseCache: false);
+
+    private void OnLlmPreferencesChanged(object? sender, EventArgs e)
+        => InvalidatePreferenceState(clearPhraseCache: true);
 
     private void OnExplanationLanguageChanged(object? sender, EventArgs e)
         // In-flight requests finish normally; add cancellation only if mid-analysis language switching needs support.
@@ -118,6 +127,8 @@ public sealed class WordOverlayApplicationService : IDisposable
             _explanationLanguage.EffectiveLanguageChanged -= OnExplanationLanguageChanged;
         if (_ocrOrientation is not null)
             _ocrOrientation.Changed -= OnOcrOrientationChanged;
+        if (_llmPreferences is not null)
+            _llmPreferences.Changed -= OnLlmPreferencesChanged;
 
         lock (_textStateGate)
         {
@@ -333,6 +344,10 @@ public sealed class WordOverlayApplicationService : IDisposable
 
     private OcrOrientationMode CurrentOrientationMode => _ocrOrientation?.Current ?? OcrOrientationMode.Auto;
 
+    private bool CurrentIsLocalDictionaryMode
+        => _llmPreferences is not null
+            && (!_llmPreferences.Enabled || (_settings is not null && !LlmConfiguration.Read(_settings).IsConfigured));
+
     private object CapturePreferenceStamp()
     {
         lock (_textStateGate)
@@ -348,12 +363,13 @@ public sealed class WordOverlayApplicationService : IDisposable
                 CurrentExplanationLanguage,
                 CurrentSentenceTranslationEnabled,
                 CurrentOrientationMode,
+                CurrentIsLocalDictionaryMode,
                 _preferenceStamp);
         }
     }
 
     private RecognizedFrameKey BuildPreparedFrameKey(string text, PhraseAnalysisPlan plan, object preferenceStamp)
-        => new(text, plan.ExplanationLanguage, plan.IncludeSentenceTranslation, CurrentOrientationMode, preferenceStamp);
+        => new(text, plan.ExplanationLanguage, plan.IncludeSentenceTranslation, CurrentOrientationMode, plan.IsLocalDictionaryMode, preferenceStamp);
 
     private bool TryBeginInFlight(RecognizedFrameKey frameKey, SessionEpochSnapshot epoch, object stampBeforePrepare)
     {
@@ -401,7 +417,8 @@ public sealed class WordOverlayApplicationService : IDisposable
                 || !ReferenceEquals(frameKey.PreferenceStamp, _preferenceStamp)
                 || frameKey.ExplanationLanguage != CurrentExplanationLanguage
                 || frameKey.SentenceTranslationEnabled != CurrentSentenceTranslationEnabled
-                || frameKey.OrientationMode != CurrentOrientationMode)
+                || frameKey.OrientationMode != CurrentOrientationMode
+                || frameKey.IsLocalDictionaryMode != CurrentIsLocalDictionaryMode)
                 return;
 
             _completedFrame = frameKey;

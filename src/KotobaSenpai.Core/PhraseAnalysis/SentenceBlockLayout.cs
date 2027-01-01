@@ -15,7 +15,8 @@ internal sealed class SentenceBlockLayout(
     private readonly SentenceTokenBuilder _tokenBuilder = tokenBuilder;
 
     public PhraseAnalysisPlan Prepare(Guid recognitionId, long epoch, IReadOnlyList<OcrLine> lines,
-        IReadOnlyList<PhraseAnalysisRequest> boundaries, string language, bool translation)
+        IReadOnlyList<PhraseAnalysisRequest> boundaries, string language, bool translation,
+        bool skipParticleGlossary = false, bool isLocalDictionaryMode = false)
     {
         var (layout, segments) = PreserveCompletedBlocks(OcrTextNormalizer.RemoveStrayLineSeparators(lines), boundaries);
         var analyzedSegments = new AnalyzedSegment[segments.Count];
@@ -31,15 +32,20 @@ internal sealed class SentenceBlockLayout(
                 : new AnalyzedSegment(segment, segmentText, [], [], orientation);
         }
 
+        var requests = isLocalDictionaryMode
+            ? []
+            : BuildRequests(recognitionId, analyzedSegments, boundaries, language, translation, skipParticleGlossary);
+
         return new PhraseAnalysisPlan(recognitionId, epoch, layout, segments, analyzedSegments,
-            BuildRequests(recognitionId, analyzedSegments, boundaries, language, translation),
+            requests,
             language,
-            translation);
+            translation,
+            isLocalDictionaryMode);
     }
 
     private IReadOnlyList<PhraseAnalysisRequest> BuildRequests(Guid recognitionId,
         IReadOnlyList<AnalyzedSegment> analyzedSegments, IReadOnlyList<PhraseAnalysisRequest> previous,
-        string language, bool translation)
+        string language, bool translation, bool skipParticleGlossary)
     {
         // One snapshot per prepared frame: it both decides what to omit from the prompt and what to synthesize locally.
         // Resolved lazily on the first segment that really becomes a request, because a warmup is a provider call and a
@@ -61,7 +67,7 @@ internal sealed class SentenceBlockLayout(
             if (!glossaryResolved)
             {
                 glossaryResolved = true;
-                if (particleGlossary is not null && particleGlossary.TryGetEntries(language, out var entries))
+                if (!skipParticleGlossary && particleGlossary is not null && particleGlossary.TryGetEntries(language, out var entries))
                     basicGlossary = entries;
             }
 
