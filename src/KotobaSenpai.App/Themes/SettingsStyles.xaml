@@ -6,6 +6,15 @@
   <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
   <system:Double x:Key="SettingsInputWidth">280</system:Double>
 
+  <!-- Light seeds for the warm brand brushes; BrandAccentManager replaces them with the active theme's values. -->
+  <SolidColorBrush x:Key="BrandWarmBadgeBrush" Color="{StaticResource BrandWarmBadgeLightColor}" />
+  <SolidColorBrush x:Key="BrandWarmBadgeForegroundBrush" Color="#FFFFFFFF" />
+  <SolidColorBrush x:Key="BrandWarmSoftFillBrush" Color="{StaticResource BrandWarmSoftFillLightColor}" />
+  <SolidColorBrush x:Key="BrandWarmSoftHoverFillBrush" Color="{StaticResource BrandWarmSoftHoverFillLightColor}" />
+  <SolidColorBrush x:Key="BrandWarmSoftForegroundBrush" Color="{StaticResource BrandWarmSoftForegroundLightColor}" />
+  <SolidColorBrush x:Key="BrandWarmSupportedFillBrush" Color="{StaticResource BrandWarmSupportedFillLightColor}" />
+  <SolidColorBrush x:Key="BrandWarmSupportedHoverFillBrush" Color="{StaticResource BrandWarmSupportedHoverFillLightColor}" />
+
   <Style x:Key="PageTitle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="{StaticResource FluentTitleFontSize}" />
     <Setter Property="LineHeight" Value="{StaticResource FluentTitleLineHeight}" />

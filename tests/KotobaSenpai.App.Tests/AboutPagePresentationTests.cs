@@ -30,7 +30,9 @@ public sealed class AboutPagePresentationTests
             foreach (var culture in new[] { "en", "zh-CN" })
             {
                 localizer.ApplyCulture(CultureInfo.GetCultureInfo(culture));
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                 ApplicationThemeManager.Apply(theme, Wpf.Ui.Controls.WindowBackdropType.None, false);
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                 var source = new AboutUpdateSource();
                 using var state = new AboutPageViewModel(source, new AboutUpdateInstaller(), localizer,
                     new UserMessageResolver(localizer), ViewModelDependencies.Logger, new(1, 0, 1));

@@ -22,4 +22,21 @@
   <Thickness x:Key="FluentDescriptionGap">0,4,0,0</Thickness>
   <CornerRadius x:Key="FluentCardRadius">8</CornerRadius>
   <CornerRadius x:Key="FluentWindowRadius">12</CornerRadius>
+
+  <!-- Brand accent palette. Indigo ("ai") primary drives the WPF-UI accent ramp; vermilion ("shu") warm tokens are a
+       reserve for badges and soft fills. BrandAccentManager applies the theme-dependent values at runtime. -->
+  <Color x:Key="BrandPrimaryLightColor">#FF3A4BB8</Color>
+  <Color x:Key="BrandPrimaryDarkColor">#FFA8B4FF</Color>
+  <Color x:Key="BrandWarmBadgeLightColor">#FFC23B22</Color>
+  <Color x:Key="BrandWarmBadgeDarkColor">#FFFF8A70</Color>
+  <Color x:Key="BrandWarmSoftFillLightColor">#24C84B31</Color>
+  <Color x:Key="BrandWarmSoftHoverFillLightColor">#38C84B31</Color>
+  <Color x:Key="BrandWarmSoftForegroundLightColor">#FF8F2414</Color>
+  <Color x:Key="BrandWarmSupportedFillLightColor">#14C84B31</Color>
+  <Color x:Key="BrandWarmSupportedHoverFillLightColor">#24C84B31</Color>
+  <Color x:Key="BrandWarmSoftFillDarkColor">#2EFF8A70</Color>
+  <Color x:Key="BrandWarmSoftHoverFillDarkColor">#42FF8A70</Color>
+  <Color x:Key="BrandWarmSoftForegroundDarkColor">#FFFFC2B3</Color>
+  <Color x:Key="BrandWarmSupportedFillDarkColor">#1AFF8A70</Color>
+  <Color x:Key="BrandWarmSupportedHoverFillDarkColor">#29FF8A70</Color>
 </ResourceDictionary>

@@ -46,7 +46,9 @@ public sealed class SupportPresentationTests
                         Assert.IsType<MascotControl>(popup.FindName("Mascot")).IsRendering);
                     foreach (var theme in new[] { ApplicationTheme.Light, ApplicationTheme.Dark })
                     {
+                        KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                         ApplicationThemeManager.Apply(theme, Wpf.Ui.Controls.WindowBackdropType.None, false);
+                        KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                         popup.UpdateLayout();
                         Assert.True(popup.ActualHeight < 620);
                         DesktopPresentationFixture.SavePreview(popup, $"support-{culture}-{theme}");

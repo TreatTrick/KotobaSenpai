@@ -33,7 +33,9 @@ public sealed class WindowSelectionPresentationTests
             foreach (var width in new[] { 420, 660 })
             {
                 localizer.ApplyCulture(CultureInfo.GetCultureInfo(culture));
-                ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, true);
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
+                ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, false);
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                 var page = new TargetSelectionView
                 {
                     DataContext = new

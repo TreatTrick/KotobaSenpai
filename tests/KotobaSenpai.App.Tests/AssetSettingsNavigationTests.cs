@@ -124,7 +124,9 @@ public sealed class AssetSettingsNavigationTests
             onboarding.InitializeCommand.ExecuteAsync(null).GetAwaiter().GetResult();
             Assert.True(onboarding.IsAssetsSetupVisible);
 
-            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, true);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Dark);
+            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, false);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Dark);
             var page = new OnboardingPage { DataContext = main };
             host = new Window
             {
@@ -216,7 +218,9 @@ public sealed class AssetSettingsNavigationTests
         Window? host = null;
         try
         {
-            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, true);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Dark);
+            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, false);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Dark);
             var view = new MainContentView { DataContext = main };
             host = new Window
             {

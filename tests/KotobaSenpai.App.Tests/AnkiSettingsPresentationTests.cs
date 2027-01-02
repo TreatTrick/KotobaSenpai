@@ -56,7 +56,9 @@ public sealed class AnkiSettingsPresentationTests
         Window? preview = null;
         try
         {
-            ApplicationThemeManager.Apply(ApplicationTheme.Light, WindowBackdropType.Mica, true);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Light);
+            ApplicationThemeManager.Apply(ApplicationTheme.Light, WindowBackdropType.Mica, false);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Light);
             var page = new SettingsPage { DataContext = viewModel };
             preview = new Window
             {

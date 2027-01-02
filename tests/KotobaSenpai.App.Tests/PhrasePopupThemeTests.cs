@@ -34,7 +34,8 @@ public sealed class PhrasePopupThemeTests
 
             foreach (var theme in new[] { ApplicationTheme.Light, ApplicationTheme.Dark, ApplicationTheme.Light })
             {
-                ApplicationThemeManager.Apply(theme, Wpf.Ui.Controls.WindowBackdropType.Mica, true);
+                ApplicationThemeManager.Apply(theme, Wpf.Ui.Controls.WindowBackdropType.Mica, false);
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                 popup.UpdateLayout();
 
                 Assert.Same(application.FindResource("SolidBackgroundFillColorBaseBrush"), frame.Background);

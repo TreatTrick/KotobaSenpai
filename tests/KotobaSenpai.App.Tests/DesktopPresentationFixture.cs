@@ -47,6 +47,7 @@ internal static class DesktopPresentationFixture
         "onboarding-skip-llm",
         "phrase-popup-speech-missing",
         "overlay-vertical-recommendation",
+        "brand-accent",
     ];
 
     private static string _activeScenario = string.Empty;
@@ -101,6 +102,11 @@ internal static class DesktopPresentationFixture
             {
                 application.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ThemesDictionary { Theme = requestedTheme });
                 application.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ControlsDictionary());
+                // Mirror FluentThemeService: apply the brand accent after ThemesDictionary is merged (so UiApplication.Current
+                // binds to this Application), then reload the theme dictionary so accent-derived brushes such as
+                // ToggleSwitchFillOn capture the brand accent rather than the WPF-UI default accent.
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(requestedTheme);
+                ApplicationThemeManager.Apply(requestedTheme, Wpf.Ui.Controls.WindowBackdropType.None, false);
                 if (scenario is not ("popup-theme" or "suspended-overlay" or "region-selection" or "native-shortcuts"))
                 {
                     application.Resources.MergedDictionaries.Add(new ResourceDictionary
@@ -237,9 +243,13 @@ internal static class DesktopPresentationFixture
 
         try
         {
-            if (_hasExplicitTheme && previousTheme != _activeTheme)
+            if (_hasExplicitTheme)
             {
+                // Always apply the brand accent and reload the theme dictionary so scenarios that applied the system
+                // accent before capture cannot leave stale theme-dictionary brushes (such as ToggleSwitchFillOn).
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(_activeTheme);
                 ApplicationThemeManager.Apply(_activeTheme, Wpf.Ui.Controls.WindowBackdropType.None, false);
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(_activeTheme);
             }
 
             if (_hasExplicitCulture)
@@ -329,7 +339,9 @@ internal static class DesktopPresentationFixture
 
             if (_hasExplicitTheme && ApplicationThemeManager.GetAppTheme() != previousTheme)
             {
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(previousTheme);
                 ApplicationThemeManager.Apply(previousTheme, Wpf.Ui.Controls.WindowBackdropType.None, false);
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(previousTheme);
             }
 
             if (_hasExplicitCulture)
@@ -421,6 +433,9 @@ internal static class DesktopPresentationFixture
                 break;
             case "overlay-vertical-recommendation":
                 SmartRecommendationPresentationTests.CheckOverlayVerticalRecommendation(application);
+                break;
+            case "brand-accent":
+                BrandAccentTests.CheckBrandAccent(application);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario, "Unknown desktop presentation scenario.");
