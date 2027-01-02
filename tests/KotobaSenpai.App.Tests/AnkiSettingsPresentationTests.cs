@@ -197,6 +197,12 @@ public sealed class AnkiSettingsPresentationTests
             Pump();
             Assert.Equal("vm-updated-secret", passwordBox.Password);
             Assert.Equal("vm-updated-secret", anki.ApiKey);
+
+            // Restore collapsed progressive-disclosure default state and let expander animations settle before preview capture.
+            fieldMappingExpander.IsExpanded = false;
+            advancedExpander.IsExpanded = false;
+            WaitForMs(300);
+            Pump();
         }
         finally
         {
@@ -208,6 +214,19 @@ public sealed class AnkiSettingsPresentationTests
 
     private static void Pump()
         => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+    private static void WaitForMs(int milliseconds)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            frame.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+    }
 
     private sealed class StubAnkiClient : IAnkiConnectClient
     {
