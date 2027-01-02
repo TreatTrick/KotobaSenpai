@@ -38,7 +38,7 @@ public sealed class ResourceManagerStringLocalizerTests
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
         localizer.ApplyCulture(new CultureInfo("zh-CN"));
 
-        Assert.Equal("识别已停止，标注已清除。", localizer.Get(ResourceKeys.Status_Hidden));
+        Assert.Equal("请先选择目标窗口。", localizer.Get(ResourceKeys.Status_SelectTargetFirst));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class ResourceManagerStringLocalizerTests
         var localizer = LocalizerFactory.Create(new CultureInfo("zh-CN"));
         localizer.ApplyCulture(new CultureInfo("en"));
 
-        Assert.Equal("Recognition stopped and annotations cleared.", localizer.Get(ResourceKeys.Status_Hidden));
+        Assert.Equal("Please select a target window first.", localizer.Get(ResourceKeys.Status_SelectTargetFirst));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class ResourceManagerStringLocalizerTests
         var localizer = LocalizerFactory.Create(new CultureInfo("zh-CN"));
         localizer.ApplyCulture(new CultureInfo("fr-FR"));
 
-        Assert.Equal("Recognition stopped and annotations cleared.", localizer.Get(ResourceKeys.Status_Hidden));
+        Assert.Equal("Please select a target window first.", localizer.Get(ResourceKeys.Status_SelectTargetFirst));
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class ResourceManagerStringLocalizerTests
     {
         var localizer = LocalizerFactory.Create(new CultureInfo("zh-CN"));
 
-        Assert.Equal("已选择：测试", localizer.Get(ResourceKeys.Status_Selected, "测试"));
+        Assert.Equal("已获取 3 个模型。", localizer.Get(ResourceKeys.Llm_ModelsLoaded, 3));
     }
 
     [Fact]

@@ -84,7 +84,7 @@ internal static class GuidanceDesktopFixture
                                 Selection = new
                                 {
                                     SelectionButtonText = localizer.Get(ResourceKeys.WindowPicker_Select),
-                                    TargetTitle = localizer.Get(ResourceKeys.Status_SelectTarget),
+                                    TargetTitle = localizer.Get(ResourceKeys.WindowPicker_Empty),
                                     TargetStatus = localizer.Get(ResourceKeys.WindowPicker_EmptyHint),
                                 },
                             },

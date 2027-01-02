@@ -221,7 +221,7 @@ public sealed class VerticalSceneRecommendationTests
         var session = new RecognitionSessionController(workflow, settings, logger: ViewModelDependencies.Logger);
         var actions = new ReadingActions(selection, session, region, settings, tracker, support);
         using var vm = new RecognitionPageViewModel(
-            selection, session, actions, region, settings, localizer, resolver,
+            selection, session, actions, region, settings, localizer,
             ViewModelDependencies.Logger, capture, support, ViewModelDependencies.Shortcuts(), coordinator);
 
         var strongVertical = new OcrOrientationDecision(TextOrientation.Vertical, 0, 0, 2, 8000);

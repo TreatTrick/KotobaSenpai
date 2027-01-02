@@ -62,7 +62,7 @@ internal static class WindowPickerFixture
         var session = new RecognitionSessionController(workflow, settings, logger: logger);
         var actions = new KotobaSenpai.App.Reading.ReadingActions(selection, session, region, settings, tracker);
         using var vm = new RecognitionPageViewModel(selection, session, actions, region, settings, localizer,
-            new UserMessageResolver(localizer), logger, capture, ViewModelDependencies.Support(), ViewModelDependencies.Shortcuts(), ViewModelDependencies.VerticalRecommendation(settings, localizer: localizer));
+            logger, capture, ViewModelDependencies.Support(), ViewModelDependencies.Shortcuts(), ViewModelDependencies.VerticalRecommendation(settings, localizer: localizer));
         var page = new RecognitionPage { DataContext = vm };
         var host = new Window { Title = "Window picker host", Width = 660, Height = 760, Left = 620, Top = 60, Content = page };
         var previews = 0;

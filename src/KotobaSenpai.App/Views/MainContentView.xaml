@@ -2,12 +2,10 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:KotobaSenpai.App.Localization"
-             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:controls="clr-namespace:KotobaSenpai.App.Controls"
              xmlns:support="clr-namespace:KotobaSenpai.App.Views.Support"
              xmlns:views="clr-namespace:KotobaSenpai.App.Views">
   <UserControl.Resources>
-    <controls:NonEmptyStringToVisibilityConverter x:Key="NonEmptyStringToVisibility" />
     <ControlTemplate x:Key="UpdateBadgeTemplate" TargetType="Control">
       <Viewbox Width="18" Height="18" Stretch="Uniform">
         <Canvas Width="24" Height="24">
@@ -119,31 +117,8 @@
                   </Style.Triggers>
                 </Style>
               </Border.Style>
-              <Grid>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="*" />
-                  <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
-                                  KeyboardNavigation.TabIndex="2" />
-                <Border x:Name="FooterStatusBar" Grid.Row="1" Padding="32,12,32,16"
-                        BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-                  <Grid MinHeight="{StaticResource FluentCaptionLineHeight}">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <ui:SymbolIcon x:Name="FooterStatusIcon" Symbol="Info16"
-                                   FontSize="16" Width="16" Height="16" Margin="0,1,10,0"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   VerticalAlignment="Top"
-                                   Visibility="{Binding Recognition.Status, Converter={StaticResource NonEmptyStringToVisibility}, FallbackValue=Collapsed, TargetNullValue=Collapsed}" />
-                    <TextBlock x:Name="FooterStatusText" Grid.Column="1" Text="{Binding Recognition.Status}"
-                               Style="{StaticResource Description}" Margin="0"
-                               AutomationProperties.LiveSetting="Polite" />
-                  </Grid>
-                </Border>
-              </Grid>
+              <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
+                                KeyboardNavigation.TabIndex="2" />
             </Border>
           </Grid>
         </ControlTemplate>

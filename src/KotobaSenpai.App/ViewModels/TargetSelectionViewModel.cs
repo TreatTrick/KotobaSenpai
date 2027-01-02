@@ -59,7 +59,6 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
     private TargetPreviewState _previewState = TargetPreviewState.Empty;
     private Exception? _previewError;
     private WindowTarget? _blockedElevatedTarget;
-    private Func<string> _renderStatus = () => string.Empty;
 
     internal IOverlayNativeHost? OverlayHost { get; init; }
 
@@ -79,14 +78,12 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
         _createPreview = createPreview;
         _tracker.Changed += OnTargetStateChanged;
         _localizer.CultureChanged += OnCultureChanged;
-        SetStatus(ResourceKeys.Status_SelectTarget);
     }
 
     public event EventHandler? SelectionCommitted;
     public event EventHandler<WindowPreviewEventArgs>? PreviewReady;
 
     [ObservableProperty] private WindowTarget? _selectedWindow;
-    [ObservableProperty] private string _status = string.Empty;
     [ObservableProperty] private CapturedFrame? _previewFrame;
 
     public long SelectionVersion { get; private set; }
@@ -119,7 +116,7 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
 
     public string PreviewError => _previewError is null ? string.Empty : _messageResolver.Resolve(_previewError, ErrorCodes.WindowCaptureFailed);
 
-    /// <summary>Updates the status prompt after a window is selected.</summary>
+    /// <summary>Updates target tracking and selection state after a window is selected.</summary>
     partial void OnSelectedWindowChanged(WindowTarget? value)
     {
         if (!_committingSelection)
@@ -144,8 +141,6 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
             return;
         UpdateSelectionHighlight();
         NotifySelectionState();
-        SetStatus(value is null ? ResourceKeys.Status_SelectTarget : ResourceKeys.Status_Selected,
-                  value?.Title ?? string.Empty);
     }
 
     public bool RefreshTarget()
@@ -221,13 +216,7 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
             if (target is null)
             {
                 if (_picker.LastBlockedElevatedTarget is { } blocked && !_elevationService.IsCurrentProcessElevated)
-                {
                     _blockedElevatedTarget = blocked;
-                    if (string.IsNullOrWhiteSpace(blocked.Title))
-                        SetStatus(ResourceKeys.WindowPicker_ElevatedStatusUntitled);
-                    else
-                        SetStatus(ResourceKeys.WindowPicker_ElevatedStatus, blocked.Title);
-                }
                 return;
             }
             _blockedElevatedTarget = null;
@@ -247,7 +236,7 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
         catch (Exception exception)
         {
             if (!lease.Token.IsCancellationRequested && !_disposed)
-                SetError(exception, ErrorCodes.WindowSelectionFailed);
+                _logger.LogError(exception, "Target selection failed.");
         }
         finally
         {
@@ -269,7 +258,7 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
         }
         catch (Exception exception)
         {
-            SetError(exception, ErrorCodes.WindowSelectionFailed);
+            _logger.LogError(exception, "Target selection failed.");
         }
     }
 
@@ -419,19 +408,6 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
             OnPropertyChanged(nameof(HasPreviewError));
     }
 
-    private void SetStatus(string key, params object[] args)
-    {
-        _renderStatus = () => _localizer.Get(key, args);
-        Status = _renderStatus();
-    }
-
-    private void SetError(Exception exception, string code)
-    {
-        _logger.LogError(exception, "Target selection failed.");
-        _renderStatus = () => _messageResolver.Resolve(exception, code);
-        Status = _renderStatus();
-    }
-
     private string FormatElevatedStatus(WindowTarget blocked)
         => string.IsNullOrWhiteSpace(blocked.Title)
             ? _localizer.Get(ResourceKeys.WindowPicker_ElevatedStatusUntitled)
@@ -439,7 +415,6 @@ public sealed partial class TargetSelectionViewModel : ObservableObject, IDispos
 
     private void OnCultureChanged(object? sender, EventArgs e)
     {
-        Status = _renderStatus();
         NotifySelectionState();
     }
 

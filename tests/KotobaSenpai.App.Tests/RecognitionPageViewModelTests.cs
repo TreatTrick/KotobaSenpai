@@ -35,11 +35,9 @@ public sealed class RecognitionPageViewModelTests
             if (minimized)
             {
                 await vm.Actions.ExecuteAsync(KotobaSenpai.App.Reading.ReadingAction.Recognize);
-                Assert.Equal("WindowPicker_Unavailable", vm.Status);
                 Assert.Equal(0, overlay.ShowCount);
             }
             await vm.Actions.ExecuteAsync(KotobaSenpai.App.Reading.ReadingAction.SelectRegion);
-            Assert.Equal("WindowPicker_Unavailable", vm.Status);
             Assert.False(selector.IsSelecting);
         }
     }
@@ -66,7 +64,7 @@ public sealed class RecognitionPageViewModelTests
             Assert.True(vm.IsHidden);
             Assert.Equal("Reading_Resume", vm.VisibilityButtonText);
             await vm.Actions.ExecuteAsync(KotobaSenpai.App.Reading.ReadingAction.Recognize);
-            Assert.Equal("Reading_ResumeFirst", vm.Status);
+            Assert.True(vm.IsHidden);
             vm.AutoRecognitionEnabled = true;
             Assert.True(vm.AutoRecognitionEnabled);
             Assert.False(automatic.IsRunning);
@@ -84,7 +82,6 @@ public sealed class RecognitionPageViewModelTests
             Assert.True(vm.AutoRecognitionEnabled);
             Assert.False(automatic.IsRunning);
             await vm.ToggleVisibilityCommand.ExecuteAsync(null);
-            Assert.Equal("Reading_StartFirst", vm.Status);
             Assert.Equal(shown, overlay.ShowCount);
         }
     }
@@ -322,14 +319,12 @@ public sealed class RecognitionPageViewModelTests
         if (action == "switch") vm.Selection.SelectedWindow = new WindowTarget(new WindowHandle((nint)3), "Other", target.Bounds);
         if (action == "clear") vm.Selection.SelectedWindow = null;
         if (action == "dispose") { vm.Dispose(); vm.Dispose(); }
-        var status = vm.Status;
         recognizer.Completion.SetResult(new WordRecognitionResult(100, 100, []));
         await pending;
         Assert.True(recognizer.CancellationToken.IsCancellationRequested);
         Assert.Equal(stoppedBefore + 1, capture.StopCount);
         Assert.Equal(0, controller.StartCount);
         Assert.Equal(0, overlay.ShowCount);
-        Assert.Equal(status, vm.Status);
         Assert.Equal(0, logger.ErrorCount);
         Assert.Equal(0, selector.FlashCount);
     }
@@ -349,7 +344,6 @@ public sealed class RecognitionPageViewModelTests
 
         await vm.RecognizeCommand.ExecuteAsync(null);
 
-        Assert.Equal(ResourceKeys.Status_NoWords + ":0", vm.Status);
         Assert.Equal(1, selector.FlashCount);
         Assert.Equal(target, selector.LastFlashTarget);
         Assert.Equal(savedRegion, selector.LastFlashRegion?.Serialize());
@@ -455,7 +449,6 @@ public sealed class RecognitionPageViewModelTests
         recognizer.Completion.SetException(new WindowsPlatformException(ErrorCodes.WindowCaptureTimedOut, "Native capture timed out."));
         await pending;
         Assert.Equal(stoppedBefore + 1, capture.StopCount);
-        Assert.Equal(ErrorCodes.WindowCaptureTimedOut, vm.Status);
         Assert.Equal(0, overlay.ShowCount);
         Assert.Equal(1, logger.ErrorCount);
     }
@@ -468,18 +461,17 @@ public sealed class RecognitionPageViewModelTests
     }
 
     [Fact]
-    public async Task Recognize_without_selection_warns_user()
+    public async Task Recognize_without_selection_does_not_show_overlay()
     {
         var (vm, overlay, _, _) = CreateVm(new FakeWindowPicker());
 
         await vm.RecognizeCommand.ExecuteAsync(null);
 
-        Assert.Equal(ResourceKeys.Status_SelectTargetFirst, vm.Status);
         Assert.Equal(0, overlay.ShowCount);
     }
 
     [Fact]
-    public async Task Recognize_reports_count_and_shows_overlay()
+    public async Task Recognize_shows_overlay()
     {
         var target = new WindowTarget(new WindowHandle((nint)2), "Other", new ScreenRect(0, 0, 200, 100));
         var selector = new FakeRegionSelector();
@@ -488,36 +480,40 @@ public sealed class RecognitionPageViewModelTests
 
         await vm.RecognizeCommand.ExecuteAsync(null);
 
-        Assert.Equal($"{ResourceKeys.Status_WordsRecognized}:1", vm.Status);
         Assert.Equal(2, overlay.ShowCount);
         Assert.NotNull(overlay.LastSession);
         Assert.Equal(0, selector.FlashCount);
     }
 
     [Fact]
-    public void Hide_clears_overlay_and_updates_status()
+    public void Hide_clears_overlay()
     {
         var (vm, overlay, _, _) = CreateVm(new FakeWindowPicker());
 
         vm.HideCommand.Execute(null);
 
-        Assert.Equal(ResourceKeys.Status_Hidden, vm.Status);
         Assert.Equal(1, overlay.HideCount);
     }
 
     [Fact]
-    public void Culture_changed_re_derives_status_from_current_state()
+    public void Culture_changed_re_derives_localized_properties()
     {
         var target = new WindowTarget(new WindowHandle((nint)2), "Other", new ScreenRect(0, 0, 200, 100));
         var (vm, _, localizer, _) = CreateVm(new FakeWindowPicker(target));
         vm.Selection.SelectedWindow = target;
-        Assert.Equal($"{ResourceKeys.Status_Selected}:Other", vm.Status);
+        Assert.Equal("Reading_HidePause", vm.VisibilityButtonText);
+        Assert.Equal("Reading_AutoOff", vm.RunState);
+        Assert.Equal(ResourceKeys.WindowPicker_Selected, vm.Selection.TargetStatus);
+        Assert.Equal("Other", vm.Selection.TargetTitle);
 
-        // Simulate the rendered result changing after a culture switch; the ViewModel should recompute Status accordingly.
+        // Simulate the rendered result changing after a culture switch; localized properties should recompute.
         localizer.Suffix = "!";
         localizer.RaiseCultureChanged();
 
-        Assert.Equal($"{ResourceKeys.Status_Selected}:Other!", vm.Status);
+        Assert.Equal("Reading_HidePause!", vm.VisibilityButtonText);
+        Assert.Equal("Reading_AutoOff!", vm.RunState);
+        Assert.Equal($"{ResourceKeys.WindowPicker_Selected}!", vm.Selection.TargetStatus);
+        Assert.Equal("Other", vm.Selection.TargetTitle);
     }
 
     [Fact]
@@ -600,17 +596,18 @@ public sealed class RecognitionPageViewModelTests
     }
 
     [Fact]
-    public void Set_recognition_region_without_window_shows_hint()
+    public void Set_recognition_region_without_window_does_not_open_selector()
     {
         var (vm, _, _, _) = CreateVm(new FakeWindowPicker());
+        FakeRegionSelector.ShowCount = 0;
 
         vm.SetRecognitionRegionCommand.Execute(null);
 
-        Assert.Equal(ResourceKeys.Status_SelectTargetFirst, vm.Status);
+        Assert.Equal(0, FakeRegionSelector.ShowCount);
     }
 
     [Fact]
-    public void Set_recognition_region_refresh_failure_logs_and_reports_target_error()
+    public void Set_recognition_region_refresh_failure_logs_error_and_does_not_open_selector()
     {
         var target = new WindowTarget(new WindowHandle((nint)2), "Other", new ScreenRect(0, 0, 200, 100));
         var tracker = new FakeTargetWindowTracker { ThrowOnRefresh = true };
@@ -621,7 +618,6 @@ public sealed class RecognitionPageViewModelTests
         vm.SetRecognitionRegionCommand.Execute(null);
 
         Assert.Equal(1, logger.ErrorCount);
-        Assert.Equal(ErrorCodes.TargetWindowUnavailable, vm.Status);
         Assert.Equal(0, FakeRegionSelector.ShowCount);
     }
 
@@ -637,7 +633,6 @@ public sealed class RecognitionPageViewModelTests
         Assert.Equal(target, vm.Selection.SelectedWindow);
         Assert.False(vm.Selection.IsSelectingWindow);
         Assert.Equal(1, logger.ErrorCount);
-        Assert.Equal(ErrorCodes.WindowSelectionFailed, vm.Status);
     }
 
     [Fact]
@@ -880,7 +875,7 @@ public sealed class RecognitionPageViewModelTests
         var preferences = settings ?? new FakeSettings();
         var session = new RecognitionSessionController(workflow, preferences, controller, logger);
         var actions = new KotobaSenpai.App.Reading.ReadingActions(selection, session, region, preferences, tracker, support);
-        return (new RecognitionPageViewModel(selection, session, actions, region, preferences, localizer, resolver, logger, capture, support, ViewModelDependencies.Shortcuts(), ViewModelDependencies.VerticalRecommendation(preferences, overlay, localizer)), overlay, localizer, logger);
+        return (new RecognitionPageViewModel(selection, session, actions, region, preferences, localizer, logger, capture, support, ViewModelDependencies.Shortcuts(), ViewModelDependencies.VerticalRecommendation(preferences, overlay, localizer)), overlay, localizer, logger);
     }
 
     private sealed class FakeWindowPicker : IWindowPicker

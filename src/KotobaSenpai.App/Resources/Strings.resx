@@ -127,30 +127,9 @@
   <data name="Label_Description" xml:space="preserve">
     <value>Instructions: After selecting a window, the app captures the current screen, recognizes Japanese words, and draws a line beneath each word.</value>
   </data>
-  <!-- ViewModel status messages ({0} placeholders) -->
-  <data name="Status_SelectTarget" xml:space="preserve">
-    <value>Please select a target window.</value>
-  </data>
+  <!-- ViewModel status messages -->
   <data name="Status_SelectTargetFirst" xml:space="preserve">
     <value>Please select a target window first.</value>
-  </data>
-  <data name="Status_Selected" xml:space="preserve">
-    <value>Selected: {0}</value>
-  </data>
-  <data name="Status_Recognizing" xml:space="preserve">
-    <value>Capturing and recognizing Japanese text…</value>
-  </data>
-  <data name="Status_NoWords" xml:space="preserve">
-    <value>No Japanese words recognized.</value>
-  </data>
-  <data name="Status_WordsRecognized" xml:space="preserve">
-    <value>Recognized {0} words.</value>
-  </data>
-  <data name="Status_Hidden" xml:space="preserve">
-    <value>Recognition stopped and annotations cleared.</value>
-  </data>
-  <data name="Status_RegionSelecting" xml:space="preserve">
-    <value>Drag the corners to set the recognition region, then confirm.</value>
   </data>
   <data name="Region_Confirm" xml:space="preserve">
     <value>OK</value>
@@ -740,8 +719,6 @@ Meet your next word.</value>
   <data name="Reading_HiddenPaused" xml:space="preserve"><value>Annotations hidden. Recognition is paused.</value></data>
   <data name="Reading_AutoRunning" xml:space="preserve"><value>Automatic recognition is running.</value></data>
   <data name="Reading_AutoOff" xml:space="preserve"><value>Auto recognition is off; you can recognize manually anytime.</value></data>
-  <data name="Reading_ResumeFirst" xml:space="preserve"><value>Resume reading before starting another scan.</value></data>
-  <data name="Reading_StartFirst" xml:space="preserve"><value>Start recognition first.</value></data>
   <data name="SentenceTranslation_Title" xml:space="preserve"><value>Sentence translation</value></data>
   <data name="SentenceTranslation_Description" xml:space="preserve"><value>Translates the full sentence alongside word lookup; view it from the top of the word popup.</value></data>
   <data name="SentenceTranslation_Saved" xml:space="preserve"><value>Saved. Applies on the next recognition.</value></data>

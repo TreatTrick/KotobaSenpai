@@ -127,30 +127,9 @@
   <data name="Label_Description" xml:space="preserve">
     <value>说明：选择一个窗口后，应用会抓取当前画面，识别日语词并在每个词下方绘制横线。</value>
   </data>
-  <!-- ViewModel status messages ({0} placeholders) -->
-  <data name="Status_SelectTarget" xml:space="preserve">
-    <value>请选择目标窗口。</value>
-  </data>
+  <!-- ViewModel status messages -->
   <data name="Status_SelectTargetFirst" xml:space="preserve">
     <value>请先选择目标窗口。</value>
-  </data>
-  <data name="Status_Selected" xml:space="preserve">
-    <value>已选择：{0}</value>
-  </data>
-  <data name="Status_Recognizing" xml:space="preserve">
-    <value>正在捕获并识别日语文字……</value>
-  </data>
-  <data name="Status_NoWords" xml:space="preserve">
-    <value>没有识别到日语词。</value>
-  </data>
-  <data name="Status_WordsRecognized" xml:space="preserve">
-    <value>已识别 {0} 个词。</value>
-  </data>
-  <data name="Status_Hidden" xml:space="preserve">
-    <value>识别已停止，标注已清除。</value>
-  </data>
-  <data name="Status_RegionSelecting" xml:space="preserve">
-    <value>拖拽四角设置识别区域，然后点击确定。</value>
   </data>
   <data name="Region_Confirm" xml:space="preserve">
     <value>确定</value>
@@ -740,8 +719,6 @@ API Key：YOUR_API_KEY
   <data name="Reading_HiddenPaused" xml:space="preserve"><value>标注已隐藏，识别已暂停。</value></data>
   <data name="Reading_AutoRunning" xml:space="preserve"><value>自动识别正在运行。</value></data>
   <data name="Reading_AutoOff" xml:space="preserve"><value>自动识别未开启，可随时手动识别一次。</value></data>
-  <data name="Reading_ResumeFirst" xml:space="preserve"><value>请先恢复阅读，再进行识别。</value></data>
-  <data name="Reading_StartFirst" xml:space="preserve"><value>请先开始识别。</value></data>
   <data name="SentenceTranslation_Title" xml:space="preserve"><value>整句翻译</value></data>
   <data name="SentenceTranslation_Description" xml:space="preserve"><value>识别时同时生成整句翻译，点击查词弹窗顶部的按钮查看。</value></data>
   <data name="SentenceTranslation_Saved" xml:space="preserve"><value>已保存，下次识别生效。</value></data>

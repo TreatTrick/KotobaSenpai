@@ -120,7 +120,7 @@ public sealed class LanguageServiceTests
         svc.Initialize();
 
         Assert.Equal("en", localizer.CurrentCulture.Name);
-        Assert.Equal("Recognition stopped and annotations cleared.", localizer.Get(ResourceKeys.Status_Hidden));
+        Assert.Equal("Please select a target window first.", localizer.Get(ResourceKeys.Status_SelectTargetFirst));
     }
 
     [Fact]

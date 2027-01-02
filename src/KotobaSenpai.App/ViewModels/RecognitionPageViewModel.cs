@@ -2,9 +2,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KotobaSenpai.App.Reading;
-using KotobaSenpai.App.Resources;
 using KotobaSenpai.App.Support;
-using KotobaSenpai.Core.Errors;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Settings;
@@ -21,17 +19,15 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
     private readonly IWindowFrameCapture _capture;
     private readonly ISettingsService _settings;
     private readonly IStringLocalizer _localizer;
-    private readonly IUserMessageResolver _messages;
     private readonly ILogger _logger;
     private readonly SupportService _support;
-    private Func<string> _renderStatus = () => string.Empty;
     private RecognitionPhase _previousPhase;
-    private Exception? _shownError;
+    private Exception? _loggedError;
     private bool _disposed;
 
     public RecognitionPageViewModel(TargetSelectionViewModel selection, RecognitionSessionController session, ReadingActions actions,
         IRegionSelector regionSelector, ISettingsService settings, IStringLocalizer localizer,
-        IUserMessageResolver messageResolver, ILogger logger, IWindowFrameCapture capture,
+        ILogger logger, IWindowFrameCapture capture,
         SupportService support,
         ShortcutSettingsViewModel shortcuts,
         VerticalSceneRecommendationCoordinator verticalRecommendation)
@@ -45,7 +41,6 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         _settings = settings;
         _localizer = localizer;
-        _messages = messageResolver;
         _logger = logger;
         _support = support ?? throw new ArgumentNullException(nameof(support));
         Selection.SelectionCommitted += OnSelectionCommitted;
@@ -54,11 +49,9 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         Selection.SetRegionSelectionActive(_region.IsSelecting);
         _session.Changed += OnSessionChanged;
         _session.Completed += OnCompleted;
-        Actions.Notice += OnNotice;
         Actions.Failed += OnActionFailed;
         VerticalRecommendation.StateChanged += OnVerticalRecommendationChanged;
         _localizer.CultureChanged += OnCultureChanged;
-        SetStatus(ResourceKeys.Status_SelectTarget);
     }
 
     public TargetSelectionViewModel Selection { get; }
@@ -89,7 +82,6 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         set { if (value != AutoRecognitionEnabled) _ = SetAutomaticAsync(value); }
     }
 
-    [ObservableProperty] private string _status = string.Empty;
     public Task StartRecognitionAsync() => ExecuteAsync(ReadingAction.Recognize);
     public Task StopAsync() => _session.StopAsync();
     public void RefreshInteraction() => NotifyCommands();
@@ -122,7 +114,7 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         if (_disposed) return;
         _support.CancelStartupReminder();
         try { await Actions.ExecuteAsync(action); }
-        catch (Exception exception) { SetError(exception, action == ReadingAction.SelectRegion ? ErrorCodes.TargetWindowUnavailable : ErrorCodes.RecognitionFailed); }
+        catch (Exception exception) { LogError(exception); }
     }
 
     private async Task SetAutomaticAsync(bool enabled)
@@ -133,7 +125,7 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
             _support.CancelStartupReminder();
             await Actions.SetAutomaticAsync(enabled);
         }
-        catch (Exception exception) { SetError(exception, ErrorCodes.RecognitionFailed); }
+        catch (Exception exception) { LogError(exception); }
         finally { OnPropertyChanged(nameof(AutoRecognitionEnabled)); }
     }
 
@@ -145,11 +137,6 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
     private void OnSelectionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (Selection.IsSelectingWindow) _support.CancelStartupReminder();
-        if (e.PropertyName == nameof(TargetSelectionViewModel.Status))
-        {
-            _renderStatus = () => Selection.Status;
-            Status = _renderStatus();
-        }
         NotifyCommands();
     }
 
@@ -159,9 +146,8 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         NotifyCommands();
     }
 
-    private void OnNotice(object? sender, string key) => SetStatus(key);
     private void OnActionFailed(object? sender, ReadingFailure failure)
-        => SetError(failure.Exception, failure.Action == ReadingAction.SelectRegion ? ErrorCodes.TargetWindowUnavailable : ErrorCodes.RecognitionFailed);
+        => LogError(failure.Exception);
     private void OnSessionChanged(object? sender, EventArgs e)
     {
         if (_disposed) return;
@@ -184,16 +170,12 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         _previousPhase = state.Phase;
         if (state.Error is not null)
         {
-            if (!ReferenceEquals(_shownError, state.Error)) SetError(state.Error, ErrorCodes.RecognitionFailed);
+            if (!ReferenceEquals(_loggedError, state.Error)) LogError(state.Error);
         }
-        else switch (state.Phase)
-            {
-                case RecognitionPhase.Recognizing:
-                case RecognitionPhase.Restoring: SetStatus(ResourceKeys.Status_Recognizing); break;
-                case RecognitionPhase.Ready: SetStatus(state.WordCount == 0 ? ResourceKeys.Status_NoWords : ResourceKeys.Status_WordsRecognized, state.WordCount); break;
-                case RecognitionPhase.Hidden: SetStatus("Reading_HiddenPaused"); break;
-                case RecognitionPhase.Stopped: SetStatus(ResourceKeys.Status_Hidden); break;
-            }
+        else
+        {
+            _loggedError = null;
+        }
         OnPropertyChanged(nameof(AutoRecognitionEnabled));
         OnPropertyChanged(nameof(IsHidden));
         OnPropertyChanged(nameof(VisibilityButtonText));
@@ -221,19 +203,10 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         ToggleVisibilityCommand.NotifyCanExecuteChanged();
     }
 
-    private void SetStatus(string key, params object[] args)
+    private void LogError(Exception exception)
     {
-        _shownError = null;
-        _renderStatus = () => _localizer.Get(key, args);
-        Status = _renderStatus();
-    }
-
-    private void SetError(Exception exception, string fallback)
-    {
-        _shownError = exception;
-        _logger.LogError(exception, "Error reported to user");
-        _renderStatus = () => _messages.Resolve(exception, fallback);
-        Status = _renderStatus();
+        _loggedError = exception;
+        _logger.LogError(exception, "Error reported during recognition action.");
     }
 
     private void OnVerticalRecommendationChanged(object? sender, EventArgs e)
@@ -259,7 +232,6 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
 
     private void OnCultureChanged(object? sender, EventArgs e)
     {
-        Status = _renderStatus();
         OnPropertyChanged(nameof(VisibilityButtonText));
         OnPropertyChanged(nameof(RunState));
         NotifyVerticalRecommendationChanged();
@@ -273,7 +245,6 @@ public sealed partial class RecognitionPageViewModel : ObservableObject, IDispos
         _disposed = true;
         _session.Changed -= OnSessionChanged;
         _session.Completed -= OnCompleted;
-        Actions.Notice -= OnNotice;
         Actions.Failed -= OnActionFailed;
         VerticalRecommendation.StateChanged -= OnVerticalRecommendationChanged;
         Selection.SelectionCommitted -= OnSelectionCommitted;

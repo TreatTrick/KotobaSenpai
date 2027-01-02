@@ -5,17 +5,15 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Xml.Linq;
-using KotobaSenpai.App.Controls;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Resources;
 using KotobaSenpai.Core.Settings;
 using Wpf.Ui.Appearance;
-using Wpf.Ui.Controls;
 using Xunit.Abstractions;
 
 namespace KotobaSenpai.App.Tests;
 
-/// <summary>Verifies P5 state details: footer empty state, single-line subtitle, About header copy, overlay defaults, and WCAG contrast.</summary>
+/// <summary>Verifies state details: removed footer bar, TitleBar alignment markup, single-line subtitle, About header copy, overlay defaults, and WCAG contrast.</summary>
 public sealed class StateDetailsAndContrastTests(ITestOutputHelper output)
 {
     private const double MinimumTextContrast = 4.5;
@@ -26,26 +24,38 @@ public sealed class StateDetailsAndContrastTests(ITestOutputHelper output)
     private static readonly XNamespace ControlsNs = "clr-namespace:KotobaSenpai.App.Controls";
 
     [Fact]
-    public void Footer_markup_uses_bmp_monochrome_info_icon_and_reserves_single_line_height()
+    public void Main_content_markup_omits_footer_status_bar()
     {
         var main = LoadXml("src/KotobaSenpai.App/Views/MainContentView.xaml");
-        var footer = main.Descendants(Presentation + "Border")
-            .Single(el => (string?)el.Attribute(Xaml + "Name") == "FooterStatusBar");
-        Assert.DoesNotContain("InfoColorIcon", footer.ToString(), StringComparison.Ordinal);
+        var names = main.Descendants()
+            .Select(el => (string?)el.Attribute(Xaml + "Name"))
+            .Where(name => !string.IsNullOrEmpty(name))
+            .ToArray();
 
-        var grid = Assert.Single(footer.Elements(Presentation + "Grid"));
-        Assert.Equal("{StaticResource FluentCaptionLineHeight}", (string?)grid.Attribute("MinHeight"));
+        Assert.DoesNotContain("FooterStatusBar", names);
+        Assert.DoesNotContain("FooterStatusIcon", names);
+        Assert.DoesNotContain("FooterStatusText", names);
+    }
 
-        var icon = footer.Descendants(Ui + "SymbolIcon")
-            .Single(el => (string?)el.Attribute(Xaml + "Name") == "FooterStatusIcon");
-        Assert.Equal("Info16", (string?)icon.Attribute("Symbol"));
-        Assert.True((int)SymbolRegular.Info16 <= 0xFFFF,
-            "Footer Info16 glyph must be inside the BMP for WPF-UI 4.3.0.");
-        Assert.Equal("{DynamicResource TextFillColorSecondaryBrush}", (string?)icon.Attribute("Foreground"));
-        var visibility = (string?)icon.Attribute("Visibility") ?? string.Empty;
-        Assert.Contains("NonEmptyStringToVisibility", visibility, StringComparison.Ordinal);
-        Assert.Contains("FallbackValue=Collapsed", visibility, StringComparison.Ordinal);
-        Assert.Contains("TargetNullValue=Collapsed", visibility, StringComparison.Ordinal);
+    [Fact]
+    public void Main_window_title_bar_matches_button_and_icon_heights_for_center_alignment()
+    {
+        var window = LoadXml("src/KotobaSenpai.App/MainWindow.xaml");
+        var titleBarRow = window.Descendants(Presentation + "RowDefinition").First();
+        Assert.Equal("32", (string?)titleBarRow.Attribute("Height"));
+
+        var titleBar = window.Descendants(Ui + "TitleBar")
+            .Single(el => (string?)el.Attribute(Xaml + "Name") == "AppTitleBar");
+        Assert.Equal("32", (string?)titleBar.Attribute("Height"));
+
+        var buttonStyle = titleBar.Descendants(Presentation + "Style")
+            .Single(el => (string?)el.Attribute("TargetType") == "ui:TitleBarButton");
+        Assert.Contains(buttonStyle.Elements(Presentation + "Setter"),
+            setter => (string?)setter.Attribute("Property") == "Height" && (string?)setter.Attribute("Value") == "32");
+
+        var icon = Assert.Single(titleBar.Descendants(Ui + "ImageIcon"));
+        Assert.Equal("16", (string?)icon.Attribute("Width"));
+        Assert.Equal("16", (string?)icon.Attribute("Height"));
     }
 
     [Fact]
@@ -59,16 +69,6 @@ public sealed class StateDetailsAndContrastTests(ITestOutputHelper output)
         Assert.Equal("NoWrap", (string?)subtitle.Attribute("TextWrapping"));
         Assert.Equal("CharacterEllipsis", (string?)subtitle.Attribute("TextTrimming"));
         Assert.Equal("{loc:Loc Key=App_Subtitle}", (string?)subtitle.Attribute("ToolTip"));
-    }
-
-    [Fact]
-    public void Non_empty_string_converter_collapses_null_empty_and_whitespace()
-    {
-        var converter = new NonEmptyStringToVisibilityConverter();
-        Assert.Equal(Visibility.Collapsed, converter.Convert(null, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.Equal(Visibility.Collapsed, converter.Convert(string.Empty, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.Equal(Visibility.Collapsed, converter.Convert("   \t\r\n", typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.Equal(Visibility.Visible, converter.Convert("Ready", typeof(Visibility), null, CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -171,7 +171,6 @@ public sealed class StateDetailsAndContrastTests(ITestOutputHelper output)
 
                 // Non-text UI glyphs and meaningful interactive borders (>= 3.0:1)
                 Check("Mono Card Icon (Secondary) on CardAlt", textSecondary, cardAltBg, MinimumUiContrast);
-                Check("Footer Info Icon (Secondary) on Base", textSecondary, baseBg, MinimumUiContrast);
                 Check("ToggleSwitchFillOn on CardAlt", accentPrimary, cardAltBg, MinimumUiContrast);
                 if (TryResolveBrushColor(dict, "ToggleSwitchStrokeOff", out var toggleOffStroke))
                     Check("ToggleSwitchStrokeOff on CardAlt", toggleOffStroke, cardAltBg, MinimumUiContrast);

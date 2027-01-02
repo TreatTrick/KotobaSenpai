@@ -175,15 +175,8 @@ public static class ResourceKeys
     public const string Llm_FetchFailed = nameof(Llm_FetchFailed);
     public const string Llm_FetchCancelled = nameof(Llm_FetchCancelled);
 
-    // --- ViewModel status text ({0} is a placeholder) ---
-    public const string Status_SelectTarget = nameof(Status_SelectTarget);
+    // --- ViewModel status text ---
     public const string Status_SelectTargetFirst = nameof(Status_SelectTargetFirst);
-    public const string Status_Selected = nameof(Status_Selected);
-    public const string Status_Recognizing = nameof(Status_Recognizing);
-    public const string Status_NoWords = nameof(Status_NoWords);
-    public const string Status_WordsRecognized = nameof(Status_WordsRecognized);
-    public const string Status_Hidden = nameof(Status_Hidden);
-    public const string Status_RegionSelecting = nameof(Status_RegionSelecting);
     public const string Region_Confirm = nameof(Region_Confirm);
     public const string Region_NoJapanese = nameof(Region_NoJapanese);
 
@@ -262,8 +255,6 @@ public static class ResourceKeys
     public const string Reading_HiddenPaused = nameof(Reading_HiddenPaused);
     public const string Reading_AutoRunning = nameof(Reading_AutoRunning);
     public const string Reading_AutoOff = nameof(Reading_AutoOff);
-    public const string Reading_ResumeFirst = nameof(Reading_ResumeFirst);
-    public const string Reading_StartFirst = nameof(Reading_StartFirst);
     public const string Speech_SectionTitle = nameof(Speech_SectionTitle);
     public const string Speech_VoiceLabel = nameof(Speech_VoiceLabel);
     public const string Speech_VoiceDescription = nameof(Speech_VoiceDescription);

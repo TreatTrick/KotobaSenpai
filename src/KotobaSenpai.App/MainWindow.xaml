@@ -16,12 +16,17 @@
 
   <Grid>
     <Grid.RowDefinitions>
-      <RowDefinition Height="48" />
+      <RowDefinition Height="32" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
-    <ui:TitleBar Title="{loc:Loc Key=MainWindow_Title}" Height="48">
+    <ui:TitleBar x:Name="AppTitleBar" Title="{loc:Loc Key=MainWindow_Title}" Height="32">
+      <ui:TitleBar.Resources>
+        <Style TargetType="ui:TitleBarButton" BasedOn="{StaticResource {x:Type ui:TitleBarButton}}">
+          <Setter Property="Height" Value="32" />
+        </Style>
+      </ui:TitleBar.Resources>
       <ui:TitleBar.Icon>
-        <ui:ImageIcon Source="Assets/Branding/app-icon.ico" Width="20" Height="20" />
+        <ui:ImageIcon Source="Assets/Branding/app-icon.ico" Width="16" Height="16" />
       </ui:TitleBar.Icon>
     </ui:TitleBar>
 
