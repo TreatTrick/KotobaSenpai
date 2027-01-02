@@ -527,4 +527,163 @@ public sealed class SpeechProsodyBuilderTests
         Assert.Equal(3, utterance.Phrases.Count);
         Assert.Equal("ヤマ'/ワ'/タカ'", VoicevoxKanaSerializer.Serialize(utterance));
     }
+
+    [Fact]
+    public void Merged_accentual_phrase_preserves_stripped_comma_gap_pause()
+    {
+        var raw = "読書していたけど、それも";
+        var dokusho = new GroupedWord(MakeToken("読書", "ドクショ", "ドクショ", "名詞", "1", 0), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("どくしょ", [true, false, false], PhraseAccentPosition: 1, PhraseMoraOffset: 0, PhraseMoraCount: 9),
+        }.WithSegment("s1", 0);
+        var shite = new GroupedWord(MakeToken("して", "シテ", "シテ", "動詞", "0", 2), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("して", [false, false], PhraseAccentPosition: 1, PhraseMoraOffset: 3, PhraseMoraCount: 9),
+        }.WithSegment("s1", 1);
+        var itakedo = new GroupedWord(MakeToken("いたけど", "イタケド", "イタケド", "助動詞", "*", 4), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("いたけど", [false, false, false, false], PhraseAccentPosition: 1, PhraseMoraOffset: 5, PhraseMoraCount: 9),
+        }.WithSegment("s1", 2);
+
+        var sore = new GroupedWord(MakeToken("それ", "ソレ", "ソレ", "代名詞", "0", 9), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("それ", [false, true], PhraseAccentPosition: 0, PhraseMoraOffset: 0, PhraseMoraCount: 3),
+        }.WithSegment("s1", 3);
+        var mo = new GroupedWord(MakeToken("も", "モ", "モ", "助詞", "*", 11), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("も", [true], PhraseAccentPosition: 0, PhraseMoraOffset: 2, PhraseMoraCount: 3),
+        }.WithSegment("s1", 4);
+
+        var utterance = SpeechProsodyBuilder.FromSentence([dokusho, shite, itakedo, sore, mo], raw);
+
+        Assert.Equal(2, utterance.Phrases.Count);
+        Assert.True(utterance.Phrases[0].HasPauseAfter);
+        Assert.Equal("ド'_クショ_シテイタケド、ソレモ'", VoicevoxKanaSerializer.Serialize(utterance));
+    }
+
+    [Fact]
+    public void Merged_accentual_phrase_preserves_stripped_period_gap_pause()
+    {
+        var raw = "見ている。飯屋の";
+        var mite = new GroupedWord(MakeToken("見て", "ミテ", "ミテ", "動詞", "1", 0), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("みて", [true, false], PhraseAccentPosition: 1, PhraseMoraOffset: 0, PhraseMoraCount: 4),
+        }.WithSegment("s1", 0);
+        var iru = new GroupedWord(MakeToken("いる", "イル", "イル", "動詞", "0", 2), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("いる", [false, false], PhraseAccentPosition: 1, PhraseMoraOffset: 2, PhraseMoraCount: 4),
+        }.WithSegment("s1", 1);
+        var meshiya = new GroupedWord(MakeToken("飯屋", "メシヤ", "メシヤ", "名詞", "2", 5), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("めしや", [false, true, false], PhraseAccentPosition: 2, PhraseMoraOffset: 0, PhraseMoraCount: 4),
+        }.WithSegment("s1", 2);
+        var no = new GroupedWord(MakeToken("の", "ノ", "ノ", "助詞", "*", 7), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("の", [false], PhraseAccentPosition: 2, PhraseMoraOffset: 3, PhraseMoraCount: 4),
+        }.WithSegment("s1", 3);
+
+        var utterance = SpeechProsodyBuilder.FromSentence([mite, iru, meshiya, no], raw);
+
+        Assert.Equal(2, utterance.Phrases.Count);
+        Assert.True(utterance.Phrases[0].HasPauseAfter);
+        Assert.Equal("ミ'テイル、メシ'ヤノ", VoicevoxKanaSerializer.Serialize(utterance));
+    }
+
+    [Theory]
+    [InlineData("」")]
+    [InlineData("「")]
+    [InlineData("──")]
+    [InlineData("‥")]
+    [InlineData("．")]
+    [InlineData("\u3000")]
+    public void Merged_accentual_phrase_preserves_common_japanese_boundary_gaps(string separator)
+    {
+        var raw = $"橋が{separator}落ちた";
+        var hashi = new GroupedWord(MakeToken("橋", "ハシ", "ハシ", "名詞", "0", 0), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("はし", [false, true], PhraseAccentPosition: 0, PhraseMoraOffset: 0, PhraseMoraCount: 3),
+        }.WithSegment("s1", 0);
+        var ga = new GroupedWord(MakeToken("が", "ガ", "ガ", "助詞", "*", 1), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("が", [true], PhraseAccentPosition: 0, PhraseMoraOffset: 2, PhraseMoraCount: 3),
+        }.WithSegment("s1", 1);
+        var ochita = new GroupedWord(MakeToken("落ちた", "オチタ", "オチタ", "動詞", "1", 2 + separator.Length), DefaultRect)
+            .WithSegment("s1", 2);
+
+        var utterance = SpeechProsodyBuilder.FromSentence([hashi, ga, ochita], raw);
+
+        Assert.Equal(2, utterance.Phrases.Count);
+        Assert.True(utterance.Phrases[0].HasPauseAfter, $"Expected pause after gap '{separator}'.");
+        Assert.Equal("ハシガ'、オ'_チタ", VoicevoxKanaSerializer.Serialize(utterance));
+    }
+
+    [Theory]
+    [InlineData("「本当?」")]
+    [InlineData("「本当？」")]
+    public void Quoted_question_sentence_sets_interrogative_intonation(string raw)
+    {
+        var hontou = new GroupedWord(MakeToken("本当", "ホントウ", "ホントー", "名詞", "0", 1), DefaultRect)
+            .WithSegment("s1", 0);
+
+        var utterance = SpeechProsodyBuilder.FromSentence([hontou], raw);
+
+        var phrase = Assert.Single(utterance.Phrases);
+        Assert.True(phrase.IsInterrogative);
+        Assert.Equal("ホントオ'？", VoicevoxKanaSerializer.Serialize(utterance));
+    }
+
+    [Theory]
+    [InlineData("?")]
+    [InlineData("？")]
+    public void Mid_sentence_question_gap_after_merged_phrase_sets_interrogative_and_pause(string questionMark)
+    {
+        var raw = $"橋が{questionMark}本当";
+        var hashi = new GroupedWord(MakeToken("橋", "ハシ", "ハシ", "名詞", "0", 0), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("はし", [false, true], PhraseAccentPosition: 0, PhraseMoraOffset: 0, PhraseMoraCount: 3),
+        }.WithSegment("s1", 0);
+        var ga = new GroupedWord(MakeToken("が", "ガ", "ガ", "助詞", "*", 1), DefaultRect)
+        {
+            PhrasePitch = new AccentualPhrasePitch("が", [true], PhraseAccentPosition: 0, PhraseMoraOffset: 2, PhraseMoraCount: 3),
+        }.WithSegment("s1", 1);
+        var hontou = new GroupedWord(MakeToken("本当", "ホントウ", "ホントー", "名詞", "0", 2 + questionMark.Length), DefaultRect)
+            .WithSegment("s1", 2);
+
+        var utterance = SpeechProsodyBuilder.FromSentence([hashi, ga, hontou], raw);
+
+        Assert.Equal(2, utterance.Phrases.Count);
+        Assert.True(utterance.Phrases[0].IsInterrogative);
+        Assert.True(utterance.Phrases[0].HasPauseAfter);
+        Assert.Equal("ハシガ'？、ホントオ'", VoicevoxKanaSerializer.Serialize(utterance));
+    }
+
+    [Fact]
+    public void Word_with_attached_trailing_punctuation_keeps_spoken_morae_and_applies_pause()
+    {
+        var exclaim = new GroupedWord(MakeToken("あっ！", "アッ", "アッ", "感動詞", "1", 0), DefaultRect)
+            .WithSegment("s1", 0);
+        var matte = new GroupedWord(MakeToken("待って", "マッテ", "マッテ", "動詞", "1", 3), DefaultRect)
+            .WithSegment("s1", 1);
+
+        var utterance = SpeechProsodyBuilder.FromSentence([exclaim, matte], "あっ！待って");
+
+        Assert.Equal(2, utterance.Phrases.Count);
+        Assert.True(utterance.Phrases[0].HasPauseAfter);
+        Assert.Equal("ア'ッ、マ'ッテ", VoicevoxKanaSerializer.Serialize(utterance));
+    }
+
+    [Fact]
+    public void FromSentence_with_null_fallbackRawText_preserves_display_text_and_morae()
+    {
+        var hello = new GroupedWord(MakeToken("こんにちは", "コンニチワ", "コンニチワ", "感動詞", "5", 10), DefaultRect)
+            .WithSegment("s1", 0);
+        var really = new GroupedWord(MakeToken("本当", "ホントウ", "ホントー", "名詞", "0", 16), DefaultRect)
+            .WithSegment("s1", 1);
+
+        var utterance = SpeechProsodyBuilder.FromSentence([hello, really], fallbackRawText: null);
+
+        Assert.Equal("こんにちは本当", utterance.DisplayText);
+        Assert.Equal(2, utterance.Phrases.Count);
+        Assert.Equal("コンニチワ'/ホントオ'", VoicevoxKanaSerializer.Serialize(utterance));
+    }
 }

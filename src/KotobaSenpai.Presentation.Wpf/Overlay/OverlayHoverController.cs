@@ -71,8 +71,8 @@ internal sealed class OverlayHoverController
             var coveredWords = session.GetCoveredWordIndices(group).Select(index => session.Words[index]).ToArray();
             var memberMeanings = coveredWords.Select(session.GetMeaningOrDefault).ToArray();
             var memberUtterances = coveredWords.Select(word => (SpeechUtterance?)SpeechProsodyBuilder.FromWord(word)).ToArray();
-            var phraseUtterance = SpeechProsodyBuilder.FromPhrase(coveredWords, memberMeanings, reading, group.Label);
             var sentence = session.GetSentenceTranslation(group.SegmentId);
+            var phraseUtterance = SpeechProsodyBuilder.FromPhrase(coveredWords, memberMeanings, reading, group.Label, sentence?.SourceText);
             var sentenceUtterance = BuildSentenceUtterance(session, group.SegmentId, sentence?.SourceText);
             var groupOrientation = coveredWords.FirstOrDefault()?.Orientation ?? TextOrientation.Horizontal;
             _phrasePopup.RefreshGroupContent(group.Label, group.Meaning, group.Grammar,
@@ -234,7 +234,7 @@ internal sealed class OverlayHoverController
             .ToArray();
         var reading = string.Join(" ", group.Parts.Select(part => part.Reading).Where(value => !string.IsNullOrWhiteSpace(value)));
         var sentence = session?.GetSentenceTranslation(group.SegmentId);
-        var phraseUtterance = SpeechProsodyBuilder.FromPhrase(coveredWords, memberMeanings, reading, group.Label);
+        var phraseUtterance = SpeechProsodyBuilder.FromPhrase(coveredWords, memberMeanings, reading, group.Label, sentence?.SourceText);
         var sentenceUtterance = session is null ? null : BuildSentenceUtterance(session, group.SegmentId, sentence?.SourceText);
         var orientation = coveredWords.FirstOrDefault()?.Orientation ?? TextOrientation.Horizontal;
         _phrasePopup.ShowResult(group.Label, group.Meaning, group.Grammar, anchor, memberMeanings, reading,
@@ -273,9 +273,6 @@ internal sealed class OverlayHoverController
         if (sentenceWords.Length == 0)
             return null;
 
-        var effectiveRawText = string.IsNullOrEmpty(fallbackRawText)
-            ? string.Concat(sentenceWords.Select(word => word.Surface))
-            : fallbackRawText;
-        return SpeechProsodyBuilder.FromSentence(sentenceWords, effectiveRawText);
+        return SpeechProsodyBuilder.FromSentence(sentenceWords, fallbackRawText);
     }
 }

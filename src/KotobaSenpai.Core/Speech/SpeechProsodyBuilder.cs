@@ -12,8 +12,18 @@ namespace KotobaSenpai.Core.Speech;
 /// </summary>
 public static class SpeechProsodyBuilder
 {
-    private static readonly HashSet<char> PausePunctuation = ['、', '，', ',', '…', '—', '―', '。', '.', '！', '!', '；', ';', '：', ':'];
+    private static readonly HashSet<char> PausePunctuation =
+    [
+        '、', '，', ',', '。', '．', '.', '！', '!', '；', ';', '：', ':',
+        '…', '‥', '—', '―', '─', '━',
+        '「', '」', '『', '』', '（', '）', '(', ')', '【', '】', '［', '］', '[', ']', '《', '》', '〈', '〉', '〔', '〕', '“', '”',
+        '\u3000', '\r', '\n',
+    ];
     private static readonly HashSet<char> QuestionPunctuation = ['？', '?'];
+    private static readonly HashSet<char> ClosingWrappers =
+    [
+        '」', '』', '”', '’', '"', '\'', '）', ')', '】', '］', ']', '》', '〉', '〕',
+    ];
 
     public static SpeechUtterance FromWord(GroupedWord word)
     {
@@ -89,12 +99,13 @@ public static class SpeechProsodyBuilder
         IReadOnlyList<GroupedWord> coveredWords,
         IReadOnlyList<WordMeaningView>? memberMeanings,
         string? fallbackReading,
-        string displayText = "")
+        string displayText = "",
+        string? fallbackRawText = null)
     {
         ArgumentNullException.ThrowIfNull(coveredWords);
         if (coveredWords.Count > 0)
         {
-            var merged = BuildFromWords(coveredWords, fallbackRawText: null);
+            var merged = BuildFromWords(coveredWords, fallbackRawText);
             if (merged.Count > 0)
                 return new SpeechUtterance(displayText, merged);
         }
@@ -152,42 +163,78 @@ public static class SpeechProsodyBuilder
         while (index < words.Count)
         {
             var word = words[index];
-            var punctuationKind = ClassifyPunctuation(word.Surface);
-            if (punctuationKind != PunctuationKind.None)
+            if (IsPurePunctuationOrWhitespace(word.Surface))
             {
-                ApplyPunctuation(phrases, punctuationKind);
+                ApplyPunctuation(phrases, ClassifyPunctuation(word.Surface));
                 index++;
                 continue;
             }
 
+            // Apply any punctuation attached directly to the start of the word surface before emitting it.
+            ApplyPunctuation(phrases, ClassifyLeadingPunctuation(word.Surface));
+
+            GroupedWord lastConsumedWord;
             if (TryConsumeMergedAccentualPhrase(words, ref index, phrases))
-                continue;
-
-            AppendWordProsody(phrases, word);
-
-            // Detect trailing punctuation attached directly to the word's surface (e.g., token gap).
-            if (index + 1 < words.Count && word.SourceTokens.Count > 0 && words[index + 1].SourceTokens.Count > 0)
             {
-                var endOffset = word.SourceTokens[^1].StartOffset + word.SourceTokens[^1].Surface.Length;
-                var nextStart = words[index + 1].SourceTokens[0].StartOffset;
-                if (nextStart > endOffset && !string.IsNullOrEmpty(fallbackRawText) && nextStart <= fallbackRawText.Length)
-                {
-                    var gap = fallbackRawText.Substring(endOffset, nextStart - endOffset);
-                    ApplyPunctuation(phrases, ClassifyPunctuation(gap));
-                }
+                lastConsumedWord = words[index - 1];
+            }
+            else
+            {
+                AppendWordProsody(phrases, word);
+                lastConsumedWord = word;
+                index++;
             }
 
-            index++;
+            // Apply trailing punctuation attached directly to the word surface, then always inspect stripped gap punctuation.
+            ApplyPunctuation(phrases, ClassifyTrailingPunctuation(lastConsumedWord.Surface));
+            if (index < words.Count)
+                ApplyInterWordGapPunctuation(phrases, lastConsumedWord, words[index], fallbackRawText);
         }
 
-        if (phrases.Count > 0 && !string.IsNullOrWhiteSpace(fallbackRawText))
-        {
-            var trimmed = fallbackRawText.TrimEnd();
-            if (trimmed.Length > 0 && QuestionPunctuation.Contains(trimmed[^1]))
-                phrases[^1] = phrases[^1] with { IsInterrogative = true };
-        }
+        if (phrases.Count > 0 && HasTrailingQuestionPunctuation(fallbackRawText))
+            phrases[^1] = phrases[^1] with { IsInterrogative = true };
 
         return phrases;
+    }
+
+    private static void ApplyInterWordGapPunctuation(
+        List<SpeechAccentPhrase> phrases,
+        GroupedWord lastConsumedWord,
+        GroupedWord nextWord,
+        string? fallbackRawText)
+    {
+        if (phrases.Count == 0
+            || string.IsNullOrEmpty(fallbackRawText)
+            || lastConsumedWord.SourceTokens.Count == 0
+            || nextWord.SourceTokens.Count == 0)
+        {
+            return;
+        }
+
+        var lastToken = lastConsumedWord.SourceTokens[^1];
+        var endOffset = lastToken.StartOffset + lastToken.Surface.Length;
+        var nextStart = nextWord.SourceTokens[0].StartOffset;
+        if (endOffset >= 0 && nextStart > endOffset && nextStart <= fallbackRawText.Length)
+        {
+            var gap = fallbackRawText.Substring(endOffset, nextStart - endOffset);
+            ApplyPunctuation(phrases, ClassifyPunctuation(gap));
+        }
+    }
+
+    private static bool HasTrailingQuestionPunctuation(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return false;
+
+        for (var i = text.Length - 1; i >= 0; i--)
+        {
+            var ch = text[i];
+            if (char.IsWhiteSpace(ch) || ClosingWrappers.Contains(ch))
+                continue;
+            return QuestionPunctuation.Contains(ch);
+        }
+
+        return false;
     }
 
     private static bool TryConsumeMergedAccentualPhrase(
@@ -791,6 +838,56 @@ public static class SpeechProsodyBuilder
         None,
         Pause,
         Question,
+    }
+
+    private static bool IsPurePunctuationOrWhitespace(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return false;
+
+        foreach (var ch in text)
+        {
+            if (!char.IsWhiteSpace(ch)
+                && !char.IsPunctuation(ch)
+                && !PausePunctuation.Contains(ch)
+                && !QuestionPunctuation.Contains(ch))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static PunctuationKind ClassifyLeadingPunctuation(string text)
+    {
+        var result = PunctuationKind.None;
+        foreach (var ch in text)
+        {
+            if (QuestionPunctuation.Contains(ch))
+                result = PunctuationKind.Question;
+            else if (PausePunctuation.Contains(ch) && result == PunctuationKind.None)
+                result = PunctuationKind.Pause;
+            else if (!char.IsWhiteSpace(ch) && !char.IsPunctuation(ch))
+                break;
+        }
+        return result;
+    }
+
+    private static PunctuationKind ClassifyTrailingPunctuation(string text)
+    {
+        var result = PunctuationKind.None;
+        for (var i = text.Length - 1; i >= 0; i--)
+        {
+            var ch = text[i];
+            if (QuestionPunctuation.Contains(ch))
+                return PunctuationKind.Question;
+            if (PausePunctuation.Contains(ch))
+                result = PunctuationKind.Pause;
+            else if (!char.IsWhiteSpace(ch) && !char.IsPunctuation(ch))
+                break;
+        }
+        return result;
     }
 
     private static PunctuationKind ClassifyPunctuation(string text)
