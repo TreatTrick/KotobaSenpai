@@ -96,7 +96,8 @@
     </Grid.ColumnDefinitions>
     <Border x:Name="SettingsMiddleNavBorder"
             Grid.Column="0"
-            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+            Background="Transparent"
+            BorderBrush="Transparent"
             BorderThickness="0,0,1,0">
       <ScrollViewer x:Name="SettingsMiddleNavScrollViewer"
                     VerticalScrollBarVisibility="Auto"
@@ -256,6 +257,22 @@
         </StackPanel>
       </ScrollViewer>
     </Border>
+    <Border x:Name="SettingsContentSheetBorder"
+            Grid.Column="1"
+            CornerRadius="8,0,0,0"
+            BorderThickness="1,1,0,0"
+            Margin="-1,-1,0,0"
+            Background="{DynamicResource LayerFillColorDefaultBrush}">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+              <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowFrameBrushKey}}" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
     <ScrollViewer x:Name="SettingsScrollViewer"
                   Grid.Column="1"
                   Style="{StaticResource SettingsPageScrollViewer}"
@@ -828,5 +845,6 @@
 
     </StackPanel>
   </ScrollViewer>
+    </Border>
   </Grid>
 </UserControl>

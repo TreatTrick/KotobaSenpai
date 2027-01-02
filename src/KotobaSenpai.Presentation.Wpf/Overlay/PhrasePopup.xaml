@@ -57,17 +57,28 @@
         <!-- The reading is Japanese kana, so it uses Japanese glyph forms and language metadata. -->
         <Setter Property="FontFamily" Value="{DynamicResource JapaneseFontFamily}" />
         <Setter Property="Language" Value="ja-JP" />
-        <Setter Property="FontSize" Value="{StaticResource FluentBodyFontSize}" />
-        <Setter Property="LineHeight" Value="{StaticResource FluentBodyLineHeight}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="FontSize" Value="{StaticResource FluentCaptionFontSize}" />
+        <Setter Property="LineHeight" Value="{StaticResource FluentCaptionLineHeight}" />
       </Style>
       <Style x:Key="PitchAnnotation" TargetType="Run">
         <Setter Property="FontSize" Value="{StaticResource FluentCaptionFontSize}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="BaselineAlignment" Value="Superscript" />
       </Style>
+      <Style x:Key="SectionDivider" TargetType="Border">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="Margin" Value="0,0,0,12" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowFrameBrushKey}}" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
       <Style x:Key="SectionLabel" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Margin" Value="0,0,0,4" />
         <Style.Triggers>
           <Trigger Property="Text" Value="">
             <Setter Property="Visibility" Value="Collapsed" />
@@ -85,10 +96,8 @@
         <Setter Property="BorderThickness" Value="1" />
       </Style>
       <DataTemplate x:Key="SecondaryCardContent">
-        <Border Style="{StaticResource Card}">
-          <TextBlock Text="{Binding Mode=OneTime}" Style="{StaticResource BodyText}"
-                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-        </Border>
+        <TextBlock Text="{Binding Mode=OneTime}" Style="{StaticResource BodyText}"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
       </DataTemplate>
       <Style x:Key="Section" TargetType="ContentControl">
         <Setter Property="Focusable" Value="False" />
@@ -96,9 +105,7 @@
         <Setter Property="ContentTemplate">
           <Setter.Value>
             <DataTemplate>
-              <Border Style="{StaticResource Card}">
-                <TextBlock Text="{Binding Mode=OneTime}" Style="{StaticResource BodyText}" />
-              </Border>
+              <TextBlock Text="{Binding Mode=OneTime}" Style="{StaticResource BodyText}" />
             </DataTemplate>
           </Setter.Value>
         </Setter>
@@ -106,6 +113,7 @@
           <Setter.Value>
             <ControlTemplate TargetType="ContentControl">
               <StackPanel>
+                <Border x:Name="SectionDividerLine" Style="{StaticResource SectionDivider}" />
                 <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
                            Style="{StaticResource SectionLabel}" />
                 <ContentPresenter Content="{TemplateBinding Content}"
@@ -294,29 +302,28 @@
           <StackPanel x:Name="SentenceTranslationContent" Visibility="Collapsed" Margin="0,12,0,0">
             <StackPanel Margin="{StaticResource FluentSectionGap}">
               <TextBlock Text="{Binding OriginalLabel, Mode=OneTime}" Style="{StaticResource SectionLabel}" />
-              <Border Style="{StaticResource Card}">
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <TextBlock x:Name="OriginalText" Text="{Binding OriginalText, Mode=OneTime}" Style="{StaticResource BodyText}"
-                             FontFamily="{DynamicResource JapaneseFontFamily}" Language="ja-JP" VerticalAlignment="Center" />
-                  <Button x:Name="SentenceSpeakButton" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top"
-                          Style="{StaticResource SpeakerButton}"
-                          IsEnabled="{Binding IsSentenceSpeakerInteractive, Mode=OneTime}"
-                          ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
-                          Tag="{Binding SentenceUtterance, Mode=OneTime}"
-                          Click="OnSpeakButtonClick"
-                          AutomationProperties.Name="{Binding OriginalLabel, Mode=OneTime}" />
-                </Grid>
-              </Border>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="OriginalText" Text="{Binding OriginalText, Mode=OneTime}" Style="{StaticResource BodyText}"
+                           FontFamily="{DynamicResource JapaneseFontFamily}" Language="ja-JP" VerticalAlignment="Center" />
+                <Button x:Name="SentenceSpeakButton" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top"
+                        Style="{StaticResource SpeakerButton}"
+                        IsEnabled="{Binding IsSentenceSpeakerInteractive, Mode=OneTime}"
+                        ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
+                        Tag="{Binding SentenceUtterance, Mode=OneTime}"
+                        Click="OnSpeakButtonClick"
+                        AutomationProperties.Name="{Binding OriginalLabel, Mode=OneTime}" />
+              </Grid>
             </StackPanel>
             <ContentControl x:Name="TranslationSection" Content="{Binding TranslationText, Mode=OneTime}" Tag="{Binding TranslationLabel, Mode=OneTime}"
                             Style="{StaticResource Section}" />
+            <Border x:Name="TranslationBottomDivider" Style="{StaticResource SectionDivider}" Margin="0,0,0,0" />
           </StackPanel>
         </StackPanel>
-        <StackPanel Margin="0,0,0,24">
+        <StackPanel Margin="0,0,0,16">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
@@ -365,9 +372,9 @@
         <ContentControl x:Name="GrammarSection" Content="{Binding Grammar, Mode=OneTime}"
                         Tag="{Binding GrammarLabel, Mode=OneTime}" Style="{StaticResource Section}"
                         ContentTemplate="{StaticResource SecondaryCardContent}" />
-        <Border x:Name="WordsDivider" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}">
+        <Border x:Name="WordsDivider">
           <Border.Style>
-            <Style TargetType="Border">
+            <Style TargetType="Border" BasedOn="{StaticResource SectionDivider}">
               <Setter Property="Margin" Value="-20,4,-20,20" />
               <Style.Triggers>
                 <DataTrigger Binding="{Binding Words.Count, Mode=OneTime}" Value="0">
@@ -382,6 +389,19 @@
           <ContentControl.Style>
             <Style TargetType="ContentControl" BasedOn="{StaticResource Section}">
               <Setter Property="Margin" Value="0" />
+              <!-- WordsDivider already separates the words block from preceding sections. -->
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="ContentControl">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                 Style="{StaticResource SectionLabel}" Margin="0,0,0,8" />
+                      <ContentPresenter Content="{TemplateBinding Content}"
+                                        ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </StackPanel>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
               <Style.Triggers>
                 <DataTrigger Binding="{Binding Words.Count, Mode=OneTime}" Value="0">
                   <Setter Property="Visibility" Value="Collapsed" />

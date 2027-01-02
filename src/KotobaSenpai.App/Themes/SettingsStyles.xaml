@@ -43,6 +43,15 @@
   <Style TargetType="ui:Card" BasedOn="{StaticResource {x:Type ui:Card}}">
     <Setter Property="controls:FluentLight.Kind" Value="Surface" />
     <Setter Property="controls:FluentLight.CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{DynamicResource LayerFillColorAltBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+        <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowFrameBrushKey}}" />
+      </DataTrigger>
+    </Style.Triggers>
   </Style>
 
   <Style TargetType="controls:SettingsCard" BasedOn="{StaticResource DefaultUiCardControlStyle}">
@@ -60,28 +69,33 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="controls:SettingsCard">
-          <Border Padding="{TemplateBinding Padding}" CornerRadius="{TemplateBinding CornerRadius}"
-                  Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}">
-            <Grid>
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <ContentPresenter x:Name="CardIcon" Content="{TemplateBinding Icon}" Margin="0,0,16,0"
-                                Width="24" Height="24" VerticalAlignment="Center" TextElement.FontSize="24" />
-              <StackPanel Grid.Column="1" Margin="0,0,16,0" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
-                           FontSize="{StaticResource FluentBodyFontSize}" LineHeight="{StaticResource FluentBodyLineHeight}"
-                           TextWrapping="Wrap" />
-                <TextBlock x:Name="CardDescription" Text="{TemplateBinding Description}" Style="{StaticResource Description}" />
-                <ContentPresenter Content="{TemplateBinding DescriptionContent}" />
-              </StackPanel>
-              <ContentPresenter Grid.Column="2" Content="{TemplateBinding Content}"
-                                ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
-            </Grid>
-          </Border>
+          <Grid>
+            <Border x:Name="CardSurface" Padding="{TemplateBinding Padding}" CornerRadius="{TemplateBinding CornerRadius}"
+                    Background="{DynamicResource LayerFillColorAltBrush}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ContentPresenter x:Name="CardIcon" Content="{TemplateBinding Icon}" Margin="0,0,16,0"
+                                  Width="24" Height="24" VerticalAlignment="Center" TextElement.FontSize="24" />
+                <StackPanel Grid.Column="1" Margin="0,0,16,0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
+                             FontSize="{StaticResource FluentBodyFontSize}" LineHeight="{StaticResource FluentBodyLineHeight}"
+                             TextWrapping="Wrap" />
+                  <TextBlock x:Name="CardDescription" Text="{TemplateBinding Description}" Style="{StaticResource Description}" />
+                  <ContentPresenter Content="{TemplateBinding DescriptionContent}" />
+                </StackPanel>
+                <ContentPresenter Grid.Column="2" Content="{TemplateBinding Content}"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+            <!-- Soften the hairline outline on normal themes while keeping full-contrast borders in HighContrast. -->
+            <Border x:Name="CardBorder" CornerRadius="{TemplateBinding CornerRadius}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    Opacity="0.65" IsHitTestVisible="False" />
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="Icon" Value="{x:Null}">
               <Setter TargetName="CardIcon" Property="Visibility" Value="Collapsed" />
@@ -89,6 +103,13 @@
             <Trigger Property="Description" Value="">
               <Setter TargetName="CardDescription" Property="Visibility" Value="Collapsed" />
             </Trigger>
+            <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+              <Setter TargetName="CardSurface" Property="Background"
+                      Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+              <Setter TargetName="CardBorder" Property="BorderBrush"
+                      Value="{DynamicResource {x:Static SystemColors.WindowFrameBrushKey}}" />
+              <Setter TargetName="CardBorder" Property="Opacity" Value="1" />
+            </DataTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
