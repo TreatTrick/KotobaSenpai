@@ -49,7 +49,7 @@
                        MinHeight="32"
                        Padding="8,4"
                        Appearance="Transparent"
-                       Icon="{ui:SymbolIcon Dismiss20}"
+                       Icon="{controls:ColorIcon DismissCircleColorIcon, Size=16}"
                        Command="{Binding DismissVerticalRecommendationCommand}"
                        ToolTip="{Binding VerticalRecommendationDismissLabel}"
                        AutomationProperties.Name="{Binding VerticalRecommendationDismissLabel}"
@@ -70,20 +70,20 @@
                      Visibility="{Binding HasVerticalRecommendationStatus, Converter={StaticResource BoolToVisibility}}" />
           <WrapPanel Margin="36,10,0,0">
             <ui:Button Content="{Binding VerticalRecommendationDownloadLabel}"
-                       Icon="{ui:SymbolIcon ArrowDownload24}"
+                       Icon="{controls:ColorIcon ArrowSquareDownColorIcon, Size=16}"
                        Style="{StaticResource SettingsButton}"
                        Appearance="Primary"
                        Command="{Binding DownloadVerticalRecommendationCommand}"
                        Margin="0,0,8,4"
                        Visibility="{Binding IsVerticalRecommendationNotDownloading, Converter={StaticResource BoolToVisibility}}" />
             <ui:Button Content="{Binding VerticalRecommendationCancelLabel}"
-                       Icon="{ui:SymbolIcon Dismiss24}"
+                       Icon="{controls:ColorIcon DismissCircleColorIcon, Size=16}"
                        Style="{StaticResource SettingsButton}"
                        Command="{Binding CancelVerticalRecommendationDownloadCommand}"
                        Margin="0,0,8,4"
                        Visibility="{Binding IsVerticalRecommendationDownloading, Converter={StaticResource BoolToVisibility}}" />
             <ui:Button Content="{Binding VerticalRecommendationOpenSettingsLabel}"
-                       Icon="{ui:SymbolIcon Settings24}"
+                       Icon="{controls:ColorIcon SettingsColorIcon, Size=16}"
                        Style="{StaticResource SettingsButton}"
                        Command="{Binding OpenVerticalRecommendationSettingsCommand}"
                        Margin="0,0,8,4" />
@@ -100,16 +100,14 @@
 
       <views:TargetSelectionView x:Name="WindowSelection" DataContext="{Binding Selection}" />
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_RecognizeText}" Description="{loc:Loc Key=Description_RecognizeText}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="ScanText24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Label_RecognizeText}" Description="{loc:Loc Key=Description_RecognizeText}"
+                             Icon="{controls:ColorIcon ScanColorIcon}">
         <WrapPanel MaxWidth="300">
         <ui:Button x:Name="RecognizeButton" Content="{loc:Loc Key=Button_Recognize}" Command="{Binding RecognizeCommand}"
                    Style="{StaticResource TargetRequiredActionButton}" IsDefault="{Binding IsVisible, RelativeSource={RelativeSource Self}}"
                    ToolTip="{loc:Loc Key=Status_SelectTargetFirst}"
                    AutomationProperties.AcceleratorKey="{Binding Shortcuts.Recognize.Hint}"
-                   Icon="{ui:SymbolIcon Play24}" Appearance="Primary" />
+                   Icon="{controls:ColorIcon PlayCircleColorIcon, Size=16}" Appearance="Primary" />
         <ContentControl Content="{Binding Shortcuts.Recognize}" Style="{StaticResource ShortcutHint}" />
         </WrapPanel>
       </controls:SettingsCard>
@@ -158,13 +156,11 @@
         </StackPanel>
       </ui:Card>
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_RecognitionRegion}" Description="{loc:Loc Key=Description_RecognitionRegion}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="SearchVisual24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Label_RecognitionRegion}" Description="{loc:Loc Key=Description_RecognitionRegion}"
+                             Icon="{controls:ColorIcon SearchVisualColorIcon}">
         <WrapPanel MaxWidth="300">
           <ui:Button x:Name="RegionButton" Content="{loc:Loc Key=Button_SetRecognitionRegion}" Command="{Binding SetRecognitionRegionCommand}"
-                     Icon="{ui:SymbolIcon Crop24}"
+                     Icon="{controls:ColorIcon CropColorIcon, Size=16}"
                      Style="{StaticResource TargetRequiredActionButton}" ToolTip="{loc:Loc Key=Status_SelectTargetFirst}"
                      AutomationProperties.AcceleratorKey="{Binding Shortcuts.Region.Hint}" />
           <ContentControl Content="{Binding Shortcuts.Region}" Style="{StaticResource ShortcutHint}" />
@@ -172,10 +168,8 @@
       </controls:SettingsCard>
       <TextBlock Text="{loc:Loc Key=Label_RecognitionBehavior}" Style="{StaticResource SectionTitle}" />
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_AutoRecognition}" Description="{loc:Loc Key=Description_AutoRecognition}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="ArrowSync24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Label_AutoRecognition}" Description="{loc:Loc Key=Description_AutoRecognition}"
+                             Icon="{controls:ColorIcon ArrowSyncColorIcon}">
         <WrapPanel MaxWidth="300">
         <ui:ToggleSwitch x:Name="AutoRecognitionToggle" IsChecked="{Binding AutoRecognitionEnabled, Mode=TwoWay}" Style="{StaticResource SettingsToggle}"
                          OnContent="{loc:Loc Key=Toggle_On}" OffContent="{loc:Loc Key=Toggle_Off}"
@@ -186,26 +180,22 @@
       </controls:SettingsCard>
       <TextBlock Text="{Binding RunState}" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite" />
 
-      <controls:SettingsCard Header="{loc:Loc Key=Reading_VisibilityTitle}" Description="{loc:Loc Key=Reading_VisibilityDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="ContentView24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Reading_VisibilityTitle}" Description="{loc:Loc Key=Reading_VisibilityDescription}"
+                             Icon="{controls:ColorIcon ContentViewColorIcon}">
         <WrapPanel MaxWidth="300">
           <ui:Button Content="{Binding VisibilityButtonText}" Command="{Binding ToggleVisibilityCommand}"
-                     Icon="{ui:SymbolIcon Eye24}"
+                     Icon="{controls:ColorIcon EyeColorIcon, Size=16}"
                      Style="{StaticResource SettingsActionButton}"
                      AutomationProperties.AcceleratorKey="{Binding Shortcuts.Visibility.Hint}" />
           <ContentControl Content="{Binding Shortcuts.Visibility}" Style="{StaticResource ShortcutHint}" />
         </WrapPanel>
       </controls:SettingsCard>
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_Overlay}" Description="{loc:Loc Key=Description_Overlay}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="ImageOff24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Label_Overlay}" Description="{loc:Loc Key=Description_Overlay}"
+                             Icon="{controls:ColorIcon ImageOffColorIcon}">
         <WrapPanel MaxWidth="300">
           <ui:Button Content="{loc:Loc Key=Button_Hide}" Command="{Binding HideCommand}"
-                     Icon="{ui:SymbolIcon EyeOff24}" Style="{StaticResource SettingsActionButton}"
+                     Icon="{controls:ColorIcon EyeOffColorIcon, Size=16}" Style="{StaticResource SettingsActionButton}"
                      AutomationProperties.AcceleratorKey="{Binding Shortcuts.Stop.Hint}" />
           <ContentControl Content="{Binding Shortcuts.Stop}" Style="{StaticResource ShortcutHint}" />
         </WrapPanel>

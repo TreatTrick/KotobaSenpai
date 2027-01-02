@@ -27,7 +27,7 @@
           </Grid.ColumnDefinitions>
           <TextBlock x:Name="DialogTitle" FontSize="16" FontWeight="SemiBold"
                      TextWrapping="Wrap" VerticalAlignment="Center" />
-          <ui:Button Grid.Column="1" Width="32" Height="32" Padding="0" Icon="{ui:SymbolIcon Dismiss16}"
+          <ui:Button Grid.Column="1" Width="32" Height="32" Padding="0" Icon="{controls:ColorIcon DismissCircleColorIcon, Size=16}"
                      Style="{StaticResource SettingsIconButton}" Click="OnClose"
                      CornerRadius="4" controls:FluentLight.CornerRadius="4"
                      ToolTip="{loc:Loc Key=DiagnosticExport_Close}"
@@ -39,8 +39,8 @@
             <ColumnDefinition Width="28" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
-          <ui:SymbolIcon x:Name="DialogIcon" Symbol="Warning24" Filled="True" FontSize="22" Margin="0,1,0,0"
-                         Foreground="{DynamicResource SystemFillColorCriticalBrush}" VerticalAlignment="Top" />
+          <Image x:Name="DialogIcon" Source="{StaticResource WarningColorIcon}" Width="24" Height="24" Margin="0,1,0,0"
+                 VerticalAlignment="Top" />
           <StackPanel Grid.Column="1">
             <TextBlock x:Name="MessageText" TextWrapping="Wrap" />
             <ScrollViewer x:Name="DetailsViewer" MaxHeight="280" Margin="0,12,0,12"

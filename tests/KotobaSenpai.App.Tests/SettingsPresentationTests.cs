@@ -128,20 +128,18 @@ public sealed class SettingsPresentationTests
                     llm.ReportPromptCopy(true);
                     frame.UpdateLayout();
                     var copyStatus = Assert.IsType<System.Windows.Controls.TextBlock>(model.FindName("AgentPromptCopyStatusText"));
-                    var copyStatusIcon = Assert.IsType<SymbolIcon>(model.FindName("AgentPromptCopyStatusIcon"));
+                    var copyStatusIcon = Assert.IsType<System.Windows.Controls.Image>(model.FindName("AgentPromptCopyStatusIcon"));
                     var agentCard = Assert.IsType<SettingsCard>(model.FindName("AgentApiConfigurationCard"));
                     Assert.True(agentCard.IsAncestorOf(copyStatus));
                     Assert.Equal(localizer.Get("Agent_PromptCopied"), copyStatus.Text);
-                    Assert.Equal(SymbolRegular.CheckmarkCircle24, copyStatusIcon.Symbol);
-                    Assert.Same(application.FindResource("SystemFillColorSuccessBrush"), copyStatusIcon.Foreground);
+                    Assert.Same(application.FindResource("CheckmarkCircleColorIcon"), copyStatusIcon.Source);
                     var description = Assert.IsType<System.Windows.Controls.TextBlock>(agentCard.Template.FindName("CardDescription", agentCard));
                     Assert.True(copyStatus.TranslatePoint(new Point(0, 0), agentCard).Y
                         >= description.TranslatePoint(new Point(0, description.ActualHeight), agentCard).Y);
                     llm.ReportPromptCopy(false);
                     frame.UpdateLayout();
                     Assert.Equal(localizer.Get("Agent_CopyFailed"), copyStatus.Text);
-                    Assert.Equal(SymbolRegular.Warning24, copyStatusIcon.Symbol);
-                    Assert.Same(application.FindResource("SystemFillColorCriticalBrush"), copyStatusIcon.Foreground);
+                    Assert.Same(application.FindResource("WarningColorIcon"), copyStatusIcon.Source);
                     llm.ReportPromptCopy(true);
                     frame.UpdateLayout();
                     var check = Assert.IsAssignableFrom<System.Windows.Controls.Button>(model.FindName("CheckConfigurationButton"));
@@ -154,10 +152,12 @@ public sealed class SettingsPresentationTests
                     var label = Assert.IsType<System.Windows.Controls.TextBlock>(model.FindName("ConfigurationValidationText"));
                     Assert.Equal(localizer.Get(failed ? "Agent_ConfigurationUnavailable" : "Agent_ConfigurationUsable"), label.Text);
                     Assert.Same(application.FindResource(failed ? "SystemFillColorCriticalBrush" : "SystemFillColorSuccessBrush"), label.Foreground);
-                    var success = Assert.IsType<SymbolIcon>(model.FindName("ConfigurationSuccessIcon"));
-                    var error = Assert.IsType<SymbolIcon>(model.FindName("ConfigurationErrorIcon"));
+                    var success = Assert.IsType<System.Windows.Controls.Image>(model.FindName("ConfigurationSuccessIcon"));
+                    var error = Assert.IsType<System.Windows.Controls.Image>(model.FindName("ConfigurationErrorIcon"));
                     Assert.Equal(!failed, success.IsVisible);
                     Assert.Equal(failed, error.IsVisible);
+                    Assert.Same(application.FindResource("CheckmarkCircleColorIcon"), success.Source);
+                    Assert.Same(application.FindResource("WarningColorIcon"), error.Source);
                     var copyError = Assert.IsAssignableFrom<System.Windows.Controls.Button>(model.FindName("CopyConfigurationErrorButton"));
                     Assert.Equal(failed, copyError.IsVisible);
                     Assert.True(check.TranslatePoint(new Point(check.ActualWidth, 0), page).X
@@ -305,7 +305,9 @@ public sealed class SettingsPresentationTests
             Assert.Same(application.FindResource("SolidBackgroundFillColorBaseBrush"), surface.Background);
             Assert.Equal(localizer.Get("DiagnosticExport_ConfirmTitle"), Assert.IsType<System.Windows.Controls.TextBlock>(dialog.FindName("DialogTitle")).Text);
             Assert.Contains(localizer.Get("DiagnosticExport_ContentHeading"), Assert.IsType<System.Windows.Controls.TextBlock>(dialog.FindName("MessageText")).Text);
-            Assert.True(Assert.IsType<SymbolIcon>(dialog.FindName("DialogIcon")).IsVisible);
+            var dialogIcon = Assert.IsType<System.Windows.Controls.Image>(dialog.FindName("DialogIcon"));
+            Assert.True(dialogIcon.IsVisible);
+            Assert.Same(application.FindResource("WarningColorIcon"), dialogIcon.Source);
 
             var buttons = DesktopPresentationFixture.Descendants(dialog).OfType<Wpf.Ui.Controls.Button>().ToArray();
             Assert.Equal(3, buttons.Length);
@@ -445,11 +447,10 @@ public sealed class SettingsPresentationTests
                         if (success.IsVisible)
                         {
                             var check = Assert.IsAssignableFrom<System.Windows.Controls.Button>(editor.FindName("CheckConfigurationButton"));
-                            var icon = Assert.IsType<SymbolIcon>(editor.FindName("ConfigurationSuccessIcon"));
+                            var icon = Assert.IsType<System.Windows.Controls.Image>(editor.FindName("ConfigurationSuccessIcon"));
                             var text = Assert.IsType<System.Windows.Controls.TextBlock>(editor.FindName("ConfigurationSuccessText"));
-                            Assert.Equal(SymbolRegular.CheckmarkCircle24, icon.Symbol);
-                            Assert.Same(application.FindResource("SystemFillColorSuccessBrush"), icon.Foreground);
-                            Assert.Same(icon.Foreground, text.Foreground);
+                            Assert.Same(application.FindResource("CheckmarkCircleColorIcon"), icon.Source);
+                            Assert.Same(application.FindResource("SystemFillColorSuccessBrush"), text.Foreground);
                             Assert.Equal(localizer.Get("Onboarding_ConfigurationUsable"), text.Text);
                             Assert.True(success.TranslatePoint(new Point(), editor).X >= check.TranslatePoint(new Point(check.ActualWidth, 0), editor).X);
                             Assert.InRange(success.TranslatePoint(new Point(0, success.ActualHeight / 2), editor).Y

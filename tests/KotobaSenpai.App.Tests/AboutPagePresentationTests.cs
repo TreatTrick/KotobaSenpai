@@ -88,8 +88,8 @@ public sealed class AboutPagePresentationTests
                     var download = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("DownloadUpdateButton"));
                     var release = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("OpenReleaseButton"));
                     var notes = Assert.IsType<TextBlock>(page.FindName("ReleaseNotesHeading"));
-                    var updateIcon = Assert.IsType<Wpf.Ui.Controls.SymbolIcon>(download.Icon);
-                    Assert.Equal(Wpf.Ui.Controls.SymbolRegular.ArrowDownload24, updateIcon.Symbol);
+                    var updateIcon = Assert.IsType<Wpf.Ui.Controls.ImageIcon>(download.Icon);
+                    Assert.Same(application.FindResource("ArrowSquareDownColorIcon"), updateIcon.Source);
                     Assert.True(version.TransformToAncestor(page).Transform(new Point(0, version.ActualHeight)).Y
                         <= download.TransformToAncestor(page).Transform(new Point()).Y);
                     Assert.True(download.TransformToAncestor(page).Transform(new Point(0, download.ActualHeight)).Y

@@ -293,7 +293,7 @@
         </StackPanel>
         <ui:Button x:Name="AssetsCheckUpdatesButton" Grid.Column="1" VerticalAlignment="Center"
                    Content="{loc:Loc Key=Assets_CheckForUpdates}"
-                   Icon="{ui:SymbolIcon ArrowCounterclockwise24}"
+                   Icon="{controls:ColorIcon ArrowSyncColorIcon, Size=16}"
                    Command="{Binding Assets.CheckForUpdatesCommand}"
                    IsEnabled="{Binding Assets.CanCheckForUpdates}"
                    Style="{StaticResource SettingsButton}"
@@ -328,13 +328,13 @@
         </controls:SettingsCard.DescriptionContent>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <ui:Button x:Name="CoreAssetActionButton" Content="{Binding Assets.CoreActionText}"
-                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Icon="{controls:ColorIcon ArrowSquareDownColorIcon, Size=16}"
                      Command="{Binding Assets.InstallOrUpdateCoreCommand}"
                      Visibility="{Binding Assets.ShowCoreActionButton, Converter={StaticResource BoolToVisibility}}"
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{Binding Assets.CoreActionText}" />
           <ui:Button x:Name="CoreAssetCancelButton" Content="{loc:Loc Key=Assets_ActionCancel}"
-                     Icon="{ui:SymbolIcon Dismiss24}"
+                     Icon="{controls:ColorIcon DismissCircleColorIcon, Size=16}"
                      Command="{Binding Assets.CancelCoreInstallCommand}"
                      Visibility="{Binding Assets.ShowCoreCancelButton, Converter={StaticResource BoolToVisibility}}"
                      Style="{StaticResource SettingsButton}"
@@ -345,10 +345,8 @@
       <views:ModelSettingsView x:Name="ModelSettings" />
       <TextBlock x:Name="OcrSectionHeading" Text="{loc:Loc Key=Ocr_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="OcrOrientationCard" Header="{loc:Loc Key=Ocr_OrientationLabel}"
-                             Description="{loc:Loc Key=Ocr_OrientationDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="DocumentText24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Ocr_OrientationDescription}"
+                             Icon="{controls:ColorIcon DocumentTextColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock x:Name="OcrSaveErrorText" Text="{Binding Ocr.SaveError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -359,10 +357,8 @@
                   AutomationProperties.Name="{loc:Loc Key=Ocr_OrientationLabel}" />
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="OcrVerticalModelCard" Header="{loc:Loc Key=Ocr_VerticalModelTitle}"
-                             Description="{loc:Loc Key=Ocr_VerticalModelDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="TextDirectionVertical24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Ocr_VerticalModelDescription}"
+                             Icon="{controls:ColorIcon TextVerticalColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <StackPanel>
             <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
@@ -384,7 +380,7 @@
         </controls:SettingsCard.DescriptionContent>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <ui:Button x:Name="OcrInstallVerticalModelButton" Content="{loc:Loc Key=Assets_ActionInstall}"
-                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Icon="{controls:ColorIcon ArrowSquareDownColorIcon, Size=16}"
                      Command="{Binding Ocr.InstallVerticalModelCommand}"
                      Visibility="{Binding Ocr.ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionInstall}">
@@ -399,20 +395,20 @@
             </ui:Button.Style>
           </ui:Button>
           <ui:Button x:Name="OcrUpdateVerticalModelButton" Content="{loc:Loc Key=Assets_ActionUpdate}"
-                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Icon="{controls:ColorIcon ArrowSquareDownColorIcon, Size=16}"
                      Command="{Binding Ocr.UpdateVerticalModelCommand}"
                      Visibility="{Binding Ocr.ShowUpdateButton, Converter={StaticResource BoolToVisibility}}"
                      Margin="0,0,8,0"
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionUpdate}" />
           <ui:Button x:Name="OcrCancelVerticalModelButton" Content="{loc:Loc Key=Assets_ActionCancel}"
-                     Icon="{ui:SymbolIcon Dismiss24}"
+                     Icon="{controls:ColorIcon DismissCircleColorIcon, Size=16}"
                      Command="{Binding Ocr.CancelVerticalModelInstallCommand}"
                      Visibility="{Binding Ocr.ShowCancelButton, Converter={StaticResource BoolToVisibility}}"
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
           <ui:Button x:Name="OcrUninstallVerticalModelButton" Content="{loc:Loc Key=Assets_ActionUninstall}"
-                     Icon="{ui:SymbolIcon Delete24}"
+                     Icon="{controls:ColorIcon DeleteColorIcon, Size=16}"
                      Command="{Binding Ocr.UninstallVerticalModelCommand}"
                      Visibility="{Binding Ocr.ShowUninstallButton, Converter={StaticResource BoolToVisibility}}"
                      Margin="0"
@@ -422,10 +418,8 @@
       </controls:SettingsCard>
       <TextBlock x:Name="SpeechSectionHeading" Text="{loc:Loc Key=Speech_SectionTitle}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="SpeechVoiceCard" Header="{loc:Loc Key=Speech_VoiceLabel}"
-                             Description="{loc:Loc Key=Speech_VoiceDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Headphones24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Speech_VoiceDescription}"
+                             Icon="{controls:ColorIcon HeadphonesColorIcon}">
         <StackPanel Width="{StaticResource SettingsInputWidth}" VerticalAlignment="Center">
           <ComboBox x:Name="SpeechVoiceComboBox" Style="{StaticResource SettingInput}"
                     ItemsSource="{Binding Speech.Voices}" DisplayMemberPath="DisplayLabel"
@@ -440,17 +434,17 @@
                      AutomationProperties.Name="{loc:Loc Key=Speech_Preview}">
             <StackPanel Orientation="Horizontal">
               <Grid Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center">
-                <ui:SymbolIcon Symbol="Play24" FontSize="16">
-                  <ui:SymbolIcon.Style>
-                    <Style TargetType="ui:SymbolIcon">
+                <Image Source="{StaticResource PlayCircleColorIcon}" Width="16" Height="16">
+                  <Image.Style>
+                    <Style TargetType="Image">
                       <Style.Triggers>
                         <DataTrigger Binding="{Binding Speech.IsPreviewLoading}" Value="True">
                           <Setter Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
                       </Style.Triggers>
                     </Style>
-                  </ui:SymbolIcon.Style>
-                </ui:SymbolIcon>
+                  </Image.Style>
+                </Image>
                 <ui:ProgressRing x:Name="SpeechPreviewProgressRing" Width="18" Height="18"
                                  IsIndeterminate="{Binding Speech.IsPreviewLoading}"
                                  Visibility="{Binding Speech.IsPreviewLoading, Converter={StaticResource BoolToVisibility}}" />
@@ -484,7 +478,7 @@
         </controls:SettingsCard.DescriptionContent>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <ui:Button x:Name="SpeechInstallButton" Content="{loc:Loc Key=Assets_ActionInstall}"
-                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Icon="{controls:ColorIcon ArrowSquareDownColorIcon, Size=16}"
                      Command="{Binding Speech.InstallVoicePackCommand}"
                      Visibility="{Binding Speech.ShowInstallButton, Converter={StaticResource BoolToVisibility}}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionInstall}">
@@ -499,20 +493,20 @@
             </ui:Button.Style>
           </ui:Button>
           <ui:Button x:Name="SpeechUpdateButton" Content="{loc:Loc Key=Assets_ActionUpdate}"
-                     Icon="{ui:SymbolIcon ArrowDownload24}"
+                     Icon="{controls:ColorIcon ArrowSquareDownColorIcon, Size=16}"
                      Command="{Binding Speech.UpdateVoicePackCommand}"
                      Visibility="{Binding Speech.ShowUpdateButton, Converter={StaticResource BoolToVisibility}}"
                      Margin="0,0,8,0"
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionUpdate}" />
           <ui:Button x:Name="SpeechCancelButton" Content="{loc:Loc Key=Assets_ActionCancel}"
-                     Icon="{ui:SymbolIcon Dismiss24}"
+                     Icon="{controls:ColorIcon DismissCircleColorIcon, Size=16}"
                      Command="{Binding Speech.CancelVoicePackInstallCommand}"
                      Visibility="{Binding Speech.ShowCancelButton, Converter={StaticResource BoolToVisibility}}"
                      Style="{StaticResource SettingsButton}"
                      AutomationProperties.Name="{loc:Loc Key=Assets_ActionCancel}" />
           <ui:Button x:Name="SpeechUninstallButton" Content="{loc:Loc Key=Assets_ActionUninstall}"
-                     Icon="{ui:SymbolIcon Delete24}"
+                     Icon="{controls:ColorIcon DeleteColorIcon, Size=16}"
                      Command="{Binding Speech.UninstallVoicePackCommand}"
                      Visibility="{Binding Speech.ShowUninstallButton, Converter={StaticResource BoolToVisibility}}"
                      Margin="0"
@@ -529,14 +523,11 @@
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <controls:ShortcutCaptureButton Entry="{Binding}" Content="{Binding CaptureText}"
                     AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding HelpText}" />
-                <ui:Button Command="{Binding ClearCommand}" Style="{StaticResource SettingsIconButton}"
+                <ui:Button Icon="{controls:ColorIcon DeleteColorIcon, Size=16}" Command="{Binding ClearCommand}"
+                           Style="{StaticResource SettingsIconButton}"
                            ToolTip="{loc:Loc Key=Shortcut_Clear}" AutomationProperties.Name="{loc:Loc Key=Shortcut_Clear}"
-                           CornerRadius="4" controls:FluentLight.CornerRadius="4">
-                  <ui:Button.Icon>
-                    <ui:SymbolIcon Symbol="Delete24" Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
-                  </ui:Button.Icon>
-                </ui:Button>
-                <ui:Button Icon="{ui:SymbolIcon ArrowCounterclockwise24}" Command="{Binding ResetCommand}"
+                           CornerRadius="4" controls:FluentLight.CornerRadius="4" />
+                <ui:Button Icon="{controls:ColorIcon ArrowClockwiseDashesColorIcon, Size=16}" Command="{Binding ResetCommand}"
                            Style="{StaticResource SettingsIconButton}" ToolTip="{loc:Loc Key=Shortcut_Reset}"
                            AutomationProperties.Name="{loc:Loc Key=Shortcut_Reset}"
                            CornerRadius="4" controls:FluentLight.CornerRadius="4" />
@@ -547,30 +538,24 @@
       </ItemsControl>
       <TextBlock x:Name="AppearanceSectionHeading" Text="{loc:Loc Key=Label_Appearance}" Style="{StaticResource SectionTitle}" />
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_Theme}" Description="{loc:Loc Key=Description_Theme}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="DarkTheme24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Label_Theme}" Description="{loc:Loc Key=Description_Theme}"
+                             Icon="{controls:ColorIcon DarkThemeColorIcon}">
         <ComboBox x:Name="ThemeModeComboBox" Style="{StaticResource SettingInput}"
                   ItemsSource="{Binding ThemeModes}" DisplayMemberPath="Name" SelectedValuePath="Mode"
                   SelectedValue="{Binding SelectedTheme, Mode=TwoWay}"
                   AutomationProperties.Name="{loc:Loc Key=Label_Theme}" />
       </controls:SettingsCard>
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_Language}" Description="{loc:Loc Key=Description_Language}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="LocalLanguage24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Label_Language}" Description="{loc:Loc Key=Description_Language}"
+                             Icon="{controls:ColorIcon GlobeColorIcon}">
         <ComboBox x:Name="LanguageComboBox" Style="{StaticResource SettingInput}"
                   ItemsSource="{Binding Language.AvailableCultures}"
                   SelectedItem="{Binding Language.CurrentCulture, Mode=TwoWay}"
                   DisplayMemberPath="NativeName" AutomationProperties.Name="{loc:Loc Key=Label_Language}" />
       </controls:SettingsCard>
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_FuriganaSize}" Description="{loc:Loc Key=Description_FuriganaSize}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="TextFontSize24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Label_FuriganaSize}" Description="{loc:Loc Key=Description_FuriganaSize}"
+                             Icon="{controls:ColorIcon SlideTextSparkleColorIcon}">
         <Grid Width="{StaticResource SettingsInputWidth}">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -586,10 +571,8 @@
                      Style="{StaticResource Description}" Margin="0" />
         </Grid>
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Label_CaptureBorder}" Description="{loc:Loc Key=Description_CaptureBorder}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="SelectObject24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Label_CaptureBorder}" Description="{loc:Loc Key=Description_CaptureBorder}"
+                             Icon="{controls:ColorIcon LaptopColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding CaptureBorderError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -599,10 +582,8 @@
       </controls:SettingsCard>
       <TextBlock x:Name="OverlayAppearanceSectionHeading" Text="{loc:Loc Key=OverlayAppearance_Title}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard x:Name="PopupTransparencyCard" Header="{loc:Loc Key=PhrasePopup_BackgroundTransparency}"
-                             Description="{loc:Loc Key=PhrasePopup_BackgroundTransparencyDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Blur24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=PhrasePopup_BackgroundTransparencyDescription}"
+                             Icon="{controls:ColorIcon BlurColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding OverlayAppearance.PopupBackgroundTransparencyError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -632,10 +613,8 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
       <controls:SettingsCard x:Name="OverlayOutlineCard" Header="{loc:Loc Key=OverlayAppearance_Outline}"
-                             Description="{loc:Loc Key=OverlayAppearance_OutlineDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="BorderOutside24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=OverlayAppearance_OutlineDescription}"
+                             Icon="{controls:ColorIcon BorderOutsideColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding OverlayAppearance.OutlineError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -644,10 +623,8 @@
                          Style="{StaticResource SettingsToggle}" AutomationProperties.Name="{loc:Loc Key=OverlayAppearance_Outline}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=OverlayAppearance_OutlineColorMode}"
-                             Description="{loc:Loc Key=OverlayAppearance_OutlineColorModeDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Eyedropper24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=OverlayAppearance_OutlineColorModeDescription}"
+                             Icon="{controls:ColorIcon EyedropperColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding OverlayAppearance.OutlineColorModeError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -658,10 +635,8 @@
                   IsEnabled="{Binding OverlayAppearance.OutlineEnabled}" AutomationProperties.Name="{loc:Loc Key=OverlayAppearance_OutlineColorMode}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=OverlayAppearance_OutlineThickness}"
-                             Description="{loc:Loc Key=OverlayAppearance_OutlineThicknessDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="LineStyle24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=OverlayAppearance_OutlineThicknessDescription}"
+                             Icon="{controls:ColorIcon LineStyleColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding OverlayAppearance.OutlineThicknessError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -687,7 +662,7 @@
               <TextBlock Text="{loc:Loc Key=OverlayAppearance_Preview}" FontWeight="SemiBold" />
               <TextBlock Text="{loc:Loc Key=OverlayAppearance_PreviewDescription}" Style="{StaticResource Description}" />
             </StackPanel>
-            <ui:Button Grid.Column="1" Content="{loc:Loc Key=OverlayAppearance_ResetColors}" Icon="{ui:SymbolIcon ArrowCounterclockwise24}"
+            <ui:Button Grid.Column="1" Content="{loc:Loc Key=OverlayAppearance_ResetColors}" Icon="{controls:ColorIcon ArrowClockwiseDashesColorIcon, Size=16}"
                        Command="{Binding OverlayAppearance.ResetColorsCommand}" Style="{StaticResource SettingsButton}"
                        AutomationProperties.Name="{loc:Loc Key=OverlayAppearance_ResetColors}" />
           </Grid>
@@ -732,7 +707,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Text="{loc:Loc Key=Anki_SetupStep2}" Style="{StaticResource Description}" Margin="0,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap" />
             <ui:Button x:Name="AnkiCopyCodeButton" Grid.Column="1" Content="{loc:Loc Key=Anki_CopyCode}"
-                       Icon="{ui:SymbolIcon Copy24}"
+                       Icon="{controls:ColorIcon ClipboardColorIcon, Size=16}"
                        Command="{Binding Anki.CopyAddOnCodeCommand}" Style="{StaticResource SettingsButton}"
                        AutomationProperties.Name="{loc:Loc Key=Anki_CopyCode}" />
           </Grid>
@@ -742,10 +717,8 @@
         </StackPanel>
       </ui:Card>
       <controls:SettingsCard x:Name="AnkiEndpointCard" Header="{loc:Loc Key=Anki_EndpointTitle}"
-                             Description="{loc:Loc Key=Anki_EndpointDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Server24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Anki_EndpointDescription}"
+                             Icon="{controls:ColorIcon ServerColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <StackPanel>
             <TextBlock x:Name="AnkiConnectionStatusText" Text="{Binding Anki.ConnectionStatus}" Style="{StaticResource ModelStatus}"
@@ -761,7 +734,7 @@
                       AutomationProperties.Name="{loc:Loc Key=Anki_EndpointTitle}" />
           <ui:Button x:Name="AnkiTestConnectionButton" HorizontalAlignment="Right" Margin="0,8,0,0"
                      Content="{loc:Loc Key=Anki_TestAndRefresh}"
-                     Icon="{ui:SymbolIcon PlugConnected24}"
+                     Icon="{controls:ColorIcon LinkColorIcon, Size=16}"
                      Command="{Binding Anki.TestConnectionCommand}"
                      IsEnabled="{Binding Anki.CanTestConnection}"
                      Style="{StaticResource SettingsButton}"
@@ -769,102 +742,80 @@
         </StackPanel>
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="AnkiApiKeyCard" Header="{loc:Loc Key=Anki_ApiKeyTitle}"
-                             Description="{loc:Loc Key=Anki_ApiKeyDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Key24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Anki_ApiKeyDescription}"
+                             Icon="{controls:ColorIcon KeyColorIcon}">
         <ui:PasswordBox x:Name="AnkiApiKeyPasswordBox" Width="{StaticResource SettingsInputWidth}"
                         Password="{Binding Anki.ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         AutomationProperties.Name="{loc:Loc Key=Anki_ApiKeyTitle}" />
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="AnkiDeckCard" Header="{loc:Loc Key=Anki_DeckTitle}"
-                             Description="{loc:Loc Key=Anki_DeckDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Folder24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Anki_DeckDescription}"
+                             Icon="{controls:ColorIcon DocumentFolderColorIcon}">
         <ComboBox x:Name="AnkiDeckComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.Decks}"
                   Text="{Binding Anki.DeckName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_DeckTitle}" />
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="AnkiModelCard" Header="{loc:Loc Key=Anki_ModelTitle}"
-                             Description="{loc:Loc Key=Anki_ModelDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Form24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Anki_ModelDescription}"
+                             Icon="{controls:ColorIcon FormColorIcon}">
         <ComboBox x:Name="AnkiModelComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.Models}"
                   Text="{Binding Anki.ModelName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_ModelTitle}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_WordField}" Description="{loc:Loc Key=Anki_FieldMappingDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="BookStar24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_WordField}" Description="{loc:Loc Key=Anki_FieldMappingDescription}"
+                             Icon="{controls:ColorIcon BookStarColorIcon}">
         <ComboBox x:Name="AnkiWordFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.WordField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_WordField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_ReadingField}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="TextFont24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_ReadingField}"
+                             Icon="{controls:ColorIcon DocumentColorIcon}">
         <ComboBox x:Name="AnkiReadingFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.ReadingField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_ReadingField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_PitchField}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="SoundWaveCircle24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_PitchField}"
+                             Icon="{controls:ColorIcon SoundWaveCircleColorIcon}">
         <ComboBox x:Name="AnkiPitchFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.PitchField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_PitchField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_SentenceField}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="TextBulletListSquare24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_SentenceField}"
+                             Icon="{controls:ColorIcon TextBulletListSquareColorIcon}">
         <ComboBox x:Name="AnkiSentenceFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.SentenceField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_SentenceField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_MeaningField}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="CommentMultiple24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_MeaningField}"
+                             Icon="{controls:ColorIcon ChatMultipleColorIcon}">
         <ComboBox x:Name="AnkiMeaningFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.MeaningField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_MeaningField}" />
       </controls:SettingsCard>
-      <controls:SettingsCard Header="{loc:Loc Key=Anki_ScreenshotField}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Image24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_ScreenshotField}"
+                             Icon="{controls:ColorIcon ImageColorIcon}">
         <ComboBox x:Name="AnkiScreenshotFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
                   ItemsSource="{Binding Anki.ModelFields}"
                   Text="{Binding Anki.ScreenshotField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.Name="{loc:Loc Key=Anki_ScreenshotField}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_IncludeScreenshotTitle}"
-                             Description="{loc:Loc Key=Anki_IncludeScreenshotDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Camera24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Anki_IncludeScreenshotDescription}"
+                             Icon="{controls:ColorIcon CameraColorIcon}">
         <ui:ToggleSwitch x:Name="AnkiIncludeScreenshotSwitch" IsChecked="{Binding Anki.IncludeScreenshot, Mode=TwoWay}"
                          Style="{StaticResource SettingsToggle}"
                          AutomationProperties.Name="{loc:Loc Key=Anki_IncludeScreenshotTitle}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_TagsTitle}"
-                             Description="{loc:Loc Key=Anki_TagsDescription}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Tag24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Anki_TagsDescription}"
+                             Icon="{controls:ColorIcon TagColorIcon}">
         <ui:TextBox x:Name="AnkiTagsTextBox" Width="{StaticResource SettingsInputWidth}"
                     Text="{Binding Anki.Tags, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="KotobaSenpai"
@@ -872,10 +823,8 @@
       </controls:SettingsCard>
 
       <TextBlock x:Name="LoggingSectionHeading" Text="{loc:Loc Key=Label_Logging}" Style="{StaticResource SectionTitle}" />
-      <controls:SettingsCard Header="{loc:Loc Key=Label_LogLevel}" Description="{loc:Loc Key=Description_LogLevel}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Gauge24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=Label_LogLevel}" Description="{loc:Loc Key=Description_LogLevel}"
+                             Icon="{controls:ColorIcon GaugeColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding LogLevelError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -885,10 +834,8 @@
                   AutomationProperties.Name="{loc:Loc Key=Label_LogLevel}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=DiagnosticRecording_Title}"
-                             Description="{loc:Loc Key=DiagnosticRecording_Description}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Video24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=DiagnosticRecording_Description}"
+                             Icon="{controls:ColorIcon VideoColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding DiagnosticRecordingError}" Style="{StaticResource ModelStatus}"
                      Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite" />
@@ -899,12 +846,10 @@
                          AutomationProperties.HelpText="{loc:Loc Key=DiagnosticRecording_Description}" />
       </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=DiagnosticExport_Title}"
-                             Description="{loc:Loc Key=DiagnosticExport_Description}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="FolderZip24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=DiagnosticExport_Description}"
+                             Icon="{controls:ColorIcon FolderZipColorIcon}">
         <ui:Button x:Name="DiagnosticExportButton" Content="{loc:Loc Key=DiagnosticExport_Button}"
-                   Icon="{ui:SymbolIcon Archive24}"
+                   Icon="{controls:ColorIcon VaultColorIcon, Size=16}"
                    Click="ExportDiagnosticBundle_OnClick" Style="{StaticResource SettingsButton}"
                    IsEnabled="{Binding CanExportDiagnosticBundle}"
                    CornerRadius="4" controls:FluentLight.CornerRadius="4"

@@ -4,7 +4,6 @@ using System.Windows.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Views;
-using Wpf.Ui.Controls;
 
 namespace KotobaSenpai.App.Tests;
 
@@ -36,10 +35,10 @@ public sealed class MainContentStartupPresentationTests
             var navigation = Assert.IsType<TabControl>(content.FindName("MainNavigation"));
             navigation.ApplyTemplate();
             var footer = Assert.IsType<Border>(navigation.Template.FindName("FooterStatusBar", navigation));
-            var icon = Assert.IsType<SymbolIcon>(navigation.Template.FindName("FooterStatusIcon", navigation));
+            var icon = Assert.IsType<System.Windows.Controls.Image>(navigation.Template.FindName("FooterStatusIcon", navigation));
             var subtitle = Assert.IsType<System.Windows.Controls.TextBlock>(content.FindName("AppSubtitleText"));
 
-            Assert.Equal(SymbolRegular.Info16, icon.Symbol);
+            Assert.Same(application.FindResource("InfoColorIcon"), icon.Source);
             Assert.Equal(Visibility.Collapsed, icon.Visibility);
             var baselineHeight = footer.ActualHeight;
             Assert.True(baselineHeight >= 46, $"Expected single-line footer height >= 46 DIPs, got {baselineHeight:F2}.");

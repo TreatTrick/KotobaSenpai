@@ -16,24 +16,16 @@
   <steps:OnboardingStepLayout>
     <steps:OnboardingStepLayout.Details>
       <StackPanel Margin="0,25,0,0">
-        <StackPanel.Resources>
-          <Style TargetType="ui:SymbolIcon">
-            <Setter Property="FontSize" Value="17" />
-            <Setter Property="Filled" Value="True" />
-            <Setter Property="Margin" Value="0,0,11,0" />
-            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
-          </Style>
-        </StackPanel.Resources>
         <DockPanel Margin="0,0,0,13">
-          <ui:SymbolIcon Symbol="CheckmarkCircle24" />
+          <Image Source="{StaticResource CheckmarkCircleColorIcon}" Width="18" Height="18" Margin="0,0,11,0" VerticalAlignment="Center" />
           <TextBlock Text="{loc:Loc Key=Onboarding_DictionaryReady}" FontSize="13" TextWrapping="Wrap" />
         </DockPanel>
         <DockPanel Margin="0,0,0,13">
-          <ui:SymbolIcon Symbol="CheckmarkCircle24" />
+          <Image Source="{StaticResource CheckmarkCircleColorIcon}" Width="18" Height="18" Margin="0,0,11,0" VerticalAlignment="Center" />
           <TextBlock Text="{Binding Onboarding.ReadyModelSummary}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Onboarding.ReadyModelSummary}" />
         </DockPanel>
         <DockPanel>
-          <ui:SymbolIcon Symbol="CheckmarkCircle24" />
+          <Image Source="{StaticResource CheckmarkCircleColorIcon}" Width="18" Height="18" Margin="0,0,11,0" VerticalAlignment="Center" />
           <TextBlock Text="{Binding Selection.TargetTitle}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Selection.TargetTitle}" />
         </DockPanel>
       </StackPanel>

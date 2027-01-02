@@ -10,7 +10,6 @@ using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Resources;
 using KotobaSenpai.Core.Settings;
 using Wpf.Ui.Appearance;
-using Wpf.Ui.Controls;
 using Xunit.Abstractions;
 
 namespace KotobaSenpai.App.Tests;
@@ -22,26 +21,23 @@ public sealed class StateDetailsAndContrastTests(ITestOutputHelper output)
     private const double MinimumUiContrast = 3.0;
     private static readonly XNamespace Presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static readonly XNamespace Ui = "http://schemas.lepo.co/wpfui/2022/xaml";
     private static readonly XNamespace ControlsNs = "clr-namespace:KotobaSenpai.App.Controls";
 
     [Fact]
-    public void Footer_markup_uses_bmp_monochrome_info_icon_and_reserves_single_line_height()
+    public void Footer_markup_uses_color_info_icon_and_reserves_single_line_height()
     {
         var main = LoadXml("src/KotobaSenpai.App/Views/MainContentView.xaml");
         var footer = main.Descendants(Presentation + "Border")
             .Single(el => (string?)el.Attribute(Xaml + "Name") == "FooterStatusBar");
-        Assert.DoesNotContain("InfoColorIcon", footer.ToString(), StringComparison.Ordinal);
 
         var grid = Assert.Single(footer.Elements(Presentation + "Grid"));
         Assert.Equal("{StaticResource FluentCaptionLineHeight}", (string?)grid.Attribute("MinHeight"));
 
-        var icon = footer.Descendants(Ui + "SymbolIcon")
+        var icon = footer.Descendants(Presentation + "Image")
             .Single(el => (string?)el.Attribute(Xaml + "Name") == "FooterStatusIcon");
-        Assert.Equal("Info16", (string?)icon.Attribute("Symbol"));
-        Assert.True((int)SymbolRegular.Info16 <= 0xFFFF,
-            "Footer Info16 glyph must be inside the BMP for WPF-UI 4.3.0.");
-        Assert.Equal("{DynamicResource TextFillColorSecondaryBrush}", (string?)icon.Attribute("Foreground"));
+        Assert.Equal("{StaticResource InfoColorIcon}", (string?)icon.Attribute("Source"));
+        Assert.Equal("16", (string?)icon.Attribute("Width"));
+        Assert.Equal("16", (string?)icon.Attribute("Height"));
         var visibility = (string?)icon.Attribute("Visibility") ?? string.Empty;
         Assert.Contains("NonEmptyStringToVisibility", visibility, StringComparison.Ordinal);
         Assert.Contains("FallbackValue=Collapsed", visibility, StringComparison.Ordinal);

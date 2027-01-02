@@ -133,11 +133,10 @@
                       <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <ui:SymbolIcon x:Name="FooterStatusIcon" Symbol="Info16"
-                                   FontSize="16" Width="16" Height="16" Margin="0,1,10,0"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   VerticalAlignment="Top"
-                                   Visibility="{Binding Recognition.Status, Converter={StaticResource NonEmptyStringToVisibility}, FallbackValue=Collapsed, TargetNullValue=Collapsed}" />
+                    <Image x:Name="FooterStatusIcon" Source="{StaticResource InfoColorIcon}"
+                           Width="16" Height="16" Margin="0,1,10,0"
+                           VerticalAlignment="Top"
+                           Visibility="{Binding Recognition.Status, Converter={StaticResource NonEmptyStringToVisibility}, FallbackValue=Collapsed, TargetNullValue=Collapsed}" />
                     <TextBlock x:Name="FooterStatusText" Grid.Column="1" Text="{Binding Recognition.Status}"
                                Style="{StaticResource Description}" Margin="0"
                                AutomationProperties.LiveSetting="Polite" />
