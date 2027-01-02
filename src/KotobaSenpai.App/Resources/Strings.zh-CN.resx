@@ -759,6 +759,7 @@ API Key：YOUR_API_KEY
   <data name="About_Website" xml:space="preserve"><value>官方网站</value></data>
   <data name="About_Feedback" xml:space="preserve"><value>问题反馈</value></data>
   <data name="About_Updates" xml:space="preserve"><value>软件更新</value></data>
+  <data name="About_UpdateStatus" xml:space="preserve"><value>更新状态</value></data>
   <data name="About_Check" xml:space="preserve"><value>检查更新</value></data>
   <data name="About_NotChecked" xml:space="preserve"><value>打开此页时会自动检查更新。</value></data>
   <data name="About_Checking" xml:space="preserve"><value>正在检查 GitHub 最新正式版…</value></data>

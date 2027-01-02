@@ -42,7 +42,7 @@ public sealed class SettingsServiceTests : IDisposable
                 OutlineColorMode: Core.Settings.OverlayOutlineColorMode.White, OutlineThickness: 2.25),
             Core.Settings.OverlayAppearanceSettings.Load(new SettingsService(path)));
         Assert.Equal("preserved", settings.GetValue("UnrelatedSetting"));
-        Assert.Equal("#88FF88", settings.GetValue("OverlayPitchHeibanColor"));
+        Assert.Equal(Core.Settings.OverlayAppearanceSettings.Default.PitchHeibanColor, settings.GetValue("OverlayPitchHeibanColor"));
     }
 
     private readonly List<string> _tempPaths = new();

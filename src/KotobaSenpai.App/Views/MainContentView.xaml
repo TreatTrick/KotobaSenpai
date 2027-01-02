@@ -7,6 +7,7 @@
              xmlns:support="clr-namespace:KotobaSenpai.App.Views.Support"
              xmlns:views="clr-namespace:KotobaSenpai.App.Views">
   <UserControl.Resources>
+    <controls:NonEmptyStringToVisibilityConverter x:Key="NonEmptyStringToVisibility" />
     <ControlTemplate x:Key="UpdateBadgeTemplate" TargetType="Control">
       <Viewbox Width="18" Height="18" Stretch="Uniform">
         <Canvas Width="24" Height="24">
@@ -125,16 +126,20 @@
                 </Grid.RowDefinitions>
                 <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
                                   KeyboardNavigation.TabIndex="2" />
-                <Border Grid.Row="1" Padding="32,12,32,16"
+                <Border x:Name="FooterStatusBar" Grid.Row="1" Padding="32,12,32,16"
                         BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-                  <Grid>
+                  <Grid MinHeight="{StaticResource FluentCaptionLineHeight}">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Image Source="{StaticResource InfoColorIcon}" Width="16" Height="16" Margin="0,2,10,0"
-                           VerticalAlignment="Top" />
-                    <TextBlock Grid.Column="1" Text="{Binding Recognition.Status}" Style="{StaticResource Description}" Margin="0"
+                    <ui:SymbolIcon x:Name="FooterStatusIcon" Symbol="Info16"
+                                   FontSize="16" Width="16" Height="16" Margin="0,1,10,0"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Top"
+                                   Visibility="{Binding Recognition.Status, Converter={StaticResource NonEmptyStringToVisibility}, FallbackValue=Collapsed, TargetNullValue=Collapsed}" />
+                    <TextBlock x:Name="FooterStatusText" Grid.Column="1" Text="{Binding Recognition.Status}"
+                               Style="{StaticResource Description}" Margin="0"
                                AutomationProperties.LiveSetting="Polite" />
                   </Grid>
                 </Border>
@@ -193,7 +198,9 @@
              RenderOptions.BitmapScalingMode="HighQuality" />
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
         <TextBlock Text="KotobaSenpai" FontWeight="SemiBold" FontSize="{StaticResource FluentEmphasisFontSize}" />
-        <TextBlock Text="{loc:Loc Key=App_Subtitle}" Style="{StaticResource Description}" />
+        <TextBlock x:Name="AppSubtitleText" Text="{loc:Loc Key=App_Subtitle}" Style="{StaticResource Description}"
+                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                   ToolTip="{loc:Loc Key=App_Subtitle}" />
       </StackPanel>
     </Grid>
 

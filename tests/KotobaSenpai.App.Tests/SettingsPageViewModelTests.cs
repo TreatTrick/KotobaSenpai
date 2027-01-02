@@ -400,7 +400,7 @@ public sealed class SettingsPageViewModelTests
 
         Assert.True(viewModel.TrySaveColor(high, "#abcdef"));
         Assert.Equal("#ABCDEF", high.Value);
-        Assert.Equal("#4488FF", viewModel.Appearance.PitchLowColor);
+        Assert.Equal(OverlayAppearanceSettings.Default.PitchLowColor, viewModel.Appearance.PitchLowColor);
         Assert.False(viewModel.TrySaveColor(high, "#123"));
         Assert.Equal("#ABCDEF", settings.GetValue(high.Key));
         Assert.NotEmpty(high.ErrorMessage);
