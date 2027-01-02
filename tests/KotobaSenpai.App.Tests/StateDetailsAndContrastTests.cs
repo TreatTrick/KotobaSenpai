@@ -59,6 +59,32 @@ public sealed class StateDetailsAndContrastTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Page_scroll_viewers_keep_padding_inside_content_to_avoid_viewport_clipping()
+    {
+        var styles = LoadXml("src/KotobaSenpai.App/Themes/SettingsStyles.xaml");
+        var pageScrollStyle = styles.Descendants(Presentation + "Style")
+            .Single(el => (string?)el.Attribute(Xaml + "Key") == "SettingsPageScrollViewer");
+        Assert.DoesNotContain(pageScrollStyle.Elements(Presentation + "Setter"),
+            setter => (string?)setter.Attribute("Property") == "Padding");
+
+        foreach (var path in new[]
+        {
+            "src/KotobaSenpai.App/Views/RecognitionPage.xaml",
+            "src/KotobaSenpai.App/Views/SettingsPage.xaml",
+            "src/KotobaSenpai.App/Views/AboutPage.xaml",
+            "src/KotobaSenpai.App/Views/OnboardingPage.xaml",
+        })
+        {
+            var document = LoadXml(path);
+            foreach (var scrollViewer in document.Descendants(Presentation + "ScrollViewer"))
+            {
+                Assert.True(scrollViewer.Attribute("Padding") is null,
+                    $"{path}: ScrollViewer '{(string?)scrollViewer.Attribute(Xaml + "Name") ?? "<unnamed>"}' must apply Padding to inner content instead of the ScrollViewer.");
+            }
+        }
+    }
+
+    [Fact]
     public void App_subtitle_markup_uses_nowrap_ellipsis_and_tooltip()
     {
         var main = LoadXml("src/KotobaSenpai.App/Views/MainContentView.xaml");

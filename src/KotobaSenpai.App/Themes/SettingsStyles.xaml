@@ -38,7 +38,6 @@
   <Style x:Key="SettingsPageScrollViewer" TargetType="ScrollViewer">
     <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
     <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
-    <Setter Property="Padding" Value="{StaticResource FluentPagePadding}" />
   </Style>
 
   <Style TargetType="ui:Card" BasedOn="{StaticResource {x:Type ui:Card}}">

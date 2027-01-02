@@ -103,7 +103,8 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </Grid>
-        <ScrollViewer x:Name="StepScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="42,30,42,28">
+        <ScrollViewer x:Name="StepScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <Border Padding="42,30,42,28">
           <Grid x:Name="StepBody" VerticalAlignment="Center">
             <Grid.RenderTransform>
               <TranslateTransform />
@@ -120,6 +121,7 @@
               </ContentControl.Style>
             </ContentControl>
           </Grid>
+          </Border>
         </ScrollViewer>
         <Grid x:Name="OnboardingFooter" Grid.Row="2" Margin="42,0,42,0">
           <Grid.RowDefinitions>

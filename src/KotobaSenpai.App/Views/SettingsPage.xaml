@@ -101,8 +101,8 @@
       <ScrollViewer x:Name="SettingsMiddleNavScrollViewer"
                     VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled"
-                    Padding="8,24,8,24"
                     AutomationProperties.Name="{loc:Loc Key=SettingsNav_AutomationName}">
+        <Border Padding="8,24,8,24">
         <StackPanel x:Name="SettingsMiddleNavPanel">
           <TextBlock Text="{loc:Loc Key=SettingsNav_GroupCore}"
                      Style="{StaticResource SettingsNavGroupHeader}"
@@ -254,6 +254,7 @@
             </Grid>
           </RadioButton>
         </StackPanel>
+        </Border>
       </ScrollViewer>
     </Border>
     <Border x:Name="SettingsContentSheetBorder"
@@ -275,9 +276,9 @@
     <ScrollViewer x:Name="SettingsScrollViewer"
                   Grid.Column="1"
                   Style="{StaticResource SettingsPageScrollViewer}"
-                  Padding="24,24,24,24"
                   ScrollChanged="SettingsScrollViewer_OnScrollChanged"
                   PreviewMouseWheel="SettingsScrollViewer_OnPreviewMouseWheel">
+    <Border Padding="24,24,24,24">
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_Settings}" Style="{StaticResource PageTitle}" />
       <Grid x:Name="AssetsSectionCard" Margin="{StaticResource FluentSectionHeadingSpacing}">
@@ -912,6 +913,7 @@
       </controls:SettingsCard>
 
     </StackPanel>
+    </Border>
   </ScrollViewer>
     </Border>
   </Grid>

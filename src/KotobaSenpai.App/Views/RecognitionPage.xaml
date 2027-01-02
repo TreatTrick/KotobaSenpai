@@ -18,6 +18,7 @@
     </Style>
   </UserControl.Resources>
   <ScrollViewer Style="{StaticResource SettingsPageScrollViewer}">
+    <Border Padding="{StaticResource FluentPagePadding}">
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_Recognize}" Style="{StaticResource PageTitle}" />
 
@@ -212,5 +213,6 @@
       </controls:SettingsCard>
       <TextBlock Text="{Binding Status}" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
+    </Border>
   </ScrollViewer>
 </UserControl>

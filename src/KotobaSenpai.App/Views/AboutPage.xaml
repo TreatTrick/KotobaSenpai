@@ -5,6 +5,7 @@
              xmlns:controls="clr-namespace:KotobaSenpai.App.Controls"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
   <ScrollViewer Style="{StaticResource SettingsPageScrollViewer}">
+    <Border Padding="{StaticResource FluentPagePadding}">
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=Tab_About}" Style="{StaticResource PageTitle}" />
       <Border x:Name="AppInfoCard" Padding="{StaticResource FluentCardPadding}" Margin="0,24,0,0"
@@ -105,5 +106,6 @@
                  Visibility="{Binding RequiresManualInstall, Converter={StaticResource BoolToVisibility}}" />
       <TextBlock Text="{loc:Loc Key=About_UpdateHint}" Style="{StaticResource Description}" Margin="0,8,0,0" />
     </StackPanel>
+    </Border>
   </ScrollViewer>
 </UserControl>
