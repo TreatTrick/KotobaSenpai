@@ -52,6 +52,9 @@ public sealed class SupportPresentationTests
                         popup.UpdateLayout();
                         var receivedHeading = Assert.IsType<TextBlock>(popup.FindName("ReceivedHeading"));
                         Assert.Same(application.FindResource("BrandWarmBadgeBrush"), receivedHeading.Foreground);
+                        var confirmThemed = Assert.IsType<Button>(popup.FindName("ConfirmButton"));
+                        Assert.Same(application.FindResource("AccentFillColorDefaultBrush"), confirmThemed.Background);
+                        Assert.Same(application.FindResource("TextOnAccentFillColorPrimaryBrush"), confirmThemed.Foreground);
                         Assert.True(popup.ActualHeight < 620);
                         DesktopPresentationFixture.SavePreview(popup, $"support-{culture}-{theme}");
                     }
@@ -60,6 +63,8 @@ public sealed class SupportPresentationTests
                     confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     popup.UpdateLayout();
                     Assert.True(support.IsSupported);
+                    Assert.Equal(System.Windows.Media.Brushes.Transparent, confirm.Background);
+                    Assert.Same(application.FindResource("TextFillColorPrimaryBrush"), confirm.Foreground);
                     Assert.Equal(before, popup.ActualHeight);
                     Assert.Equal(Visibility.Visible, Assert.IsType<Grid>(popup.FindName("ThanksCard")).Visibility);
                     DesktopPresentationFixture.SavePreview(popup, $"support-thanks-{culture}");

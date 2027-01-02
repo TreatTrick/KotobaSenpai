@@ -97,7 +97,16 @@ public partial class SupportWindow : Window
         AlternateSubtitle.Text = _localizer.Get(_support.IsSupported ? "support.subtitle" : "support.confirmed.detail");
         PaymentCaption.Text = _localizer.Get($"payment.{_payment}.caption");
         ConfirmButton.Content = _localizer.Get(_support.IsSupported ? "support.back" : "support.already");
-        ConfirmButton.Background = _support.IsSupported ? Brushes.Transparent : (Brush)FindResource("AccentFillColorDefaultBrush");
+        if (_support.IsSupported)
+        {
+            ConfirmButton.Style = (Style)FindResource("SupportButton");
+            ConfirmButton.Background = Brushes.Transparent;
+        }
+        else
+        {
+            ConfirmButton.ClearValue(BackgroundProperty);
+            ConfirmButton.Style = (Style)FindResource("SupportAccentButton");
+        }
         PaymentCard.Visibility = _showCodes ? Visibility.Visible : Visibility.Hidden;
         ThanksCard.Visibility = _showCodes ? Visibility.Hidden : Visibility.Visible;
         PayPalLink.Visibility = _payment == "payPal" ? Visibility.Visible : Visibility.Collapsed;
