@@ -3,6 +3,8 @@
                     xmlns:system="clr-namespace:System;assembly=System.Runtime">
   <!-- Shared values are independent of application services and theme colors. -->
   <FontFamily x:Key="FluentFontFamily">Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Yu Gothic UI</FontFamily>
+  <!-- Japanese content uses Japanese glyph forms; keep in sync with OverlayAnnotation.JapaneseFontFamilyName. -->
+  <FontFamily x:Key="JapaneseFontFamily">Yu Gothic UI, Meiryo UI, Yu Gothic, Meiryo</FontFamily>
   <system:Double x:Key="FluentCaptionFontSize">12</system:Double>
   <system:Double x:Key="FluentBodyFontSize">14</system:Double>
   <system:Double x:Key="FluentEmphasisFontSize">16</system:Double>

@@ -72,11 +72,18 @@ public sealed class OverlayAnnotation : FrameworkElement
     internal static bool RequiresVerticalRotation(string text)
         => text.Length == 1 && VerticalRotatedGlyphs.Contains(text[0]);
 
+    /// <summary>Mirrors the JapaneseFontFamily token so glyphs resolve Japanese forms without merged app resources.</summary>
+    public const string JapaneseFontFamilyName = "Yu Gothic UI, Meiryo UI, Yu Gothic, Meiryo";
+
+    internal static CultureInfo JapaneseCulture { get; } = CultureInfo.GetCultureInfo("ja-JP");
+
+    internal static Typeface JapaneseTypeface { get; } = new(new FontFamily(JapaneseFontFamilyName),
+        FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+
     public static OverlayAnnotation CreateText(string text, double fontSize, OverlayColorRole role,
         OverlayAnnotationStyle style, double pixelsPerDip = 1, bool vertical = false)
     {
-        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(SystemFonts.MessageFontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
+        var formatted = new FormattedText(text, JapaneseCulture, FlowDirection.LeftToRight, JapaneseTypeface,
             fontSize, Brushes.Black, pixelsPerDip);
         var glyph = formatted.BuildGeometry(new Point());
         var width = formatted.WidthIncludingTrailingWhitespace;
