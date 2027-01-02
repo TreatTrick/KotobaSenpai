@@ -1,6 +1,7 @@
 using System.Text;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Ocr;
+using KotobaSenpai.Core.TargetWindow;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -28,6 +29,7 @@ internal static class NdlocrLitePostprocessor
 {
     public const float DefaultConfidenceThreshold = 0.25f;
     public const float DefaultOverlapThreshold = 0.9f;
+    public const float CrossClassLineContainmentThreshold = 0.80f;
     public const float CrossClassLineDuplicateIouThreshold = 0.5f;
     public const int LongLineSplitCharacterThreshold = 98;
     private const int TextBlockClassIndex = 0;
@@ -157,7 +159,8 @@ internal static class NdlocrLitePostprocessor
         int frameWidth,
         int frameHeight,
         int offsetX = 0,
-        int offsetY = 0)
+        int offsetY = 0,
+        CapturedFrame? frame = null)
     {
         if (string.IsNullOrEmpty(text) || frameWidth <= 0 || frameHeight <= 0)
             return null;
@@ -170,22 +173,25 @@ internal static class NdlocrLitePostprocessor
         var orientation = boxHeight > boxWidth ? TextOrientation.Vertical : TextOrientation.Horizontal;
         var lineBounds = new ScreenRect(boxX1, boxY1, boxWidth, boxHeight);
 
-        var runes = new List<string>(text.Length);
+        var runes = new List<Rune>(text.Length);
         foreach (var rune in text.EnumerateRunes())
-            runes.Add(rune.ToString());
+            runes.Add(rune);
         if (runes.Count == 0)
+            return null;
+
+        var alignedRects = NdlocrLiteCharacterBoxAligner.Align(frame, lineBounds, runes, orientation);
+        if (alignedRects.Length != runes.Count)
             return null;
 
         var clampedConfidence = Math.Clamp(confidence, 0f, 1f);
         var words = new List<OcrWord>(runes.Count);
         for (var i = 0; i < runes.Count; i++)
         {
-            var token = runes[i];
+            var token = runes[i].ToString();
             if (string.IsNullOrWhiteSpace(token) || token == "\0" || char.IsControl(token[0]))
                 continue;
 
-            var localRect = TextFlowGeometry.SliceBounds(lineBounds, i, 1, runes.Count, orientation);
-            var clampedRect = ClampToFrame(localRect, frameWidth, frameHeight, offsetX, offsetY);
+            var clampedRect = ClampToFrame(alignedRects[i], frameWidth, frameHeight, offsetX, offsetY);
             if (clampedRect is null)
                 continue;
 
@@ -311,6 +317,12 @@ internal static class NdlocrLitePostprocessor
 
                 if (isLine && other.ClassIndex != current.ClassIndex)
                 {
+                    if (areas[otherIndex] >= area && intersection / (double)area >= CrossClassLineContainmentThreshold)
+                    {
+                        isSuppressed = true;
+                        break;
+                    }
+
                     var union = area + areas[otherIndex] - intersection;
                     if (union > 0 && intersection / (double)union >= CrossClassLineDuplicateIouThreshold)
                     {

@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using KotobaSenpai.Core.Geometry;
 using KotobaSenpai.Core.Logging;
@@ -118,10 +119,38 @@ public sealed class VerticalOcrVerificationTests
         Assert.Equal(fixture.ExpectedHorizontalLines, horizontalLines.Select(line => line.Text).ToArray());
         AssertVerticalGeometryAndOrder(verticalLines, width, height);
         AssertNoForbiddenSubstrings(result.Lines, fixture.ForbiddenSubstrings);
+        AssertColumn4BodyShrinkAlignment(pixels, width, height, verticalLines[3]);
 
         Assert.NotNull(latestFrame.Current);
         Assert.Equal(width, latestFrame.Current!.ClientWidth);
         Assert.Equal(height, latestFrame.Current.ClientHeight);
+    }
+
+    [RequiresAssetsFact(TestAssetRequirement.NdlocrLite)]
+    [Trait("Category", "RequiresAssets")]
+    public async Task NdlocrLite_recognizes_downscaled_portrait_crop_without_duplicates_ruby_or_drift()
+    {
+        var fixture = Dataset["portrait-vertical-novel"];
+        var modelDir = TestAssetLocator.TryResolveNdlocrLiteModelDirectory();
+        Assert.True(NdlocrLiteModelAssets.HasRequiredFiles(modelDir),
+            $"Stage NDLOCR-Lite v2 assets first via scripts/Prepare-NdlocrLite.ps1 ({modelDir ?? "<missing>"}).");
+
+        // Reproduce the QuickLook downscaled 541x1234 crop (0.5475x scale around the novel text page).
+        var (width, height, pixels) = LoadScaledFixtureCrop(fixture, scale: 0.5475, cropWidth: 541, cropHeight: 1234, cropX: 60, cropY: 108);
+        var capture = new CountingFrameCapture(width, height, pixels);
+        var target = new WindowTarget(new WindowHandle(new nint(203)), fixture.Id + "-downscaled", new ScreenRect(0, 0, width, height));
+
+        using var recognizer = new NdlocrLiteWordRecognizer(capture, modelDirectory: modelDir);
+        var result = await recognizer.RecognizeAsync(Guid.NewGuid(), target, CancellationToken.None);
+
+        var verticalLines = result.Lines.Where(line => line.Orientation == TextOrientation.Vertical).ToArray();
+        var horizontalLines = result.Lines.Where(line => line.Orientation == TextOrientation.Horizontal).ToArray();
+
+        Assert.Equal(fixture.ExpectedVerticalLines, verticalLines.Select(line => line.Text).ToArray());
+        Assert.Equal(fixture.ExpectedHorizontalLines, horizontalLines.Select(line => line.Text).ToArray());
+        AssertVerticalGeometryAndOrder(verticalLines, width, height);
+        AssertNoForbiddenSubstrings(result.Lines, fixture.ForbiddenSubstrings);
+        AssertColumn4BodyShrinkAlignment(pixels, width, height, verticalLines[3]);
     }
 
     [RequiresAssetsTheory(TestAssetRequirement.MeikiOcr | TestAssetRequirement.NdlocrLite)]
@@ -198,6 +227,96 @@ public sealed class VerticalOcrVerificationTests
         var fixturePath = ResolveFixturePath(fixture);
         using var bitmap = new Bitmap(fixturePath);
         return (bitmap.Width, bitmap.Height, OcrBitmap.CopyPixels(bitmap));
+    }
+
+    private static (int Width, int Height, byte[] Pixels) LoadScaledFixtureCrop(
+        VerticalOcrFixtureCase fixture,
+        double scale,
+        int cropWidth,
+        int cropHeight,
+        int cropX,
+        int cropY)
+    {
+        var fixturePath = ResolveFixturePath(fixture);
+        using var source = new Bitmap(fixturePath);
+        var scaledWidth = (int)Math.Round(source.Width * scale);
+        var scaledHeight = (int)Math.Round(source.Height * scale);
+        using var scaled = new Bitmap(scaledWidth, scaledHeight, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var graphics = Graphics.FromImage(scaled))
+        {
+            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            graphics.SmoothingMode = SmoothingMode.HighQuality;
+            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            graphics.DrawImage(source, new Rectangle(0, 0, scaledWidth, scaledHeight));
+        }
+
+        var safeX = Math.Clamp(cropX, 0, Math.Max(0, scaledWidth - cropWidth));
+        var safeY = Math.Clamp(cropY, 0, Math.Max(0, scaledHeight - cropHeight));
+        using var crop = scaled.Clone(new Rectangle(safeX, safeY, cropWidth, cropHeight), scaled.PixelFormat);
+        return (crop.Width, crop.Height, OcrBitmap.CopyPixels(crop));
+    }
+
+    private static void AssertColumn4BodyShrinkAlignment(byte[] pixels, int width, int height, OcrLine column4)
+    {
+        const string targetPhrase = "身体を縮ませる";
+        var index = column4.Text.IndexOf(targetPhrase, StringComparison.Ordinal);
+        Assert.True(index >= 0, $"Expected column 4 to contain '{targetPhrase}', got '{column4.Text}'.");
+
+        var bgSamples = new List<double>();
+        var colX1 = column4.Words.Min(w => w.FrameBounds.X);
+        var colX2 = column4.Words.Max(w => w.FrameBounds.Right);
+        var colY1 = column4.Words.Min(w => w.FrameBounds.Y);
+        var colY2 = column4.Words.Max(w => w.FrameBounds.Bottom);
+        for (var y = colY1; y < colY2; y += 4)
+        {
+            for (var x = colX1; x < colX2; x += 2)
+            {
+                var off = (y * width + x) * 4;
+                bgSamples.Add(0.299 * pixels[off + 2] + 0.587 * pixels[off + 1] + 0.114 * pixels[off]);
+            }
+        }
+        bgSamples.Sort();
+        var bgLum = bgSamples[bgSamples.Count / 2];
+
+        var centers = new double[targetPhrase.Length];
+        for (var i = 0; i < targetPhrase.Length; i++)
+        {
+            var word = column4.Words[index + i];
+            var bounds = word.FrameBounds;
+            double weightedY = 0;
+            double weightSum = 0;
+            for (var y = Math.Max(0, bounds.Y); y < Math.Min(height, bounds.Bottom); y++)
+            {
+                for (var x = Math.Max(0, bounds.X); x < Math.Min(width, bounds.Right); x++)
+                {
+                    var off = (y * width + x) * 4;
+                    var lum = 0.299 * pixels[off + 2] + 0.587 * pixels[off + 1] + 0.114 * pixels[off];
+                    var diff = Math.Abs(lum - bgLum);
+                    if (diff > 45.0)
+                    {
+                        weightedY += y * diff;
+                        weightSum += diff;
+                    }
+                }
+            }
+
+            Assert.True(weightSum > 0, $"Expected visible foreground ink inside bounds {bounds} for '{word.Text}'.");
+            centers[i] = weightedY / weightSum;
+            var boxCenter = (bounds.Y + bounds.Bottom) / 2.0;
+            var drift = Math.Abs(centers[i] - boxCenter);
+            var maxAllowedDrift = bounds.Height * 0.28;
+            Assert.True(
+                drift <= maxAllowedDrift,
+                $"Expected glyph '{word.Text}' box center ({boxCenter:F1}) to stay aligned with its ink center ({centers[i]:F1}), drift={drift:F1}px > {maxAllowedDrift:F1}px.");
+        }
+
+        // Verify 'を' sits strictly between '体' and '縮' with its ink centroid centered inside its box.
+        var bodyTai = column4.Words[index + 1].FrameBounds;
+        var wo = column4.Words[index + 2].FrameBounds;
+        var chijimu = column4.Words[index + 3].FrameBounds;
+        Assert.True(wo.Y >= bodyTai.Bottom - 2, $"Expected 'を' ({wo}) below '体' ({bodyTai}).");
+        Assert.True(chijimu.Y >= wo.Bottom - 2, $"Expected '縮' ({chijimu}) below 'を' ({wo}).");
+        Assert.InRange(centers[2], wo.Y, wo.Bottom);
     }
 
     private static void AssertMixedOrientationOrdering(IReadOnlyList<OcrLine> lines)

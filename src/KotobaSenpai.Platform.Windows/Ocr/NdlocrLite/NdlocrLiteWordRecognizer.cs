@@ -184,12 +184,14 @@ public sealed class NdlocrLiteWordRecognizer : ICapturedFrameWordRecognizer, IDi
                             frameWidth,
                             frameHeight,
                             offsetX,
-                            offsetY);
+                            offsetY,
+                            frame);
                         if (line is not null)
                             lines.Add(line);
                     }
 
-                    return OcrLineOrdering.OrderForReading(lines);
+                    var filtered = NdlocrLiteRubyTextFilter.RemoveRubyLines(lines);
+                    return OcrLineOrdering.OrderForReading(filtered);
                 });
             }
             catch (OperationCanceledException) { throw; }
