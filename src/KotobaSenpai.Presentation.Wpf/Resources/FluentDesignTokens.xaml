@@ -5,6 +5,8 @@
   <FontFamily x:Key="FluentFontFamily">Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Yu Gothic UI</FontFamily>
   <!-- Japanese content uses Japanese glyph forms; keep in sync with OverlayAnnotation.JapaneseFontFamilyName. -->
   <FontFamily x:Key="JapaneseFontFamily">Yu Gothic UI, Meiryo UI, Yu Gothic, Meiryo</FontFamily>
+  <!-- Display optical size for UI-language headings sized 20 px or larger; never used for Japanese headwords. -->
+  <FontFamily x:Key="FluentDisplayFontFamily">Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI</FontFamily>
   <system:Double x:Key="FluentCaptionFontSize">12</system:Double>
   <system:Double x:Key="FluentBodyFontSize">14</system:Double>
   <system:Double x:Key="FluentEmphasisFontSize">16</system:Double>
@@ -12,6 +14,7 @@
   <system:Double x:Key="FluentTitleFontSize">28</system:Double>
   <system:Double x:Key="FluentCaptionLineHeight">18</system:Double>
   <system:Double x:Key="FluentBodyLineHeight">22</system:Double>
+  <system:Double x:Key="FluentEmphasisLineHeight">24</system:Double>
   <system:Double x:Key="FluentTitleLineHeight">36</system:Double>
   <system:Double x:Key="FluentControlHeight">36</system:Double>
   <Thickness x:Key="FluentPagePadding">32,24,32,24</Thickness>
