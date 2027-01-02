@@ -20,34 +20,8 @@ public static class SpeechProsodyBuilder
         ArgumentNullException.ThrowIfNull(word);
         var phrases = new List<SpeechAccentPhrase>();
 
-        var lexicalPitch = word.GetLexicalPitch();
-        if (!lexicalPitch.IsEmpty)
-        {
-            foreach (var entry in lexicalPitch.Entries)
-            {
-                var reading = ResolveEntryReading(word, entry);
-                var accent = entry.Positions.Count > 0 ? entry.Positions[0] : 0;
-                AddPhrase(phrases, reading, accent, isParticleOnly: IsSingleParticle(word));
-            }
-        }
-        else
-        {
-            var segments = word.GetOverlayPitchSegments();
-            if (segments.Count > 0)
-            {
-                foreach (var segment in segments)
-                {
-                    var reading = ResolveSegmentReading(word, segment);
-                    var accent = segment.Pattern?.AccentPosition ?? 0;
-                    AddPhrase(phrases, reading, accent, isParticleOnly: IsSingleParticle(word));
-                }
-            }
-            else
-            {
-                var reading = ResolveWordReading(word);
-                AddPhrase(phrases, reading, 0, isParticleOnly: IsSingleParticle(word));
-            }
-        }
+        if (!TryAppendStandalonePhrasePitch(phrases, word))
+            AppendWordProsody(phrases, word);
 
         if (phrases.Count == 0 && !string.IsNullOrWhiteSpace(word.Reading))
             AddPhrase(phrases, word.Reading, 0, isParticleOnly: IsSingleParticle(word));
@@ -59,19 +33,53 @@ public static class SpeechProsodyBuilder
     {
         ArgumentNullException.ThrowIfNull(meaning);
         var phrases = new List<SpeechAccentPhrase>();
+        var isSingleParticleMeaning = string.Equals(meaning.Pos, "助詞", StringComparison.Ordinal)
+            && meaning.Headword is "は" or "へ" or "を";
 
         var lexicalPitch = meaning.EffectiveLexicalPitch;
-        if (!lexicalPitch.IsEmpty)
+        if (!lexicalPitch.IsEmpty && CoversReadingExact(lexicalPitch.Entries.Select(e => e.Reading), meaning.Reading))
         {
             foreach (var entry in lexicalPitch.Entries)
             {
                 var accent = entry.Positions.Count > 0 ? entry.Positions[0] : 0;
-                AddPhrase(phrases, entry.Reading, accent, isParticleOnly: false);
+                AddPhrase(phrases, entry.Reading, accent, isParticleOnly: isSingleParticleMeaning);
+            }
+        }
+        else if (meaning.PitchAccents is { Count: > 0 } pitchAccents
+            && CoversReadingExact(pitchAccents.Select(p => p.Reading), meaning.Reading))
+        {
+            var startPhraseCount = phrases.Count;
+            foreach (var segment in pitchAccents)
+            {
+                var reading = segment.AccentPosition is null
+                    && segment.Surface is "は" or "へ" or "を"
+                    && string.Equals(Kana.ToHiragana(segment.Reading), segment.Surface, StringComparison.Ordinal)
+                    ? NormalizeSingleParticleString(segment.Surface, segment.Reading)
+                    : segment.Reading;
+                var cleanMorae = ExtractCleanKatakanaMorae(reading, isParticleOnly: isSingleParticleMeaning);
+                if (cleanMorae.Count == 0)
+                {
+                    ApplyPunctuation(phrases, ClassifyPunctuation(segment.Surface));
+                    continue;
+                }
+
+                if (segment.AccentPosition is null
+                    && phrases.Count > startPhraseCount
+                    && !JapaneseText.ContainsKanji(segment.Surface)
+                    && CanAttachToLastPhrase(phrases))
+                {
+                    AppendMoraeToLastPhrase(phrases, cleanMorae);
+                }
+                else
+                {
+                    var clampedAccent = segment.AccentPosition is int pos && pos >= 0 && pos <= cleanMorae.Count ? pos : 0;
+                    phrases.Add(BuildPhrase(cleanMorae, clampedAccent));
+                }
             }
         }
         else if (!string.IsNullOrWhiteSpace(meaning.Reading))
         {
-            AddPhrase(phrases, meaning.Reading, 0, isParticleOnly: false);
+            AddPhrase(phrases, meaning.Reading, 0, isParticleOnly: isSingleParticleMeaning);
         }
 
         return phrases.Count == 0 ? SpeechUtterance.Empty : new SpeechUtterance(meaning.Headword, phrases);
@@ -155,29 +163,7 @@ public static class SpeechProsodyBuilder
             if (TryConsumeMergedAccentualPhrase(words, ref index, phrases))
                 continue;
 
-            var segments = word.GetOverlayPitchSegments();
-            if (segments.Count > 0)
-            {
-                foreach (var segment in segments)
-                {
-                    if (string.IsNullOrWhiteSpace(segment.Reading))
-                    {
-                        var segPunct = ClassifyPunctuation(segment.Surface);
-                        if (segPunct != PunctuationKind.None)
-                            ApplyPunctuation(phrases, segPunct);
-                        continue;
-                    }
-
-                    var reading = ResolveSegmentReading(word, segment);
-                    var accent = segment.Pattern?.AccentPosition ?? 0;
-                    AddPhrase(phrases, reading, accent, isParticleOnly: IsSingleParticle(word));
-                }
-            }
-            else
-            {
-                var reading = ResolveWordReading(word);
-                AddPhrase(phrases, reading, 0, isParticleOnly: IsSingleParticle(word));
-            }
+            AppendWordProsody(phrases, word);
 
             // Detect trailing punctuation attached directly to the word's surface (e.g., token gap).
             if (index + 1 < words.Count && word.SourceTokens.Count > 0 && words[index + 1].SourceTokens.Count > 0)
@@ -250,18 +236,279 @@ public static class SpeechProsodyBuilder
         return true;
     }
 
+    private static bool TryAppendStandalonePhrasePitch(List<SpeechAccentPhrase> phrases, GroupedWord word)
+    {
+        if (word.PhrasePitch is not { PhraseMoraOffset: 0, PhraseMoraCount: > 0 } phrasePitch
+            || phrasePitch.HighMorae.Count != phrasePitch.PhraseMoraCount
+            || !CoversReadingExact([phrasePitch.Reading], word.Reading))
+        {
+            return false;
+        }
+
+        var sliceMorae = ResolvePhraseSliceMorae(word, phrasePitch);
+        if (sliceMorae.Count != phrasePitch.HighMorae.Count)
+            return false;
+
+        var clampedAccent = phrasePitch.PhraseAccentPosition >= 0 && phrasePitch.PhraseAccentPosition <= sliceMorae.Count
+            ? phrasePitch.PhraseAccentPosition
+            : 0;
+        phrases.Add(BuildPhrase(sliceMorae, clampedAccent));
+        return true;
+    }
+
+    private static void AppendWordProsody(List<SpeechAccentPhrase> phrases, GroupedWord word)
+    {
+        var startPhraseCount = phrases.Count;
+        var isSingleParticle = IsSingleParticle(word);
+
+        if (word.SpanPitch is { Positions.Count: > 0 } spanPitch
+            && CoversReadingExact([spanPitch.Reading], word.Reading))
+        {
+            var reading = spanPitch.Reading;
+            if (!word.HasOverriddenReading && TryResolveSpanPronunciation(word.SourceTokens, reading, out var spanPron))
+                reading = spanPron;
+            else if (isSingleParticle && string.Equals(Kana.ToHiragana(reading), Kana.ToHiragana(word.SourceTokens[0].Reading), StringComparison.Ordinal))
+                reading = NormalizeSingleParticleString(word.Surface, reading);
+
+            AddPhrase(phrases, reading, spanPitch.Positions[0], isParticleOnly: isSingleParticle);
+            if (phrases.Count > startPhraseCount)
+                return;
+        }
+
+        if (word.PhraseSegments.Count > 0 && TryAppendPhraseSegments(phrases, word, word.PhraseSegments))
+            return;
+
+        if (word.HasOverriddenReading)
+        {
+            if (TryAppendFromCorrectedPitchAccents(phrases, word))
+                return;
+
+            if (word.WordPitch is { Positions.Count: > 0 } wordPitch
+                && string.Equals(wordPitch.Surface, word.Surface, StringComparison.Ordinal)
+                && string.Equals(Kana.ToHiragana(wordPitch.Reading), Kana.ToHiragana(word.Reading), StringComparison.Ordinal))
+            {
+                AddPhrase(phrases, wordPitch.Reading, wordPitch.Positions[0], isParticleOnly: isSingleParticle);
+                if (phrases.Count > startPhraseCount)
+                    return;
+            }
+
+            AddPhrase(phrases, word.Reading, 0, isParticleOnly: isSingleParticle);
+            return;
+        }
+
+        AppendFromSourceTokens(phrases, word);
+
+        if (phrases.Count == startPhraseCount && !string.IsNullOrWhiteSpace(word.Reading))
+            AddPhrase(phrases, ResolveWordReading(word), 0, isParticleOnly: isSingleParticle);
+    }
+
+    private static bool TryAppendPhraseSegments(
+        List<SpeechAccentPhrase> phrases,
+        GroupedWord word,
+        IReadOnlyList<AccentualPhraseSegment> segments)
+    {
+        if (!CoversReadingExact(segments.Select(s => s.Pitch?.Reading ?? s.Reading), word.Reading))
+            return false;
+
+        var startPhraseCount = phrases.Count;
+        var index = 0;
+
+        while (index < segments.Count)
+        {
+            var segment = segments[index];
+            if (string.IsNullOrWhiteSpace(segment.Reading))
+            {
+                ApplyPunctuation(phrases, ClassifyPunctuation(segment.Surface));
+                index++;
+                continue;
+            }
+
+            if (TryConsumeMergedSegmentPhrase(word, segments, ref index, phrases))
+                continue;
+
+            var alignedTokens = FindAlignedTokens(word, segment.SurfaceOffset, segment.Surface);
+            var cleanMorae = ResolveSegmentCleanMorae(word, segment, alignedTokens);
+            if (cleanMorae.Count == 0)
+            {
+                ApplyPunctuation(phrases, ClassifyPunctuation(segment.Surface));
+                index++;
+                continue;
+            }
+
+            var localAccent = ResolveStandaloneSegmentAccent(word, segment, alignedTokens);
+            if (localAccent is null
+                && phrases.Count > startPhraseCount
+                && AreBoundTokens(alignedTokens)
+                && CanAttachToLastPhrase(phrases))
+            {
+                AppendMoraeToLastPhrase(phrases, cleanMorae);
+            }
+            else
+            {
+                var clampedAccent = localAccent is int pos && pos >= 0 && pos <= cleanMorae.Count ? pos : 0;
+                phrases.Add(BuildPhrase(cleanMorae, clampedAccent));
+            }
+
+            index++;
+        }
+
+        return phrases.Count > startPhraseCount;
+    }
+
+    private static bool TryConsumeMergedSegmentPhrase(
+        GroupedWord word,
+        IReadOnlyList<AccentualPhraseSegment> segments,
+        ref int index,
+        List<SpeechAccentPhrase> phrases)
+    {
+        var first = segments[index];
+        if (first.Pitch is not { PhraseMoraOffset: 0, PhraseMoraCount: > 0 } firstPitch)
+            return false;
+
+        var totalMorae = firstPitch.PhraseMoraCount;
+        var accentPosition = firstPitch.PhraseAccentPosition;
+        var collectedMorae = new List<string>(totalMorae);
+        var expectedOffset = 0;
+        var cursor = index;
+
+        while (cursor < segments.Count)
+        {
+            var current = segments[cursor];
+            if (current.Pitch is not { } currentPitch
+                || currentPitch.PhraseMoraCount != totalMorae
+                || currentPitch.PhraseAccentPosition != accentPosition
+                || currentPitch.PhraseMoraOffset != expectedOffset)
+            {
+                break;
+            }
+
+            var alignedTokens = FindAlignedTokens(word, current.SurfaceOffset, current.Surface);
+            var sliceMorae = ResolveSegmentCleanMorae(word, current, alignedTokens);
+            if (sliceMorae.Count != currentPitch.HighMorae.Count)
+                break;
+
+            collectedMorae.AddRange(sliceMorae);
+            expectedOffset += sliceMorae.Count;
+            cursor++;
+            if (expectedOffset >= totalMorae)
+                break;
+        }
+
+        if (cursor == index || expectedOffset != totalMorae || collectedMorae.Count == 0)
+            return false;
+
+        var clampedAccent = accentPosition >= 0 && accentPosition <= collectedMorae.Count ? accentPosition : 0;
+        phrases.Add(BuildPhrase(collectedMorae, clampedAccent));
+        index = cursor;
+        return true;
+    }
+
+    private static bool TryAppendFromCorrectedPitchAccents(List<SpeechAccentPhrase> phrases, GroupedWord word)
+    {
+        if (word.CorrectedPitchAccents.Count == 0)
+            return false;
+
+        if (!CoversReadingExact(word.CorrectedPitchAccents.Select(s => s.Reading), word.Reading))
+            return false;
+
+        var startPhraseCount = phrases.Count;
+        var isSingleParticle = IsSingleParticle(word);
+
+        foreach (var segment in word.CorrectedPitchAccents)
+        {
+            var alignedTokens = FindAlignedTokens(word, segment.SurfaceOffset, segment.Surface);
+            var reading = segment.Reading;
+            if (alignedTokens.Count > 0
+                && AreBoundTokens(alignedTokens)
+                && string.Equals(
+                    Kana.ToHiragana(reading),
+                    Kana.ToHiragana(string.Concat(alignedTokens.Select(t => t.Reading))),
+                    StringComparison.Ordinal))
+            {
+                if (TryResolveSpanPronunciation(alignedTokens, reading, out var pron))
+                    reading = pron;
+                else if (alignedTokens.Count == 1 && alignedTokens[0].PartsOfSpeech.Pos1 == "助詞")
+                    reading = NormalizeSingleParticleString(alignedTokens[0].Surface, reading);
+            }
+
+            var cleanMorae = ExtractCleanKatakanaMorae(reading, isParticleOnly: isSingleParticle);
+            if (cleanMorae.Count == 0)
+            {
+                ApplyPunctuation(phrases, ClassifyPunctuation(segment.Surface));
+                continue;
+            }
+
+            var accent = segment.AccentPosition;
+            if (accent is not null
+                && word.WordPitch is { Positions.Count: > 0 } wordPitch
+                && string.Equals(wordPitch.Surface, segment.Surface, StringComparison.Ordinal)
+                && string.Equals(Kana.ToHiragana(wordPitch.Reading), Kana.ToHiragana(segment.Reading), StringComparison.Ordinal))
+            {
+                accent = wordPitch.Positions[0];
+            }
+
+            if (accent is null
+                && phrases.Count > startPhraseCount
+                && AreBoundTokens(alignedTokens)
+                && CanAttachToLastPhrase(phrases))
+            {
+                AppendMoraeToLastPhrase(phrases, cleanMorae);
+            }
+            else
+            {
+                var clampedAccent = accent is int pos && pos >= 0 && pos <= cleanMorae.Count ? pos : 0;
+                phrases.Add(BuildPhrase(cleanMorae, clampedAccent));
+            }
+        }
+
+        return phrases.Count > startPhraseCount;
+    }
+
+    private static void AppendFromSourceTokens(List<SpeechAccentPhrase> phrases, GroupedWord word)
+    {
+        if (word.SourceTokens.Count == 0)
+        {
+            AddPhrase(phrases, word.Reading, 0, isParticleOnly: false);
+            return;
+        }
+
+        var isSingleParticle = IsSingleParticle(word);
+        var startPhraseCount = phrases.Count;
+
+        foreach (var token in word.SourceTokens)
+        {
+            var reading = ResolveTokenReading(token);
+            var cleanMorae = ExtractCleanKatakanaMorae(reading, isParticleOnly: isSingleParticle);
+            if (cleanMorae.Count == 0)
+            {
+                ApplyPunctuation(phrases, ClassifyPunctuation(token.Surface));
+                continue;
+            }
+
+            var accent = token.PitchAccentPosition;
+            if (accent is null
+                && phrases.Count > startPhraseCount
+                && IsBoundToken(token)
+                && CanAttachToLastPhrase(phrases))
+            {
+                AppendMoraeToLastPhrase(phrases, cleanMorae);
+            }
+            else
+            {
+                var clampedAccent = accent is int pos && pos >= 0 && pos <= cleanMorae.Count ? pos : 0;
+                phrases.Add(BuildPhrase(cleanMorae, clampedAccent));
+            }
+        }
+    }
+
     private static IReadOnlyList<string> ResolvePhraseSliceMorae(GroupedWord word, AccentualPhrasePitch phrasePitch)
     {
         var baseMorae = PitchAccent.SplitMorae(ToKatakana(phrasePitch.Reading));
-        if (!word.HasOverriddenReading)
+        if (!word.HasOverriddenReading && TryResolveSpanPronunciation(word.SourceTokens, phrasePitch.Reading, out var pron))
         {
-            var pronunciation = BuildConcatenatedPronunciation(word.SourceTokens);
-            if (!string.IsNullOrEmpty(pronunciation))
-            {
-                var pronMorae = PitchAccent.SplitMorae(ToKatakana(pronunciation));
-                if (pronMorae.Count == baseMorae.Count)
-                    return pronMorae;
-            }
+            var pronMorae = PitchAccent.SplitMorae(pron);
+            if (pronMorae.Count == baseMorae.Count)
+                return pronMorae;
         }
 
         if (IsSingleParticle(word))
@@ -270,54 +517,121 @@ public static class SpeechProsodyBuilder
         return baseMorae;
     }
 
-    private static string ResolveEntryReading(GroupedWord word, LexicalPitchEntry entry)
+    private static IReadOnlyList<string> ResolveSegmentCleanMorae(
+        GroupedWord word,
+        AccentualPhraseSegment segment,
+        IReadOnlyList<Token> alignedTokens)
     {
-        if (!word.HasOverriddenReading && word.SourceTokens.Count > 0 && string.Equals(entry.Surface, word.Surface, StringComparison.Ordinal))
+        var reading = segment.Pitch?.Reading ?? segment.Reading;
+        if (!word.HasOverriddenReading && alignedTokens.Count > 0)
         {
-            var pronunciation = BuildConcatenatedPronunciation(word.SourceTokens);
-            if (!string.IsNullOrEmpty(pronunciation))
-            {
-                var entryMorae = PitchAccent.SplitMorae(ToKatakana(entry.Reading));
-                var pronMorae = PitchAccent.SplitMorae(ToKatakana(pronunciation));
-                if (entryMorae.Count == pronMorae.Count)
-                    return pronunciation;
-            }
+            if (TryResolveSpanPronunciation(alignedTokens, reading, out var pron))
+                reading = pron;
+            else if (alignedTokens.Count == 1 && alignedTokens[0].PartsOfSpeech.Pos1 == "助詞")
+                reading = NormalizeSingleParticleString(alignedTokens[0].Surface, reading);
+        }
+        else if (alignedTokens.Count == 1
+            && alignedTokens[0].PartsOfSpeech.Pos1 == "助詞"
+            && string.Equals(Kana.ToHiragana(reading), Kana.ToHiragana(alignedTokens[0].Reading), StringComparison.Ordinal))
+        {
+            reading = NormalizeSingleParticleString(alignedTokens[0].Surface, reading);
         }
 
-        return entry.Reading;
+        return ExtractCleanKatakanaMorae(reading, isParticleOnly: IsSingleParticle(word));
     }
 
-    private static string ResolveSegmentReading(GroupedWord word, OverlayPitchSegment segment)
+    private static int? ResolveStandaloneSegmentAccent(
+        GroupedWord word,
+        AccentualPhraseSegment segment,
+        IReadOnlyList<Token> alignedTokens)
     {
-        if (!word.HasOverriddenReading)
+        if (word.HasOverriddenReading)
         {
-            if (segment.SourceTokenIndex is int tokenIndex && tokenIndex >= 0 && tokenIndex < word.SourceTokens.Count)
+            foreach (var corrected in word.CorrectedPitchAccents)
             {
-                var token = word.SourceTokens[tokenIndex];
-                if (TryGetMatchingPronunciation(token.Pronunciation, segment.Reading, out var tokenPron))
-                    return tokenPron;
-                if (token.PartsOfSpeech.Pos1 == "助詞")
-                    return NormalizeSingleParticleString(token.Surface, segment.Reading);
+                if (corrected.SurfaceOffset == segment.SurfaceOffset
+                    && string.Equals(corrected.Surface, segment.Surface, StringComparison.Ordinal)
+                    && string.Equals(Kana.ToHiragana(corrected.Reading), Kana.ToHiragana(segment.Reading), StringComparison.Ordinal))
+                {
+                    if (corrected.AccentPosition is not null
+                        && word.WordPitch is { Positions.Count: > 0 } wordPitch
+                        && string.Equals(wordPitch.Surface, corrected.Surface, StringComparison.Ordinal)
+                        && string.Equals(Kana.ToHiragana(wordPitch.Reading), Kana.ToHiragana(corrected.Reading), StringComparison.Ordinal))
+                    {
+                        return wordPitch.Positions[0];
+                    }
+
+                    return corrected.AccentPosition;
+                }
             }
-            else if (string.Equals(segment.Surface, word.Surface, StringComparison.Ordinal))
-            {
-                var pronunciation = BuildConcatenatedPronunciation(word.SourceTokens);
-                if (TryGetMatchingPronunciation(pronunciation, segment.Reading, out var spanPron))
-                    return spanPron;
-            }
+
+            return null;
         }
 
-        return segment.Reading;
+        return alignedTokens.Count == 1 ? alignedTokens[0].PitchAccentPosition : null;
+    }
+
+    private static IReadOnlyList<Token> FindAlignedTokens(GroupedWord word, int surfaceOffset, string surface)
+    {
+        if (surfaceOffset < 0 || string.IsNullOrEmpty(surface) || word.SourceTokens.Count == 0)
+            return [];
+
+        var offset = 0;
+        var matched = new List<Token>();
+        var targetEnd = surfaceOffset + surface.Length;
+
+        foreach (var token in word.SourceTokens)
+        {
+            var tokenEnd = offset + token.Surface.Length;
+            if (offset >= surfaceOffset && tokenEnd <= targetEnd)
+                matched.Add(token);
+            else if (matched.Count > 0)
+                break;
+
+            offset = tokenEnd;
+            if (offset >= targetEnd)
+                break;
+        }
+
+        return matched.Count > 0
+            && string.Equals(string.Concat(matched.Select(t => t.Surface)), surface, StringComparison.Ordinal)
+            ? matched
+            : [];
+    }
+
+    private static string ResolveTokenReading(Token token)
+    {
+        if (TryGetMatchingPronunciation(token.Pronunciation, token.Reading, out var tokenPron))
+            return tokenPron;
+        if (token.PartsOfSpeech.Pos1 == "助詞")
+            return NormalizeSingleParticleString(token.Surface, token.Reading);
+        return token.Reading;
+    }
+
+    private static bool TryResolveSpanPronunciation(
+        IReadOnlyList<Token> tokens,
+        string targetReading,
+        out string pronunciation)
+    {
+        pronunciation = string.Empty;
+        if (tokens.Count == 0)
+            return false;
+
+        var sourceReading = string.Concat(tokens.Select(t => t.Reading));
+        if (!string.Equals(Kana.ToHiragana(sourceReading), Kana.ToHiragana(targetReading), StringComparison.Ordinal))
+            return false;
+
+        var sb = new StringBuilder();
+        foreach (var token in tokens)
+            sb.Append(ResolveTokenReading(token));
+
+        return TryGetMatchingPronunciation(sb.ToString(), targetReading, out pronunciation);
     }
 
     private static string ResolveWordReading(GroupedWord word)
     {
-        if (!word.HasOverriddenReading)
-        {
-            var pronunciation = BuildConcatenatedPronunciation(word.SourceTokens);
-            if (TryGetMatchingPronunciation(pronunciation, word.Reading, out var pron))
-                return pron;
-        }
+        if (!word.HasOverriddenReading && TryResolveSpanPronunciation(word.SourceTokens, word.Reading, out var pron))
+            return pron;
         return word.Reading;
     }
 
@@ -340,20 +654,11 @@ public static class SpeechProsodyBuilder
         return true;
     }
 
-    private static string BuildConcatenatedPronunciation(IReadOnlyList<Token> tokens)
-    {
-        if (tokens.Count == 0)
-            return string.Empty;
+    private static bool IsBoundToken(Token token)
+        => token.PartsOfSpeech.Pos1 is "助詞" or "助動詞";
 
-        var sb = new StringBuilder();
-        foreach (var token in tokens)
-        {
-            if (string.IsNullOrWhiteSpace(token.Pronunciation) || token.Pronunciation == "*")
-                return string.Empty;
-            sb.Append(token.Pronunciation);
-        }
-        return sb.ToString();
-    }
+    private static bool AreBoundTokens(IReadOnlyList<Token> tokens)
+        => tokens.Count > 0 && tokens.All(IsBoundToken);
 
     private static bool IsSingleParticle(GroupedWord word)
         => word.SourceTokens.Count == 1 && word.SourceTokens[0].PartsOfSpeech.Pos1 == "助詞";
@@ -380,15 +685,37 @@ public static class SpeechProsodyBuilder
         };
     }
 
+    private static bool CanAttachToLastPhrase(List<SpeechAccentPhrase> phrases)
+        => phrases.Count > 0 && !phrases[^1].HasPauseAfter && !phrases[^1].IsInterrogative;
+
+    private static void AppendMoraeToLastPhrase(List<SpeechAccentPhrase> phrases, IReadOnlyList<string> additionalMorae)
+    {
+        var last = phrases[^1];
+        var combined = new List<string>(last.Morae.Count + additionalMorae.Count);
+        foreach (var mora in last.Morae)
+            combined.Add(mora.Katakana);
+        combined.AddRange(additionalMorae);
+        phrases[^1] = BuildPhrase(combined, last.AccentPosition, last.HasPauseAfter, last.IsInterrogative);
+    }
+
     private static void AddPhrase(List<SpeechAccentPhrase> phrases, string? reading, int accentPosition, bool isParticleOnly)
     {
-        if (string.IsNullOrWhiteSpace(reading))
+        var cleanMorae = ExtractCleanKatakanaMorae(reading, isParticleOnly);
+        if (cleanMorae.Count == 0)
             return;
 
-        var katakana = ToKatakana(reading);
-        var morae = PitchAccent.SplitMorae(katakana);
+        var clampedAccent = accentPosition >= 0 && accentPosition <= cleanMorae.Count ? accentPosition : 0;
+        phrases.Add(BuildPhrase(cleanMorae, clampedAccent));
+    }
+
+    private static List<string> ExtractCleanKatakanaMorae(string? reading, bool isParticleOnly)
+    {
+        if (string.IsNullOrWhiteSpace(reading))
+            return [];
+
+        var morae = PitchAccent.SplitMorae(ToKatakana(reading));
         if (morae.Count == 0)
-            return;
+            return [];
 
         if (isParticleOnly && morae.Count == 1)
         {
@@ -409,11 +736,29 @@ public static class SpeechProsodyBuilder
                 cleanMorae.Add(mora);
         }
 
-        if (cleanMorae.Count == 0)
-            return;
+        return cleanMorae;
+    }
 
-        var clampedAccent = accentPosition >= 0 && accentPosition <= cleanMorae.Count ? accentPosition : 0;
-        phrases.Add(BuildPhrase(cleanMorae, clampedAccent));
+    private static bool CoversReadingExact(IEnumerable<string?> partReadings, string? targetReading)
+    {
+        var targetMorae = ExtractCleanKatakanaMorae(targetReading, isParticleOnly: false);
+        if (targetMorae.Count == 0)
+            return true;
+
+        var combined = new List<string>(targetMorae.Count);
+        foreach (var part in partReadings)
+            combined.AddRange(ExtractCleanKatakanaMorae(part, isParticleOnly: false));
+
+        if (combined.Count != targetMorae.Count)
+            return false;
+
+        for (var i = 0; i < combined.Count; i++)
+        {
+            if (!string.Equals(combined[i], targetMorae[i], StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
     }
 
     private static SpeechAccentPhrase BuildPhrase(
