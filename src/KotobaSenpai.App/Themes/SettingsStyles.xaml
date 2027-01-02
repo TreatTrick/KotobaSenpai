@@ -16,6 +16,7 @@
   <SolidColorBrush x:Key="BrandWarmSupportedHoverFillBrush" Color="{StaticResource BrandWarmSupportedHoverFillLightColor}" />
 
   <Style x:Key="PageTitle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource FluentDisplayFontFamily}" />
     <Setter Property="FontSize" Value="{StaticResource FluentTitleFontSize}" />
     <Setter Property="LineHeight" Value="{StaticResource FluentTitleLineHeight}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -29,8 +30,8 @@
     <Setter Property="Margin" Value="{StaticResource FluentDescriptionGap}" />
   </Style>
   <Style x:Key="SectionTitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="{StaticResource FluentBodyFontSize}" />
-    <Setter Property="LineHeight" Value="{StaticResource FluentBodyLineHeight}" />
+    <Setter Property="FontSize" Value="{StaticResource FluentEmphasisFontSize}" />
+    <Setter Property="LineHeight" Value="{StaticResource FluentEmphasisLineHeight}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Margin" Value="{StaticResource FluentSectionHeadingSpacing}" />
   </Style>
