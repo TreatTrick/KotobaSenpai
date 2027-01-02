@@ -558,6 +558,43 @@ public sealed class AnkiConnectSettingsViewModelTests
     }
 
     [Fact]
+    public async Task CreateRecommendedTemplateCommand_aborts_field_update_and_status_when_save_fails()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            DeckName = "Default",
+            ModelName = "Basic",
+            WordField = "Front",
+            ReadingField = "Back",
+        });
+
+        var client = new StubAnkiClient
+        {
+            ModelNames = ["Basic", KotobaSenpaiAnkiTemplate.ModelName],
+            FieldsHandler = (model, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(
+                model == KotobaSenpaiAnkiTemplate.ModelName
+                    ? KotobaSenpaiAnkiTemplate.Fields
+                    : ["Front", "Back"])),
+        };
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+
+        settings.ThrowOnWrite = true;
+        await vm.CreateRecommendedTemplateCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsBusy);
+        Assert.False(vm.IsConnected);
+        Assert.Equal("Basic", vm.ModelName);
+        Assert.Equal("Front", vm.WordField);
+        Assert.Equal("Back", vm.ReadingField);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Error_SaveFailed), vm.SaveError);
+        Assert.Empty(vm.ConnectionStatus);
+        Assert.Empty(vm.ModelFields);
+    }
+
+    [Fact]
     public async Task Editing_EndpointUrl_or_ApiKey_resets_connection_cancels_in_flight_and_drops_stale_callbacks()
     {
         var settings = new DictionarySettings();

@@ -203,7 +203,9 @@ public sealed class AnkiConnectTests
         Assert.Contains("{{#Reading}}", template.Back, StringComparison.Ordinal);
         Assert.Contains("{{#Pitch}}", template.Back, StringComparison.Ordinal);
         Assert.Contains("{{#Meaning}}", template.Back, StringComparison.Ordinal);
-        Assert.Contains(".nightMode", payload.Css, StringComparison.Ordinal);
+        Assert.Contains(".card.nightMode", payload.Css, StringComparison.Ordinal);
+        Assert.Contains(".card.night_mode", payload.Css, StringComparison.Ordinal);
+        Assert.Contains(".nightMode .card", payload.Css, StringComparison.Ordinal);
 
         var withoutKey = JsonNode.Parse(AnkiConnectJsonProtocol.BuildCreateModelRequest(payload))!.AsObject();
         Assert.Equal("createModel", withoutKey["action"]!.GetValue<string>());

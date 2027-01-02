@@ -493,7 +493,11 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                     DeckChanged: !string.Equals(_editor.Draft.DeckName, selectedDeck, StringComparison.Ordinal),
                     ModelChanged: !string.Equals(_editor.Draft.ModelName, KotobaSenpaiAnkiTemplate.ModelName, StringComparison.Ordinal));
 
-                UpdateSelections(decks, models, merge);
+                if (!UpdateSelections(decks, models, merge))
+                {
+                    ClearStatus();
+                    return;
+                }
                 IsConnected = true;
                 _modelFieldsSlot.Cancel();
                 UpdateModelFields(fields, replaceStaleFields: true);
@@ -650,6 +654,15 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         SetStatus(statusKey, hintKey);
     }
 
+    private void ClearStatus()
+    {
+        _connectionStatusKey = null;
+        _connectionStatusArgs = [];
+        _connectionHintKey = null;
+        OnPropertyChanged(nameof(ConnectionStatus));
+        OnPropertyChanged(nameof(ConnectionHint));
+    }
+
     private void SetStatus(string statusKey, string? hintKey, params object[] args)
     {
         _connectionStatusKey = statusKey;
@@ -744,7 +757,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         OnPropertyChanged(nameof(ScreenshotField));
     }
 
-    private void UpdateSelections(
+    private bool UpdateSelections(
         IReadOnlyList<string> decks,
         IReadOnlyList<string> models,
         AnkiSelectionMerge merge)
@@ -761,12 +774,13 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         _editor.UpdateDraft(d => d with { DeckName = merge.SelectedDeck, ModelName = merge.SelectedModel });
 
         if ((merge.DeckChanged || merge.ModelChanged) && !SaveCurrent())
-            return;
+            return false;
 
         if (merge.DeckChanged || decksListChanged)
             OnPropertyChanged(nameof(DeckName));
         if (merge.ModelChanged || modelsListChanged)
             OnPropertyChanged(nameof(ModelName));
+        return true;
     }
 
     private void UpdateModelFields(IReadOnlyList<string> fields, bool replaceStaleFields)

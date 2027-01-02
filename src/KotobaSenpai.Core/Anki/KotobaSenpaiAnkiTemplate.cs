@@ -106,6 +106,8 @@ public static class KotobaSenpaiAnkiTemplate
           margin: 20px auto;
           max-width: 680px;
         }
+        .card.nightMode,
+        .card.night_mode,
         .nightMode .card,
         .night_mode .card {
           color: #e6edf3;
