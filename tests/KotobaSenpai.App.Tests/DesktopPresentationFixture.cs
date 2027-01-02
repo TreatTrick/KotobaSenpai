@@ -287,7 +287,7 @@ internal static class DesktopPresentationFixture
 
             var anchorName = _activeScenario switch
             {
-                "anki-settings" => "AnkiEndpointTextBox",
+                "anki-settings" => "AnkiSectionHeading",
                 "ocr-settings" => "OcrOrientationComboBox",
                 _ => null,
             };

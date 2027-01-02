@@ -31,6 +31,13 @@ public sealed class AnkiConnectSettingsViewModelTests
         Assert.Equal("Basic", vm.ModelName);
         Assert.Equal(["Front", "Back"], vm.ModelFields);
         Assert.Equal("Front", vm.WordField);
+        Assert.Equal("Back", vm.ReadingField);
+        Assert.Equal("Back", vm.PitchField);
+        Assert.Equal("Front", vm.SentenceField);
+        Assert.Equal("Back", vm.MeaningField);
+        Assert.Equal("Front", vm.ScreenshotField);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_FieldMappingSummary, 6, 8), vm.FieldMappingSummary);
+        Assert.False(vm.HasMissingMappedFields);
         Assert.Equal(localizer.Get(ResourceKeys.Anki_Status_Connected, 6), vm.ConnectionStatus);
 
         // If the user explicitly configured a deck/model missing on the server, keep the name and clear fields.
@@ -174,6 +181,13 @@ public sealed class AnkiConnectSettingsViewModelTests
         Assert.Equal(["Basic", "Kaishi"], vm.Models);
         Assert.Equal(["Front", "Back"], vm.ModelFields);
         Assert.Equal("Front", vm.WordField);
+        Assert.Equal("Back", vm.ReadingField);
+        Assert.Equal("Back", vm.PitchField);
+        Assert.Equal("Front", vm.SentenceField);
+        Assert.Equal("Back", vm.MeaningField);
+        Assert.Equal("Front", vm.ScreenshotField);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_FieldMappingSummary, 6, 8), vm.FieldMappingSummary);
+        Assert.False(vm.HasMissingMappedFields);
         Assert.Equal(localizer.Get(ResourceKeys.Anki_Status_Connected, 6), vm.ConnectionStatus);
 
         // LoadModelFieldsAsync also finishes its finally block before queued callbacks execute.
@@ -324,13 +338,263 @@ public sealed class AnkiConnectSettingsViewModelTests
         vm.ModelName = "Kaishi";
         await modelLoaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
         ui.Flush();
+        // Switching to Kaishi (["Expr", "Read"]) clears stale My* fields; unrecognized "Read" stays empty while Word falls back to "Expr".
         Assert.Equal("Expr", vm.WordField);
-        Assert.Equal("MyReading", vm.ReadingField);
+        Assert.Equal(string.Empty, vm.ReadingField);
+        Assert.Equal(string.Empty, vm.PitchField);
+        Assert.Equal(string.Empty, vm.SentenceField);
+        Assert.Equal(string.Empty, vm.MeaningField);
+        Assert.Equal(string.Empty, vm.ScreenshotField);
         Assert.Contains(nameof(AnkiConnectSettingsViewModel.ReadingField), changedProps);
         Assert.Contains(nameof(AnkiConnectSettingsViewModel.PitchField), changedProps);
         Assert.Contains(nameof(AnkiConnectSettingsViewModel.SentenceField), changedProps);
         Assert.Contains(nameof(AnkiConnectSettingsViewModel.MeaningField), changedProps);
         Assert.Contains(nameof(AnkiConnectSettingsViewModel.ScreenshotField), changedProps);
+    }
+
+    [Fact]
+    public async Task Missing_field_warnings_and_IncludeScreenshot_update_summary_and_clear_on_disconnect()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            WordField = "Word",
+            ReadingField = "NonExistentReading",
+            ScreenshotField = "NonExistentPicture",
+            IncludeScreenshot = true,
+        });
+        var client = new StubAnkiClient
+        {
+            FieldsHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Word", "Reading"])),
+        };
+        var localizer = new ResourceManagerStringLocalizer();
+        localizer.ApplyCulture(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        Assert.True(vm.IsConnected);
+        Assert.True(vm.HasMissingMappedFields);
+        Assert.Equal(["NonExistentReading", "NonExistentPicture"], vm.MissingMappedFields);
+        Assert.Contains("NonExistentReading", vm.MissingFieldsWarning, StringComparison.Ordinal);
+        Assert.Contains("NonExistentPicture", vm.MissingFieldsWarning, StringComparison.Ordinal);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_FieldMappingSummary, 3, 8), vm.FieldMappingSummary);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_FieldMappingWarningBadge, 2), vm.FieldMappingWarningBadge);
+
+        // Turning IncludeScreenshot off drops denominator to 7 and ignores NonExistentPicture.
+        vm.IncludeScreenshot = false;
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_FieldMappingSummary, 2, 7), vm.FieldMappingSummary);
+        Assert.Equal(["NonExistentReading"], vm.MissingMappedFields);
+        Assert.Equal("NonExistentPicture", vm.ScreenshotField);
+        Assert.Equal("NonExistentPicture", prefs.Current.ScreenshotField);
+
+        // Switching culture refreshes summary and warning strings.
+        localizer.ApplyCulture(new CultureInfo("zh-CN"));
+        vm.RefreshLanguage();
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_FieldMappingSummary, 2, 7), vm.FieldMappingSummary);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_FieldMappingWarningBadge, 1), vm.FieldMappingWarningBadge);
+
+        // Turning IncludeScreenshot back on restores denominator 8 and picture warning.
+        vm.IncludeScreenshot = true;
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_FieldMappingSummary, 3, 8), vm.FieldMappingSummary);
+        Assert.Equal(["NonExistentReading", "NonExistentPicture"], vm.MissingMappedFields);
+
+        // Fixing the missing fields clears the warning.
+        vm.ReadingField = "Reading";
+        vm.ScreenshotField = string.Empty;
+        Assert.False(vm.HasMissingMappedFields);
+        Assert.Empty(vm.MissingFieldsWarning);
+        Assert.Empty(vm.FieldMappingWarningBadge);
+
+        // Disconnect clears warnings while preserving mappings.
+        vm.ReadingField = "AnotherMissing";
+        Assert.True(vm.HasMissingMappedFields);
+        vm.EndpointUrl = "http://127.0.0.1:9998";
+        Assert.False(vm.IsConnected);
+        Assert.False(vm.HasMissingMappedFields);
+        Assert.Equal("AnotherMissing", vm.ReadingField);
+        Assert.Equal("AnotherMissing", prefs.Current.ReadingField);
+    }
+
+    [Fact]
+    public async Task CreateRecommendedTemplateCommand_creates_selects_existing_and_recovers_from_race()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            WordField = "Front",
+            ReadingField = "Back",
+            MeaningField = "Back",
+        });
+
+        var modelList = new List<string> { "Basic" };
+        var createCalls = 0;
+        var client = new StubAnkiClient
+        {
+            FieldsHandler = (model, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(
+                model == KotobaSenpaiAnkiTemplate.ModelName
+                    ? KotobaSenpaiAnkiTemplate.Fields
+                    : ["Front", "Back"])),
+            ModelsHandler = () => AnkiConnectResult<IReadOnlyList<string>>.Success(modelList.ToArray()),
+            CreateModelHandler = (model, _) =>
+            {
+                createCalls++;
+                Assert.Equal(KotobaSenpaiAnkiTemplate.ModelName, model.ModelName);
+                modelList.Add(KotobaSenpaiAnkiTemplate.ModelName);
+                return Task.FromResult(AnkiConnectResult<bool>.Success(true));
+            },
+        };
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+
+        // First call creates the template and auto-maps all 8 fields.
+        await vm.CreateRecommendedTemplateCommand.ExecuteAsync(null);
+        Assert.Equal(1, createCalls);
+        Assert.True(vm.IsConnected);
+        Assert.Equal("Default", vm.DeckName);
+        Assert.Equal(KotobaSenpaiAnkiTemplate.ModelName, vm.ModelName);
+        Assert.Equal("Word", vm.WordField);
+        Assert.Equal("Reading", vm.ReadingField);
+        Assert.Equal("Pitch", vm.PitchField);
+        Assert.Equal("Sentence", vm.SentenceField);
+        Assert.Equal("Meaning", vm.MeaningField);
+        Assert.Equal("Picture", vm.ScreenshotField);
+        Assert.Equal("WordAudio", vm.WordAudioField);
+        Assert.Equal("SentenceAudio", vm.SentenceAudioField);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Status_TemplateCreated), vm.ConnectionStatus);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_FieldMappingSummary, 8, 8), vm.FieldMappingSummary);
+
+        // Second call sees existing model, skips CreateModelAsync, and clears stale mappings.
+        vm.ReadingField = "StaleField";
+        await vm.CreateRecommendedTemplateCommand.ExecuteAsync(null);
+        Assert.Equal(1, createCalls);
+        Assert.Equal("Reading", vm.ReadingField);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Status_TemplateSelected), vm.ConnectionStatus);
+
+        // Concurrent creation race: absent in initial modelNames, CreateModelAsync returns ModelAlreadyExists.
+        modelList.Remove(KotobaSenpaiAnkiTemplate.ModelName);
+        client.CreateModelHandler = (_, _) =>
+        {
+            createCalls++;
+            modelList.Add(KotobaSenpaiAnkiTemplate.ModelName);
+            return Task.FromResult(AnkiConnectResult<bool>.Failure(AnkiErrorCode.ModelAlreadyExists, "Model name already exists"));
+        };
+        await vm.CreateRecommendedTemplateCommand.ExecuteAsync(null);
+        Assert.Equal(2, createCalls);
+        Assert.True(vm.IsConnected);
+        Assert.Equal(KotobaSenpaiAnkiTemplate.ModelName, vm.ModelName);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Status_TemplateSelected), vm.ConnectionStatus);
+    }
+
+    [Theory]
+    [InlineData(AnkiErrorCode.InvalidApiKey, ResourceKeys.Anki_Status_InvalidApiKey)]
+    [InlineData(AnkiErrorCode.AddOnMissing, ResourceKeys.Anki_Status_AddOnMissing)]
+    [InlineData(AnkiErrorCode.ConnectionRefused, ResourceKeys.Anki_Status_ConnectionFailed)]
+    [InlineData(AnkiErrorCode.ApiError, ResourceKeys.Anki_Status_TemplateFailed)]
+    public async Task CreateRecommendedTemplateCommand_surfaces_errors_and_preserves_saved_mappings(
+        AnkiErrorCode errorCode,
+        string expectedKey)
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            WordField = "SavedWord",
+            MeaningField = "SavedMeaning",
+        });
+
+        var client = new StubAnkiClient
+        {
+            ModelNames = ["Basic"],
+            CreateModelHandler = (_, _) => Task.FromResult(AnkiConnectResult<bool>.Failure(errorCode, "create failed")),
+        };
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+
+        await vm.CreateRecommendedTemplateCommand.ExecuteAsync(null);
+        Assert.False(vm.IsBusy);
+        Assert.False(vm.IsConnected);
+        Assert.Equal(localizer.Get(expectedKey), vm.ConnectionStatus);
+        Assert.Equal("SavedWord", vm.WordField);
+        Assert.Equal("SavedMeaning", vm.MeaningField);
+        Assert.Equal("SavedWord", prefs.Current.WordField);
+        Assert.Equal("SavedMeaning", prefs.Current.MeaningField);
+    }
+
+    [Fact]
+    public async Task CreateRecommendedTemplateCommand_respects_busy_guard_cancellation_and_disposal()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var ui = new QueuedUiThread();
+        var gate = new TaskCompletionSource<AnkiConnectResult<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var versionCalls = 0;
+        var client = new StubAnkiClient
+        {
+            VersionHandler = _ =>
+            {
+                Interlocked.Increment(ref versionCalls);
+                return gate.Task;
+            },
+        };
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
+
+        var first = vm.CreateRecommendedTemplateCommand.ExecuteAsync(null);
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.CanCreateRecommendedTemplate);
+        await vm.CreateRecommendedTemplateCommand.ExecuteAsync(null);
+        Assert.Equal(1, versionCalls);
+
+        // Editing EndpointUrl cancels in-flight callback and drops stale results.
+        vm.EndpointUrl = "http://127.0.0.1:9997";
+        gate.TrySetResult(AnkiConnectResult<int>.Success(6));
+        await first;
+        ui.Flush();
+        Assert.False(vm.IsConnected);
+        Assert.False(vm.IsBusy);
+
+        vm.Dispose();
+        await vm.CreateRecommendedTemplateCommand.ExecuteAsync(null);
+        Assert.Equal(1, versionCalls);
+    }
+
+    [Fact]
+    public async Task CreateRecommendedTemplateCommand_aborts_field_update_and_status_when_save_fails()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            DeckName = "Default",
+            ModelName = "Basic",
+            WordField = "Front",
+            ReadingField = "Back",
+        });
+
+        var client = new StubAnkiClient
+        {
+            ModelNames = ["Basic", KotobaSenpaiAnkiTemplate.ModelName],
+            FieldsHandler = (model, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(
+                model == KotobaSenpaiAnkiTemplate.ModelName
+                    ? KotobaSenpaiAnkiTemplate.Fields
+                    : ["Front", "Back"])),
+        };
+        var localizer = LocalizerFactory.Create(new CultureInfo("en"));
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+
+        settings.ThrowOnWrite = true;
+        await vm.CreateRecommendedTemplateCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsBusy);
+        Assert.False(vm.IsConnected);
+        Assert.Equal("Basic", vm.ModelName);
+        Assert.Equal("Front", vm.WordField);
+        Assert.Equal("Back", vm.ReadingField);
+        Assert.Equal(localizer.Get(ResourceKeys.Anki_Error_SaveFailed), vm.SaveError);
+        Assert.Empty(vm.ConnectionStatus);
+        Assert.Empty(vm.ModelFields);
     }
 
     [Fact]
@@ -784,8 +1048,10 @@ public sealed class AnkiConnectSettingsViewModelTests
         public Func<CancellationToken, Task<AnkiConnectResult<int>>>? VersionHandler { get; set; }
         public AnkiConnectResult<IReadOnlyList<string>> DecksResult { get; set; } = AnkiConnectResult<IReadOnlyList<string>>.Success(["Default", "Mining"]);
         public AnkiConnectResult<IReadOnlyList<string>>? ModelsResult { get; set; }
+        public Func<AnkiConnectResult<IReadOnlyList<string>>>? ModelsHandler { get; set; }
         public IReadOnlyList<string> ModelNames { get; set; } = ["Basic", "Kaishi"];
         public Func<string, CancellationToken, Task<AnkiConnectResult<IReadOnlyList<string>>>>? FieldsHandler { get; set; }
+        public Func<AnkiModelCreationPayload, CancellationToken, Task<AnkiConnectResult<bool>>>? CreateModelHandler { get; set; }
 
         public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
             => VersionHandler is not null ? VersionHandler(cancellationToken) : Task.FromResult(VersionResult);
@@ -794,7 +1060,9 @@ public sealed class AnkiConnectSettingsViewModelTests
             => Task.FromResult(DecksResult);
 
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
-            => Task.FromResult(ModelsResult ?? AnkiConnectResult<IReadOnlyList<string>>.Success(ModelNames));
+            => ModelsHandler is not null
+                ? Task.FromResult(ModelsHandler())
+                : Task.FromResult(ModelsResult ?? AnkiConnectResult<IReadOnlyList<string>>.Success(ModelNames));
 
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
             => FieldsHandler is not null
@@ -815,6 +1083,11 @@ public sealed class AnkiConnectSettingsViewModelTests
 
         public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<long>.Success(1));
+
+        public Task<AnkiConnectResult<bool>> CreateModelAsync(AnkiConnectEndpoint endpoint, AnkiModelCreationPayload model, CancellationToken cancellationToken = default)
+            => CreateModelHandler is not null
+                ? CreateModelHandler(model, cancellationToken)
+                : Task.FromResult(AnkiConnectResult<bool>.Success(true));
     }
 
     private sealed class DictionarySettings : ISettingsService

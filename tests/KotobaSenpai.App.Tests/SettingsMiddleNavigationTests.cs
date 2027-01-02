@@ -367,8 +367,12 @@ public sealed class SettingsMiddleNavigationTests
             shell.UpdateLayout();
 
             AssertCardFits(scrollViewer, scrollContent,
-                Assert.IsType<SettingsCard>(settingsPage.FindName("AnkiEndpointCard")),
+                Assert.IsType<SettingsCard>(settingsPage.FindName("AnkiConnectionCard")),
                 Assert.IsAssignableFrom<FrameworkElement>(settingsPage.FindName("AnkiTestConnectionButton")),
+                minHeaderWidth: 120);
+            AssertCardFits(scrollViewer, scrollContent,
+                Assert.IsType<SettingsCard>(settingsPage.FindName("AnkiModelCard")),
+                Assert.IsAssignableFrom<FrameworkElement>(settingsPage.FindName("AnkiCreateTemplateButton")),
                 minHeaderWidth: 120);
             AssertCardFits(scrollViewer, scrollContent,
                 Assert.IsType<SettingsCard>(settingsPage.FindName("SpeechVoiceCard")),

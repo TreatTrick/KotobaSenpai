@@ -333,5 +333,7 @@ public sealed class VerticalOverlayPresentationTests
             LastNote = note;
             return Task.FromResult(AnkiConnectResult<long>.Success(1L));
         }
+        public Task<AnkiConnectResult<bool>> CreateModelAsync(AnkiConnectEndpoint endpoint, AnkiModelCreationPayload model, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<bool>.Success(true));
     }
 }

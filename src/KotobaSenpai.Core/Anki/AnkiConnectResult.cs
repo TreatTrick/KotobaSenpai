@@ -10,6 +10,7 @@ public enum AnkiErrorCode
     InvalidApiKey,
     AddOnMissing,
     DeckOrModelNotFound,
+    ModelAlreadyExists,
     DuplicateNote,
     ApiError,
     Unknown,

@@ -860,6 +860,21 @@ API Key：YOUR_API_KEY
   <data name="Anki_Hint_InstallAddOn" xml:space="preserve"><value>请使用代码 2055492159 安装 AnkiConnect 插件并重启 Anki（步骤 2）。</value></data>
   <data name="Anki_Hint_ApiKey" xml:space="preserve"><value>请检查填写的 API 密钥是否与 AnkiConnect 插件配置一致。</value></data>
   <data name="Anki_Hint_Endpoint" xml:space="preserve"><value>请使用 http://127.0.0.1:8765 或其他有效的 HTTP/HTTPS 地址。</value></data>
+  <data name="Anki_ConnectionTitle" xml:space="preserve"><value>连接状态</value></data>
+  <data name="Anki_ConnectionDescription" xml:space="preserve"><value>连接本地 Anki 桌面端并刷新牌组与笔记类型。</value></data>
+  <data name="Anki_CreateTemplate" xml:space="preserve"><value>创建推荐模板</value></data>
+  <data name="Anki_CreateTemplateTooltip" xml:space="preserve"><value>创建或选择推荐的 6 字段 KotobaSenpai 笔记类型。</value></data>
+  <data name="Anki_Status_CreatingTemplate" xml:space="preserve"><value>正在创建 KotobaSenpai 模板…</value></data>
+  <data name="Anki_Status_TemplateCreated" xml:space="preserve"><value>已创建并选择 KotobaSenpai 模板（已自动映射 6 个字段）。</value></data>
+  <data name="Anki_Status_TemplateSelected" xml:space="preserve"><value>已选择现有的 KotobaSenpai 模板并自动映射匹配字段。</value></data>
+  <data name="Anki_Status_TemplateFailed" xml:space="preserve"><value>无法创建 KotobaSenpai 模板。</value></data>
+  <data name="Anki_Hint_TemplateFailed" xml:space="preserve"><value>请确认 AnkiConnect 已更新到最新版本后重试。</value></data>
+  <data name="Anki_FieldMappingTitle" xml:space="preserve"><value>字段映射</value></data>
+  <data name="Anki_FieldMappingSummary" xml:space="preserve"><value>已映射 {0} / {1}</value></data>
+  <data name="Anki_FieldMappingWarningBadge" xml:space="preserve"><value>缺失 {0} 项</value></data>
+  <data name="Anki_FieldMappingWarningInline" xml:space="preserve"><value>当前笔记类型中缺少以下字段：{0}。请修改映射或切换笔记类型。</value></data>
+  <data name="Anki_AdvancedTitle" xml:space="preserve"><value>高级连接与导出</value></data>
+  <data name="Anki_ScreenshotFieldDisabledHint" xml:space="preserve"><value>开启上方「附加当前截图」后可配置此字段。</value></data>
   <data name="Ocr_SectionTitle" xml:space="preserve"><value>文字识别</value></data>
   <data name="Ocr_OrientationLabel" xml:space="preserve"><value>文字方向</value></data>
   <data name="Ocr_OrientationDescription" xml:space="preserve"><value>默认自动判断横排或竖排，也可以手动指定。</value></data>

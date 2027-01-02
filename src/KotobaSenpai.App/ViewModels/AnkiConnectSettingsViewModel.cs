@@ -128,7 +128,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
 
             _modelFieldsSlot.Cancel();
             if (!string.IsNullOrWhiteSpace(value) && Models.Contains(value))
-                _ = LoadModelFieldsAsync(value);
+                _ = LoadModelFieldsAsync(value, replaceStaleFields: true);
             else
                 ClearModelFields();
         }
@@ -173,7 +173,11 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
     public bool IncludeScreenshot
     {
         get => _editor.Draft.IncludeScreenshot;
-        set => SetDraft(_editor.Draft.IncludeScreenshot, value, (d, v) => d with { IncludeScreenshot = v });
+        set
+        {
+            if (SetDraft(_editor.Draft.IncludeScreenshot, value, (d, v) => d with { IncludeScreenshot = v }))
+                NotifyFieldMappingHealth();
+        }
     }
 
     public AnkiScreenshotQuality ScreenshotQuality
@@ -217,16 +221,62 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         private set
         {
             if (SetProperty(ref _isBusy, value))
+            {
                 OnPropertyChanged(nameof(CanTestConnection));
+                OnPropertyChanged(nameof(CanCreateRecommendedTemplate));
+            }
         }
     }
 
     public bool CanTestConnection => !IsBusy;
 
+    public bool CanCreateRecommendedTemplate => !IsBusy;
+
     public bool IsConnected
     {
         get => _isConnected;
-        private set => SetProperty(ref _isConnected, value);
+        private set
+        {
+            if (SetProperty(ref _isConnected, value))
+                NotifyFieldMappingHealth();
+        }
+    }
+
+    public string FieldMappingSummary
+    {
+        get
+        {
+            var health = _editor.EvaluateFieldMappingHealth(ModelFields, IsConnected);
+            return _localizer.Get(ResourceKeys.Anki_FieldMappingSummary, health.MappedCount, health.TotalCount);
+        }
+    }
+
+    public bool HasMissingMappedFields
+        => _editor.EvaluateFieldMappingHealth(ModelFields, IsConnected).HasMissingFields;
+
+    public IReadOnlyList<string> MissingMappedFields
+        => _editor.EvaluateFieldMappingHealth(ModelFields, IsConnected).MissingFields;
+
+    public string FieldMappingWarningBadge
+    {
+        get
+        {
+            var health = _editor.EvaluateFieldMappingHealth(ModelFields, IsConnected);
+            return health.HasMissingFields
+                ? _localizer.Get(ResourceKeys.Anki_FieldMappingWarningBadge, health.MissingFields.Count)
+                : string.Empty;
+        }
+    }
+
+    public string MissingFieldsWarning
+    {
+        get
+        {
+            var health = _editor.EvaluateFieldMappingHealth(ModelFields, IsConnected);
+            return health.HasMissingFields
+                ? _localizer.Get(ResourceKeys.Anki_FieldMappingWarningInline, string.Join(", ", health.MissingFields))
+                : string.Empty;
+        }
     }
 
     public string ConnectionStatus
@@ -337,10 +387,10 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                 switch (plan.Action)
                 {
                     case AnkiModelFieldsAction.ApplyPrefetched:
-                        UpdateModelFields(plan.Fields, autoSelectWordField: true);
+                        UpdateModelFields(plan.Fields, replaceStaleFields: false);
                         break;
                     case AnkiModelFieldsAction.Reload:
-                        _ = LoadModelFieldsAsync(plan.ModelToReload);
+                        _ = LoadModelFieldsAsync(plan.ModelToReload, replaceStaleFields: true);
                         break;
                     default:
                         ClearModelFields();
@@ -369,7 +419,161 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         }
     }
 
-    private async Task LoadModelFieldsAsync(string modelName)
+    [RelayCommand]
+    private async Task CreateRecommendedTemplateAsync()
+    {
+        if (IsBusy || IsDisposed())
+            return;
+
+        if (!AnkiConnectConfiguration.TryValidateEndpointUrl(EndpointUrl, out var normalizedUrl))
+        {
+            CancelAllRequests();
+            IsConnected = false;
+            ClearModelFields();
+            SetStatus(ResourceKeys.Anki_Error_InvalidEndpoint, ResourceKeys.Anki_Hint_Endpoint);
+            return;
+        }
+
+        _modelFieldsSlot.Cancel();
+        using var lease = _connectionSlot.BeginNext();
+        if (lease.Token.IsCancellationRequested)
+            return;
+
+        var version = lease.Version;
+        var token = lease.Token;
+        IsBusy = true;
+        SetStatus(ResourceKeys.Anki_Status_CreatingTemplate, null);
+        var endpoint = new AnkiConnectEndpoint(normalizedUrl, ApiKey.Trim());
+
+        try
+        {
+            var versionResult = await _client.GetVersionAsync(endpoint, token);
+            if (!versionResult.IsSuccess)
+            {
+                PostConnectionFailure(version, versionResult.ErrorCode);
+                return;
+            }
+
+            if (versionResult.Value < AnkiConnectConfiguration.ProtocolVersion)
+            {
+                PostConnectionFailure(version, AnkiErrorCode.AddOnMissing);
+                return;
+            }
+
+            var decksResult = await _client.GetDeckNamesAsync(endpoint, token);
+            if (!decksResult.IsSuccess)
+            {
+                PostConnectionFailure(version, decksResult.ErrorCode);
+                return;
+            }
+
+            var modelsResult = await _client.GetModelNamesAsync(endpoint, token);
+            if (!modelsResult.IsSuccess)
+            {
+                PostConnectionFailure(version, modelsResult.ErrorCode);
+                return;
+            }
+
+            var decks = decksResult.Value ?? [];
+            var models = modelsResult.Value ?? [];
+            var created = false;
+
+            if (!models.Contains(KotobaSenpaiAnkiTemplate.ModelName, StringComparer.Ordinal))
+            {
+                var createResult = await _client.CreateModelAsync(endpoint, KotobaSenpaiAnkiTemplate.CreatePayload(), token);
+                if (!createResult.IsSuccess)
+                {
+                    if (createResult.ErrorCode == AnkiErrorCode.ModelAlreadyExists)
+                    {
+                        created = false;
+                    }
+                    else if (createResult.ErrorCode is AnkiErrorCode.InvalidApiKey
+                        or AnkiErrorCode.AddOnMissing
+                        or AnkiErrorCode.ConnectionRefused
+                        or AnkiErrorCode.Timeout
+                        or AnkiErrorCode.InvalidEndpoint)
+                    {
+                        PostConnectionFailure(version, createResult.ErrorCode);
+                        return;
+                    }
+                    else
+                    {
+                        PostTemplateFailure(version);
+                        return;
+                    }
+                }
+                else
+                {
+                    created = true;
+                }
+
+                var refreshedModels = await _client.GetModelNamesAsync(endpoint, token);
+                if (!refreshedModels.IsSuccess)
+                {
+                    PostConnectionFailure(version, refreshedModels.ErrorCode);
+                    return;
+                }
+
+                models = refreshedModels.Value ?? [];
+            }
+
+            var fieldsResult = await _client.GetModelFieldNamesAsync(endpoint, KotobaSenpaiAnkiTemplate.ModelName, token);
+            if (!fieldsResult.IsSuccess)
+            {
+                PostConnectionFailure(version, fieldsResult.ErrorCode);
+                return;
+            }
+
+            var fields = fieldsResult.Value ?? KotobaSenpaiAnkiTemplate.Fields;
+            var statusKey = created
+                ? ResourceKeys.Anki_Status_TemplateCreated
+                : ResourceKeys.Anki_Status_TemplateSelected;
+
+            _uiThread.Post(() =>
+            {
+                if (!_connectionSlot.IsCurrent(version))
+                    return;
+
+                var selectedDeck = string.IsNullOrWhiteSpace(_editor.Draft.DeckName) && decks.Count > 0
+                    ? decks[0]
+                    : _editor.Draft.DeckName;
+                var merge = new AnkiSelectionMerge(
+                    selectedDeck,
+                    KotobaSenpaiAnkiTemplate.ModelName,
+                    DeckChanged: !string.Equals(_editor.Draft.DeckName, selectedDeck, StringComparison.Ordinal),
+                    ModelChanged: !string.Equals(_editor.Draft.ModelName, KotobaSenpaiAnkiTemplate.ModelName, StringComparison.Ordinal));
+
+                if (!UpdateSelections(decks, models, merge))
+                {
+                    ClearStatus();
+                    return;
+                }
+                IsConnected = true;
+                _modelFieldsSlot.Cancel();
+                UpdateModelFields(fields, replaceStaleFields: true);
+                SetStatus(statusKey, null);
+            });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Cancelled due to a newer request, endpoint/key change, or view model disposal.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("[ANKI] Recommended template creation failed: {0}", ex.Message);
+            PostConnectionFailure(version, AnkiErrorCode.ConnectionRefused);
+        }
+        finally
+        {
+            _uiThread.Post(() =>
+            {
+                if (_connectionSlot.IsCurrent(version))
+                    IsBusy = false;
+            });
+        }
+    }
+
+    private async Task LoadModelFieldsAsync(string modelName, bool replaceStaleFields)
     {
         if (IsDisposed())
             return;
@@ -399,7 +603,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
                     return;
 
                 if (fieldsResult.IsSuccess)
-                    UpdateModelFields(fieldsResult.Value ?? [], autoSelectWordField: true);
+                    UpdateModelFields(fieldsResult.Value ?? [], replaceStaleFields);
                 else
                     ClearModelFields();
             });
@@ -428,6 +632,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         OnPropertyChanged(nameof(ConnectionHint));
         OnPropertyChanged(nameof(CopyCodeStatus));
         OnPropertyChanged(nameof(SaveError));
+        NotifyFieldMappingHealth();
     }
 
     public void Dispose()
@@ -484,6 +689,19 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         });
     }
 
+    private void PostTemplateFailure(long version)
+    {
+        _uiThread.Post(() =>
+        {
+            if (!_connectionSlot.IsCurrent(version))
+                return;
+            _modelFieldsSlot.Cancel();
+            IsConnected = false;
+            ClearModelFields();
+            SetStatus(ResourceKeys.Anki_Status_TemplateFailed, ResourceKeys.Anki_Hint_TemplateFailed);
+        });
+    }
+
     private void InvalidateConnectionState()
     {
         CancelAllRequests();
@@ -509,6 +727,15 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         SetStatus(statusKey, hintKey);
     }
 
+    private void ClearStatus()
+    {
+        _connectionStatusKey = null;
+        _connectionStatusArgs = [];
+        _connectionHintKey = null;
+        OnPropertyChanged(nameof(ConnectionStatus));
+        OnPropertyChanged(nameof(ConnectionHint));
+    }
+
     private void SetStatus(string statusKey, string? hintKey, params object[] args)
     {
         _connectionStatusKey = statusKey;
@@ -523,7 +750,13 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         string value,
         Func<AnkiConnectConfiguration, string, AnkiConnectConfiguration> apply,
         [CallerMemberName] string? propertyName = null)
-        => !_editor.IsSyncingFields && SetDraft(current, value, apply, propertyName);
+    {
+        if (_editor.IsSyncingFields || !SetDraft(current, value, apply, propertyName))
+            return false;
+
+        NotifyFieldMappingHealth();
+        return true;
+    }
 
     private bool SetDraft<T>(
         T current,
@@ -576,6 +809,16 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         OnPropertyChanged(nameof(IncludeScreenshot));
         OnPropertyChanged(nameof(ScreenshotQuality));
         OnPropertyChanged(nameof(Tags));
+        NotifyFieldMappingHealth();
+    }
+
+    private void NotifyFieldMappingHealth()
+    {
+        OnPropertyChanged(nameof(FieldMappingSummary));
+        OnPropertyChanged(nameof(HasMissingMappedFields));
+        OnPropertyChanged(nameof(MissingMappedFields));
+        OnPropertyChanged(nameof(FieldMappingWarningBadge));
+        OnPropertyChanged(nameof(MissingFieldsWarning));
     }
 
     private void NotifyFieldBindings()
@@ -590,7 +833,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         OnPropertyChanged(nameof(SentenceAudioField));
     }
 
-    private void UpdateSelections(
+    private bool UpdateSelections(
         IReadOnlyList<string> decks,
         IReadOnlyList<string> models,
         AnkiSelectionMerge merge)
@@ -607,15 +850,16 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         _editor.UpdateDraft(d => d with { DeckName = merge.SelectedDeck, ModelName = merge.SelectedModel });
 
         if ((merge.DeckChanged || merge.ModelChanged) && !SaveCurrent())
-            return;
+            return false;
 
         if (merge.DeckChanged || decksListChanged)
             OnPropertyChanged(nameof(DeckName));
         if (merge.ModelChanged || modelsListChanged)
             OnPropertyChanged(nameof(ModelName));
+        return true;
     }
 
-    private void UpdateModelFields(IReadOnlyList<string> fields, bool autoSelectWordField)
+    private void UpdateModelFields(IReadOnlyList<string> fields, bool replaceStaleFields)
     {
         var saved = _editor.Draft;
         bool fieldsChanged;
@@ -634,15 +878,32 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
             SentenceAudioField = saved.SentenceAudioField,
         });
 
-        if (fieldsChanged)
+        var resolution = _editor.ReconcileFieldMappings(fields, replaceStaleFields);
+        if (resolution.Changed)
+        {
+            _editor.UpdateDraft(d => d with
+            {
+                WordField = resolution.Mappings.WordField,
+                ReadingField = resolution.Mappings.ReadingField,
+                PitchField = resolution.Mappings.PitchField,
+                SentenceField = resolution.Mappings.SentenceField,
+                MeaningField = resolution.Mappings.MeaningField,
+                ScreenshotField = resolution.Mappings.ScreenshotField,
+                WordAudioField = resolution.Mappings.WordAudioField,
+                SentenceAudioField = resolution.Mappings.SentenceAudioField,
+            });
+            if (!SaveCurrent())
+                return;
+        }
+
+        if (fieldsChanged || resolution.Changed)
             NotifyFieldBindings();
 
-        if (_editor.ResolveAutoWordField(fields, autoSelectWordField) is { } autoWord)
-            WordField = autoWord;
+        NotifyFieldMappingHealth();
     }
 
     private void ClearModelFields()
-        => UpdateModelFields([], autoSelectWordField: false);
+        => UpdateModelFields([], replaceStaleFields: false);
 
     private static bool ReplaceItems(ObservableCollection<string> target, IReadOnlyList<string> source)
     {
