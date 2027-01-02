@@ -841,6 +841,16 @@ API Key：YOUR_API_KEY
   <data name="Anki_FieldMappingDescription" xml:space="preserve"><value>将 KotobaSenpai 的内容映射到所选笔记类型的对应字段。</value></data>
   <data name="Anki_IncludeScreenshotTitle" xml:space="preserve"><value>附加当前截图</value></data>
   <data name="Anki_IncludeScreenshotDescription" xml:space="preserve"><value>制卡时自动把当前识别的画面保存为卡片配图。</value></data>
+  <data name="Anki_ScreenshotQualityTitle" xml:space="preserve"><value>截图画质</value></data>
+  <data name="Anki_ScreenshotQualityDescription" xml:space="preserve"><value>在卡片配图清晰度与 Anki 媒体体积之间平衡（JPEG）。</value></data>
+  <data name="Anki_ScreenshotQuality_480p" xml:space="preserve"><value>480p 省流 (854x480)</value></data>
+  <data name="Anki_ScreenshotQuality_720p" xml:space="preserve"><value>720p 均衡 (1280x720)</value></data>
+  <data name="Anki_ScreenshotQuality_1080p" xml:space="preserve"><value>1080p 高清 (1920x1080)</value></data>
+  <data name="Anki_WordAudioField" xml:space="preserve"><value>单词音频字段</value></data>
+  <data name="Anki_WordAudioFieldDescription" xml:space="preserve"><value>可选。留空则不导出单词音频。</value></data>
+  <data name="Anki_SentenceAudioField" xml:space="preserve"><value>例句音频字段</value></data>
+  <data name="Anki_SentenceAudioFieldDescription" xml:space="preserve"><value>可选。留空则不导出例句音频。</value></data>
+  <data name="Anki_AudioVoicePackMissingHint" xml:space="preserve"><value>请在语音设置中安装 VOICEVOX Nemo 语音包以导出音频。</value></data>
   <data name="Anki_TagsTitle" xml:space="preserve"><value>标签</value></data>
   <data name="Anki_TagsDescription" xml:space="preserve"><value>用空格或逗号分隔，会自动添加到每张导出的卡片。</value></data>
   <data name="Anki_SetupTitle" xml:space="preserve"><value>快速配置指南</value></data>

@@ -6,6 +6,7 @@ using KotobaSenpai.App.Resources;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.Threading;
 
 namespace KotobaSenpai.App.Tests;
@@ -19,7 +20,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         var prefs = new AnkiConnectPreferences(settings);
         var client = new StubAnkiClient();
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
 
         await vm.TestConnectionCommand.ExecuteAsync(null);
 
@@ -48,7 +49,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         var prefs = new AnkiConnectPreferences(settings);
         var client = new StubAnkiClient();
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
 
         await vm.TestConnectionCommand.ExecuteAsync(null);
         Assert.NotEmpty(vm.ModelFields);
@@ -71,7 +72,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         var prefs = new AnkiConnectPreferences(settings);
         var client = new StubAnkiClient { VersionResult = AnkiConnectResult<int>.Failure(errorCode, "fail") };
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
 
         await vm.TestConnectionCommand.ExecuteAsync(null);
 
@@ -115,7 +116,7 @@ public sealed class AnkiConnectSettingsViewModelTests
 
         var ui = new QueuedUiThread();
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         await vm.TestConnectionCommand.ExecuteAsync(null);
         ui.Flush();
@@ -157,7 +158,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         };
         var ui = new QueuedUiThread();
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         // TestConnectionAsync finishes its finally block before queued WPF BeginInvoke callbacks execute.
         await vm.TestConnectionCommand.ExecuteAsync(null);
@@ -215,7 +216,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         }
         var ui = new QueuedUiThread();
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         await vm.TestConnectionCommand.ExecuteAsync(null);
         Assert.True(vm.IsBusy);
@@ -244,7 +245,7 @@ public sealed class AnkiConnectSettingsViewModelTests
             FieldsHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Failure(AnkiErrorCode.ApiError, "no fields")),
         };
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
 
         // Invalid endpoint rejects immediately without hitting the client.
         vm.EndpointUrl = "ftp://127.0.0.1:8765";
@@ -296,7 +297,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         };
         var ui = new QueuedUiThread();
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is not null)
@@ -340,7 +341,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         var ui = new QueuedUiThread();
         var client = new StubAnkiClient();
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         await vm.TestConnectionCommand.ExecuteAsync(null);
         ui.Flush();
@@ -372,7 +373,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         var settings = new DictionarySettings();
         var prefs = new AnkiConnectPreferences(settings);
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, new StubAnkiClient(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, new StubAnkiClient(), new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
 
         settings.WriteException = new CryptographicException("DPAPI unavailable");
         vm.ApiKey = "secret";
@@ -402,7 +403,7 @@ public sealed class AnkiConnectSettingsViewModelTests
             },
         };
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         var testTask = vm.TestConnectionCommand.ExecuteAsync(null);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -441,7 +442,7 @@ public sealed class AnkiConnectSettingsViewModelTests
             },
         };
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         var testTask = vm.TestConnectionCommand.ExecuteAsync(null);
         await basicFieldsEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -503,7 +504,7 @@ public sealed class AnkiConnectSettingsViewModelTests
             },
         };
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         await vm.TestConnectionCommand.ExecuteAsync(null);
         ui.Flush();
@@ -575,7 +576,7 @@ public sealed class AnkiConnectSettingsViewModelTests
             },
         };
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, client, localizer, ui, ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, client, new FakeSpeechSynthesizer(), localizer, ui, ViewModelDependencies.Logger, _ => { });
 
         await vm.TestConnectionCommand.ExecuteAsync(null);
         ui.Flush();
@@ -618,7 +619,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         var settings = new DictionarySettings();
         var prefs = new AnkiConnectPreferences(settings);
         var localizer = LocalizerFactory.Create(new CultureInfo("en"));
-        using var vm = new AnkiConnectSettingsViewModel(prefs, new StubAnkiClient(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var vm = new AnkiConnectSettingsViewModel(prefs, new StubAnkiClient(), new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
 
         settings.ThrowOnWrite = true;
         vm.Enabled = true;
@@ -641,7 +642,7 @@ public sealed class AnkiConnectSettingsViewModelTests
         var prefs = new AnkiConnectPreferences(settings);
         var localizer = new ResourceManagerStringLocalizer();
         localizer.ApplyCulture(new CultureInfo("en"));
-        var vm = new AnkiConnectSettingsViewModel(prefs, new StubAnkiClient(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger,
+        var vm = new AnkiConnectSettingsViewModel(prefs, new StubAnkiClient(), new FakeSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger,
             text =>
             {
                 if (shouldThrow) throw new InvalidOperationException("clipboard locked");
@@ -664,6 +665,86 @@ public sealed class AnkiConnectSettingsViewModelTests
         vm.Dispose();
         // Double dispose must be safe.
         vm.Dispose();
+    }
+
+    [Fact]
+    public async Task ScreenshotQuality_audio_fields_and_voice_pack_hint_persist_localize_and_update_dynamically()
+    {
+        var settings = new DictionarySettings();
+        var prefs = new AnkiConnectPreferences(settings);
+        var speech = new FakeSpeechSynthesizer { IsAvailable = false };
+        var localizer = new ResourceManagerStringLocalizer();
+        localizer.ApplyCulture(new CultureInfo("en"));
+        var vm = new AnkiConnectSettingsViewModel(
+            prefs,
+            new StubAnkiClient(),
+            speech,
+            localizer,
+            ViewModelDependencies.UiThread(),
+            ViewModelDependencies.Logger,
+            _ => { });
+
+        // Defaults and Enum.IsDefined guard.
+        Assert.Equal(AnkiScreenshotQuality.Balanced720p, vm.ScreenshotQuality);
+        Assert.False(vm.IsVoicePackAvailable);
+        Assert.True(vm.ShowAudioVoicePackHint);
+        var englishHint = vm.AudioVoicePackHint;
+        var english720 = vm.ScreenshotQualityOptions.Single(o => o.Quality == AnkiScreenshotQuality.Balanced720p).DisplayLabel;
+
+        vm.ScreenshotQuality = (AnkiScreenshotQuality)999;
+        Assert.Equal(AnkiScreenshotQuality.Balanced720p, vm.ScreenshotQuality);
+
+        vm.ScreenshotQuality = AnkiScreenshotQuality.Compact480p;
+        Assert.Equal(AnkiScreenshotQuality.Compact480p, prefs.Current.ScreenshotQuality);
+
+        // Audio field mappings persist and survive model refresh.
+        vm.WordAudioField = "WordAudio";
+        vm.SentenceAudioField = "SentenceAudio";
+        await vm.TestConnectionCommand.ExecuteAsync(null);
+        Assert.Equal("WordAudio", vm.WordAudioField);
+        Assert.Equal("SentenceAudio", vm.SentenceAudioField);
+        Assert.Equal("WordAudio", prefs.Current.WordAudioField);
+        Assert.Equal("SentenceAudio", prefs.Current.SentenceAudioField);
+
+        // Culture change updates quality labels and voice-pack hint.
+        localizer.ApplyCulture(new CultureInfo("zh-CN"));
+        vm.RefreshLanguage();
+        Assert.NotEqual(englishHint, vm.AudioVoicePackHint);
+        Assert.NotEqual(english720, vm.ScreenshotQualityOptions.Single(o => o.Quality == AnkiScreenshotQuality.Balanced720p).DisplayLabel);
+
+        // Voice-pack availability updates dynamically and unsubscribes on Dispose.
+        var hintNotifications = 0;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AnkiConnectSettingsViewModel.ShowAudioVoicePackHint))
+                hintNotifications++;
+        };
+        speech.SetAvailable(true);
+        Assert.True(vm.IsVoicePackAvailable);
+        Assert.False(vm.ShowAudioVoicePackHint);
+        Assert.Equal(1, hintNotifications);
+
+        vm.Dispose();
+        speech.SetAvailable(false);
+        Assert.Equal(1, hintNotifications);
+    }
+
+    private sealed class FakeSpeechSynthesizer : ISpeechSynthesizer
+    {
+        private bool _isAvailable;
+        public bool IsAvailable
+        {
+            get => _isAvailable;
+            set => _isAvailable = value;
+        }
+        public event EventHandler? AvailabilityChanged;
+        public void SetAvailable(bool available)
+        {
+            _isAvailable = available;
+            AvailabilityChanged?.Invoke(this, EventArgs.Empty);
+        }
+        public Task<byte[]> SynthesizeWavAsync(SpeechUtterance utterance, int styleId, CancellationToken cancellationToken = default)
+            => Task.FromResult<byte[]>([]);
     }
 
     private sealed class QueuedUiThread : IUiThread
@@ -719,6 +800,9 @@ public sealed class AnkiConnectSettingsViewModelTests
             => FieldsHandler is not null
                 ? FieldsHandler(modelName, cancellationToken)
                 : Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Front", "Back"]));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetMediaFilesNamesAsync(AnkiConnectEndpoint endpoint, string pattern, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
 
         public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<string>.Success(filename));

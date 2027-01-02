@@ -11,6 +11,7 @@ using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Shortcuts;
+using KotobaSenpai.Core.Speech;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
@@ -40,7 +41,7 @@ public sealed class AnkiSettingsPresentationTests
         using var shortcuts = new ReadingShortcutCoordinator(settings, new PreviewShortcutRegistrar());
         shortcuts.Start();
         using var shortcutSettings = new ShortcutSettingsViewModel(shortcuts, localizer);
-        using var anki = new AnkiConnectSettingsViewModel(prefs, client, localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var anki = new AnkiConnectSettingsViewModel(prefs, client, new UnavailableSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
         using var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer),
             new CaptureBorderPreferences(settings),
@@ -163,6 +164,28 @@ public sealed class AnkiSettingsPresentationTests
             Pump();
             Assert.Equal("vm-updated-secret", passwordBox.Password);
             Assert.Equal("vm-updated-secret", anki.ApiKey);
+
+            // Verify new media settings controls exist, bind properly, and follow IncludeScreenshot / voice-pack availability.
+            var qualityCombo = Assert.IsType<ComboBox>(page.FindName("AnkiScreenshotQualityComboBox"));
+            var includeSwitch = Assert.IsType<Wpf.Ui.Controls.ToggleSwitch>(page.FindName("AnkiIncludeScreenshotSwitch"));
+            var wordAudioCombo = Assert.IsType<ComboBox>(page.FindName("AnkiWordAudioFieldComboBox"));
+            var sentenceAudioCombo = Assert.IsType<ComboBox>(page.FindName("AnkiSentenceAudioFieldComboBox"));
+            var voicePackHint = Assert.IsType<System.Windows.Controls.TextBlock>(page.FindName("AnkiAudioVoicePackHintText"));
+
+            Assert.True(qualityCombo.IsEnabled);
+            Assert.Equal(AnkiScreenshotQuality.Balanced720p, qualityCombo.SelectedValue);
+            includeSwitch.IsChecked = false;
+            Pump();
+            Assert.False(qualityCombo.IsEnabled);
+            includeSwitch.IsChecked = true;
+            Pump();
+            Assert.True(qualityCombo.IsEnabled);
+            wordAudioCombo.Text = "WordAudio";
+            sentenceAudioCombo.Text = "SentenceAudio";
+            Pump();
+            Assert.Equal("WordAudio", anki.WordAudioField);
+            Assert.Equal("SentenceAudio", anki.SentenceAudioField);
+            Assert.Equal(Visibility.Visible, voicePackHint.Visibility);
         }
         finally
         {
@@ -194,6 +217,9 @@ public sealed class AnkiSettingsPresentationTests
             => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(
                 FieldsByModel.TryGetValue(modelName, out var fields) ? fields : ["Front", "Back"]));
 
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetMediaFilesNamesAsync(AnkiConnectEndpoint endpoint, string pattern, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
+
         public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<string>.Success(filename));
 
@@ -205,6 +231,14 @@ public sealed class AnkiSettingsPresentationTests
 
         public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<long>.Success(1));
+    }
+
+    private sealed class UnavailableSpeechSynthesizer : ISpeechSynthesizer
+    {
+        public bool IsAvailable => false;
+        public event EventHandler? AvailabilityChanged { add { } remove { } }
+        public Task<byte[]> SynthesizeWavAsync(SpeechUtterance utterance, int styleId, CancellationToken cancellationToken = default)
+            => Task.FromResult<byte[]>([]);
     }
 
     private sealed class PreviewShortcutRegistrar : IGlobalShortcutRegistrar

@@ -12,6 +12,7 @@ using KotobaSenpai.Core.Llm;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Core.Shortcuts;
+using KotobaSenpai.Core.Speech;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
@@ -40,7 +41,7 @@ public sealed class OcrSettingsPresentationTests
         using var shortcuts = new ReadingShortcutCoordinator(settings, new NoOpShortcutRegistrar());
         shortcuts.Start();
         using var shortcutSettings = new ShortcutSettingsViewModel(shortcuts, localizer);
-        using var anki = new AnkiConnectSettingsViewModel(new AnkiConnectPreferences(settings), new NoOpAnkiClient(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
+        using var anki = new AnkiConnectSettingsViewModel(new AnkiConnectPreferences(settings), new NoOpAnkiClient(), new UnavailableSpeechSynthesizer(), localizer, ViewModelDependencies.UiThread(), ViewModelDependencies.Logger, _ => { });
         using var viewModel = new SettingsPageViewModel(settings, language, llm, localizer, language,
             new OverlayAppearanceViewModel(settings, localizer),
             new CaptureBorderPreferences(settings),
@@ -121,6 +122,14 @@ public sealed class OcrSettingsPresentationTests
         public void Dispose() { }
     }
 
+    private sealed class UnavailableSpeechSynthesizer : ISpeechSynthesizer
+    {
+        public bool IsAvailable => false;
+        public event EventHandler? AvailabilityChanged { add { } remove { } }
+        public Task<byte[]> SynthesizeWavAsync(SpeechUtterance utterance, int styleId, CancellationToken cancellationToken = default)
+            => Task.FromResult<byte[]>([]);
+    }
+
     private sealed class NoOpAnkiClient : IAnkiConnectClient
     {
         public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
@@ -130,6 +139,8 @@ public sealed class OcrSettingsPresentationTests
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelNamesAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetMediaFilesNamesAsync(AnkiConnectEndpoint endpoint, string pattern, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
         public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<string>.Success(filename));

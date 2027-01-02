@@ -3,11 +3,16 @@ using System.Runtime.InteropServices;
 
 namespace KotobaSenpai.Platform.Windows.Speech;
 
+internal interface IVoicevoxNativeSession : IDisposable
+{
+    byte[] SynthesizeFromKana(string kana, uint styleId, bool enableInterrogativeUpspeak);
+}
+
 /// <summary>
 /// Dynamic loader and minimal safe wrapper around the official <c>voicevox_core 0.17.2</c> C API.
 /// Uses <c>voicevox_synthesizer_tts_from_kana</c> so OpenJTalk never overrides KotobaSenpai's prosody.
 /// </summary>
-internal sealed class VoicevoxNativeLibrary : IDisposable
+internal sealed class VoicevoxNativeLibrary : IVoicevoxNativeSession
 {
     private const int VoicevoxResultOk = 0;
     private const int VoicevoxAccelerationModeCpu = 1;

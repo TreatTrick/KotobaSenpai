@@ -841,6 +841,16 @@ Meet your next word.</value>
   <data name="Anki_FieldMappingDescription" xml:space="preserve"><value>Map each KotobaSenpai value to a field in the selected note type.</value></data>
   <data name="Anki_IncludeScreenshotTitle" xml:space="preserve"><value>Attach current screenshot</value></data>
   <data name="Anki_IncludeScreenshotDescription" xml:space="preserve"><value>Automatically attaches the current screen capture to exported cards.</value></data>
+  <data name="Anki_ScreenshotQualityTitle" xml:space="preserve"><value>Screenshot quality</value></data>
+  <data name="Anki_ScreenshotQualityDescription" xml:space="preserve"><value>Balances card image sharpness and Anki media file size (JPEG).</value></data>
+  <data name="Anki_ScreenshotQuality_480p" xml:space="preserve"><value>480p Saver (854x480)</value></data>
+  <data name="Anki_ScreenshotQuality_720p" xml:space="preserve"><value>720p Balanced (1280x720)</value></data>
+  <data name="Anki_ScreenshotQuality_1080p" xml:space="preserve"><value>1080p HD (1920x1080)</value></data>
+  <data name="Anki_WordAudioField" xml:space="preserve"><value>Word audio field</value></data>
+  <data name="Anki_WordAudioFieldDescription" xml:space="preserve"><value>Optional. Leave blank to disable word audio export.</value></data>
+  <data name="Anki_SentenceAudioField" xml:space="preserve"><value>Sentence audio field</value></data>
+  <data name="Anki_SentenceAudioFieldDescription" xml:space="preserve"><value>Optional. Leave blank to disable sentence audio export.</value></data>
+  <data name="Anki_AudioVoicePackMissingHint" xml:space="preserve"><value>Install the VOICEVOX Nemo voice pack in Speech settings to export audio.</value></data>
   <data name="Anki_TagsTitle" xml:space="preserve"><value>Tags</value></data>
   <data name="Anki_TagsDescription" xml:space="preserve"><value>Space- or comma-separated tags added to every exported card.</value></data>
   <data name="Anki_SetupTitle" xml:space="preserve"><value>Quick setup guide</value></data>

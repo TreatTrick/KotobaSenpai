@@ -60,6 +60,18 @@ public sealed class AnkiConnectHttpClient : IAnkiConnectClient
             : AnkiConnectResult<IReadOnlyList<string>>.Failure(response.ErrorCode, response.ErrorMessage!);
     }
 
+    public async Task<AnkiConnectResult<IReadOnlyList<string>>> GetMediaFilesNamesAsync(
+        AnkiConnectEndpoint endpoint,
+        string pattern,
+        CancellationToken cancellationToken = default)
+    {
+        var requestJson = AnkiConnectJsonProtocol.BuildGetMediaFilesNamesRequest(pattern, endpoint.ApiKey);
+        var response = await SendAsync(endpoint, requestJson, cancellationToken).ConfigureAwait(false);
+        return response.IsSuccess
+            ? AnkiConnectJsonProtocol.ParseStringArrayResponse(response.Value!)
+            : AnkiConnectResult<IReadOnlyList<string>>.Failure(response.ErrorCode, response.ErrorMessage!);
+    }
+
     public async Task<AnkiConnectResult<string>> StoreMediaFileAsync(
         AnkiConnectEndpoint endpoint,
         string filename,

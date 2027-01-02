@@ -8,15 +8,25 @@ using KotobaSenpai.App.Resources;
 using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Localization;
 using KotobaSenpai.Core.Logging;
+using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.Threading;
 
 namespace KotobaSenpai.App.ViewModels;
+
+public sealed partial class AnkiScreenshotQualityChoice(AnkiScreenshotQuality quality, string displayLabel) : ObservableObject
+{
+    public AnkiScreenshotQuality Quality { get; } = quality;
+
+    [ObservableProperty]
+    private string _displayLabel = displayLabel;
+}
 
 /// <summary>Owns Settings -> AnkiConnect state: connection settings, field mappings, setup guide actions, and deck/model discovery.</summary>
 public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDisposable
 {
     private readonly AnkiConnectPreferences _preferences;
     private readonly IAnkiConnectClient _client;
+    private readonly ISpeechSynthesizer _speechSynthesizer;
     private readonly IStringLocalizer _localizer;
     private readonly IUiThread _uiThread;
     private readonly ILogger _logger;
@@ -37,6 +47,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
     public AnkiConnectSettingsViewModel(
         AnkiConnectPreferences preferences,
         IAnkiConnectClient client,
+        ISpeechSynthesizer speechSynthesizer,
         IStringLocalizer localizer,
         IUiThread uiThread,
         ILogger logger,
@@ -44,12 +55,22 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
     {
         _preferences = preferences ?? throw new ArgumentNullException(nameof(preferences));
         _client = client ?? throw new ArgumentNullException(nameof(client));
+        _speechSynthesizer = speechSynthesizer ?? throw new ArgumentNullException(nameof(speechSynthesizer));
         _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
         _uiThread = uiThread ?? throw new ArgumentNullException(nameof(uiThread));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _copyToClipboard = copyToClipboard ?? throw new ArgumentNullException(nameof(copyToClipboard));
         _editor = new AnkiConnectSettingsEditor(_preferences.Current);
+        ScreenshotQualityOptions =
+        [
+            new(AnkiScreenshotQuality.Compact480p, FormatScreenshotQualityLabel(AnkiScreenshotQuality.Compact480p)),
+            new(AnkiScreenshotQuality.Balanced720p, FormatScreenshotQualityLabel(AnkiScreenshotQuality.Balanced720p)),
+            new(AnkiScreenshotQuality.Hd1080p, FormatScreenshotQualityLabel(AnkiScreenshotQuality.Hd1080p)),
+        ];
+        _speechSynthesizer.AvailabilityChanged += OnSpeechAvailabilityChanged;
     }
+
+    public IReadOnlyList<AnkiScreenshotQualityChoice> ScreenshotQualityOptions { get; }
 
     public string AddOnCode => AnkiConnectConfiguration.AddOnCode;
     public string OfficialDownloadUrl => AnkiConnectConfiguration.OfficialDownloadUrl;
@@ -154,6 +175,35 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         get => _editor.Draft.IncludeScreenshot;
         set => SetDraft(_editor.Draft.IncludeScreenshot, value, (d, v) => d with { IncludeScreenshot = v });
     }
+
+    public AnkiScreenshotQuality ScreenshotQuality
+    {
+        get => _editor.Draft.ScreenshotQuality;
+        set
+        {
+            if (!Enum.IsDefined(value))
+                return;
+            SetDraft(_editor.Draft.ScreenshotQuality, value, (d, v) => d with { ScreenshotQuality = v });
+        }
+    }
+
+    public string WordAudioField
+    {
+        get => _editor.Draft.WordAudioField;
+        set => SetFieldDraft(_editor.Draft.WordAudioField, value, (d, v) => d with { WordAudioField = v });
+    }
+
+    public string SentenceAudioField
+    {
+        get => _editor.Draft.SentenceAudioField;
+        set => SetFieldDraft(_editor.Draft.SentenceAudioField, value, (d, v) => d with { SentenceAudioField = v });
+    }
+
+    public bool IsVoicePackAvailable => _speechSynthesizer.IsAvailable;
+
+    public bool ShowAudioVoicePackHint => !IsVoicePackAvailable;
+
+    public string AudioVoicePackHint => _localizer.Get(ResourceKeys.Anki_AudioVoicePackMissingHint);
 
     public string Tags
     {
@@ -371,6 +421,9 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
 
     public void RefreshLanguage()
     {
+        foreach (var option in ScreenshotQualityOptions)
+            option.DisplayLabel = FormatScreenshotQualityLabel(option.Quality);
+        OnPropertyChanged(nameof(AudioVoicePackHint));
         OnPropertyChanged(nameof(ConnectionStatus));
         OnPropertyChanged(nameof(ConnectionHint));
         OnPropertyChanged(nameof(CopyCodeStatus));
@@ -382,9 +435,29 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
+        _speechSynthesizer.AvailabilityChanged -= OnSpeechAvailabilityChanged;
         _connectionSlot.Dispose();
         _modelFieldsSlot.Dispose();
     }
+
+    private void OnSpeechAvailabilityChanged(object? sender, EventArgs e)
+    {
+        _uiThread.Post(() =>
+        {
+            if (IsDisposed())
+                return;
+            OnPropertyChanged(nameof(IsVoicePackAvailable));
+            OnPropertyChanged(nameof(ShowAudioVoicePackHint));
+            OnPropertyChanged(nameof(AudioVoicePackHint));
+        });
+    }
+
+    private string FormatScreenshotQualityLabel(AnkiScreenshotQuality quality) => quality switch
+    {
+        AnkiScreenshotQuality.Compact480p => _localizer.Get(ResourceKeys.Anki_ScreenshotQuality_480p),
+        AnkiScreenshotQuality.Hd1080p => _localizer.Get(ResourceKeys.Anki_ScreenshotQuality_1080p),
+        _ => _localizer.Get(ResourceKeys.Anki_ScreenshotQuality_720p),
+    };
 
     private bool IsDisposed() => Volatile.Read(ref _disposed) != 0;
 
@@ -501,6 +574,7 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         OnPropertyChanged(nameof(ModelName));
         NotifyFieldBindings();
         OnPropertyChanged(nameof(IncludeScreenshot));
+        OnPropertyChanged(nameof(ScreenshotQuality));
         OnPropertyChanged(nameof(Tags));
     }
 
@@ -512,6 +586,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
         OnPropertyChanged(nameof(SentenceField));
         OnPropertyChanged(nameof(MeaningField));
         OnPropertyChanged(nameof(ScreenshotField));
+        OnPropertyChanged(nameof(WordAudioField));
+        OnPropertyChanged(nameof(SentenceAudioField));
     }
 
     private void UpdateSelections(
@@ -554,6 +630,8 @@ public sealed partial class AnkiConnectSettingsViewModel : ObservableObject, IDi
             SentenceField = saved.SentenceField,
             MeaningField = saved.MeaningField,
             ScreenshotField = saved.ScreenshotField,
+            WordAudioField = saved.WordAudioField,
+            SentenceAudioField = saved.SentenceAudioField,
         });
 
         if (fieldsChanged)

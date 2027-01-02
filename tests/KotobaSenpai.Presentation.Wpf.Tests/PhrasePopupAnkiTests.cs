@@ -83,7 +83,7 @@ public sealed class PhrasePopupAnkiTests
             var note = Assert.IsType<AnkiNotePayload>(client.LastAddedNote);
             Assert.Equal("橋", note.Fields["Word"]);
             Assert.Equal("はし", note.Fields["Reading"]);
-            Assert.Equal("Pitch LH↓", note.Fields["Pitch"]);
+            Assert.Equal("[2] LH↓", note.Fields["Pitch"]);
             Assert.Equal("橋を渡る。", note.Fields["Sentence"]);
             Assert.Equal("Bridge<br><br>Used for crossing", note.Fields["Meaning"]);
             Assert.Equal("<img src=\"bridge.png\">", note.Fields["Image"]);
@@ -161,7 +161,17 @@ public sealed class PhrasePopupAnkiTests
                 prefs.Update(c => c with { DeckName = string.Empty });
                 break;
             case "missing-field":
-                prefs.Update(c => c with { WordField = string.Empty, ReadingField = string.Empty, PitchField = string.Empty, SentenceField = string.Empty, MeaningField = string.Empty, ScreenshotField = string.Empty });
+                prefs.Update(c => c with
+                {
+                    WordField = string.Empty,
+                    ReadingField = string.Empty,
+                    PitchField = string.Empty,
+                    SentenceField = string.Empty,
+                    MeaningField = string.Empty,
+                    ScreenshotField = string.Empty,
+                    WordAudioField = string.Empty,
+                    SentenceAudioField = string.Empty,
+                });
                 break;
             case "connection-failed":
                 client.CanAddHandler = (_, _) => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Failure(AnkiErrorCode.ConnectionRefused, "refused"));
@@ -306,7 +316,7 @@ public sealed class PhrasePopupAnkiTests
     });
 
     [Fact]
-    public Task HidePopup_cancels_in_flight_export_and_clears_busy_state() => RunSta(() =>
+    public Task HidePopup_lets_in_flight_export_finish_in_background_and_clears_busy_state() => RunSta(() =>
     {
         var settings = new MemorySettings();
         var prefs = new AnkiConnectPreferences(settings);
@@ -318,22 +328,25 @@ public sealed class PhrasePopupAnkiTests
             WordField = "Word",
         });
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = false;
+        var added = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new ControlledAnkiClient
         {
             CanAddHandler = async (_, ct) =>
             {
                 started.TrySetResult();
-                try
+                using var registration = ct.Register(() =>
                 {
-                    await Task.Delay(Timeout.Infinite, ct);
-                }
-                catch (OperationCanceledException)
-                {
-                    cancelled.TrySetResult();
-                    throw;
-                }
-                return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]);
+                    cancelled = true;
+                    release.TrySetCanceled(ct);
+                });
+                return await release.Task;
+            },
+            AddNoteHandler = note =>
+            {
+                added.TrySetResult();
+                return Task.FromResult(AnkiConnectResult<long>.Success(101));
             },
         };
         var coordinator = new AnkiExportCoordinator(prefs, client);
@@ -350,13 +363,165 @@ public sealed class PhrasePopupAnkiTests
             Assert.False(addButton.IsEnabled);
 
             popup.HidePopup();
-            PumpUntil(() => cancelled.Task.IsCompleted && addButton.IsEnabled);
-            Assert.True(cancelled.Task.IsCompleted);
+            Pump();
+            Assert.False(cancelled);
             Assert.True(addButton.IsEnabled);
+            Assert.Equal(Visibility.Collapsed, Assert.IsType<TextBlock>(popup.FindName("AnkiStatusText")).Visibility);
+
+            release.TrySetResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]));
+            PumpUntil(() => added.Task.IsCompleted);
+            Assert.False(cancelled);
+            Assert.Equal("桜", client.LastAddedNote!.Fields["Word"]);
             Assert.Equal(Visibility.Collapsed, Assert.IsType<TextBlock>(popup.FindName("AnkiStatusText")).Visibility);
         }
         finally { popup.Close(); }
     });
+
+    [Fact]
+    public Task Overlapping_word_exports_run_independently_and_log_detached_exceptions() => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences();
+        var wordAStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseWordA = new TaskCompletionSource<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wordACancelled = false;
+        var wordBAdded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ControlledAnkiClient
+        {
+            CanAddHandler = async (notes, ct) =>
+            {
+                if (notes[0].Fields["Word"] == "桜")
+                {
+                    wordAStarted.TrySetResult();
+                    using var reg = ct.Register(() =>
+                    {
+                        wordACancelled = true;
+                        releaseWordA.TrySetCanceled(ct);
+                    });
+                    return await releaseWordA.Task;
+                }
+                return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]);
+            },
+            AddNoteHandler = note =>
+            {
+                if (note.Fields["Word"] == "猫")
+                    wordBAdded.TrySetResult();
+                return Task.FromResult(AnkiConnectResult<long>.Success(102));
+            },
+        };
+        var logger = new RecordingLogger();
+        var coordinator = new AnkiExportCoordinator(prefs, client, logger: logger);
+        var popup = new PhrasePopup(logger: logger, windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            popup.ShowWordMeaning(new WordMeaningView("桜", "さくら", "Noun", "cherry blossom", ""), new ScreenRect(100, 100, 60, 25));
+            var addButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(wordAStarted.Task.Wait(TimeSpan.FromSeconds(5)));
+
+            // Switching to Word B must not cancel Word A.
+            popup.ShowWordMeaning(new WordMeaningView("猫", "ねこ", "Noun", "cat", ""), new ScreenRect(150, 100, 60, 25));
+            Pump();
+            Assert.False(wordACancelled);
+            Assert.True(addButton.IsEnabled);
+
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => wordBAdded.Task.IsCompleted && addButton.IsEnabled);
+            Assert.Equal("Added to Anki", Assert.IsType<TextBlock>(popup.FindName("AnkiStatusText")).Text);
+            Assert.False(wordACancelled);
+
+            // Fail detached Word A unexpectedly; popup must catch and log warning without unobserved exception.
+            releaseWordA.TrySetException(new InvalidOperationException("detached failure"));
+            PumpUntil(() => logger.Warnings.Any(w => w.Contains("detached failure", StringComparison.Ordinal)));
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Refresh_methods_update_ExportPitchAccent_when_header_Pitch_is_unchanged_or_empty() => RunSta(() =>
+    {
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance);
+        try
+        {
+            var anchor = new ScreenRect(100, 100, 60, 25);
+
+            // Compound word rendered as component words has empty header Pitch in both snapshots.
+            var initialCompound = new WordMeaningView("頭を垂れる", "こうべをたれる", "Idiom", "To bow", "");
+            var updatedCompound = new WordMeaningView("頭を垂れる", "こうべをたれる", "Idiom", "To bow", "")
+            {
+                HasOverriddenReading = true,
+                LexicalPitch = new LexicalPitch([new("頭", "こうべ", [0]), new("垂れる", "たれる", [2])], ShowComponentsWhenDistinct: true),
+            };
+            popup.ShowWordMeaning(initialCompound, anchor);
+            Assert.Equal(string.Empty, Assert.IsType<PhrasePopupViewModel>(popup.DataContext).BuildAnkiCardDraft().PitchAccent);
+            Assert.True(popup.RefreshWordContent(updatedCompound, null, hasMeaning: true));
+            Assert.Equal("[0] LHH | [2] LH↓L", Assert.IsType<PhrasePopupViewModel>(popup.DataContext).BuildAnkiCardDraft().PitchAccent);
+
+            // Phrase group header Pitch is always empty, so member pitch changes must invalidate HasSameContent.
+            var memberNoPitch = new WordMeaningView("橋", "はし", "Noun", "bridge", "");
+            var memberWithPitch = new WordMeaningView("橋", "はし", "Noun", "bridge", "")
+            {
+                LexicalPitch = new LexicalPitch([new("橋", "はし", [2])]),
+            };
+            popup.ShowResult("橋へ", "To the bridge", "", anchor, memberMeanings: [memberNoPitch], reading: "はしへ");
+            Assert.Equal(string.Empty, Assert.IsType<PhrasePopupViewModel>(popup.DataContext).BuildAnkiCardDraft().PitchAccent);
+            Assert.True(popup.RefreshGroupContent("橋へ", "To the bridge", "", [memberWithPitch], "はしへ", null));
+            Assert.Equal("[2] LH↓", Assert.IsType<PhrasePopupViewModel>(popup.DataContext).BuildAnkiCardDraft().PitchAccent);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public async Task Export_settling_after_Close_and_Dispatcher_shutdown_completes_without_ObjectDisposedException()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var staExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var logger = new RecordingLogger();
+
+        var prefs = CreateConfiguredPreferences();
+        var client = new ControlledAnkiClient
+        {
+            CanAddHandler = async (_, ct) =>
+            {
+                started.TrySetResult();
+                using var registration = ct.Register(() => cancelled.TrySetResult());
+                return await release.Task.ConfigureAwait(false);
+            },
+        };
+        var coordinator = new AnkiExportCoordinator(prefs, client, logger: logger);
+
+        var thread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(
+                new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            try
+            {
+                var popup = new PhrasePopup(logger: logger, windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+                popup.ShowWordMeaning(new WordMeaningView("桜", "さくら", "Noun", "cherry blossom", ""), new ScreenRect(100, 100, 60, 25));
+                Assert.IsType<Button>(popup.FindName("AnkiAddButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump();
+                Assert.True(started.Task.Wait(TimeSpan.FromSeconds(5)));
+
+                // Close cancels _closeCts while the export holds its ref; thread exits and shuts down Dispatcher immediately.
+                popup.Close();
+                Assert.True(cancelled.Task.Wait(TimeSpan.FromSeconds(5)));
+            }
+            finally
+            {
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+                staExited.TrySetResult();
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+
+        await staExited.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // Now settle the export AFTER both popup.Close() and Dispatcher shutdown; must release ref without throwing ODE.
+        release.TrySetResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]));
+        await Task.Delay(50);
+        Assert.DoesNotContain(logger.Warnings, w => w.Contains("ObjectDisposed", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static void Pump()
         => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
@@ -417,13 +582,43 @@ public sealed class PhrasePopupAnkiTests
 
     private sealed class StubScreenshotProvider(AnkiScreenshotData? data) : IAnkiScreenshotProvider
     {
-        public AnkiScreenshotData? TryCaptureCurrentScreenshot(string word) => data;
+        public IAnkiScreenshotCapture? CaptureCurrentReference()
+            => data is null ? null : new CaptureHandle(data);
+
+        private sealed class CaptureHandle(AnkiScreenshotData data) : IAnkiScreenshotCapture
+        {
+            public AnkiScreenshotData? Encode(AnkiScreenshotQuality quality) => data;
+        }
+    }
+
+    private sealed class RecordingLogger : KotobaSenpai.Core.Logging.ILogger
+    {
+        private readonly object _gate = new();
+        private readonly List<string> _warnings = [];
+        public IReadOnlyList<string> Warnings
+        {
+            get
+            {
+                lock (_gate)
+                    return _warnings.ToArray();
+            }
+        }
+
+        public void Log(KotobaSenpai.Core.Logging.LogLevel level, Exception? exception, string message, params object[] args)
+        {
+            if (level != KotobaSenpai.Core.Logging.LogLevel.Warning)
+                return;
+            var formatted = args.Length == 0 ? message : string.Format(System.Globalization.CultureInfo.InvariantCulture, message, args);
+            lock (_gate)
+                _warnings.Add(formatted);
+        }
     }
 
     private sealed class ControlledAnkiClient : IAnkiConnectClient
     {
         public AnkiNotePayload? LastAddedNote { get; private set; }
         public Func<IReadOnlyList<AnkiNotePayload>, CancellationToken, Task<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>>>? CanAddHandler { get; set; }
+        public Func<AnkiNotePayload, Task<AnkiConnectResult<long>>>? AddNoteHandler { get; set; }
 
         public Task<AnkiConnectResult<int>> GetVersionAsync(AnkiConnectEndpoint endpoint, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<int>.Success(6));
@@ -436,6 +631,9 @@ public sealed class PhrasePopupAnkiTests
 
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Word"]));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetMediaFilesNamesAsync(AnkiConnectEndpoint endpoint, string pattern, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
 
         public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<string>.Success(filename));
@@ -451,7 +649,9 @@ public sealed class PhrasePopupAnkiTests
         public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
         {
             LastAddedNote = note;
-            return Task.FromResult(AnkiConnectResult<long>.Success(99));
+            return AddNoteHandler is not null
+                ? AddNoteHandler(note)
+                : Task.FromResult(AnkiConnectResult<long>.Success(99));
         }
     }
 

@@ -22,7 +22,7 @@ public sealed class CoreSliceArchitectureTests
         ["Logging", 0],
         ["Settings", 0],
         ["Shortcuts", 0],
-        ["Anki", 1],
+        ["Anki", 8],
         ["Assets", 1],
         ["Updates", 1],
         ["Llm", 1],

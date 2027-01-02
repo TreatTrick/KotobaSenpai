@@ -141,7 +141,8 @@ public sealed class WgcWindowFrameCapture : IWindowFrameCapture, IDisposable
         private Direct3D11CaptureFramePool? _pool;
         private GraphicsCaptureSession? _capture;
         private ID3D11Texture2D? _latest;
-        private ID3D11Texture2D? _staging;
+        private ID3D11Texture2D? _cropStaging;
+        private ID3D11Texture2D? _fullClientStaging;
         private SizeInt32 _bufferSize;
         private ScreenRect? _latestClient;
         private uint _processId;
@@ -188,7 +189,7 @@ public sealed class WgcWindowFrameCapture : IWindowFrameCapture, IDisposable
                         if (client is not null && client == _latestClient)
                         {
                             var crop = WgcFrameLayout.ResolveCrop(bounds!.Value, geometry.ClientBounds, bounds.Value.Width, bounds.Value.Height, region)!.Value;
-                            var frame = ReadPixels(crop);
+                            var frame = ReadPixels(crop, isFullClient: region is null);
                             ThrowIfStopped();
                             cancellationToken.ThrowIfCancellationRequested();
                             var after = WgcInterop.ReadGeometry(handle);
@@ -300,23 +301,26 @@ public sealed class WgcWindowFrameCapture : IWindowFrameCapture, IDisposable
             Signal();
         }
 
-        private CapturedFrame ReadPixels(ScreenRect crop)
+        private CapturedFrame ReadPixels(ScreenRect crop, bool isFullClient)
         {
-            if (_staging is null || _staging.Description.Width != crop.Width || _staging.Description.Height != crop.Height)
+            // Keep separate staging textures so alternating between cropped OCR polling and confirmation-time
+            // full-client readback avoids recreating D3D11 staging textures on every dialogue line.
+            ref var staging = ref (isFullClient ? ref _fullClientStaging : ref _cropStaging);
+            if (staging is null || staging.Description.Width != crop.Width || staging.Description.Height != crop.Height)
             {
-                _staging?.Dispose();
-                _staging = _device!.CreateTexture2D(new Texture2DDescription
+                staging?.Dispose();
+                staging = _device!.CreateTexture2D(new Texture2DDescription
                 {
                     Width = (uint)crop.Width, Height = (uint)crop.Height, ArraySize = 1, MipLevels = 1,
                     Format = Format.B8G8R8A8_UNorm, SampleDescription = new SampleDescription(1, 0),
                     Usage = ResourceUsage.Staging, CPUAccessFlags = CpuAccessFlags.Read
                 });
             }
-            _context!.CopySubresourceRegion(_staging, 0, 0, 0, 0, _latest, 0,
+            _context!.CopySubresourceRegion(staging, 0, 0, 0, 0, _latest, 0,
                 new Vortice.Mathematics.Box(crop.X, crop.Y, 0, crop.Right, crop.Bottom, 1));
-            var mapped = _context.Map(_staging, 0, MapMode.Read);
+            var mapped = _context.Map(staging, 0, MapMode.Read);
             try { return WgcFrameLayout.CopyRows(mapped.DataPointer, checked((int)mapped.RowPitch), crop.Width, crop.Height, _generation); }
-            finally { _context.Unmap(_staging, 0); }
+            finally { _context.Unmap(staging, 0); }
         }
 
         private void InvalidateFrame()
@@ -363,10 +367,11 @@ public sealed class WgcWindowFrameCapture : IWindowFrameCapture, IDisposable
             {
                 if (_pool is not null) _pool.FrameArrived -= OnFrameArrived;
                 if (_item is not null) _item.Closed -= OnClosed;
-                resources = [_capture, _pool, _staging, _latest, _winrtDevice, _context, _device];
+                resources = [_capture, _pool, _cropStaging, _fullClientStaging, _latest, _winrtDevice, _context, _device];
                 _capture = null;
                 _pool = null;
-                _staging = null;
+                _cropStaging = null;
+                _fullClientStaging = null;
                 _latest = null;
                 _winrtDevice = null;
                 _context = null;
