@@ -67,9 +67,24 @@
                         KeyboardNavigation.DirectionalNavigation="Cycle" />
               <support:SupportCompanion Grid.Row="1" DataContext="{Binding Support}" Margin="0,16,0,0" />
             </Grid>
-            <Border Grid.Column="1" CornerRadius="8,0,0,0"
-                    Background="{DynamicResource LayerFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,0,0">
+            <Border x:Name="ContentSheetBorder" Grid.Column="1" CornerRadius="8,0,0,0"
+                    BorderThickness="1,1,0,0">
+              <Border.Style>
+                <Style TargetType="Border">
+                  <Setter Property="Background" Value="{DynamicResource LayerFillColorDefaultBrush}" />
+                  <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                      <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowFrameBrushKey}}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding SelectedIndex, RelativeSource={RelativeSource TemplatedParent}}" Value="1">
+                      <!-- Settings owns its rounded content-sheet edge at the middle-nav/content boundary so the middle nav shares the left-rail tone. -->
+                      <Setter Property="Background" Value="Transparent" />
+                      <Setter Property="BorderBrush" Value="Transparent" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="*" />

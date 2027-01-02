@@ -864,6 +864,163 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
         finally { popup.Close(); }
     });
 
+    [Fact]
+    public Task Read_only_popup_sections_are_deboxed_with_high_contrast_dividers() => RunSta(() =>
+    {
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
+        try
+        {
+            var members = new[]
+            {
+                new WordMeaningView("頭", "こうべ", "名詞", "head", ""),
+                new WordMeaningView("垂れる", "たれる", "動詞", "bow", ""),
+            };
+            var sentence = new SentenceTranslation("s1", "静かに頭を垂れた。", "English", Requested: true, Translation: "Quietly bowed their head.");
+            popup.ShowResult("頭を垂れる", "To bow one's head.", "Idiom",
+                new ScreenRect(100, 100, 100, 30), members, "こうべを たれる", sentence);
+
+            var toggle = Assert.IsType<ToggleButton>(popup.FindName("TranslationButton"));
+            toggle.IsChecked = true;
+            toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            popup.UpdateLayout();
+
+            // Read-only prose sections must not sit inside a bordered Card box.
+            foreach (var name in new[] { "MeaningSection", "GrammarSection", "TranslationSection" })
+            {
+                var section = Section(popup, name);
+                var presenter = Descendants(section).OfType<ContentPresenter>().First();
+                var textBlock = Assert.Single(Descendants(presenter).OfType<TextBlock>());
+                Assert.Same(presenter, VisualTreeHelper.GetParent(textBlock));
+                Assert.Equal(1.0, textBlock.Opacity);
+            }
+
+            var originalText = Assert.IsType<TextBlock>(popup.FindName("OriginalText"));
+            Assert.IsType<Grid>(VisualTreeHelper.GetParent(originalText));
+
+            // Interactive TranslationButton and grouped MemberWord cards keep their border frames.
+            Assert.NotNull(Descendants(toggle).OfType<Border>().FirstOrDefault(b => b.BorderThickness.Left > 0));
+            var wordsSection = Section(popup, "WordsSection");
+            var memberBorders = Descendants(wordsSection).OfType<Border>()
+                .Where(b => b.BorderThickness.Left > 0 && b.CornerRadius == new CornerRadius(8)).ToArray();
+            Assert.Equal(members.Length, memberBorders.Length);
+
+            // Both section dividers and WordsDivider expose a HighContrast WindowFrameBrushKey trigger.
+            var sectionDividerStyle = Assert.IsType<Style>(popup.FindResource("SectionDivider"));
+            AssertHighContrastWindowFrameTrigger(sectionDividerStyle, "SectionDivider");
+            var wordsDivider = Assert.IsType<Border>(popup.FindName("WordsDivider"));
+            AssertHighContrastWindowFrameTrigger(wordsDivider.Style, "WordsDivider");
+            // WordsSection does not emit a second divider underneath WordsDivider.
+            Assert.DoesNotContain(Descendants(wordsSection).OfType<Border>(), b => string.Equals(b.Name, "SectionDividerLine", StringComparison.Ordinal));
+
+            // GrammarSection and NoMeaningHint use readable secondary foreground without muted opacity.
+            var grammarText = Descendants(Section(popup, "GrammarSection")).OfType<TextBlock>().Last();
+            Assert.Same(popup.FindResource("TextFillColorSecondaryBrush"), grammarText.Foreground);
+            Assert.Equal(1.0, grammarText.Opacity);
+
+            popup.ShowWordWithoutMeaning(members[0], new ScreenRect(100, 100, 100, 30));
+            popup.UpdateLayout();
+            var hintSection = Section(popup, "NoMeaningHint");
+            Assert.Equal(Visibility.Visible, hintSection.Visibility);
+            var hintPresenter = Descendants(hintSection).OfType<ContentPresenter>().First();
+            var hintText = Assert.Single(Descendants(hintPresenter).OfType<TextBlock>());
+            Assert.Same(hintPresenter, VisualTreeHelper.GetParent(hintText));
+            Assert.Same(popup.FindResource("TextFillColorSecondaryBrush"), hintText.Foreground);
+            Assert.Equal(1.0, hintText.Opacity);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Metadata_chips_share_unified_geometry_and_typography_while_preserving_japanese_reading() => RunSta(() =>
+    {
+        var registry = new OverlayWindowRegistry();
+        var popup = new PhrasePopup(windowRegistry: registry, nativeHost: Win32OverlayNativeHost.Instance);
+        try
+        {
+            var word = new WordMeaningView("頭", "こうべ", "名詞", "head", "",
+                [new("頭", "こうべ", 0, 2, "[2] LH↓L")]);
+            popup.ShowWordMeaning(word, new ScreenRect(100, 100, 100, 30));
+            popup.UpdateLayout();
+
+            var reading = Section(popup, "Reading");
+            var pitch = Section(popup, "PitchSection");
+            var pos = Section(popup, "PosSection");
+            var expectedPrimary = popup.FindResource("TextFillColorPrimaryBrush");
+            var expectedCaptionSize = (double)popup.FindResource("FluentCaptionFontSize");
+            var expectedCaptionLineHeight = (double)popup.FindResource("FluentCaptionLineHeight");
+            var japaneseFont = Assert.IsType<FontFamily>(popup.FindResource("JapaneseFontFamily")).Source;
+
+            var underlines = new HashSet<object>();
+            var heights = new List<double>();
+            foreach (var (name, chip) in new[] { ("Reading", reading), ("PitchSection", pitch), ("PosSection", pos) })
+            {
+                Assert.Equal(Visibility.Visible, chip.Visibility);
+                var outerBorder = Assert.Single(Descendants(chip).OfType<Border>(), b => b.CornerRadius == new CornerRadius(4));
+                var presenter = Assert.Single(Descendants(outerBorder).OfType<ContentPresenter>());
+                Assert.Equal(new Thickness(8, 4, 8, 4), presenter.Margin);
+
+                var grid = Assert.IsType<Grid>(outerBorder.Child);
+                Assert.Equal(new GridLength(2), grid.RowDefinitions[1].Height);
+                var underline = grid.Children.OfType<Border>().Single(b => Grid.GetRow(b) == 1);
+                Assert.NotNull(underline.Background);
+                Assert.True(underlines.Add(underline.Background), $"Chip '{name}' must use a distinct semantic underline brush.");
+
+                var text = Assert.Single(Descendants(presenter).OfType<TextBlock>());
+                Assert.Equal(expectedCaptionSize, text.FontSize);
+                Assert.Equal(expectedCaptionLineHeight, text.LineHeight);
+                Assert.Same(expectedPrimary, text.Foreground);
+                heights.Add(outerBorder.ActualHeight);
+
+                if (name == "Reading")
+                {
+                    Assert.Equal(japaneseFont, text.FontFamily.Source);
+                    Assert.Equal("ja-JP", text.Language.GetEquivalentCulture().Name);
+                }
+            }
+
+            Assert.Equal(heights[0], heights[1], precision: 1);
+            Assert.Equal(heights[1], heights[2], precision: 1);
+        }
+        finally { popup.Close(); }
+    });
+
+    private static void AssertHighContrastWindowFrameTrigger(Style style, string name)
+    {
+        var current = style;
+        while (current is not null)
+        {
+            var hasHighContrastSetter = current.Triggers
+                .OfType<DataTrigger>()
+                .Any(trigger => (trigger.Value is true || string.Equals(trigger.Value as string, "True", StringComparison.OrdinalIgnoreCase))
+                    && trigger.Binding is System.Windows.Data.Binding binding
+                    && (binding.Path?.Path.Contains("HighContrast", StringComparison.Ordinal) == true
+                        || (binding.Path?.PathParameters.OfType<System.Reflection.PropertyInfo>()
+                            .Any(p => p.DeclaringType == typeof(SystemParameters) && p.Name == nameof(SystemParameters.HighContrast)) == true)
+                        || (binding.Path?.PathParameters.OfType<DependencyProperty>()
+                            .Any(dp => dp.OwnerType == typeof(SystemParameters) && dp.Name == nameof(SystemParameters.HighContrast)) == true))
+                    && trigger.Setters.OfType<Setter>().Any(setter =>
+                        setter.Property == Border.BackgroundProperty
+                        && setter.Value is DynamicResourceExtension resource
+                        && Equals(resource.ResourceKey, SystemColors.WindowFrameBrushKey)));
+            if (hasHighContrastSetter)
+                return;
+            current = current.BasedOn;
+        }
+        Assert.Fail($"Style for '{name}' must bind Background to SystemColors.WindowFrameBrushKey in HighContrast.");
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            yield return child;
+            foreach (var descendant in Descendants(child))
+                yield return descendant;
+        }
+    }
+
     private static IEnumerable<string> VisibleText(DependencyObject root)
     {
         if (root is UIElement { Visibility: not Visibility.Visible })
