@@ -50,6 +50,8 @@ public sealed class SupportPresentationTests
                         ApplicationThemeManager.Apply(theme, Wpf.Ui.Controls.WindowBackdropType.None, false);
                         KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                         popup.UpdateLayout();
+                        var receivedHeading = Assert.IsType<TextBlock>(popup.FindName("ReceivedHeading"));
+                        Assert.Same(application.FindResource("BrandWarmBadgeBrush"), receivedHeading.Foreground);
                         Assert.True(popup.ActualHeight < 620);
                         DesktopPresentationFixture.SavePreview(popup, $"support-{culture}-{theme}");
                     }
@@ -92,6 +94,22 @@ public sealed class SupportPresentationTests
                         var companion = Assert.Single(DesktopPresentationFixture.Descendants(main).OfType<SupportCompanion>());
                         var button = Assert.IsType<Button>(companion.FindName("CoffeeButton"));
                         var mascot = Assert.Single(DesktopPresentationFixture.Descendants(companion).OfType<MascotControl>());
+                        var shadow = Assert.IsType<System.Windows.Shapes.Ellipse>(companion.FindName("MascotGroundShadow"));
+                        Assert.False(shadow.IsHitTestVisible);
+                        Assert.False(shadow.Focusable);
+                        Assert.Equal(SystemParameters.HighContrast ? Visibility.Collapsed : Visibility.Visible, shadow.Visibility);
+                        Assert.Equal(134, mascot.Width);
+                        Assert.Equal(300, mascot.Height);
+                        if (!SystemParameters.HighContrast)
+                        {
+                            if (support.IsSupported)
+                                Assert.Same(application.FindResource("TextFillColorPrimaryBrush"), button.Foreground);
+                            else
+                            {
+                                Assert.Same(application.FindResource("BrandWarmSoftFillBrush"), button.Background);
+                                Assert.Same(application.FindResource("BrandWarmSoftForegroundBrush"), button.Foreground);
+                            }
+                        }
                         Assert.True(button.IsVisible && button.ActualHeight > 20);
                         Assert.True(mascot.ActualHeight > 0);
                         var buttonBounds = button.TransformToAncestor(main).TransformBounds(new Rect(button.RenderSize));
