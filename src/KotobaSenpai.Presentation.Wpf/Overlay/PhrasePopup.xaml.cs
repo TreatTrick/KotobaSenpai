@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using KotobaSenpai.Core.Anki;
 using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Geometry;
@@ -47,6 +48,7 @@ public sealed partial class PhrasePopup : Window
     private readonly CancellationTokenSource _closeCts = new();
     private int _closeCtsRefs = 1;
     private bool _isAddingCurrentCard;
+    private readonly HashSet<Button> _inFlightMemberButtons = [];
     private bool _isClosed;
     private int _ankiDisplayVersion;
     private int _speechRequestVersion;
@@ -257,6 +259,7 @@ public sealed partial class PhrasePopup : Window
         {
             if (IsWindowClosed())
                 return;
+            _inFlightMemberButtons.Clear();
             if (DataContext is PhrasePopupViewModel current)
                 DataContext = current.WithAnkiEnabled(_anki?.IsEnabled == true);
             UpdateAnkiUiState();
@@ -283,19 +286,81 @@ public sealed partial class PhrasePopup : Window
         AnkiStatusText.Visibility = Visibility.Visible;
         RepositionIfVisible();
 
+        BeginAnkiExport(
+            draft,
+            displayVersion,
+            statusMessage =>
+            {
+                AnkiStatusText.Text = statusMessage;
+                AnkiStatusText.Visibility = Visibility.Visible;
+                _isAddingCurrentCard = false;
+                UpdateAnkiUiState();
+                RepositionIfVisible();
+            },
+            onClosedBeforeStart: () => _isAddingCurrentCard = false);
+    }
+
+    private void OnAddMemberToAnkiClick(object sender, RoutedEventArgs e)
+    {
+        if (_anki is null || !_anki.IsEnabled || IsWindowClosed())
+            return;
+        if (sender is not Button { Tag: PhrasePopupWordViewModel member } button || !member.CanAddToAnki)
+            return;
+        if (DataContext is not PhrasePopupViewModel model)
+            return;
+        if (!_inFlightMemberButtons.Add(button))
+            return;
+
+        var draft = model.BuildAnkiCardDraft(member);
+        var displayVersion = _ankiDisplayVersion;
+        button.IsEnabled = false;
+        var statusText = FindMemberStatusText(button);
+        if (statusText is not null)
+        {
+            statusText.Text = _localizer?.Get("Anki_Status_Adding") ?? "Adding to Anki...";
+            statusText.Visibility = Visibility.Visible;
+        }
+        RepositionIfVisible();
+
+        BeginAnkiExport(
+            draft,
+            displayVersion,
+            statusMessage =>
+            {
+                _inFlightMemberButtons.Remove(button);
+                if (statusText is not null)
+                {
+                    statusText.Text = statusMessage;
+                    statusText.Visibility = Visibility.Visible;
+                }
+                button.IsEnabled = !IsWindowClosed()
+                    && DataContext is PhrasePopupViewModel current
+                    && current.IsAnkiEnabled
+                    && member.CanAddToAnki;
+                RepositionIfVisible();
+            },
+            onClosedBeforeStart: () => _inFlightMemberButtons.Remove(button));
+    }
+
+    private void BeginAnkiExport(
+        AnkiCardDraft draft,
+        int displayVersion,
+        Action<string> onDisplayCompletion,
+        Action? onClosedBeforeStart = null)
+    {
         CancellationToken closeToken;
         lock (_closeGate)
         {
             if (_isClosed)
             {
-                _isAddingCurrentCard = false;
+                onClosedBeforeStart?.Invoke();
                 return;
             }
             _closeCtsRefs++;
             closeToken = _closeCts.Token;
         }
 
-        _ = ExportCardInBackgroundAsync(draft, displayVersion, closeToken);
+        _ = ExportCardInBackgroundAsync(draft, displayVersion, onDisplayCompletion, closeToken);
     }
 
     private void UpdateAnkiUiState()
@@ -353,6 +418,7 @@ public sealed partial class PhrasePopup : Window
     private async Task ExportCardInBackgroundAsync(
         AnkiCardDraft draft,
         int displayVersion,
+        Action<string> onDisplayCompletion,
         CancellationToken closeToken)
     {
         try
@@ -375,11 +441,7 @@ public sealed partial class PhrasePopup : Window
                         }
                         return;
                     }
-                    AnkiStatusText.Text = FormatAnkiStatusText(status);
-                    AnkiStatusText.Visibility = Visibility.Visible;
-                    _isAddingCurrentCard = false;
-                    UpdateAnkiUiState();
-                    RepositionIfVisible();
+                    onDisplayCompletion(FormatAnkiStatusText(status));
                 },
                 detachedLogAction: () =>
                 {
@@ -404,11 +466,7 @@ public sealed partial class PhrasePopup : Window
                 {
                     if (IsWindowClosed() || displayVersion != _ankiDisplayVersion)
                         return;
-                    AnkiStatusText.Text = _localizer?.Get("Anki_Status_Failed") ?? "Failed to add card to Anki";
-                    AnkiStatusText.Visibility = Visibility.Visible;
-                    _isAddingCurrentCard = false;
-                    UpdateAnkiUiState();
-                    RepositionIfVisible();
+                    onDisplayCompletion(_localizer?.Get("Anki_Status_Failed") ?? "Failed to add card to Anki");
                 },
                 detachedLogAction: null);
         }
@@ -629,9 +687,59 @@ public sealed partial class PhrasePopup : Window
     {
         _ankiDisplayVersion++;
         _isAddingCurrentCard = false;
+        _inFlightMemberButtons.Clear();
         AnkiStatusText.Text = string.Empty;
         AnkiStatusText.Visibility = Visibility.Collapsed;
+        ResetMemberAnkiVisuals(WordsSection);
         UpdateAnkiUiState();
+    }
+
+    private static TextBlock? FindMemberStatusText(DependencyObject memberButton)
+    {
+        DependencyObject? current = memberButton;
+        while (current is not null)
+        {
+            if (current is Border)
+                return FindNamedDescendant<TextBlock>(current, "MemberAnkiStatusText");
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    private void ResetMemberAnkiVisuals(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock text && string.Equals(text.Name, "MemberAnkiStatusText", StringComparison.Ordinal))
+            {
+                text.Text = string.Empty;
+                text.Visibility = Visibility.Collapsed;
+            }
+            else if (child is Button button
+                && string.Equals(button.Name, "MemberAnkiAddButton", StringComparison.Ordinal)
+                && button.Tag is PhrasePopupWordViewModel member)
+            {
+                button.IsEnabled = !IsWindowClosed() && member.CanAddToAnki;
+            }
+            ResetMemberAnkiVisuals(child);
+        }
+    }
+
+    private static T? FindNamedDescendant<T>(DependencyObject root, string name) where T : FrameworkElement
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match && string.Equals(match.Name, name, StringComparison.Ordinal))
+                return match;
+            var nested = FindNamedDescendant<T>(child, name);
+            if (nested is not null)
+                return nested;
+        }
+        return null;
     }
 
     private void ResetTranslation()

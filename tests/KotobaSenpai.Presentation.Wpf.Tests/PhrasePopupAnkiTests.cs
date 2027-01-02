@@ -523,6 +523,222 @@ public sealed class PhrasePopupAnkiTests
         Assert.DoesNotContain(logger.Warnings, w => w.Contains("ObjectDisposed", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public Task Member_word_Anki_buttons_export_individual_words_with_isolated_status_text() => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences();
+        var addedNotes = new List<AnkiNotePayload>();
+        var client = new ControlledAnkiClient
+        {
+            AddNoteHandler = note =>
+            {
+                addedNotes.Add(note);
+                return Task.FromResult(AnkiConnectResult<long>.Success(addedNotes.Count));
+            },
+        };
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            var members = new[]
+            {
+                new WordMeaningView("言いつけて", "イイツケテ", "動詞", "To warn", "Verb te-form")
+                {
+                    LexicalPitch = new LexicalPitch([new("言いつけて", "いいつけて", [4])]),
+                },
+                new WordMeaningView("いる", "いる", "動詞", "Be doing", "")
+                {
+                    LexicalPitch = new LexicalPitch([new("いる", "いる", [0])]),
+                },
+            };
+            var sentence = new SentenceTranslation("s1", "自分に言いつけている。", "English", true, "Telling myself.");
+            popup.ShowResult("〜ている", "Continuous state", "V-te + iru", new ScreenRect(100, 100, 120, 30), members, "いいつけている", sentence);
+
+            var memberAddButtons = FindDescendants<Button>(popup, "MemberAnkiAddButton");
+            var memberStatuses = FindDescendants<TextBlock>(popup, "MemberAnkiStatusText");
+            var headingStatus = Assert.IsType<TextBlock>(popup.FindName("AnkiStatusText"));
+            Assert.Equal(2, memberAddButtons.Count);
+            Assert.Equal(2, memberStatuses.Count);
+            Assert.All(memberAddButtons, button =>
+            {
+                Assert.True(button.IsEnabled);
+                Assert.Equal("Add this word to Anki", button.ToolTip);
+            });
+
+            memberAddButtons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => addedNotes.Count == 1 && memberAddButtons[0].IsEnabled);
+            Assert.Equal("言いつけて", addedNotes[0].Fields["Word"]);
+            Assert.Equal("いいつけて", addedNotes[0].Fields["Reading"]);
+            Assert.Equal("[4] LHHH↓L", addedNotes[0].Fields["Pitch"]);
+            Assert.Equal("自分に言いつけている。", addedNotes[0].Fields["Sentence"]);
+            Assert.Equal("To warn<br><br>Verb te-form", addedNotes[0].Fields["Meaning"]);
+            Assert.Equal("Added to Anki", memberStatuses[0].Text);
+            Assert.Equal(Visibility.Visible, memberStatuses[0].Visibility);
+            Assert.Equal(Visibility.Collapsed, memberStatuses[1].Visibility);
+            Assert.Equal(Visibility.Collapsed, headingStatus.Visibility);
+
+            memberAddButtons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => addedNotes.Count == 2 && memberAddButtons[1].IsEnabled);
+            Assert.Equal("いる", addedNotes[1].Fields["Word"]);
+            Assert.Equal("いる", addedNotes[1].Fields["Reading"]);
+            Assert.Equal("[0] LH", addedNotes[1].Fields["Pitch"]);
+            Assert.Equal("Be doing", addedNotes[1].Fields["Meaning"]);
+            Assert.Equal("Added to Anki", memberStatuses[1].Text);
+            Assert.Equal(Visibility.Collapsed, headingStatus.Visibility);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Member_word_Anki_exports_run_independently_sync_availability_and_survive_HidePopup() => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences();
+        var memberAStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseMemberA = new TaskCompletionSource<AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var memberBAdded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var memberAAdded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var memberACancelled = false;
+        var client = new ControlledAnkiClient
+        {
+            CanAddHandler = async (notes, ct) =>
+            {
+                if (notes[0].Fields["Word"] == "言いつけて")
+                {
+                    memberAStarted.TrySetResult();
+                    using var reg = ct.Register(() =>
+                    {
+                        memberACancelled = true;
+                        releaseMemberA.TrySetCanceled(ct);
+                    });
+                    return await releaseMemberA.Task;
+                }
+                return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]);
+            },
+            AddNoteHandler = note =>
+            {
+                if (note.Fields["Word"] == "いる")
+                    memberBAdded.TrySetResult();
+                else if (note.Fields["Word"] == "言いつけて")
+                    memberAAdded.TrySetResult();
+                return Task.FromResult(AnkiConnectResult<long>.Success(201));
+            },
+        };
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        try
+        {
+            var members = new[]
+            {
+                new WordMeaningView("言いつけて", "いいつけて", "動詞", "To warn", ""),
+                new WordMeaningView("いる", "いる", "動詞", "Be doing", ""),
+            };
+            popup.ShowResult("〜ている", "Continuous", "", new ScreenRect(100, 100, 120, 30), members, "いいつけている");
+
+            var buttons = FindDescendants<Button>(popup, "MemberAnkiAddButton");
+            var statuses = FindDescendants<TextBlock>(popup, "MemberAnkiStatusText");
+
+            // Clicking member A disables only member A; member B remains clickable and exports independently.
+            buttons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            Assert.True(memberAStarted.Task.Wait(TimeSpan.FromSeconds(5)));
+            Assert.False(buttons[0].IsEnabled);
+            Assert.True(buttons[1].IsEnabled);
+
+            buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => memberBAdded.Task.IsCompleted && buttons[1].IsEnabled);
+            Assert.Equal("Added to Anki", statuses[1].Text);
+
+            // HidePopup resets member visuals but lets member A finish in background.
+            popup.HidePopup();
+            Pump();
+            Assert.False(memberACancelled);
+            Assert.True(buttons[0].IsEnabled);
+            Assert.Equal(Visibility.Collapsed, statuses[0].Visibility);
+            Assert.Equal(Visibility.Collapsed, statuses[1].Visibility);
+
+            releaseMemberA.TrySetResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]));
+            PumpUntil(() => memberAAdded.Task.IsCompleted);
+            Assert.False(memberACancelled);
+            Assert.Equal(Visibility.Collapsed, statuses[0].Visibility);
+
+            // Toggling AnkiConnect off/on updates member buttons and tooltips.
+            popup.ShowResult("〜ている", "Continuous", "", new ScreenRect(100, 100, 120, 30), members, "いいつけている");
+            prefs.Update(c => c with { Enabled = false });
+            Pump();
+            buttons = FindDescendants<Button>(popup, "MemberAnkiAddButton");
+            Assert.All(buttons, button =>
+            {
+                Assert.False(button.IsEnabled);
+                Assert.Contains("Settings → AnkiConnect", Assert.IsType<string>(button.ToolTip), StringComparison.Ordinal);
+            });
+
+            prefs.Update(c => c with { Enabled = true });
+            Pump();
+            buttons = FindDescendants<Button>(popup, "MemberAnkiAddButton");
+            Assert.All(buttons, button => Assert.True(button.IsEnabled));
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Closing_popup_cancels_in_flight_member_word_export() => RunSta(() =>
+    {
+        var prefs = CreateConfiguredPreferences();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ControlledAnkiClient
+        {
+            CanAddHandler = async (_, ct) =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled.TrySetResult();
+                    throw;
+                }
+                return AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]);
+            },
+        };
+        var coordinator = new AnkiExportCoordinator(prefs, client);
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, anki: coordinator);
+        var members = new[]
+        {
+            new WordMeaningView("言いつけて", "いいつけて", "動詞", "To warn", ""),
+        };
+        popup.ShowResult("〜ている", "Continuous", "", new ScreenRect(100, 100, 120, 30), members, "いいつけている");
+        var button = Assert.Single(FindDescendants<Button>(popup, "MemberAnkiAddButton"));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Assert.True(started.Task.Wait(TimeSpan.FromSeconds(5)));
+
+        popup.Close();
+        PumpUntil(() => cancelled.Task.IsCompleted);
+        Assert.True(cancelled.Task.IsCompleted);
+    });
+
+    private static List<T> FindDescendants<T>(DependencyObject root, string name) where T : FrameworkElement
+    {
+        var matches = new List<T>();
+        Collect(root, name, matches);
+        return matches;
+
+        static void Collect(DependencyObject current, string targetName, List<T> results)
+        {
+            var count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(current);
+            for (var i = 0; i < count; i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(current, i);
+                if (child is T match && string.Equals(match.Name, targetName, StringComparison.Ordinal))
+                    results.Add(match);
+                Collect(child, targetName, results);
+            }
+        }
+    }
+
     private static void Pump()
         => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
 

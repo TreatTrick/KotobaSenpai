@@ -334,6 +334,74 @@ public sealed class PhrasePopupViewModelTests
         Assert.Equal(string.Empty, PhrasePopupViewModel.ForPhrase("？", "", "", [unknown], localizer).BuildAnkiCardDraft().PitchAccent);
     }
 
+    [Fact]
+    public void Member_word_drafts_export_individual_fields_and_sync_with_WithAnkiEnabled()
+    {
+        var localizer = new TestLocalizer();
+        var sentence = new SentenceTranslation("s1", "自分に言いつけている。", "English", true, "Telling myself.");
+        var member1 = new WordMeaningView("言いつけて", "イイツケテ", "動詞", "To warn", "Verb te-form")
+        {
+            LexicalPitch = new LexicalPitch([new("言いつけて", "いいつけて", [4])]),
+        };
+        var member2 = new WordMeaningView("いる", "いる", "動詞", "Be doing", "");
+
+        var phraseModel = PhrasePopupViewModel.ForPhrase(
+            "〜ている", "Continuous state", "V-te + iru", [member1, member2], localizer,
+            reading: "いいつけている", sentence: sentence, isAnkiEnabled: false);
+
+        Assert.All(phraseModel.Words, word =>
+        {
+            Assert.False(word.CanAddToAnki);
+            Assert.Equal("Localized:Anki_AddButton", word.AddToAnkiLabel);
+            Assert.Equal("Localized:Anki_DisabledTooltip", word.AddToAnkiTooltip);
+        });
+
+        var enabledModel = phraseModel.WithAnkiEnabled(true);
+        Assert.All(enabledModel.Words, word =>
+        {
+            Assert.True(word.CanAddToAnki);
+            Assert.Equal("Localized:Anki_AddTooltip", word.AddToAnkiTooltip);
+        });
+        Assert.Equal("Localized:Anki_AddButton 言いつけて", enabledModel.Words[0].AddToAnkiAutomationName);
+
+        var draft1 = enabledModel.BuildAnkiCardDraft(enabledModel.Words[0]);
+        Assert.Equal("言いつけて", draft1.Word);
+        Assert.Equal("いいつけて", draft1.Reading);
+        Assert.Equal("[4] LHHH↓L", draft1.PitchAccent);
+        Assert.Equal("自分に言いつけている。", draft1.Sentence);
+        Assert.Equal("To warn\n\nVerb te-form", draft1.Meaning);
+        Assert.Same(enabledModel.Words[0].Utterance, draft1.WordUtterance);
+        Assert.Same(enabledModel.SentenceUtterance, draft1.SentenceUtterance);
+
+        var draft2 = enabledModel.BuildAnkiCardDraft(enabledModel.Words[1]);
+        Assert.Equal("いる", draft2.Word);
+        Assert.Equal("いる", draft2.Reading);
+        Assert.Equal(string.Empty, draft2.PitchAccent);
+        Assert.Equal("自分に言いつけている。", draft2.Sentence);
+        Assert.Equal("Be doing", draft2.Meaning);
+        Assert.Same(enabledModel.Words[1].Utterance, draft2.WordUtterance);
+
+        // Corrected multi-component word exposes individual component drafts too.
+        var idiom = new WordMeaningView("頭を垂れる", "こうべをたれる", "Idiom", "To bow", "")
+        {
+            HasOverriddenReading = true,
+            LexicalPitch = new LexicalPitch(
+            [
+                new("頭", "こうべ", [0]),
+                new("垂れる", "たれる", [2]),
+            ], ShowComponentsWhenDistinct: true),
+        };
+        var idiomModel = PhrasePopupViewModel.ForWord(idiom, localizer, sentence: sentence, isAnkiEnabled: true);
+        Assert.Equal(2, idiomModel.Words.Count);
+        var compDraft = idiomModel.BuildAnkiCardDraft(idiomModel.Words[0]);
+        Assert.Equal("頭", compDraft.Word);
+        Assert.Equal("こうべ", compDraft.Reading);
+        Assert.Equal("[0] LHH", compDraft.PitchAccent);
+        Assert.Equal("自分に言いつけている。", compDraft.Sentence);
+        Assert.Equal(string.Empty, compDraft.Meaning);
+        Assert.Same(idiomModel.Words[0].Utterance, compDraft.WordUtterance);
+    }
+
     private sealed class TestLocalizer : IStringLocalizer
     {
         public string Prefix { get; set; } = "Localized";

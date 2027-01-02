@@ -57,7 +57,7 @@ public sealed class PhrasePopupSpeechTests
             Assert.Contains("Settings", Assert.IsType<string>(sentenceButton.ToolTip));
             Assert.Contains("Settings", Assert.IsType<string>(quickSentenceButton.ToolTip));
 
-            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, quickSentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
+            var memberButtons = FindButtons(popup).Where(b => string.Equals(b.Name, "MemberSpeakButton", StringComparison.Ordinal)).ToArray();
             Assert.Equal(2, memberButtons.Length);
             Assert.All(memberButtons, button =>
             {
@@ -131,7 +131,7 @@ public sealed class PhrasePopupSpeechTests
             var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
             var quickSentenceButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
             var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
-            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, quickSentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
+            var memberButtons = FindButtons(popup).Where(b => string.Equals(b.Name, "MemberSpeakButton", StringComparison.Ordinal)).ToArray();
 
             Assert.True(headingButton.IsEnabled);
             Assert.True(sentenceButton.IsEnabled);
@@ -307,7 +307,7 @@ public sealed class PhrasePopupSpeechTests
             var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
             var quickSentenceButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
             var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
-            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, quickSentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
+            var memberButtons = FindButtons(popup).Where(b => string.Equals(b.Name, "MemberSpeakButton", StringComparison.Ordinal)).ToArray();
             var firstMember = memberButtons[0];
             var secondMember = memberButtons[1];
 
@@ -379,7 +379,7 @@ public sealed class PhrasePopupSpeechTests
             var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
             var quickSentenceButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
             var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
-            var oldMemberButton = FindButtons(popup).First(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, quickSentenceButton) && !ReferenceEquals(b, ankiButton));
+            var oldMemberButton = FindButtons(popup).First(b => string.Equals(b.Name, "MemberSpeakButton", StringComparison.Ordinal));
 
             var memberSynth = synth.QueuePendingSynthesis();
             ClickButton(popup, oldMemberButton);

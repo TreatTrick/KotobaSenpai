@@ -354,12 +354,23 @@
                          VerticalAlignment="Center">
                 <Run Text="{Binding Headword, Mode=OneTime}" /><Run Text="{Binding PitchMarker, Mode=OneTime}" Style="{StaticResource PitchAnnotation}" />
               </TextBlock>
-              <Button Grid.Column="1" Margin="8,0,0,0" Style="{StaticResource SpeakerButton}"
-                      IsEnabled="{Binding IsSpeakerInteractive, Mode=OneTime}"
-                      ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
-                      Tag="{Binding Utterance, Mode=OneTime}"
-                      Click="OnSpeakButtonClick"
-                      AutomationProperties.Name="{Binding Headword, Mode=OneTime}" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                <Button x:Name="MemberSpeakButton" Style="{StaticResource SpeakerButton}"
+                        IsEnabled="{Binding IsSpeakerInteractive, Mode=OneTime}"
+                        ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
+                        Tag="{Binding Utterance, Mode=OneTime}"
+                        Click="OnSpeakButtonClick"
+                        AutomationProperties.Name="{Binding Headword, Mode=OneTime}" />
+                <Button x:Name="MemberAnkiAddButton" Margin="4,0,0,0"
+                        Style="{StaticResource PopupIconButton}"
+                        IsEnabled="{Binding CanAddToAnki, Mode=OneTime}"
+                        ToolTip="{Binding AddToAnkiTooltip, Mode=OneTime}"
+                        Tag="{Binding Mode=OneTime}"
+                        Click="OnAddMemberToAnkiClick"
+                        AutomationProperties.Name="{Binding AddToAnkiAutomationName, Mode=OneTime}">
+                  <Image Source="{StaticResource AddCircleColorIcon}" Width="16" Height="16" />
+                </Button>
+              </StackPanel>
             </Grid>
             <WrapPanel>
               <ContentControl Content="{Binding Pronunciation, Mode=OneTime}" Style="{StaticResource PronunciationMetadata}" />
@@ -378,6 +389,9 @@
                 </Style>
               </TextBlock.Style>
             </TextBlock>
+            <TextBlock x:Name="MemberAnkiStatusText" Style="{StaticResource SecondaryText}"
+                       Margin="0,6,0,0" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </Border>
       </DataTemplate>

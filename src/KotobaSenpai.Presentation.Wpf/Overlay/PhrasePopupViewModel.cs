@@ -26,10 +26,8 @@ internal sealed class PhrasePopupViewModel
     public bool IsHeadingSpeakerInteractive => CanSpeakHeading || CanNavigateToSpeechSettings;
     public bool IsAnkiEnabled { get; private init; }
     public bool CanAddToAnki => IsAnkiEnabled && !string.IsNullOrWhiteSpace(Heading);
-    public string AddToAnkiLabel => Localizer?.Get("Anki_AddButton") ?? "Add to Anki";
-    public string AddToAnkiTooltip => IsAnkiEnabled
-        ? Localizer?.Get("Anki_AddTooltip") ?? "Add this word to Anki"
-        : Localizer?.Get("Anki_DisabledTooltip") ?? "Enable AnkiConnect in Settings → AnkiConnect to export cards.";
+    public string AddToAnkiLabel => BuildAddToAnkiLabel(Localizer);
+    public string AddToAnkiTooltip => BuildAddToAnkiTooltip(Localizer, IsAnkiEnabled);
 
     public string OriginalText => Sentence?.SourceText ?? "";
     public string TranslationText => Sentence?.Translation ?? (Sentence?.State == SentenceTranslationState.Pending
@@ -74,6 +72,8 @@ internal sealed class PhrasePopupViewModel
     {
         var hiragana = Kana.ToHiragana(reading);
         var speakTooltip = BuildSpeakTooltip(localizer, isSpeechAvailable);
+        var addToAnkiLabel = BuildAddToAnkiLabel(localizer);
+        var addToAnkiTooltip = BuildAddToAnkiTooltip(localizer, isAnkiEnabled);
         var members = memberMeanings ?? Array.Empty<WordMeaningView>();
         var wordModels = new PhrasePopupWordViewModel[members.Count];
         for (var i = 0; i < members.Count; i++)
@@ -81,7 +81,7 @@ internal sealed class PhrasePopupViewModel
             var utterance = memberUtterances is not null && i < memberUtterances.Count && memberUtterances[i] is { HasContent: true } supplied
                 ? supplied
                 : SpeechProsodyBuilder.FromWordMeaning(members[i]);
-            wordModels[i] = CreateWord(members[i], localizer, utterance, isSpeechAvailable, speakTooltip);
+            wordModels[i] = CreateWord(members[i], localizer, utterance, isSpeechAvailable, speakTooltip, isAnkiEnabled, addToAnkiLabel, addToAnkiTooltip);
         }
 
         var resolvedHeadingUtterance = headingUtterance is { HasContent: true }
@@ -120,13 +120,15 @@ internal sealed class PhrasePopupViewModel
         bool isAnkiEnabled = false)
     {
         var speakTooltip = BuildSpeakTooltip(localizer, isSpeechAvailable);
-        var memberWords = BuildCorrectedMemberWords(word, localizer, isSpeechAvailable, speakTooltip);
+        var addToAnkiLabel = BuildAddToAnkiLabel(localizer);
+        var addToAnkiTooltip = BuildAddToAnkiTooltip(localizer, isAnkiEnabled);
+        var memberWords = BuildCorrectedMemberWords(word, localizer, isSpeechAvailable, speakTooltip, isAnkiEnabled, addToAnkiLabel, addToAnkiTooltip);
         var showAsComponentWords = memberWords.Length > 1
             || (memberWords.Length == 1 && !string.Equals(memberWords[0].Headword, word.Headword, StringComparison.Ordinal));
         var resolvedHeadingUtterance = headingUtterance is { HasContent: true }
             ? headingUtterance
             : SpeechProsodyBuilder.FromWordMeaning(word);
-        var entry = CreateWord(word, localizer, resolvedHeadingUtterance, isSpeechAvailable, speakTooltip);
+        var entry = CreateWord(word, localizer, resolvedHeadingUtterance, isSpeechAvailable, speakTooltip, isAnkiEnabled, addToAnkiLabel, addToAnkiTooltip);
         var exportPitch = word.EffectiveLexicalPitch.FormatNotation();
         return new()
         {
@@ -198,6 +200,7 @@ internal sealed class PhrasePopupViewModel
         if (IsAnkiEnabled == isEnabled)
             return this;
 
+        var addToAnkiTooltip = BuildAddToAnkiTooltip(Localizer, isEnabled);
         return new()
         {
             Localizer = Localizer,
@@ -220,31 +223,60 @@ internal sealed class PhrasePopupViewModel
             MeaningLabel = MeaningLabel,
             GrammarLabel = GrammarLabel,
             WordsLabel = WordsLabel,
-            Words = Words,
+            Words = Array.AsReadOnly(Words
+                .Select(word => word with
+                {
+                    IsAnkiEnabled = isEnabled,
+                    AddToAnkiTooltip = addToAnkiTooltip,
+                })
+                .ToArray()),
         };
     }
 
     public AnkiCardDraft BuildAnkiCardDraft()
-    {
-        var explanationParts = new List<string>(2);
-        if (!string.IsNullOrWhiteSpace(Meaning))
-            explanationParts.Add(Meaning.Trim());
-        if (!string.IsNullOrWhiteSpace(Grammar))
-            explanationParts.Add(Grammar.Trim());
-        var explanation = string.Join("\n\n", explanationParts);
-        return new AnkiCardDraft(
+        => new(
             Word: Heading,
             Reading: Reading,
             PitchAccent: ExportPitchAccent,
             Sentence: OriginalText,
-            Meaning: explanation,
+            Meaning: FormatAnkiExplanation(Meaning, Grammar),
             WordUtterance: HeadingUtterance,
+            SentenceUtterance: SentenceUtterance);
+
+    public AnkiCardDraft BuildAnkiCardDraft(PhrasePopupWordViewModel word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        return new AnkiCardDraft(
+            Word: word.Headword,
+            Reading: word.Reading,
+            PitchAccent: word.ExportPitchAccent,
+            Sentence: OriginalText,
+            Meaning: FormatAnkiExplanation(word.Meaning, word.Grammar),
+            WordUtterance: word.Utterance,
             SentenceUtterance: SentenceUtterance);
     }
 
     internal static string PronunciationText(string reading, string romanization)
         => string.IsNullOrEmpty(reading) || reading.Equals(romanization, StringComparison.Ordinal)
             ? reading : $"{reading}  |  {romanization}";
+
+    private static string FormatAnkiExplanation(string meaning, string grammar)
+    {
+        var explanationParts = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(meaning))
+            explanationParts.Add(meaning.Trim());
+        if (!string.IsNullOrWhiteSpace(grammar))
+            explanationParts.Add(grammar.Trim());
+        return string.Join("\n\n", explanationParts);
+    }
+
+    private static string BuildAddToAnkiLabel(IStringLocalizer? localizer)
+        => localizer?.Get("Anki_AddButton") ?? "Add to Anki";
+
+    private static string BuildAddToAnkiTooltip(IStringLocalizer? localizer, bool isAnkiEnabled)
+        => isAnkiEnabled
+            ? localizer?.Get("Anki_AddTooltip") ?? "Add this word to Anki"
+            : localizer?.Get("Anki_DisabledTooltip") ?? "Enable AnkiConnect in Settings → AnkiConnect to export cards.";
 
     private static string BuildSpeakTooltip(IStringLocalizer? localizer, bool isSpeechAvailable)
         => isSpeechAvailable
@@ -256,11 +288,15 @@ internal sealed class PhrasePopupViewModel
         IStringLocalizer? localizer,
         SpeechUtterance? utterance,
         bool isSpeechAvailable,
-        string speakTooltip)
+        string speakTooltip,
+        bool isAnkiEnabled,
+        string addToAnkiLabel,
+        string addToAnkiTooltip)
     {
         var reading = Kana.ToHiragana(word.Reading);
         var pitchLabel = localizer?.Get("Llm.WordPitchLabel") ?? "Pitch";
         var lexicalPitch = word.EffectiveLexicalPitch;
+        var exportPitch = lexicalPitch.FormatNotation();
         var canSpeak = isSpeechAvailable && utterance is { HasContent: true };
         if (lexicalPitch.IsEmpty)
         {
@@ -276,7 +312,12 @@ internal sealed class PhrasePopupViewModel
                 canSpeak,
                 speakTooltip,
                 HasKnownPitch: false,
-                CanNavigateToSpeechSettings: !isSpeechAvailable);
+                CanNavigateToSpeechSettings: !isSpeechAvailable,
+                Grammar: word.Grammar,
+                ExportPitchAccent: exportPitch,
+                IsAnkiEnabled: isAnkiEnabled,
+                AddToAnkiLabel: addToAnkiLabel,
+                AddToAnkiTooltip: addToAnkiTooltip);
         }
 
         var markers = new List<string>(lexicalPitch.Entries.Count);
@@ -306,14 +347,22 @@ internal sealed class PhrasePopupViewModel
             canSpeak,
             speakTooltip,
             hasKnownPitch,
-            CanNavigateToSpeechSettings: !isSpeechAvailable);
+            CanNavigateToSpeechSettings: !isSpeechAvailable,
+            Grammar: word.Grammar,
+            ExportPitchAccent: exportPitch,
+            IsAnkiEnabled: isAnkiEnabled,
+            AddToAnkiLabel: addToAnkiLabel,
+            AddToAnkiTooltip: addToAnkiTooltip);
     }
 
     private static PhrasePopupWordViewModel[] BuildCorrectedMemberWords(
         WordMeaningView word,
         IStringLocalizer? localizer,
         bool isSpeechAvailable,
-        string speakTooltip)
+        string speakTooltip,
+        bool isAnkiEnabled,
+        string addToAnkiLabel,
+        string addToAnkiTooltip)
     {
         var lexicalPitch = word.EffectiveLexicalPitch;
         if (!lexicalPitch.ShowComponentsWhenDistinct || lexicalPitch.IsEmpty)
@@ -344,7 +393,12 @@ internal sealed class PhrasePopupViewModel
                 isSpeechAvailable && memberUtterance.HasContent,
                 speakTooltip,
                 HasKnownPitch: true,
-                CanNavigateToSpeechSettings: !isSpeechAvailable));
+                CanNavigateToSpeechSettings: !isSpeechAvailable,
+                Grammar: "",
+                ExportPitchAccent: memberMeaning.EffectiveLexicalPitch.FormatNotation(),
+                IsAnkiEnabled: isAnkiEnabled,
+                AddToAnkiLabel: addToAnkiLabel,
+                AddToAnkiTooltip: addToAnkiTooltip));
         }
         return members.ToArray();
     }
@@ -374,8 +428,15 @@ internal sealed record PhrasePopupWordViewModel(
     bool CanSpeak = false,
     string SpeakTooltip = "",
     bool HasKnownPitch = false,
-    bool CanNavigateToSpeechSettings = false)
+    bool CanNavigateToSpeechSettings = false,
+    string Grammar = "",
+    string ExportPitchAccent = "",
+    bool IsAnkiEnabled = false,
+    string AddToAnkiLabel = "Add to Anki",
+    string AddToAnkiTooltip = "")
 {
     public bool IsSpeakerInteractive => CanSpeak || CanNavigateToSpeechSettings;
+    public bool CanAddToAnki => IsAnkiEnabled && !string.IsNullOrWhiteSpace(Headword);
+    public string AddToAnkiAutomationName => string.IsNullOrWhiteSpace(Headword) ? AddToAnkiLabel : $"{AddToAnkiLabel} {Headword}";
     public string Pronunciation => PhrasePopupViewModel.PronunciationText(Reading, Romanization);
 }
