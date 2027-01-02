@@ -731,6 +731,9 @@ public sealed class AnkiConnectSettingsViewModelTests
 
         public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<long>.Success(1));
+
+        public Task<AnkiConnectResult<bool>> CreateModelAsync(AnkiConnectEndpoint endpoint, AnkiModelCreationPayload model, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<bool>.Success(true));
     }
 
     private sealed class DictionarySettings : ISettingsService

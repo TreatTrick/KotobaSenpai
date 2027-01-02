@@ -252,6 +252,88 @@ public sealed class AnkiConnectHttpClientTests
         Assert.Equal(AnkiErrorCode.DuplicateNote, result.ErrorCode);
     }
 
+    [Fact]
+    public async Task CreateModelAsync_serializes_request_with_and_without_key_and_parses_success()
+    {
+        var bodies = new List<string>();
+        using var http = new HttpClient(new StubHandler(async request =>
+        {
+            bodies.Add(await request.Content!.ReadAsStringAsync());
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"result": {"id": 999, "name": "KotobaSenpai"}, "error": null}""", Encoding.UTF8, "application/json"),
+            };
+        }));
+
+        var client = new AnkiConnectHttpClient(http);
+        var model = KotobaSenpaiAnkiTemplate.CreatePayload();
+
+        var noKeyResult = await client.CreateModelAsync(AnkiConnectEndpoint.Default, model);
+        var withKeyResult = await client.CreateModelAsync(new AnkiConnectEndpoint("http://127.0.0.1:8765", "api-secret"), model);
+
+        Assert.True(noKeyResult.IsSuccess);
+        Assert.True(noKeyResult.Value);
+        Assert.True(withKeyResult.IsSuccess);
+        Assert.True(withKeyResult.Value);
+        Assert.Contains("\"action\":\"createModel\"", bodies[0], StringComparison.Ordinal);
+        Assert.Contains("\"modelName\":\"KotobaSenpai\"", bodies[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("\"key\"", bodies[0], StringComparison.Ordinal);
+        Assert.Contains("\"key\":\"api-secret\"", bodies[1], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Model name already exists", AnkiErrorCode.ModelAlreadyExists)]
+    [InlineData("Note type already exists", AnkiErrorCode.ModelAlreadyExists)]
+    [InlineData("valid api key must be provided", AnkiErrorCode.InvalidApiKey)]
+    [InlineData("unsupported action", AnkiErrorCode.AddOnMissing)]
+    public async Task CreateModelAsync_classifies_typed_error_responses(string errorMessage, AnkiErrorCode expected)
+    {
+        using var http = new HttpClient(new StubHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    $$"""{"result": null, "error": "{{errorMessage}}"}""",
+                    Encoding.UTF8,
+                    "application/json"),
+            })));
+
+        var client = new AnkiConnectHttpClient(http);
+        var result = await client.CreateModelAsync(AnkiConnectEndpoint.Default, KotobaSenpaiAnkiTemplate.CreatePayload());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(expected, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task CreateModelAsync_handles_invalid_endpoint_timeout_and_caller_cancellation()
+    {
+        using var invalidHttp = new HttpClient(new StubHandler(_ => throw new InvalidOperationException("Should not run")));
+        var invalidClient = new AnkiConnectHttpClient(invalidHttp);
+        var invalidResult = await invalidClient.CreateModelAsync(
+            new AnkiConnectEndpoint("ftp://127.0.0.1:8765"),
+            KotobaSenpaiAnkiTemplate.CreatePayload());
+        Assert.False(invalidResult.IsSuccess);
+        Assert.Equal(AnkiErrorCode.InvalidEndpoint, invalidResult.ErrorCode);
+
+        using var timeoutHttp = new HttpClient(new StubHandler(_ => throw new TaskCanceledException("Timed out")));
+        var timeoutClient = new AnkiConnectHttpClient(timeoutHttp);
+        var timeoutResult = await timeoutClient.CreateModelAsync(
+            AnkiConnectEndpoint.Default,
+            KotobaSenpaiAnkiTemplate.CreatePayload());
+        Assert.False(timeoutResult.IsSuccess);
+        Assert.Equal(AnkiErrorCode.Timeout, timeoutResult.ErrorCode);
+
+        using var cts = new CancellationTokenSource();
+        using var cancelHttp = new HttpClient(new StubHandler((_, ct) =>
+        {
+            cts.Cancel();
+            return Task.FromCanceled<HttpResponseMessage>(ct);
+        }));
+        var cancelClient = new AnkiConnectHttpClient(cancelHttp);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => cancelClient.CreateModelAsync(AnkiConnectEndpoint.Default, KotobaSenpaiAnkiTemplate.CreatePayload(), cts.Token));
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _handler;

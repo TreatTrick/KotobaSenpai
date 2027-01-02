@@ -748,5 +748,8 @@ public sealed class AnkiConnectTests
             LastAddedNote = note;
             return Task.FromResult(AnkiConnectResult<long>.Success(42));
         }
+
+        public Task<AnkiConnectResult<bool>> CreateModelAsync(AnkiConnectEndpoint endpoint, AnkiModelCreationPayload model, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<bool>.Success(true));
     }
 }

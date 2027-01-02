@@ -139,5 +139,7 @@ public sealed class OcrSettingsPresentationTests
             => Task.FromResult(AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success(notes.Select(_ => new CanAddNoteDetail(true)).ToArray()));
         public Task<AnkiConnectResult<long>> AddNoteAsync(AnkiConnectEndpoint endpoint, AnkiNotePayload note, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<long>.Success(1L));
+        public Task<AnkiConnectResult<bool>> CreateModelAsync(AnkiConnectEndpoint endpoint, AnkiModelCreationPayload model, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<bool>.Success(true));
     }
 }

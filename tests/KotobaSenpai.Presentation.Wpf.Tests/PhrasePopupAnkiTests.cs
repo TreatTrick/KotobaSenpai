@@ -453,6 +453,9 @@ public sealed class PhrasePopupAnkiTests
             LastAddedNote = note;
             return Task.FromResult(AnkiConnectResult<long>.Success(99));
         }
+
+        public Task<AnkiConnectResult<bool>> CreateModelAsync(AnkiConnectEndpoint endpoint, AnkiModelCreationPayload model, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<bool>.Success(true));
     }
 
     private sealed class MemorySettings : ISettingsService

@@ -124,6 +124,18 @@ public sealed class AnkiConnectHttpClient : IAnkiConnectClient
             : AnkiConnectResult<long>.Failure(response.ErrorCode, response.ErrorMessage!);
     }
 
+    public async Task<AnkiConnectResult<bool>> CreateModelAsync(
+        AnkiConnectEndpoint endpoint,
+        AnkiModelCreationPayload model,
+        CancellationToken cancellationToken = default)
+    {
+        var requestJson = AnkiConnectJsonProtocol.BuildCreateModelRequest(model, endpoint.ApiKey);
+        var response = await SendAsync(endpoint, requestJson, cancellationToken).ConfigureAwait(false);
+        return response.IsSuccess
+            ? AnkiConnectJsonProtocol.ParseCreateModelResponse(response.Value!)
+            : AnkiConnectResult<bool>.Failure(response.ErrorCode, response.ErrorMessage!);
+    }
+
     private async Task<AnkiConnectResult<string>> SendAsync(
         AnkiConnectEndpoint endpoint,
         string requestJson,
