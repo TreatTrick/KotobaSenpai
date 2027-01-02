@@ -53,8 +53,17 @@ public sealed class SupportPresentationTests
                         var receivedHeading = Assert.IsType<TextBlock>(popup.FindName("ReceivedHeading"));
                         Assert.Same(application.FindResource("BrandWarmBadgeBrush"), receivedHeading.Foreground);
                         var confirmThemed = Assert.IsType<Button>(popup.FindName("ConfirmButton"));
-                        Assert.Same(application.FindResource("AccentFillColorDefaultBrush"), confirmThemed.Background);
-                        Assert.Same(application.FindResource("TextOnAccentFillColorPrimaryBrush"), confirmThemed.Foreground);
+                        if (support.IsSupported)
+                        {
+                            // In Release builds ResetForDebugging is compiled out, so zh-CN iterates after en clicks ConfirmButton.
+                            Assert.Equal(System.Windows.Media.Brushes.Transparent, confirmThemed.Background);
+                            Assert.Same(application.FindResource("TextFillColorPrimaryBrush"), confirmThemed.Foreground);
+                        }
+                        else
+                        {
+                            Assert.Same(application.FindResource("AccentFillColorDefaultBrush"), confirmThemed.Background);
+                            Assert.Same(application.FindResource("TextOnAccentFillColorPrimaryBrush"), confirmThemed.Foreground);
+                        }
                         Assert.True(popup.ActualHeight < 620);
                         DesktopPresentationFixture.SavePreview(popup, $"support-{culture}-{theme}");
                     }
