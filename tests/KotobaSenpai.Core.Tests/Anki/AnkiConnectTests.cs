@@ -187,6 +187,77 @@ public sealed class AnkiConnectTests
     }
 
     [Fact]
+    public void BuildCreateModelRequest_and_ParseCreateModelResponse_follow_AnkiConnect_v6_contract()
+    {
+        var payload = KotobaSenpaiAnkiTemplate.CreatePayload();
+        Assert.Equal("KotobaSenpai", payload.ModelName);
+        Assert.Equal(["Word", "Reading", "Pitch", "Sentence", "Meaning", "Picture"], payload.InOrderFields);
+        Assert.False(payload.IsCloze);
+        var template = Assert.Single(payload.CardTemplates);
+        Assert.Equal("Recognition", template.Name);
+        Assert.Contains("{{Word}}", template.Front, StringComparison.Ordinal);
+        Assert.Contains("{{#Sentence}}", template.Front, StringComparison.Ordinal);
+        Assert.Contains("{{#Picture}}", template.Front, StringComparison.Ordinal);
+        Assert.Contains("{{FrontSide}}", template.Back, StringComparison.Ordinal);
+        Assert.Contains("<hr id=\"answer\">", template.Back, StringComparison.Ordinal);
+        Assert.Contains("{{#Reading}}", template.Back, StringComparison.Ordinal);
+        Assert.Contains("{{#Pitch}}", template.Back, StringComparison.Ordinal);
+        Assert.Contains("{{#Meaning}}", template.Back, StringComparison.Ordinal);
+        Assert.Contains(".nightMode", payload.Css, StringComparison.Ordinal);
+
+        var withoutKey = JsonNode.Parse(AnkiConnectJsonProtocol.BuildCreateModelRequest(payload))!.AsObject();
+        Assert.Equal("createModel", withoutKey["action"]!.GetValue<string>());
+        Assert.Equal(6, withoutKey["version"]!.GetValue<int>());
+        Assert.False(withoutKey.ContainsKey("key"));
+
+        var paramsObj = withoutKey["params"]!.AsObject();
+        Assert.Equal("KotobaSenpai", paramsObj["modelName"]!.GetValue<string>());
+        Assert.False(paramsObj["isCloze"]!.GetValue<bool>());
+        Assert.Equal(
+            ["Word", "Reading", "Pitch", "Sentence", "Meaning", "Picture"],
+            paramsObj["inOrderFields"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
+        var cardTemplateJson = Assert.Single(paramsObj["cardTemplates"]!.AsArray())!.AsObject();
+        Assert.Equal("Recognition", cardTemplateJson["Name"]!.GetValue<string>());
+        Assert.True(cardTemplateJson.ContainsKey("Front"));
+        Assert.True(cardTemplateJson.ContainsKey("Back"));
+
+        var withKey = JsonNode.Parse(AnkiConnectJsonProtocol.BuildCreateModelRequest(payload, "  secret  "))!.AsObject();
+        Assert.Equal("secret", withKey["key"]!.GetValue<string>());
+
+        var ok = AnkiConnectJsonProtocol.ParseCreateModelResponse("""{"result": {"id": 123456, "name": "KotobaSenpai"}, "error": null}""");
+        Assert.True(ok.IsSuccess);
+        Assert.True(ok.Value);
+
+        var modelExists = AnkiConnectJsonProtocol.ParseCreateModelResponse("""{"result": null, "error": "Model name already exists"}""");
+        Assert.False(modelExists.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ModelAlreadyExists, modelExists.ErrorCode);
+
+        var noteTypeExists = AnkiConnectJsonProtocol.ParseCreateModelResponse("""{"result": null, "error": "Note type already exists"}""");
+        Assert.False(noteTypeExists.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ModelAlreadyExists, noteTypeExists.ErrorCode);
+
+        var missingModel = AnkiConnectJsonProtocol.ParseCreateModelResponse("""{"result": null, "error": "Note type was not found"}""");
+        Assert.False(missingModel.IsSuccess);
+        Assert.Equal(AnkiErrorCode.DeckOrModelNotFound, missingModel.ErrorCode);
+
+        var badKey = AnkiConnectJsonProtocol.ParseCreateModelResponse("""{"result": null, "error": "valid api key must be provided"}""");
+        Assert.False(badKey.IsSuccess);
+        Assert.Equal(AnkiErrorCode.InvalidApiKey, badKey.ErrorCode);
+
+        var unsupported = AnkiConnectJsonProtocol.ParseCreateModelResponse("""{"result": null, "error": "unsupported action"}""");
+        Assert.False(unsupported.IsSuccess);
+        Assert.Equal(AnkiErrorCode.AddOnMissing, unsupported.ErrorCode);
+
+        var nonObject = AnkiConnectJsonProtocol.ParseCreateModelResponse("""{"result": true, "error": null}""");
+        Assert.False(nonObject.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, nonObject.ErrorCode);
+
+        var nullResult = AnkiConnectJsonProtocol.ParseCreateModelResponse("""{"result": null, "error": null}""");
+        Assert.False(nullResult.IsSuccess);
+        Assert.Equal(AnkiErrorCode.ApiError, nullResult.ErrorCode);
+    }
+
+    [Fact]
     public void ParseCanAddNotesDetailResponse_handles_details_and_rejects_malformed_json()
     {
         var parsed = AnkiConnectJsonProtocol.ParseCanAddNotesDetailResponse(

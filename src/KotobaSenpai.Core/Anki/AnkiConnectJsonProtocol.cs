@@ -57,6 +57,36 @@ public static class AnkiConnectJsonProtocol
         return BuildRequestJson("addNote", apiKey, new JsonObject { ["note"] = ToNoteJson(note) });
     }
 
+    public static string BuildCreateModelRequest(AnkiModelCreationPayload payload, string? apiKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentException.ThrowIfNullOrWhiteSpace(payload.ModelName);
+
+        var fieldsArray = new JsonArray();
+        foreach (var field in payload.InOrderFields)
+            fieldsArray.Add(field);
+
+        var templatesArray = new JsonArray();
+        foreach (var template in payload.CardTemplates)
+        {
+            templatesArray.Add(new JsonObject
+            {
+                ["Name"] = template.Name,
+                ["Front"] = template.Front,
+                ["Back"] = template.Back,
+            });
+        }
+
+        return BuildRequestJson("createModel", apiKey, new JsonObject
+        {
+            ["modelName"] = payload.ModelName,
+            ["inOrderFields"] = fieldsArray,
+            ["css"] = payload.Css,
+            ["isCloze"] = payload.IsCloze,
+            ["cardTemplates"] = templatesArray,
+        });
+    }
+
     public static AnkiConnectResult<int> ParseVersionResponse(string json)
         => ParseResponse(json, node =>
         {
@@ -178,6 +208,16 @@ public static class AnkiConnectJsonProtocol
                 "AnkiConnect did not return a valid note ID.");
         });
 
+    public static AnkiConnectResult<bool> ParseCreateModelResponse(string json)
+        => ParseResponse(json, node =>
+        {
+            if (node is JsonObject)
+                return AnkiConnectResult<bool>.Success(true);
+            return AnkiConnectResult<bool>.Failure(
+                AnkiErrorCode.ApiError,
+                "AnkiConnect did not return a valid note type object.");
+        });
+
     public static AnkiErrorCode ClassifyError(string errorMessage)
     {
         if (string.IsNullOrWhiteSpace(errorMessage))
@@ -188,6 +228,9 @@ public static class AnkiConnectJsonProtocol
             return AnkiErrorCode.InvalidApiKey;
         if (lower.Contains("duplicate", StringComparison.Ordinal))
             return AnkiErrorCode.DuplicateNote;
+        // Check "already exists" before DeckOrModelNotFound so "Note type already exists" maps to ModelAlreadyExists.
+        if (lower.Contains("already exists", StringComparison.Ordinal))
+            return AnkiErrorCode.ModelAlreadyExists;
         if (lower.Contains("deck was not found", StringComparison.Ordinal)
             || lower.Contains("model was not found", StringComparison.Ordinal)
             || lower.Contains("note type", StringComparison.Ordinal))
