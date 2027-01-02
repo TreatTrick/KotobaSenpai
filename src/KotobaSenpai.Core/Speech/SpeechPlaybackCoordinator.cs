@@ -2,6 +2,14 @@ using KotobaSenpai.Core.Logging;
 
 namespace KotobaSenpai.Core.Speech;
 
+/// <summary>Lifecycle phase reported while coordinating a speech playback request.</summary>
+public enum SpeechPlaybackPhase
+{
+    Loading,
+    Playing,
+    Completed,
+}
+
 /// <summary>
 /// Coordinates TTS synthesis and audio playback with interruption semantics and a bounded LRU WAV cache.
 /// </summary>
@@ -37,7 +45,11 @@ public sealed class SpeechPlaybackCoordinator : IDisposable
 
     public event EventHandler? AvailabilityChanged;
 
-    public async Task SpeakAsync(SpeechUtterance utterance, int? styleIdOverride = null, CancellationToken cancellationToken = default)
+    public async Task SpeakAsync(
+        SpeechUtterance utterance,
+        int? styleIdOverride = null,
+        CancellationToken cancellationToken = default,
+        Action<SpeechPlaybackPhase>? onPhaseChanged = null)
     {
         ArgumentNullException.ThrowIfNull(utterance);
         if (_disposed || !IsAvailable || !utterance.HasContent)
@@ -49,20 +61,26 @@ public sealed class SpeechPlaybackCoordinator : IDisposable
 
         var styleId = SpeechVoiceCatalog.ResolveOrDefault(styleIdOverride ?? _preferences.SelectedStyleId).StyleId;
         var currentCts = BeginNewPlayback(cancellationToken);
+        var token = currentCts.Token;
 
         try
         {
             var wavBytes = TryGetCached(styleId, serializedKana);
             if (wavBytes is null)
             {
-                wavBytes = await _synthesizer.SynthesizeWavAsync(utterance, styleId, currentCts.Token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                ReportPhase(onPhaseChanged, SpeechPlaybackPhase.Loading);
+                wavBytes = await _synthesizer.SynthesizeWavAsync(utterance, styleId, token).ConfigureAwait(false);
                 if (wavBytes.Length > 0)
                     StoreCached(styleId, serializedKana, wavBytes);
             }
 
-            currentCts.Token.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();
             if (wavBytes.Length > 0)
-                await _player.PlayWavAsync(wavBytes, currentCts.Token).ConfigureAwait(false);
+            {
+                ReportPhase(onPhaseChanged, SpeechPlaybackPhase.Playing);
+                await _player.PlayWavAsync(wavBytes, token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -75,6 +93,21 @@ public sealed class SpeechPlaybackCoordinator : IDisposable
         finally
         {
             EndPlayback(currentCts);
+            ReportPhase(onPhaseChanged, SpeechPlaybackPhase.Completed);
+        }
+    }
+
+    private void ReportPhase(Action<SpeechPlaybackPhase>? callback, SpeechPlaybackPhase phase)
+    {
+        if (callback is null)
+            return;
+        try
+        {
+            callback(phase);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Speech phase callback failed for {0}: {1}", phase, ex.Message);
         }
     }
 

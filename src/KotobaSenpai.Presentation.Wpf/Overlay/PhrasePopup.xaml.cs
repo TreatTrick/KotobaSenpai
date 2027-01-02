@@ -43,6 +43,8 @@ public sealed partial class PhrasePopup : Window
     private bool _isAddingToAnki;
     private bool _isClosed;
     private int _ankiRequestVersion;
+    private int _speechRequestVersion;
+    private ButtonBase? _activeLoadingButton;
     private readonly PhrasePopupHoverTracker _hoverTracker = new();
     private ScreenRect? _anchor;
     private TextOrientation _anchorOrientation = TextOrientation.Horizontal;
@@ -84,6 +86,7 @@ public sealed partial class PhrasePopup : Window
         Closed += (_, _) =>
         {
             _isClosed = true;
+            ResetSpeechLoading();
             CancelActiveAnkiRequest();
             if (_speech is not null)
                 _speech.AvailabilityChanged -= OnSpeechAvailabilityChanged;
@@ -148,6 +151,7 @@ public sealed partial class PhrasePopup : Window
     public void HidePopup()
     {
         _hoverTracker.Reset();
+        ResetSpeechLoading();
         ResetAnkiStatus();
         ResetTranslation();
         if (IsVisible)
@@ -199,8 +203,13 @@ public sealed partial class PhrasePopup : Window
     {
         void Apply()
         {
+            if (_isClosed)
+                return;
+            var available = _speech?.IsAvailable == true;
+            if (!available)
+                ResetSpeechLoading();
             if (DataContext is PhrasePopupViewModel current)
-                DataContext = current.WithSpeechAvailability(_speech?.IsAvailable == true);
+                DataContext = current.WithSpeechAvailability(available);
         }
 
         if (Dispatcher.CheckAccess())
@@ -217,10 +226,10 @@ public sealed partial class PhrasePopup : Window
             HidePopup();
             return;
         }
-        if (sender is not ButtonBase { Tag: SpeechUtterance { HasContent: true } utterance })
+        if (sender is not ButtonBase { Tag: SpeechUtterance { HasContent: true } utterance } button)
             return;
 
-        _ = SpeakSafeAsync(utterance);
+        _ = SpeakSafeAsync(utterance, button);
     }
 
 
@@ -345,16 +354,83 @@ public sealed partial class PhrasePopup : Window
         }
     }
 
-    private async Task SpeakSafeAsync(SpeechUtterance utterance)
+    private async Task SpeakSafeAsync(SpeechUtterance utterance, ButtonBase button)
     {
+        if (_isClosed)
+            return;
+
+        var requestVersion = ++_speechRequestVersion;
+        ClearActiveLoadingButton();
         try
         {
-            await _speech!.SpeakAsync(utterance);
+            await _speech!.SpeakAsync(
+                utterance,
+                onPhaseChanged: phase => HandleSpeechPhaseChanged(requestVersion, button, phase));
         }
         catch (Exception ex)
         {
             _logger?.LogWarning("[OVERLAY] Speech playback failed: {0}", ex.Message);
+            ClearSpeechLoadingIfCurrent(requestVersion);
         }
+    }
+
+    private void HandleSpeechPhaseChanged(int requestVersion, ButtonBase button, SpeechPlaybackPhase phase)
+    {
+        void Apply()
+        {
+            if (_isClosed || requestVersion != _speechRequestVersion)
+                return;
+            if (phase == SpeechPlaybackPhase.Loading)
+                SetActiveLoadingButton(button);
+            else
+                ClearActiveLoadingButton();
+        }
+
+        if (Dispatcher.CheckAccess())
+            Apply();
+        else if (!_isClosed && !Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+            Dispatcher.BeginInvoke(Apply);
+    }
+
+    private void ResetSpeechLoading()
+    {
+        _speechRequestVersion++;
+        ClearActiveLoadingButton();
+    }
+
+    private void ClearSpeechLoadingIfCurrent(int requestVersion)
+    {
+        if (requestVersion == _speechRequestVersion)
+            ClearActiveLoadingButton();
+    }
+
+    private void SetActiveLoadingButton(ButtonBase button)
+    {
+        if (ReferenceEquals(_activeLoadingButton, button))
+        {
+            SpeakerButtonState.SetIsLoading(button, true);
+            return;
+        }
+
+        ClearActiveLoadingButton();
+        _activeLoadingButton = button;
+        button.Unloaded += OnActiveLoadingButtonUnloaded;
+        SpeakerButtonState.SetIsLoading(button, true);
+    }
+
+    private void ClearActiveLoadingButton()
+    {
+        if (_activeLoadingButton is not { } button)
+            return;
+        button.Unloaded -= OnActiveLoadingButtonUnloaded;
+        SpeakerButtonState.SetIsLoading(button, false);
+        _activeLoadingButton = null;
+    }
+
+    private void OnActiveLoadingButtonUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(_activeLoadingButton, sender))
+            ClearActiveLoadingButton();
     }
 
     private void RefreshContent(ScreenRect anchor, PhrasePopupViewModel model)
@@ -443,6 +519,7 @@ public sealed partial class PhrasePopup : Window
     {
         _anchor = anchor;
         _anchorOrientation = orientation;
+        ResetSpeechLoading();
         ResetAnkiStatus();
         ResetTranslation();
         _hoverTracker.Reset();

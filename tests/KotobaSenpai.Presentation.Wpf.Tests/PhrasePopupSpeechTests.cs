@@ -220,6 +220,209 @@ public sealed class PhrasePopupSpeechTests
         finally { popup.Close(); }
     });
 
+    [Fact]
+    public Task Uncached_click_shows_spinner_until_playback_starts_and_cached_click_does_not_flash() => RunSta(() =>
+    {
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, speech: coordinator);
+        try
+        {
+            var word = new WordMeaningView("友達", "ともだち", "名詞", "friend", "");
+            var sentence = new SentenceTranslation("s1", "友達は学校へ行く。", "English", true, "A friend goes to school.");
+            popup.ShowWordMeaning(word, new ScreenRect(100, 100, 80, 30), sentence);
+
+            var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
+            var synthGate = synth.QueuePendingSynthesis();
+            var firstPlayback = player.QueuePendingPlayback();
+
+            Assert.False(SpeakerButtonState.GetIsLoading(headingButton));
+
+            ClickButton(popup, headingButton);
+            Assert.True(SpeakerButtonState.GetIsLoading(headingButton));
+            AssertSpinnerVisibility(headingButton, expectLoading: true);
+
+            synthGate.SetResult([1, 2, 3, 4]);
+            PumpUntil(firstPlayback.Started.Task);
+            // Loading clears as soon as synthesis completes and playback starts, even while audio is still playing.
+            Assert.False(SpeakerButtonState.GetIsLoading(headingButton));
+            AssertSpinnerVisibility(headingButton, expectLoading: false);
+
+            firstPlayback.Release.SetResult();
+            PumpUntil(firstPlayback.Completed.Task);
+
+            // Second click hits the cache and must never flip IsLoading to true.
+            var sawLoading = false;
+            var secondPlayback = player.QueuePendingPlayback();
+            var descriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(SpeakerButtonState.IsLoadingProperty, typeof(Button));
+            EventHandler onLoadingChanged = (_, _) =>
+            {
+                if (SpeakerButtonState.GetIsLoading(headingButton))
+                    sawLoading = true;
+            };
+            descriptor.AddValueChanged(headingButton, onLoadingChanged);
+            try
+            {
+                ClickButton(popup, headingButton);
+                PumpUntil(secondPlayback.Started.Task);
+                Assert.False(sawLoading);
+                Assert.False(SpeakerButtonState.GetIsLoading(headingButton));
+                Assert.Single(synth.SynthesizedKana);
+
+                secondPlayback.Release.SetResult();
+                PumpUntil(secondPlayback.Completed.Task);
+            }
+            finally
+            {
+                descriptor.RemoveValueChanged(headingButton, onLoadingChanged);
+            }
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Clicking_another_button_transfers_or_clears_loading_state_without_stale_reset() => RunSta(() =>
+    {
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, speech: coordinator);
+        try
+        {
+            var members = new[]
+            {
+                new WordMeaningView("頭", "こうべ", "名詞", "head", ""),
+                new WordMeaningView("垂れる", "たれる", "動詞", "bow", ""),
+            };
+            popup.ShowResult("頭を垂れる", "bow", "", new ScreenRect(100, 100, 120, 30), members, "こうべを たれる");
+
+            var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
+            var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
+            var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
+            var firstMember = memberButtons[0];
+            var secondMember = memberButtons[1];
+
+            // Pre-warm secondMember so it is cached.
+            var warmupPlayback = player.QueueImmediatePlayback();
+            ClickButton(popup, secondMember);
+            PumpUntil(warmupPlayback.Completed.Task);
+            Assert.Single(synth.SynthesizedKana);
+
+            // Click heading (uncached), then click firstMember (uncached): spinner moves from heading to firstMember.
+            var headingSynth = synth.QueuePendingSynthesis();
+            ClickButton(popup, headingButton);
+            Assert.True(SpeakerButtonState.GetIsLoading(headingButton));
+
+            var firstMemberSynth = synth.QueuePendingSynthesis();
+            ClickButton(popup, firstMember);
+            Assert.False(SpeakerButtonState.GetIsLoading(headingButton));
+            Assert.True(SpeakerButtonState.GetIsLoading(firstMember));
+
+            // Completing the superseded heading request must not clear firstMember.
+            headingSynth.SetResult([1, 2, 3, 4]);
+            Pump();
+            Assert.True(SpeakerButtonState.GetIsLoading(firstMember));
+
+            // Clicking cached secondMember immediately clears firstMember without spinning secondMember.
+            var cachedPlayback = player.QueueImmediatePlayback();
+            ClickButton(popup, secondMember);
+            Assert.False(SpeakerButtonState.GetIsLoading(firstMember));
+            Assert.False(SpeakerButtonState.GetIsLoading(secondMember));
+            PumpUntil(cachedPlayback.Completed.Task);
+
+            firstMemberSynth.SetResult([1, 2, 3, 4]);
+            Pump();
+            Assert.False(SpeakerButtonState.GetIsLoading(firstMember));
+            Assert.False(SpeakerButtonState.GetIsLoading(secondMember));
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Hide_popup_and_refresh_content_clear_loading_state_cleanly() => RunSta(() =>
+    {
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, speech: coordinator);
+        try
+        {
+            var members = new[]
+            {
+                new WordMeaningView("頭", "こうべ", "名詞", "head", ""),
+                new WordMeaningView("垂れる", "たれる", "動詞", "bow", ""),
+            };
+            popup.ShowResult("頭を垂れる", "bow", "", new ScreenRect(100, 100, 120, 30), members, "こうべを たれる");
+
+            var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
+            var firstSynth = synth.QueuePendingSynthesis();
+            ClickButton(popup, headingButton);
+            Assert.True(SpeakerButtonState.GetIsLoading(headingButton));
+
+            popup.HidePopup();
+            Assert.False(SpeakerButtonState.GetIsLoading(headingButton));
+            firstSynth.SetResult([1, 2, 3, 4]);
+            Pump();
+            Assert.False(SpeakerButtonState.GetIsLoading(headingButton));
+
+            // Reopen and click a member word button, then replace DataContext via RefreshGroupContent.
+            popup.ShowResult("頭を垂れる", "bow", "", new ScreenRect(100, 100, 120, 30), members, "こうべを たれる");
+            var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
+            var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
+            var oldMemberButton = FindButtons(popup).First(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, ankiButton));
+
+            var memberSynth = synth.QueuePendingSynthesis();
+            ClickButton(popup, oldMemberButton);
+            Assert.True(SpeakerButtonState.GetIsLoading(oldMemberButton));
+
+            var updatedMembers = new[]
+            {
+                new WordMeaningView("頭", "こうべ", "名詞", "head (updated)", ""),
+            };
+            Assert.True(popup.RefreshGroupContent("頭を垂れる", "bow (updated)", "", updatedMembers, "こうべを たれる", null));
+            Pump();
+
+            Assert.False(SpeakerButtonState.GetIsLoading(oldMemberButton));
+            memberSynth.SetResult([1, 2, 3, 4]);
+            Pump();
+        }
+        finally { popup.Close(); }
+    });
+
+    private static void ClickButton(PhrasePopup popup, ButtonBase button)
+    {
+        Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonDown, true, button));
+        Assert.True(popup.HandleButtonMouseInput(PopupMouseEventKind.LeftButtonUp, true, button));
+        Pump();
+    }
+
+    private static void AssertSpinnerVisibility(Button button, bool expectLoading)
+    {
+        button.ApplyTemplate();
+        Pump();
+        var speakerGlyph = FindNamedElement<FrameworkElement>(button, "SpeakerGlyph");
+        var spinnerGlyph = FindNamedElement<FrameworkElement>(button, "SpinnerGlyph");
+        Assert.NotNull(speakerGlyph);
+        Assert.NotNull(spinnerGlyph);
+        Assert.Equal(expectLoading ? Visibility.Collapsed : Visibility.Visible, speakerGlyph.Visibility);
+        Assert.Equal(expectLoading ? Visibility.Visible : Visibility.Collapsed, spinnerGlyph.Visibility);
+    }
+
+    private static T? FindNamedElement<T>(DependencyObject root, string name) where T : FrameworkElement
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed && string.Equals(typed.Name, name, StringComparison.Ordinal))
+                return typed;
+            if (FindNamedElement<T>(child, name) is { } nested)
+                return nested;
+        }
+        return null;
+    }
+
     private static IEnumerable<Button> FindButtons(DependencyObject root)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -234,6 +437,25 @@ public sealed class PhrasePopupSpeechTests
 
     private static void Pump()
         => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+
+    private static void PumpUntil(Task target)
+    {
+        if (target.IsCompleted)
+        {
+            Pump();
+            return;
+        }
+
+        var frame = new DispatcherFrame();
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        _ = target.ContinueWith(
+            _ => dispatcher.BeginInvoke(() => frame.Continue = false),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        Dispatcher.PushFrame(frame);
+        Pump();
+    }
 
     private static Task RunSta(Action action)
     {
@@ -251,9 +473,17 @@ public sealed class PhrasePopupSpeechTests
 
     private sealed class StubSynthesizer : ISpeechSynthesizer
     {
+        private readonly Queue<TaskCompletionSource<byte[]>> _pending = new();
         public bool IsAvailable { get; set; }
         public List<string> SynthesizedKana { get; } = [];
         public event EventHandler? AvailabilityChanged;
+
+        public TaskCompletionSource<byte[]> QueuePendingSynthesis()
+        {
+            var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pending.Enqueue(tcs);
+            return tcs;
+        }
 
         public void SetAvailable(bool value)
         {
@@ -264,18 +494,55 @@ public sealed class PhrasePopupSpeechTests
         public Task<byte[]> SynthesizeWavAsync(SpeechUtterance utterance, int styleId, CancellationToken cancellationToken = default)
         {
             SynthesizedKana.Add(VoicevoxKanaSerializer.Serialize(utterance));
+            if (_pending.Count > 0)
+                return _pending.Dequeue().Task.WaitAsync(cancellationToken);
             return Task.FromResult<byte[]>([1, 2, 3, 4]);
         }
     }
 
+    private sealed class PendingPlayback(bool autoRelease)
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Completed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool AutoRelease { get; } = autoRelease;
+    }
+
     private sealed class StubPlayer : IAudioPlayer
     {
+        private readonly Queue<PendingPlayback> _pending = new();
         public int PlayCount { get; private set; }
-        public Task PlayWavAsync(byte[] wavBytes, CancellationToken cancellationToken = default)
+
+        public PendingPlayback QueuePendingPlayback()
+        {
+            var entry = new PendingPlayback(autoRelease: false);
+            _pending.Enqueue(entry);
+            return entry;
+        }
+
+        public PendingPlayback QueueImmediatePlayback()
+        {
+            var entry = new PendingPlayback(autoRelease: true);
+            _pending.Enqueue(entry);
+            return entry;
+        }
+
+        public async Task PlayWavAsync(byte[] wavBytes, CancellationToken cancellationToken = default)
         {
             PlayCount++;
-            return Task.CompletedTask;
+            var entry = _pending.Count > 0 ? _pending.Dequeue() : new PendingPlayback(autoRelease: true);
+            entry.Started.TrySetResult();
+            try
+            {
+                if (!entry.AutoRelease)
+                    await entry.Release.Task.WaitAsync(cancellationToken);
+            }
+            finally
+            {
+                entry.Completed.TrySetResult();
+            }
         }
+
         public void Stop() { }
     }
 

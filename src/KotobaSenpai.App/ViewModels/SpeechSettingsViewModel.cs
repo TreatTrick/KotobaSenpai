@@ -37,7 +37,11 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
     private bool _isInstallingLocal;
     private double _installProgressLocal;
     private bool _isInstallIndeterminateLocal;
+    private int _previewRequestVersion;
     private bool _disposed;
+
+    [ObservableProperty]
+    private bool _isPreviewLoading;
 
     public SpeechSettingsViewModel(
         SpeechPreferences preferences,
@@ -137,12 +141,19 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task PreviewVoiceAsync()
     {
-        if (!IsVoicePackAvailable)
+        if (!IsVoicePackAvailable || _disposed)
             return;
-        await _speech.SpeakAsync(SpeechProsodyBuilder.FromPreviewSample(), SelectedStyleId);
+
+        var requestVersion = Interlocked.Increment(ref _previewRequestVersion);
+        SetPreviewLoading(requestVersion, false);
+        await _speech.SpeakAsync(
+            SpeechProsodyBuilder.FromPreviewSample(),
+            SelectedStyleId,
+            CancellationToken.None,
+            phase => SetPreviewLoading(requestVersion, phase == SpeechPlaybackPhase.Loading));
     }
 
     [RelayCommand]
@@ -253,6 +264,7 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
         if (_disposed)
             return;
         _disposed = true;
+        ResetPreviewLoading();
         _speech.AvailabilityChanged -= OnAvailabilityChanged;
         _preferences.Changed -= OnPreferenceChanged;
         if (_assetPackage is not null)
@@ -286,6 +298,21 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
         }
     }
 
+    private void SetPreviewLoading(int requestVersion, bool isLoading)
+    {
+        void Apply()
+        {
+            if (_disposed || requestVersion != Volatile.Read(ref _previewRequestVersion))
+                return;
+            IsPreviewLoading = isLoading;
+        }
+
+        if (_uiThread.CheckAccess())
+            Apply();
+        else
+            _uiThread.Post(Apply);
+    }
+
     private void OnAvailabilityChanged(object? sender, EventArgs e)
     {
         _uiThread.Post(() =>
@@ -307,8 +334,19 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
         });
     }
 
+    private void ResetPreviewLoading()
+    {
+        Interlocked.Increment(ref _previewRequestVersion);
+        if (_uiThread.CheckAccess())
+            IsPreviewLoading = false;
+        else
+            _uiThread.Post(() => IsPreviewLoading = false);
+    }
+
     private void NotifyInstallState()
     {
+        if (!IsVoicePackAvailable)
+            ResetPreviewLoading();
         OnPropertyChanged(nameof(IsVoicePackAvailable));
         OnPropertyChanged(nameof(ShowInstallButton));
         OnPropertyChanged(nameof(ShowUpdateButton));

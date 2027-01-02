@@ -68,12 +68,127 @@ public sealed class SpeechSettingsViewModelTests
         Assert.Equal(1, synth.CallCount);
     }
 
+    [Fact]
+    public async Task Uncached_preview_tracks_loading_until_playback_starts_and_cached_preview_stays_false()
+    {
+        var settings = new MemorySettings();
+        var prefs = new SpeechPreferences(settings);
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, prefs, ViewModelDependencies.Logger);
+        using var vm = new SpeechSettingsViewModel(prefs, coordinator, new StubInstaller(synth), ViewModelDependencies.Localizer(), ViewModelDependencies.UiThread(), ViewModelDependencies.Logger);
+
+        var synthGate = synth.QueuePendingSynthesis();
+        var firstPlayback = player.QueuePendingPlayback();
+
+        Assert.False(vm.IsPreviewLoading);
+        var firstPreview = vm.PreviewVoiceCommand.ExecuteAsync(null);
+        Assert.True(vm.IsPreviewLoading);
+
+        synthGate.SetResult([1, 2, 3, 4]);
+        await firstPlayback.Started.Task;
+        Assert.False(vm.IsPreviewLoading);
+
+        firstPlayback.Release.SetResult();
+        await firstPreview;
+        Assert.False(vm.IsPreviewLoading);
+
+        var loadingChanges = 0;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SpeechSettingsViewModel.IsPreviewLoading))
+                loadingChanges++;
+        };
+
+        var cachedPlayback = player.QueuePendingPlayback();
+        var secondPreview = vm.PreviewVoiceCommand.ExecuteAsync(null);
+        await cachedPlayback.Started.Task;
+        Assert.False(vm.IsPreviewLoading);
+        Assert.Equal(0, loadingChanges);
+
+        cachedPlayback.Release.SetResult();
+        await secondPreview;
+        Assert.Equal(1, synth.CallCount);
+        Assert.Equal(0, loadingChanges);
+    }
+
+    [Fact]
+    public async Task Superseding_preview_and_dispose_never_leave_loading_stuck()
+    {
+        var settings = new MemorySettings();
+        var prefs = new SpeechPreferences(settings);
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, prefs, ViewModelDependencies.Logger);
+        using var vm = new SpeechSettingsViewModel(prefs, coordinator, new StubInstaller(synth), ViewModelDependencies.Localizer(), ViewModelDependencies.UiThread(), ViewModelDependencies.Logger);
+
+        var firstSynth = synth.QueuePendingSynthesis();
+        var firstPreview = vm.PreviewVoiceCommand.ExecuteAsync(null);
+        Assert.True(vm.IsPreviewLoading);
+
+        vm.SelectedStyleId = 10002;
+        var secondSynth = synth.QueuePendingSynthesis();
+        var secondPreview = vm.PreviewVoiceCommand.ExecuteAsync(null);
+        Assert.True(vm.IsPreviewLoading);
+
+        firstSynth.SetResult([1, 2, 3, 4]);
+        await firstPreview;
+        // Superseded request finishing must not clear the newer request's loading indicator.
+        Assert.True(vm.IsPreviewLoading);
+
+        secondSynth.SetResult([1, 2, 3, 4]);
+        await secondPreview;
+        Assert.False(vm.IsPreviewLoading);
+
+        vm.SelectedStyleId = 10003;
+        var disposedSynth = synth.QueuePendingSynthesis();
+        var thirdPreview = vm.PreviewVoiceCommand.ExecuteAsync(null);
+        Assert.True(vm.IsPreviewLoading);
+
+        vm.Dispose();
+        Assert.False(vm.IsPreviewLoading);
+        disposedSynth.SetResult([1, 2, 3, 4]);
+        await thirdPreview;
+        Assert.False(vm.IsPreviewLoading);
+    }
+
+    [Fact]
+    public async Task Voice_pack_becoming_unavailable_resets_preview_loading()
+    {
+        var settings = new MemorySettings();
+        var prefs = new SpeechPreferences(settings);
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, prefs, ViewModelDependencies.Logger);
+        using var vm = new SpeechSettingsViewModel(prefs, coordinator, new StubInstaller(synth), ViewModelDependencies.Localizer(), ViewModelDependencies.UiThread(), ViewModelDependencies.Logger);
+
+        var synthGate = synth.QueuePendingSynthesis();
+        var previewTask = vm.PreviewVoiceCommand.ExecuteAsync(null);
+        Assert.True(vm.IsPreviewLoading);
+
+        synth.SetAvailable(false);
+        Assert.False(vm.IsVoicePackAvailable);
+        Assert.False(vm.IsPreviewLoading);
+
+        synthGate.SetResult([1, 2, 3, 4]);
+        await previewTask;
+        Assert.False(vm.IsPreviewLoading);
+    }
+
     private sealed class StubSynthesizer : ISpeechSynthesizer
     {
+        private readonly Queue<TaskCompletionSource<byte[]>> _pending = new();
         public bool IsAvailable { get; set; }
         public int CallCount { get; private set; }
         public int LastStyleId { get; private set; }
         public event EventHandler? AvailabilityChanged;
+
+        public TaskCompletionSource<byte[]> QueuePendingSynthesis()
+        {
+            var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pending.Enqueue(tcs);
+            return tcs;
+        }
 
         public void SetAvailable(bool available)
         {
@@ -85,13 +200,39 @@ public sealed class SpeechSettingsViewModelTests
         {
             CallCount++;
             LastStyleId = styleId;
+            if (_pending.Count > 0)
+                return _pending.Dequeue().Task.WaitAsync(cancellationToken);
             return Task.FromResult<byte[]>([1, 2, 3, 4]);
         }
     }
 
+    private sealed class PendingPlayback
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     private sealed class StubPlayer : IAudioPlayer
     {
-        public Task PlayWavAsync(byte[] wavBytes, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        private readonly Queue<PendingPlayback> _pending = new();
+
+        public PendingPlayback QueuePendingPlayback()
+        {
+            var entry = new PendingPlayback();
+            _pending.Enqueue(entry);
+            return entry;
+        }
+
+        public async Task PlayWavAsync(byte[] wavBytes, CancellationToken cancellationToken = default)
+        {
+            if (_pending.Count > 0)
+            {
+                var entry = _pending.Dequeue();
+                entry.Started.TrySetResult();
+                await entry.Release.Task.WaitAsync(cancellationToken);
+            }
+        }
+
         public void Stop() { }
     }
 

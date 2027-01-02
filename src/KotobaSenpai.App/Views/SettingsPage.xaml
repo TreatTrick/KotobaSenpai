@@ -432,13 +432,32 @@
                     SelectedValuePath="StyleId" SelectedValue="{Binding Speech.SelectedStyleId, Mode=TwoWay}"
                     AutomationProperties.Name="{loc:Loc Key=Speech_VoiceLabel}" />
           <ui:Button x:Name="SpeechPreviewButton" HorizontalAlignment="Right" Margin="0,8,0,0"
-                     Content="{loc:Loc Key=Speech_Preview}" Icon="{ui:SymbolIcon Play24}"
                      Command="{Binding Speech.PreviewVoiceCommand}"
                      IsEnabled="{Binding Speech.IsVoicePackAvailable}"
                      ToolTipService.ShowOnDisabled="True"
                      ToolTip="{Binding Speech.PreviewTooltip}"
                      Style="{StaticResource SettingsButton}"
-                     AutomationProperties.Name="{loc:Loc Key=Speech_Preview}" />
+                     AutomationProperties.Name="{loc:Loc Key=Speech_Preview}">
+            <StackPanel Orientation="Horizontal">
+              <Grid Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center">
+                <ui:SymbolIcon Symbol="Play24" FontSize="16">
+                  <ui:SymbolIcon.Style>
+                    <Style TargetType="ui:SymbolIcon">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Speech.IsPreviewLoading}" Value="True">
+                          <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </ui:SymbolIcon.Style>
+                </ui:SymbolIcon>
+                <ui:ProgressRing x:Name="SpeechPreviewProgressRing" Width="18" Height="18"
+                                 IsIndeterminate="{Binding Speech.IsPreviewLoading}"
+                                 Visibility="{Binding Speech.IsPreviewLoading, Converter={StaticResource BoolToVisibility}}" />
+              </Grid>
+              <TextBlock Text="{loc:Loc Key=Speech_Preview}" VerticalAlignment="Center" />
+            </StackPanel>
+          </ui:Button>
         </StackPanel>
       </controls:SettingsCard>
       <controls:SettingsCard x:Name="SpeechVoicePackCard" Header="{loc:Loc Key=Speech_VoicePackTitle}"
