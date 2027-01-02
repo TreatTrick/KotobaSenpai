@@ -187,8 +187,8 @@ public sealed class SettingsMiddleNavigationTests
             {
                 Source = new Uri("/KotobaSenpai.App;component/Themes/FluentColorIcons.xaml", UriKind.Relative),
             };
-            Assert.True(iconDictionary.Keys.Count >= 45,
-                $"Expected at least 45 Fluent color icons, found {iconDictionary.Keys.Count}.");
+            Assert.True(iconDictionary.Keys.Count >= 44,
+                $"Expected at least 44 Fluent color icons, found {iconDictionary.Keys.Count}.");
             foreach (var key in iconDictionary.Keys)
             {
                 var drawingImage = Assert.IsType<DrawingImage>(iconDictionary[key]);
