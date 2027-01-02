@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Markup;
 using System.Windows.Media;
 using KotobaSenpai.Core.Settings;
 using KotobaSenpai.Presentation.Wpf.Overlay;
@@ -42,7 +43,9 @@ public sealed class OverlayAppearancePreview : Canvas
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         foreach (var (sample, left) in new[] { ("日本語", 12d), ("日本語", 140d), ("かな", 268d) })
         {
-            var text = new TextBlock { Text = sample, FontSize = 30 };
+            // Japanese samples use Japanese glyph forms, matching the overlay furigana typeface.
+            var text = new TextBlock { Text = sample, FontSize = 30, Language = XmlLanguage.GetLanguage("ja-JP") };
+            text.SetResourceReference(TextBlock.FontFamilyProperty, "JapaneseFontFamily");
             text.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
             Add(text, left, 28);
             Add(OverlayAnnotation.CreatePill(sample.Length * 30, 2, OverlayColorRole.Underline, style), left, 68);

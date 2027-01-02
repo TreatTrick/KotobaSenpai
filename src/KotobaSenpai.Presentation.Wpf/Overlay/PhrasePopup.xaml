@@ -54,6 +54,9 @@
         </Style.Triggers>
       </Style>
       <Style x:Key="Pronunciation" TargetType="TextBlock" BasedOn="{StaticResource OptionalText}">
+        <!-- The reading is Japanese kana, so it uses Japanese glyph forms and language metadata. -->
+        <Setter Property="FontFamily" Value="{DynamicResource JapaneseFontFamily}" />
+        <Setter Property="Language" Value="ja-JP" />
         <Setter Property="FontSize" Value="{StaticResource FluentBodyFontSize}" />
         <Setter Property="LineHeight" Value="{StaticResource FluentBodyLineHeight}" />
       </Style>
@@ -242,6 +245,7 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <TextBlock Style="{StaticResource BodyText}" FontSize="{StaticResource FluentEmphasisFontSize}" FontWeight="SemiBold"
+                         FontFamily="{DynamicResource JapaneseFontFamily}" Language="ja-JP"
                          VerticalAlignment="Center">
                 <Run Text="{Binding Headword, Mode=OneTime}" /><Run Text="{Binding PitchMarker, Mode=OneTime}" Style="{StaticResource PitchAnnotation}" />
               </TextBlock>
@@ -296,7 +300,8 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <TextBlock Text="{Binding OriginalText, Mode=OneTime}" Style="{StaticResource BodyText}" VerticalAlignment="Center" />
+                  <TextBlock x:Name="OriginalText" Text="{Binding OriginalText, Mode=OneTime}" Style="{StaticResource BodyText}"
+                             FontFamily="{DynamicResource JapaneseFontFamily}" Language="ja-JP" VerticalAlignment="Center" />
                   <Button x:Name="SentenceSpeakButton" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top"
                           Style="{StaticResource SpeakerButton}"
                           IsEnabled="{Binding IsSentenceSpeakerInteractive, Mode=OneTime}"
@@ -320,6 +325,7 @@
             <TextBlock x:Name="Heading"
                        Style="{StaticResource BodyText}" FontSize="{StaticResource FluentTitleFontSize}"
                        LineHeight="{StaticResource FluentTitleLineHeight}" FontWeight="SemiBold"
+                       FontFamily="{DynamicResource JapaneseFontFamily}" Language="ja-JP"
                        VerticalAlignment="Center">
               <Run Text="{Binding Heading, Mode=OneTime}" /><Run Text="{Binding PitchMarker, Mode=OneTime}" Style="{StaticResource PitchAnnotation}" />
             </TextBlock>
