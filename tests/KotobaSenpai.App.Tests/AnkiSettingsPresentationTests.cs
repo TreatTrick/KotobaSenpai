@@ -79,9 +79,24 @@ public sealed class AnkiSettingsPresentationTests
 
             var deckCombo = Assert.IsType<ComboBox>(page.FindName("AnkiDeckComboBox"));
             var modelCombo = Assert.IsType<ComboBox>(page.FindName("AnkiModelComboBox"));
+            var createTemplateButton = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("AnkiCreateTemplateButton"));
+            var fieldMappingExpander = Assert.IsType<Expander>(page.FindName("AnkiFieldMappingExpander"));
+            var advancedExpander = Assert.IsType<Expander>(page.FindName("AnkiAdvancedExpander"));
             var wordCombo = Assert.IsType<ComboBox>(page.FindName("AnkiWordFieldComboBox"));
             var readingCombo = Assert.IsType<ComboBox>(page.FindName("AnkiReadingFieldComboBox"));
+            var includeScreenshotSwitch = Assert.IsType<ToggleSwitch>(page.FindName("AnkiIncludeScreenshotSwitch"));
+            var screenshotCombo = Assert.IsType<ComboBox>(page.FindName("AnkiScreenshotFieldComboBox"));
             var endpointBox = Assert.IsType<Wpf.Ui.Controls.TextBox>(page.FindName("AnkiEndpointTextBox"));
+
+            // Progressive disclosure: both secondary expanders default to collapsed.
+            Assert.False(fieldMappingExpander.IsExpanded);
+            Assert.False(advancedExpander.IsExpanded);
+            Assert.True(createTemplateButton.IsVisible);
+
+            // Expand both sections before interacting with or asserting layout of collapsed child controls.
+            fieldMappingExpander.IsExpanded = true;
+            advancedExpander.IsExpanded = true;
+            Pump();
 
             // Dropdown selection updates VM immediately without requiring LostFocus.
             deckCombo.SelectedItem = "Mining";
@@ -105,8 +120,23 @@ public sealed class AnkiSettingsPresentationTests
             Assert.Equal("Kaishi", modelCombo.Text);
             Assert.Equal("Front", anki.WordField);
             Assert.Equal("Front", wordCombo.Text);
+            Assert.Equal("Back", anki.ReadingField);
+            Assert.Equal("Back", readingCombo.Text);
 
-            // Select field mappings via dropdown and verify they survive switching to a model with different field names.
+            // Screenshot toggle disables ScreenshotField input while preserving the saved field name.
+            Assert.True(screenshotCombo.IsEnabled);
+            Assert.Equal("Front", anki.ScreenshotField);
+            includeScreenshotSwitch.IsChecked = false;
+            Pump();
+            Assert.False(screenshotCombo.IsEnabled);
+            Assert.Equal("Front", anki.ScreenshotField);
+            Assert.Equal("Front", prefs.Current.ScreenshotField);
+            includeScreenshotSwitch.IsChecked = true;
+            Pump();
+            Assert.True(screenshotCombo.IsEnabled);
+            Assert.Equal("Front", anki.ScreenshotField);
+
+            // Select field mappings via dropdown and verify switching to ArchiveModel remaps stale fields cleanly.
             wordCombo.SelectedItem = "Front";
             readingCombo.SelectedItem = "Back";
             Pump();
@@ -120,24 +150,28 @@ public sealed class AnkiSettingsPresentationTests
             Pump();
             Assert.Equal("ArchiveModel", anki.ModelName);
             Assert.Equal(["Expression", "Reading"], anki.ModelFields);
-            Assert.Equal("Front", anki.WordField);
-            Assert.Equal("Back", anki.ReadingField);
-            Assert.Equal("Front", prefs.Current.WordField);
-            Assert.Equal("Back", prefs.Current.ReadingField);
-            Assert.Equal("Front", wordCombo.Text);
-            Assert.Equal("Back", readingCombo.Text);
+            Assert.Equal("Expression", anki.WordField);
+            Assert.Equal("Reading", anki.ReadingField);
+            Assert.Equal(string.Empty, anki.PitchField);
+            Assert.Equal(string.Empty, anki.SentenceField);
+            Assert.Equal(string.Empty, anki.MeaningField);
+            Assert.Equal(string.Empty, anki.ScreenshotField);
+            Assert.Equal("Expression", prefs.Current.WordField);
+            Assert.Equal("Reading", prefs.Current.ReadingField);
+            Assert.Equal("Expression", wordCombo.Text);
+            Assert.Equal("Reading", readingCombo.Text);
 
             // Editing the endpoint triggers InvalidateConnectionState() -> ClearModelFields() and must preserve mappings.
             endpointBox.Text = "http://127.0.0.1:9876";
             Pump();
             Assert.False(anki.IsConnected);
             Assert.Empty(anki.ModelFields);
-            Assert.Equal("Front", anki.WordField);
-            Assert.Equal("Back", anki.ReadingField);
-            Assert.Equal("Front", prefs.Current.WordField);
-            Assert.Equal("Back", prefs.Current.ReadingField);
-            Assert.Equal("Front", wordCombo.Text);
-            Assert.Equal("Back", readingCombo.Text);
+            Assert.Equal("Expression", anki.WordField);
+            Assert.Equal("Reading", anki.ReadingField);
+            Assert.Equal("Expression", prefs.Current.WordField);
+            Assert.Equal("Reading", prefs.Current.ReadingField);
+            Assert.Equal("Expression", wordCombo.Text);
+            Assert.Equal("Reading", readingCombo.Text);
 
             // Verify ui:PasswordBox TwoWay binding stays synchronized including reveal toggle.
             var passwordBox = Assert.IsType<Wpf.Ui.Controls.PasswordBox>(page.FindName("AnkiApiKeyPasswordBox"));

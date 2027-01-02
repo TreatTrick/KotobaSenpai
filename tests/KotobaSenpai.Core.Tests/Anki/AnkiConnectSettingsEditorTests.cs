@@ -80,19 +80,6 @@ public sealed class AnkiConnectSettingsEditorTests
     }
 
     [Fact]
-    public void ResolveAutoWordField_only_populates_when_blank_and_requested()
-    {
-        var editor = new AnkiConnectSettingsEditor(new AnkiConnectConfiguration());
-
-        Assert.Equal("Expression", editor.ResolveAutoWordField(["Expression", "Reading"], autoSelectWordField: true));
-        Assert.Null(editor.ResolveAutoWordField(["Expression", "Reading"], autoSelectWordField: false));
-        Assert.Null(editor.ResolveAutoWordField([], autoSelectWordField: true));
-
-        editor.UpdateDraft(d => d with { WordField = "Front" });
-        Assert.Null(editor.ResolveAutoWordField(["Expression", "Reading"], autoSelectWordField: true));
-    }
-
-    [Fact]
     public void AutoMapFields_maps_Basic_two_field_models_and_preserves_casing()
     {
         var standard = AnkiConnectSettingsEditor.AutoMapFields(["Front", "Back"]);

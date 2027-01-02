@@ -872,6 +872,21 @@ Meet your next word.</value>
   <data name="Anki_Hint_InstallAddOn" xml:space="preserve"><value>Install AnkiConnect using code 2055492159 and restart Anki (Step 2).</value></data>
   <data name="Anki_Hint_ApiKey" xml:space="preserve"><value>Check that your API key matches the key configured in AnkiConnect add-on config.</value></data>
   <data name="Anki_Hint_Endpoint" xml:space="preserve"><value>Use http://127.0.0.1:8765 or another valid HTTP/HTTPS endpoint URL.</value></data>
+  <data name="Anki_ConnectionTitle" xml:space="preserve"><value>Connection</value></data>
+  <data name="Anki_ConnectionDescription" xml:space="preserve"><value>Connect to local Anki Desktop and refresh decks and note types.</value></data>
+  <data name="Anki_CreateTemplate" xml:space="preserve"><value>Create KotobaSenpai template</value></data>
+  <data name="Anki_CreateTemplateTooltip" xml:space="preserve"><value>Create or select the recommended 6-field KotobaSenpai note type.</value></data>
+  <data name="Anki_Status_CreatingTemplate" xml:space="preserve"><value>Creating KotobaSenpai template…</value></data>
+  <data name="Anki_Status_TemplateCreated" xml:space="preserve"><value>Created and selected the KotobaSenpai template (6 fields mapped).</value></data>
+  <data name="Anki_Status_TemplateSelected" xml:space="preserve"><value>Selected the existing KotobaSenpai template and mapped matching fields.</value></data>
+  <data name="Anki_Status_TemplateFailed" xml:space="preserve"><value>Could not create the KotobaSenpai template.</value></data>
+  <data name="Anki_Hint_TemplateFailed" xml:space="preserve"><value>Confirm AnkiConnect is up to date and try again.</value></data>
+  <data name="Anki_FieldMappingTitle" xml:space="preserve"><value>Field mapping</value></data>
+  <data name="Anki_FieldMappingSummary" xml:space="preserve"><value>{0} / {1} mapped</value></data>
+  <data name="Anki_FieldMappingWarningBadge" xml:space="preserve"><value>{0} missing</value></data>
+  <data name="Anki_FieldMappingWarningInline" xml:space="preserve"><value>Missing from selected note type: {0}. Update these mappings or switch note types.</value></data>
+  <data name="Anki_AdvancedTitle" xml:space="preserve"><value>Advanced connection &amp; export</value></data>
+  <data name="Anki_ScreenshotFieldDisabledHint" xml:space="preserve"><value>Turn on Attach current screenshot above to configure this field.</value></data>
   <data name="Ocr_SectionTitle" xml:space="preserve"><value>Text recognition</value></data>
   <data name="Ocr_OrientationLabel" xml:space="preserve"><value>Text orientation</value></data>
   <data name="Ocr_OrientationDescription" xml:space="preserve"><value>Automatically detects horizontal or vertical text, or lets you pick one.</value></data>

@@ -178,17 +178,6 @@ public sealed class AnkiConnectSettingsEditor
     }
 
     /// <summary>
-    /// Returns the field name to auto-select for WordField when requested and no WordField is configured yet.
-    /// </summary>
-    public string? ResolveAutoWordField(IReadOnlyList<string> fields, bool autoSelectWordField)
-    {
-        ArgumentNullException.ThrowIfNull(fields);
-        if (autoSelectWordField && string.IsNullOrWhiteSpace(Draft.WordField) && fields.Count > 0)
-            return fields[0];
-        return null;
-    }
-
-    /// <summary>
     /// Computes smart default mappings for the given note type fields, handling two-field
     /// Basic-style (Front/Back) models and multi-field Japanese models heuristically.
     /// </summary>
