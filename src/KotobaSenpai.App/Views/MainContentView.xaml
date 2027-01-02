@@ -7,6 +7,39 @@
              xmlns:support="clr-namespace:KotobaSenpai.App.Views.Support"
              xmlns:views="clr-namespace:KotobaSenpai.App.Views">
   <UserControl.Resources>
+    <ControlTemplate x:Key="UpdateBadgeTemplate" TargetType="Control">
+      <Viewbox Width="18" Height="18" Stretch="Uniform">
+        <Canvas Width="24" Height="24">
+          <Ellipse x:Name="BadgeCircle" Canvas.Left="2" Canvas.Top="2" Width="20" Height="20"
+                   Fill="{DynamicResource BrandWarmBadgeBrush}" />
+          <Path x:Name="BadgeArrow"
+                Data="M12,17 V7 M8,11 L12,7 L16,11"
+                Stroke="{DynamicResource BrandWarmBadgeForegroundBrush}"
+                StrokeThickness="1.8"
+                StrokeStartLineCap="Round"
+                StrokeEndLineCap="Round"
+                StrokeLineJoin="Round" />
+        </Canvas>
+      </Viewbox>
+      <ControlTemplate.Triggers>
+        <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+          <Setter TargetName="BadgeCircle" Property="Fill"
+                  Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+          <Setter TargetName="BadgeArrow" Property="Stroke"
+                  Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+        </DataTrigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate>
+    <Style x:Key="UpdateBadgeStyle" TargetType="Control">
+      <Setter Property="Template" Value="{StaticResource UpdateBadgeTemplate}" />
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
     <Style x:Key="NavigationTab" TargetType="TabItem">
       <Setter Property="controls:FluentLight.Kind" Value="Surface" />
       <Setter Property="controls:FluentLight.CornerRadius" Value="4" />
@@ -127,11 +160,10 @@
           <StackPanel Orientation="Horizontal">
             <Image Source="{StaticResource SettingsColorIcon}" Width="24" Height="24" Margin="0,0,12,0" />
             <TextBlock Text="{loc:Loc Key=Tab_Settings}" VerticalAlignment="Center" />
-            <Image x:Name="SettingsUpdateIndicator" Source="{StaticResource UpdateAvailableColorIcon}"
-                   Width="18" Height="18" Margin="8,0,0,0" VerticalAlignment="Center"
-                   Visibility="{Binding Settings.Assets.HasAnyUpdates, Converter={StaticResource BoolToVisibility}}"
-                   ToolTip="{loc:Loc Key=Assets_UpdateAvailableBadge}"
-                   AutomationProperties.Name="{loc:Loc Key=Assets_UpdateAvailableBadge}" AutomationProperties.LiveSetting="Polite" />
+            <Control x:Name="SettingsUpdateIndicator" Style="{StaticResource UpdateBadgeStyle}"
+                     Visibility="{Binding Settings.Assets.HasAnyUpdates, Converter={StaticResource BoolToVisibility}}"
+                     ToolTip="{loc:Loc Key=Assets_UpdateAvailableBadge}"
+                     AutomationProperties.Name="{loc:Loc Key=Assets_UpdateAvailableBadge}" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </TabItem.Header>
         <views:SettingsPage x:Name="SettingsView" DataContext="{Binding Settings}" />
@@ -142,11 +174,10 @@
           <StackPanel Orientation="Horizontal">
             <Image Source="{StaticResource InfoColorIcon}" Width="24" Height="24" Margin="0,0,12,0" />
             <TextBlock Text="{loc:Loc Key=Tab_About}" VerticalAlignment="Center" />
-            <Image x:Name="AboutUpdateIndicator" Source="{StaticResource UpdateAvailableColorIcon}"
-                   Width="18" Height="18" Margin="8,0,0,0" VerticalAlignment="Center"
-                   Visibility="{Binding About.HasUpdate, Converter={StaticResource BoolToVisibility}}"
-                   ToolTip="{loc:Loc Key=About_UpdateAvailable}"
-                   AutomationProperties.Name="{loc:Loc Key=About_UpdateAvailable}" AutomationProperties.LiveSetting="Polite" />
+            <Control x:Name="AboutUpdateIndicator" Style="{StaticResource UpdateBadgeStyle}"
+                     Visibility="{Binding About.HasUpdate, Converter={StaticResource BoolToVisibility}}"
+                     ToolTip="{loc:Loc Key=About_UpdateAvailable}"
+                     AutomationProperties.Name="{loc:Loc Key=About_UpdateAvailable}" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </TabItem.Header>
         <views:AboutPage DataContext="{Binding About}" />

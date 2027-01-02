@@ -40,7 +40,7 @@ public sealed class AboutPagePresentationTests
                 var navigation = Assert.IsType<TabControl>(main.FindName("MainNavigation"));
                 navigation.SelectedIndex = 2;
                 var page = Assert.IsType<AboutPage>(navigation.SelectedContent);
-                var indicator = Assert.IsType<Image>(main.FindName("AboutUpdateIndicator"));
+                var indicator = Assert.IsType<Control>(main.FindName("AboutUpdateIndicator"));
                 var light = new FluentLightHost { Child = main };
                 var frame = new Border { Background = (Brush)application.FindResource("SolidBackgroundFillColorBaseBrush"), Child = light };
                 var window = new Window
@@ -54,7 +54,12 @@ public sealed class AboutPagePresentationTests
                     state.EnsureCheckedAsync().GetAwaiter().GetResult();
                     window.UpdateLayout();
                     Assert.True(indicator.IsVisible);
-                    Assert.Same(application.FindResource("UpdateAvailableColorIcon"), indicator.Source);
+                    Assert.Same(main.FindResource("UpdateBadgeTemplate"), indicator.Template);
+                    indicator.ApplyTemplate();
+                    var badgeCircle = Assert.IsType<System.Windows.Shapes.Ellipse>(indicator.Template.FindName("BadgeCircle", indicator));
+                    var badgeArrow = Assert.IsType<System.Windows.Shapes.Path>(indicator.Template.FindName("BadgeArrow", indicator));
+                    Assert.Same(application.FindResource("BrandWarmBadgeBrush"), badgeCircle.Fill);
+                    Assert.Same(application.FindResource("BrandWarmBadgeForegroundBrush"), badgeArrow.Stroke);
                     foreach (var name in new[] { "AppInfoCard", "UpdateDetailsCard" })
                     {
                         var surface = Assert.IsType<Border>(page.FindName(name));
