@@ -5,10 +5,10 @@ namespace KotobaSenpai.Core.Tests.Overlay;
 public sealed class OverlayAppearanceSettingsTests
 {
     [Theory]
-    [InlineData(null, "#88FF88")]
+    [InlineData(null, "#74D394")]
     [InlineData(" #abcdef ", "#ABCDEF")]
-    [InlineData("invalid", "#88FF88")]
-    [InlineData("#80123456", "#88FF88")]
+    [InlineData("invalid", "#74D394")]
+    [InlineData("#80123456", "#74D394")]
     public void Heiban_color_restores_valid_values_and_defaults_invalid_ones(string? raw, string expected)
     {
         var settings = new MemorySettings();
@@ -78,9 +78,10 @@ public sealed class OverlayAppearanceSettingsTests
         var appearance = OverlayAppearanceSettings.Load(settings);
 
         Assert.Equal("#ABCDEF", appearance.PitchHighColor);
-        Assert.Equal("#4488FF", appearance.PitchLowColor);
-        Assert.Equal("#00BFFF", appearance.FuriganaColor);
-        Assert.Equal("#00BFFF", appearance.UnderlineColor);
+        Assert.Equal("#5B8CF0", appearance.PitchLowColor);
+        Assert.Equal("#3DB8F0", appearance.FuriganaColor);
+        Assert.Equal("#3DB8F0", appearance.UnderlineColor);
+        Assert.Equal("#74D394", appearance.PitchHeibanColor);
         Assert.True(appearance.OutlineEnabled);
         settings.SetValue("OverlayOutlineEnabled", "false");
         Assert.False(OverlayAppearanceSettings.Load(settings).OutlineEnabled);
@@ -108,6 +109,37 @@ public sealed class OverlayAppearanceSettingsTests
     [InlineData("#FFFF00", "#000000")]
     public void Outline_chooses_the_stronger_black_or_white_contrast(string fill, string expected)
         => Assert.Equal(expected, OverlayAppearanceSettings.GetOutlineColor(fill));
+
+    [Fact]
+    public void New_install_uses_softened_overlay_defaults()
+    {
+        var appearance = OverlayAppearanceSettings.Load(new MemorySettings());
+
+        Assert.Equal("#3DB8F0", appearance.FuriganaColor);
+        Assert.Equal("#F2575B", appearance.PitchHighColor);
+        Assert.Equal("#5B8CF0", appearance.PitchLowColor);
+        Assert.Equal("#3DB8F0", appearance.UnderlineColor);
+        Assert.Equal("#74D394", appearance.PitchHeibanColor);
+    }
+
+    [Fact]
+    public void Saved_legacy_neon_colors_are_preserved_verbatim()
+    {
+        var settings = new MemorySettings();
+        settings.SetValue(OverlayAppearanceSettings.FuriganaColorKey, "#00BFFF");
+        settings.SetValue(OverlayAppearanceSettings.PitchHighColorKey, "#FF4444");
+        settings.SetValue(OverlayAppearanceSettings.PitchLowColorKey, "#4488FF");
+        settings.SetValue(OverlayAppearanceSettings.UnderlineColorKey, "#00BFFF");
+        settings.SetValue(OverlayAppearanceSettings.PitchHeibanColorKey, "#88FF88");
+
+        var appearance = OverlayAppearanceSettings.Load(settings);
+
+        Assert.Equal("#00BFFF", appearance.FuriganaColor);
+        Assert.Equal("#FF4444", appearance.PitchHighColor);
+        Assert.Equal("#4488FF", appearance.PitchLowColor);
+        Assert.Equal("#00BFFF", appearance.UnderlineColor);
+        Assert.Equal("#88FF88", appearance.PitchHeibanColor);
+    }
 
     private sealed class MemorySettings : KotobaSenpai.TestSupport.SettingsStub
     {

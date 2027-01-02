@@ -759,6 +759,7 @@ Meet your next word.</value>
   <data name="About_Website" xml:space="preserve"><value>Website</value></data>
   <data name="About_Feedback" xml:space="preserve"><value>Report an issue</value></data>
   <data name="About_Updates" xml:space="preserve"><value>Software updates</value></data>
+  <data name="About_UpdateStatus" xml:space="preserve"><value>Update status</value></data>
   <data name="About_Check" xml:space="preserve"><value>Check for updates</value></data>
   <data name="About_NotChecked" xml:space="preserve"><value>Updates will be checked when you open this page.</value></data>
   <data name="About_Checking" xml:space="preserve"><value>Checking GitHub for the latest stable release…</value></data>

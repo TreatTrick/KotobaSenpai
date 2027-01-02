@@ -34,7 +34,7 @@
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
       </WrapPanel>
       <TextBlock Text="{loc:Loc Key=About_Updates}" Style="{StaticResource SectionTitle}" />
-      <controls:SettingsCard Header="{loc:Loc Key=About_Updates}">
+      <controls:SettingsCard Header="{loc:Loc Key=About_UpdateStatus}">
         <controls:SettingsCard.Icon>
           <ui:SymbolIcon Symbol="ArrowSyncCircle24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </controls:SettingsCard.Icon>

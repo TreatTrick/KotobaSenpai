@@ -14,14 +14,15 @@ public sealed class OverlayAnnotationTests
     public Task Heiban_marker_recolors_when_the_saved_appearance_changes() => RunSta(() =>
     {
         var appearance = new OverlayAppearance(OutlineEnabled: false);
+        var defaultHeiban = "#FF" + OverlayAppearanceSettings.Default.PitchHeibanColor[1..];
         var marker = OverlayAnnotation.CreatePill(5, 2, OverlayColorRole.Heiban, new OverlayAnnotationStyle(appearance));
-        Assert.Contains(Render(marker, 1), color => color.ToString(CultureInfo.InvariantCulture) == "#FF88FF88");
+        Assert.Contains(Render(marker, 1), color => color.ToString(CultureInfo.InvariantCulture) == defaultHeiban);
 
         marker.ApplyStyle(new OverlayAnnotationStyle(appearance with { PitchHeibanColor = "#ABCDEF" }));
 
         var recolored = Render(marker, 1);
         Assert.Contains(recolored, color => color.ToString(CultureInfo.InvariantCulture) == "#FFABCDEF");
-        Assert.DoesNotContain(recolored, color => color.ToString(CultureInfo.InvariantCulture) == "#FF88FF88");
+        Assert.DoesNotContain(recolored, color => color.ToString(CultureInfo.InvariantCulture) == defaultHeiban);
     });
 
     [Theory]

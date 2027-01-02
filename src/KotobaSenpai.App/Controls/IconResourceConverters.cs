@@ -68,3 +68,15 @@ public sealed class OverlayColorKeyIconConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => throw new NotSupportedException("Overlay color key icon conversion is one-way.");
 }
+
+/// <summary>Shows a visual element only when the bound string contains non-whitespace characters.</summary>
+public sealed class NonEmptyStringToVisibilityConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => value is string text && !string.IsNullOrWhiteSpace(text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException("Non-empty string visibility conversion is one-way.");
+}

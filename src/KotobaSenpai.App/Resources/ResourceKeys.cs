@@ -16,6 +16,7 @@ public static class ResourceKeys
     public const string About_Website = nameof(About_Website);
     public const string About_Feedback = nameof(About_Feedback);
     public const string About_Updates = nameof(About_Updates);
+    public const string About_UpdateStatus = nameof(About_UpdateStatus);
     public const string About_Check = nameof(About_Check);
     public const string About_NotChecked = nameof(About_NotChecked);
     public const string About_Checking = nameof(About_Checking);

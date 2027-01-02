@@ -675,7 +675,7 @@ public sealed class SettingsPresentationTests
         Assert.False(viewModel.OverlayAppearance.OutlineEnabled);
         Assert.Equal(OverlayOutlineColorMode.White, viewModel.OverlayAppearance.OutlineColorMode);
         Assert.Equal(2.25, viewModel.OverlayAppearance.OutlineThickness);
-        Assert.Equal("#88FF88", choice.Value);
+        Assert.Equal(OverlayAppearanceSettings.Default.PitchHeibanColor, choice.Value);
         outline.IsChecked = true;
         outlineMode.SelectedValue = OverlayOutlineColorMode.Auto;
         outlineThickness.Value = 1;

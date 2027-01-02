@@ -6,15 +6,15 @@ public enum OverlayOutlineColorMode { Auto, Black, White }
 
 /// <summary>An immutable, platform-independent set of annotation and popup appearance preferences.</summary>
 public sealed record OverlayAppearance(
-    string FuriganaColor = "#00BFFF",
-    string PitchHighColor = "#FF4444",
-    string PitchLowColor = "#4488FF",
-    string UnderlineColor = "#00BFFF",
+    string FuriganaColor = "#3DB8F0",
+    string PitchHighColor = "#F2575B",
+    string PitchLowColor = "#5B8CF0",
+    string UnderlineColor = "#3DB8F0",
     bool OutlineEnabled = true,
     OverlayOutlineColorMode OutlineColorMode = OverlayOutlineColorMode.Auto,
     double OutlineThickness = 1,
     double PopupBackgroundTransparency = 0.3,
-    string PitchHeibanColor = "#88FF88");
+    string PitchHeibanColor = "#74D394");
 
 public static class OverlayAppearanceSettings
 {
