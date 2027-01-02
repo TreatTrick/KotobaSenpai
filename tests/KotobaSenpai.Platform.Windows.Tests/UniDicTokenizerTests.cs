@@ -200,7 +200,10 @@ public sealed class UniDicTokenizerTests
         var run = await orchestrator.AnalyzeAsync(plan);
 
         Assert.Equal([first, second, third + "した。"], analyzer.Texts);
-        Assert.Equal([first, current], preview.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal([first, current, third + "した。"], preview.Sentences.Select(sentence => sentence.SourceText));
+        Assert.Equal([SentenceTranslationState.Ready, SentenceTranslationState.Ready, SentenceTranslationState.Pending],
+            preview.Sentences.Select(sentence => sentence.State));
+        Assert.Equal(2, preview.SuccessfulSegmentIds.Count);
         Assert.Equal(3, run.SuccessfulSegmentIds.Count);
         Assert.Null(run.Warning);
     }
