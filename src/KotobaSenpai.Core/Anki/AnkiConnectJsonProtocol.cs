@@ -28,6 +28,9 @@ public static class AnkiConnectJsonProtocol
     public static string BuildModelFieldNamesRequest(string modelName, string? apiKey = null)
         => BuildRequestJson("modelFieldNames", apiKey, new JsonObject { ["modelName"] = modelName });
 
+    public static string BuildGetMediaFilesNamesRequest(string pattern, string? apiKey = null)
+        => BuildRequestJson("getMediaFilesNames", apiKey, new JsonObject { ["pattern"] = pattern });
+
     public static string BuildStoreMediaFileRequest(string filename, string base64Data, string? apiKey = null)
         => BuildRequestJson("storeMediaFile", apiKey, new JsonObject
         {

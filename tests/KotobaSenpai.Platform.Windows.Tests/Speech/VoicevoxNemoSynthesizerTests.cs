@@ -79,4 +79,113 @@ public sealed class VoicevoxNemoSynthesizerTests
         }
         Assert.True(hasNonSilentSample, $"Expected non-silent PCM waveform for {label}.");
     }
+
+    [Fact]
+    public async Task Lease_synthesis_gate_serializes_concurrent_calls_and_defers_dispose_until_active_users_complete()
+    {
+        var dirs = new VoicevoxNemoSynthesizer.ResolvedDirectories("native", "voice", "openjtalk");
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseFirst = new ManualResetEventSlim(false);
+        var maxConcurrent = 0;
+        var active = 0;
+        var disposedCount = 0;
+
+        var session = new StubNativeSession(
+            synthesize: () =>
+            {
+                var current = Interlocked.Increment(ref active);
+                UpdateMax(ref maxConcurrent, current);
+                try
+                {
+                    if (firstEntered.TrySetResult())
+                        releaseFirst.Wait(TimeSpan.FromSeconds(5));
+                    return [1, 2, 3, 4];
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref active);
+                }
+            },
+            onDispose: () => Interlocked.Increment(ref disposedCount));
+
+        var synthesizer = new VoicevoxNemoSynthesizer(
+            (_, _, _) => session,
+            () => dirs);
+
+        var utterance = new SpeechUtterance("猫", [new([new("ネ"), new("コ")], 1)]);
+        var firstTask = synthesizer.SynthesizeWavAsync(utterance, SpeechVoiceCatalog.DefaultStyleId);
+        await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var secondTask = synthesizer.SynthesizeWavAsync(utterance, SpeechVoiceCatalog.DefaultStyleId);
+
+        // Disposing while synthesis is in flight must not dispose the active session or throw ObjectDisposedException.
+        synthesizer.Dispose();
+        Assert.Equal(0, Volatile.Read(ref disposedCount));
+
+        releaseFirst.Set();
+        var results = await Task.WhenAll(firstTask, secondTask).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, Volatile.Read(ref maxConcurrent));
+        Assert.Equal(1, Volatile.Read(ref disposedCount));
+        Assert.All(results, bytes => Assert.Equal([1, 2, 3, 4], bytes));
+    }
+
+    [Fact]
+    public async Task Concurrent_dispose_during_native_load_disposes_discarded_lease_cleanly()
+    {
+        var dirs = new VoicevoxNemoSynthesizer.ResolvedDirectories("native", "voice", "openjtalk");
+        var loaderEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseLoader = new ManualResetEventSlim(false);
+        var disposedCount = 0;
+        var synthesizeCalls = 0;
+
+        var synthesizer = new VoicevoxNemoSynthesizer(
+            (_, _, _) =>
+            {
+                loaderEntered.TrySetResult();
+                releaseLoader.Wait(TimeSpan.FromSeconds(5));
+                return new StubNativeSession(
+                    () =>
+                    {
+                        Interlocked.Increment(ref synthesizeCalls);
+                        return [9];
+                    },
+                    () => Interlocked.Increment(ref disposedCount));
+            },
+            () => dirs);
+
+        var utterance = new SpeechUtterance("猫", [new([new("ネ"), new("コ")], 1)]);
+        var synthTask = synthesizer.SynthesizeWavAsync(utterance, SpeechVoiceCatalog.DefaultStyleId);
+        await loaderEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var disposeTask = Task.Run(synthesizer.Dispose);
+        // Wait deterministically for Dispose() to set _disposed = true before it blocks on _initGate.Wait().
+        Assert.True(SpinWait.SpinUntil(() => !synthesizer.IsAvailable, TimeSpan.FromSeconds(5)));
+        releaseLoader.Set();
+
+        var result = await synthTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await disposeTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Empty(result);
+        Assert.Equal(0, Volatile.Read(ref synthesizeCalls));
+        Assert.Equal(1, Volatile.Read(ref disposedCount));
+    }
+
+    private static void UpdateMax(ref int target, int candidate)
+    {
+        int snapshot;
+        do
+        {
+            snapshot = Volatile.Read(ref target);
+            if (candidate <= snapshot)
+                return;
+        }
+        while (Interlocked.CompareExchange(ref target, candidate, snapshot) != snapshot);
+    }
+
+    private sealed class StubNativeSession(Func<byte[]> synthesize, Action onDispose) : IVoicevoxNativeSession
+    {
+        public byte[] SynthesizeFromKana(string kana, uint styleId, bool enableInterrogativeUpspeak)
+            => synthesize();
+
+        public void Dispose() => onDispose();
+    }
 }

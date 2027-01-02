@@ -12,23 +12,32 @@ namespace KotobaSenpai.Platform.Windows.Speech;
 public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
 {
     private sealed class NativeLease(
-        VoicevoxNativeLibrary library,
+        IVoicevoxNativeSession library,
         string nativeDirectory,
         string voiceModelDirectory,
         string openJtalkDirectory)
     {
-        public VoicevoxNativeLibrary Library { get; } = library;
+        public IVoicevoxNativeSession Library { get; } = library;
+        public SemaphoreSlim SynthesisGate { get; } = new(1, 1);
         public string NativeDirectory { get; } = nativeDirectory;
         public string VoiceModelDirectory { get; } = voiceModelDirectory;
         public string OpenJtalkDirectory { get; } = openJtalkDirectory;
         public int ActiveUsers;
         public bool Retired;
+
+        public void DisposeResources()
+        {
+            Library.Dispose();
+            SynthesisGate.Dispose();
+        }
     }
 
     private readonly string? _explicitDirectory;
     private readonly IAssetPackageStore? _store;
     private readonly IAssetPackageManager? _packageManager;
     private readonly ILogger? _logger;
+    private readonly Func<string, string, string, IVoicevoxNativeSession> _sessionLoader;
+    private readonly Func<ResolvedDirectories?> _directoryResolver;
     private readonly SemaphoreSlim _initGate = new(1, 1);
     private readonly object _stateGate = new();
     private readonly List<NativeLease> _pendingDisposal = [];
@@ -59,17 +68,43 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
         _store = store;
         _packageManager = packageManager;
         _explicitDirectory = assetDirectory;
-        _available = VoicevoxAssetPaths.TryResolveSplitDirectories(
-            _explicitDirectory, _store, out var nativeDir, out var voiceModelDir, out var openJtalkDir);
-        if (_available)
+        _sessionLoader = VoicevoxNativeLibrary.Load;
+        _directoryResolver = () => VoicevoxAssetPaths.TryResolveSplitDirectories(
+            _explicitDirectory, _store, out var nativeDir, out var voiceModelDir, out var openJtalkDir)
+            ? new ResolvedDirectories(nativeDir, voiceModelDir, openJtalkDir)
+            : null;
+        if (_directoryResolver() is { } resolved)
         {
-            _nativeDirectory = nativeDir;
-            _voiceModelDirectory = voiceModelDir;
-            _openJtalkDirectory = openJtalkDir;
+            _available = true;
+            _nativeDirectory = resolved.NativeDirectory;
+            _voiceModelDirectory = resolved.VoiceModelDirectory;
+            _openJtalkDirectory = resolved.OpenJtalkDirectory;
         }
         if (_packageManager is not null)
             _packageManager.PackageChanged += OnPackageChanged;
     }
+
+    internal VoicevoxNemoSynthesizer(
+        Func<string, string, string, IVoicevoxNativeSession> sessionLoader,
+        Func<ResolvedDirectories?> directoryResolver,
+        ILogger? logger = null)
+    {
+        _sessionLoader = sessionLoader ?? throw new ArgumentNullException(nameof(sessionLoader));
+        _directoryResolver = directoryResolver ?? throw new ArgumentNullException(nameof(directoryResolver));
+        _logger = logger;
+        if (_directoryResolver() is { } resolved)
+        {
+            _available = true;
+            _nativeDirectory = resolved.NativeDirectory;
+            _voiceModelDirectory = resolved.VoiceModelDirectory;
+            _openJtalkDirectory = resolved.OpenJtalkDirectory;
+        }
+    }
+
+    internal readonly record struct ResolvedDirectories(
+        string NativeDirectory,
+        string VoiceModelDirectory,
+        string OpenJtalkDirectory);
 
     public bool IsAvailable
     {
@@ -95,13 +130,13 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
         {
             if (_disposed)
                 return;
-            nowAvailable = VoicevoxAssetPaths.TryResolveSplitDirectories(
-                _explicitDirectory, _store, out var nativeDir, out var voiceModelDir, out var openJtalkDir);
-            if (nowAvailable)
+            var resolved = _directoryResolver();
+            nowAvailable = resolved is not null;
+            if (resolved is { } dirs)
             {
-                newNativeDir = nativeDir;
-                newVoiceModelDir = voiceModelDir;
-                newOpenJtalkDir = openJtalkDir;
+                newNativeDir = dirs.NativeDirectory;
+                newVoiceModelDir = dirs.VoiceModelDirectory;
+                newOpenJtalkDir = dirs.OpenJtalkDirectory;
             }
 
             changed = nowAvailable != _available
@@ -127,7 +162,7 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
         }
 
         // Only disposes immediately when idle; active syntheses release and dispose the retired lease when done.
-        leaseToDispose?.Library.Dispose();
+        leaseToDispose?.DisposeResources();
 
         if (changed)
             AvailabilityChanged?.Invoke(this, EventArgs.Empty);
@@ -149,11 +184,19 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
 
         try
         {
-            return await Task.Run(() =>
+            await lease.SynthesisGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                return lease.Library.SynthesizeFromKana(kana, resolvedStyleId, enableInterrogativeUpspeak: true);
-            }, cancellationToken).ConfigureAwait(false);
+                return await Task.Run(() =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return lease.Library.SynthesizeFromKana(kana, resolvedStyleId, enableInterrogativeUpspeak: true);
+                }, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                lease.SynthesisGate.Release();
+            }
         }
         finally
         {
@@ -185,7 +228,7 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
             }
         }
 
-        leaseToDispose?.Library.Dispose();
+        leaseToDispose?.DisposeResources();
 
         _initGate.Wait();
         try
@@ -204,7 +247,7 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
                         _pendingDisposal.Add(current);
                 }
             }
-            postInitLease?.Library.Dispose();
+            postInitLease?.DisposeResources();
         }
         finally
         {
@@ -250,7 +293,7 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
                     _nativeLease.ActiveUsers++;
                     return _nativeLease;
                 }
-                if (!VoicevoxAssetPaths.TryResolveSplitDirectories(_explicitDirectory, _store, out nativeDir, out voiceModelDir, out openJtalkDir))
+                if (_directoryResolver() is not { } resolved)
                 {
                     _available = false;
                     _nativeDirectory = null;
@@ -258,6 +301,9 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
                     _openJtalkDirectory = null;
                     return null;
                 }
+                nativeDir = resolved.NativeDirectory;
+                voiceModelDir = resolved.VoiceModelDirectory;
+                openJtalkDir = resolved.OpenJtalkDirectory;
                 _available = true;
                 _nativeDirectory = nativeDir;
                 _voiceModelDirectory = voiceModelDir;
@@ -268,7 +314,7 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
                 "Initializing VOICEVOX Nemo TTS engine (native='{0}', voiceModel='{1}', openJtalk='{2}').",
                 nativeDir, voiceModelDir, openJtalkDir);
             var loaded = await Task.Run(
-                () => VoicevoxNativeLibrary.Load(nativeDir, voiceModelDir, openJtalkDir),
+                () => _sessionLoader(nativeDir, voiceModelDir, openJtalkDir),
                 cancellationToken).ConfigureAwait(false);
             var lease = new NativeLease(loaded, nativeDir, voiceModelDir, openJtalkDir);
             lock (_stateGate)
@@ -289,7 +335,7 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
                 }
             }
 
-            loaded.Dispose();
+            lease.DisposeResources();
             return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -317,6 +363,6 @@ public sealed class VoicevoxNemoSynthesizer : ISpeechSynthesizer, IDisposable
         }
 
         if (shouldDispose)
-            lease.Library.Dispose();
+            lease.DisposeResources();
     }
 }

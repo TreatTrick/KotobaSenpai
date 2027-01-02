@@ -315,6 +315,24 @@ internal static class DesktopPresentationFixture
                 CultureInfo.InvariantCulture,
                 $"{_activeScenario}-{_activeTheme}-{_activeCulture}");
             SavePreview(target, previewName, captureBackground);
+
+            if (string.Equals(_activeScenario, "anki-settings", StringComparison.Ordinal)
+                && scrollViewer is not null
+                && scrollViewer.Content is Visual mediaScrollContent)
+            {
+                var mediaAnchor = FindNamedDescendant<FrameworkElement>(target, "AnkiScreenshotQualityComboBox");
+                if (mediaAnchor is not null && TryGetBoundsRelativeToVisual(mediaAnchor, mediaScrollContent, out var mediaBounds))
+                {
+                    scrollViewer.ScrollToVerticalOffset(Math.Max(0, mediaBounds.Top - 160));
+                    scrolled = true;
+                    target.UpdateLayout();
+                    target.UpdateLayout();
+                    var mediaPreviewName = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"anki-settings-media-{_activeTheme}-{_activeCulture}");
+                    SavePreview(target, mediaPreviewName, captureBackground);
+                }
+            }
         }
         finally
         {

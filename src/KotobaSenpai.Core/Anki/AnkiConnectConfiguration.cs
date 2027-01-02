@@ -29,6 +29,9 @@ public sealed record AnkiConnectConfiguration
     public string MeaningField { get; init; } = string.Empty;
     public string ScreenshotField { get; init; } = string.Empty;
     public bool IncludeScreenshot { get; init; } = true;
+    public AnkiScreenshotQuality ScreenshotQuality { get; init; } = AnkiScreenshotQuality.Balanced720p;
+    public string WordAudioField { get; init; } = string.Empty;
+    public string SentenceAudioField { get; init; } = string.Empty;
     public string Tags { get; init; } = DefaultTags;
 
     public AnkiConnectEndpoint Endpoint => new(
@@ -41,7 +44,9 @@ public sealed record AnkiConnectConfiguration
         || !string.IsNullOrWhiteSpace(PitchField)
         || !string.IsNullOrWhiteSpace(SentenceField)
         || !string.IsNullOrWhiteSpace(MeaningField)
-        || !string.IsNullOrWhiteSpace(ScreenshotField);
+        || !string.IsNullOrWhiteSpace(ScreenshotField)
+        || !string.IsNullOrWhiteSpace(WordAudioField)
+        || !string.IsNullOrWhiteSpace(SentenceAudioField);
 
     public IReadOnlyList<string> ParsedTags => ParseTags(Tags);
 
@@ -98,6 +103,9 @@ public sealed record AnkiConnectConfiguration
             MeaningField = Get(AnkiConnectSettingsKeys.MeaningField).Trim(),
             ScreenshotField = Get(AnkiConnectSettingsKeys.ScreenshotField).Trim(),
             IncludeScreenshot = includeScreenshot,
+            ScreenshotQuality = AnkiScreenshotQualityProfile.Parse(Get(AnkiConnectSettingsKeys.ScreenshotQuality)),
+            WordAudioField = Get(AnkiConnectSettingsKeys.WordAudioField).Trim(),
+            SentenceAudioField = Get(AnkiConnectSettingsKeys.SentenceAudioField).Trim(),
             Tags = tags.Trim(),
         };
     }
@@ -119,6 +127,9 @@ public sealed record AnkiConnectConfiguration
             [AnkiConnectSettingsKeys.MeaningField] = MeaningField.Trim(),
             [AnkiConnectSettingsKeys.ScreenshotField] = ScreenshotField.Trim(),
             [AnkiConnectSettingsKeys.IncludeScreenshot] = IncludeScreenshot ? "true" : "false",
+            [AnkiConnectSettingsKeys.ScreenshotQuality] = AnkiScreenshotQualityProfile.ToSettingValue(ScreenshotQuality),
+            [AnkiConnectSettingsKeys.WordAudioField] = WordAudioField.Trim(),
+            [AnkiConnectSettingsKeys.SentenceAudioField] = SentenceAudioField.Trim(),
             [AnkiConnectSettingsKeys.Tags] = Tags.Trim(),
         };
 

@@ -21,6 +21,10 @@ namespace KotobaSenpai.Presentation.Wpf.Overlay;
 /// meanings) or a single word's headword/pos/reading/meaning/grammar. Receives mouse input without activation;
 /// the overlay controls its lifetime while the pointer approaches or interacts with it.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "WPF Window cancels and releases its ref-counted CancellationTokenSource in the Closed handler.")]
 public sealed partial class PhrasePopup : Window
 {
     private const int WmMouseActivate = 0x0021;
@@ -39,10 +43,12 @@ public sealed partial class PhrasePopup : Window
     private readonly SpeechPlaybackCoordinator? _speech;
     private readonly AnkiExportCoordinator? _anki;
     private readonly IAssetSettingsNavigator? _settingsNavigator;
-    private CancellationTokenSource? _ankiCts;
-    private bool _isAddingToAnki;
+    private readonly object _closeGate = new();
+    private readonly CancellationTokenSource _closeCts = new();
+    private int _closeCtsRefs = 1;
+    private bool _isAddingCurrentCard;
     private bool _isClosed;
-    private int _ankiRequestVersion;
+    private int _ankiDisplayVersion;
     private int _speechRequestVersion;
     private ButtonBase? _activeLoadingButton;
     private readonly PhrasePopupHoverTracker _hoverTracker = new();
@@ -85,9 +91,21 @@ public sealed partial class PhrasePopup : Window
         IsVisibleChanged += (_, _) => UpdateMouseInputHook();
         Closed += (_, _) =>
         {
-            _isClosed = true;
+            var shouldCancel = false;
+            lock (_closeGate)
+            {
+                if (!_isClosed)
+                {
+                    _isClosed = true;
+                    shouldCancel = true;
+                }
+            }
             ResetSpeechLoading();
-            CancelActiveAnkiRequest();
+            if (shouldCancel)
+            {
+                _closeCts.Cancel();
+                ReleaseCloseCtsRef();
+            }
             if (_speech is not null)
                 _speech.AvailabilityChanged -= OnSpeechAvailabilityChanged;
             if (_anki is not null)
@@ -152,7 +170,7 @@ public sealed partial class PhrasePopup : Window
     {
         _hoverTracker.Reset();
         ResetSpeechLoading();
-        ResetAnkiStatus();
+        DetachAnkiDisplay();
         ResetTranslation();
         if (IsVisible)
             Hide();
@@ -203,7 +221,7 @@ public sealed partial class PhrasePopup : Window
     {
         void Apply()
         {
-            if (_isClosed)
+            if (IsWindowClosed())
                 return;
             var available = _speech?.IsAvailable == true;
             if (!available)
@@ -214,7 +232,7 @@ public sealed partial class PhrasePopup : Window
 
         if (Dispatcher.CheckAccess())
             Apply();
-        else
+        else if (!IsWindowClosed() && !Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
             Dispatcher.BeginInvoke(Apply);
     }
 
@@ -237,7 +255,7 @@ public sealed partial class PhrasePopup : Window
     {
         void Apply()
         {
-            if (_isClosed)
+            if (IsWindowClosed())
                 return;
             if (DataContext is PhrasePopupViewModel current)
                 DataContext = current.WithAnkiEnabled(_anki?.IsEnabled == true);
@@ -246,25 +264,45 @@ public sealed partial class PhrasePopup : Window
 
         if (Dispatcher.CheckAccess())
             Apply();
-        else
+        else if (!IsWindowClosed() && !Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
             Dispatcher.BeginInvoke(Apply);
     }
 
     private void OnAddToAnkiClick(object sender, RoutedEventArgs e)
     {
-        if (_isClosed || _anki is null || !_anki.IsEnabled || _isAddingToAnki)
+        if (_anki is null || !_anki.IsEnabled || _isAddingCurrentCard || IsWindowClosed())
             return;
         if (DataContext is not PhrasePopupViewModel model || !model.CanAddToAnki)
             return;
 
-        _ = AddToAnkiSafeAsync(model.BuildAnkiCardDraft());
+        var draft = model.BuildAnkiCardDraft();
+        var displayVersion = _ankiDisplayVersion;
+        _isAddingCurrentCard = true;
+        UpdateAnkiUiState();
+        AnkiStatusText.Text = _localizer?.Get("Anki_Status_Adding") ?? "Adding to Anki...";
+        AnkiStatusText.Visibility = Visibility.Visible;
+        RepositionIfVisible();
+
+        CancellationToken closeToken;
+        lock (_closeGate)
+        {
+            if (_isClosed)
+            {
+                _isAddingCurrentCard = false;
+                return;
+            }
+            _closeCtsRefs++;
+            closeToken = _closeCts.Token;
+        }
+
+        _ = ExportCardInBackgroundAsync(draft, displayVersion, closeToken);
     }
 
     private void UpdateAnkiUiState()
     {
         if (DataContext is PhrasePopupViewModel model)
         {
-            AnkiAddButton.IsEnabled = !_isClosed && !_isAddingToAnki && model.CanAddToAnki;
+            AnkiAddButton.IsEnabled = !IsWindowClosed() && !_isAddingCurrentCard && model.CanAddToAnki;
             AnkiAddButton.ToolTip = model.AddToAnkiTooltip;
         }
         else
@@ -274,16 +312,22 @@ public sealed partial class PhrasePopup : Window
         }
     }
 
-    private void CancelActiveAnkiRequest()
+    private bool IsWindowClosed()
     {
-        _ankiRequestVersion++;
-        var previous = _ankiCts;
-        _ankiCts = null;
-        if (previous is not null)
+        lock (_closeGate)
+            return _isClosed;
+    }
+
+    private void ReleaseCloseCtsRef()
+    {
+        bool shouldDispose;
+        lock (_closeGate)
         {
-            try { previous.Cancel(); }
-            catch (ObjectDisposedException) { }
+            _closeCtsRefs--;
+            shouldDispose = _closeCtsRefs == 0;
         }
+        if (shouldDispose)
+            _closeCts.Dispose();
     }
 
     private void RepositionIfVisible()
@@ -292,65 +336,109 @@ public sealed partial class PhrasePopup : Window
             Position(anchor);
     }
 
-    private async Task AddToAnkiSafeAsync(AnkiCardDraft draft)
+    private string FormatAnkiStatusText(AnkiExportStatus status) => status switch
     {
-        if (_isClosed)
-            return;
+        AnkiExportStatus.Added => _localizer?.Get("Anki_Status_Added") ?? "Added to Anki",
+        AnkiExportStatus.Duplicate => _localizer?.Get("Anki_Status_Duplicate") ?? "Already exists in Anki",
+        AnkiExportStatus.Disabled => _localizer?.Get("Anki_DisabledTooltip") ?? "AnkiConnect is disabled",
+        AnkiExportStatus.NotConfigured => _localizer?.Get("Anki_Status_NotConfigured") ?? "Select a deck and note type in Settings → AnkiConnect",
+        AnkiExportStatus.MissingFieldMapping => _localizer?.Get("Anki_Status_MissingField") ?? "Map at least one field in Settings → AnkiConnect",
+        AnkiExportStatus.ConnectionFailed => _localizer?.Get("Anki_Status_ConnectionFailed") ?? "Cannot reach Anki. Keep Anki Desktop open (Step 1/3).",
+        AnkiExportStatus.InvalidApiKey => _localizer?.Get("Anki_Status_InvalidApiKey") ?? "API key mismatch. Check AnkiConnect settings.",
+        AnkiExportStatus.AddOnMissing => _localizer?.Get("Anki_Status_AddOnMissing") ?? "AnkiConnect not detected. Install add-on 2055492159 (Step 2).",
+        AnkiExportStatus.InvalidDeckOrModel => _localizer?.Get("Anki_Status_InvalidDeckOrModel") ?? "Selected deck or note type not found. Refresh in Settings.",
+        _ => _localizer?.Get("Anki_Status_Failed") ?? "Failed to add card to Anki",
+    };
 
-        CancelActiveAnkiRequest();
-        var requestVersion = _ankiRequestVersion;
-        var cts = new CancellationTokenSource();
-        _ankiCts = cts;
-        _isAddingToAnki = true;
-        UpdateAnkiUiState();
-        AnkiStatusText.Text = _localizer?.Get("Anki_Status_Adding") ?? "Adding to Anki...";
-        AnkiStatusText.Visibility = Visibility.Visible;
-        RepositionIfVisible();
+    private async Task ExportCardInBackgroundAsync(
+        AnkiCardDraft draft,
+        int displayVersion,
+        CancellationToken closeToken)
+    {
         try
         {
-            var result = await _anki!.AddCardAsync(draft, cts.Token);
-            if (requestVersion != _ankiRequestVersion || _isClosed)
-                return;
-            var statusText = result.Status switch
-            {
-                AnkiExportStatus.Added => _localizer?.Get("Anki_Status_Added") ?? "Added to Anki",
-                AnkiExportStatus.Duplicate => _localizer?.Get("Anki_Status_Duplicate") ?? "Already exists in Anki",
-                AnkiExportStatus.Disabled => _localizer?.Get("Anki_DisabledTooltip") ?? "AnkiConnect is disabled",
-                AnkiExportStatus.NotConfigured => _localizer?.Get("Anki_Status_NotConfigured") ?? "Select a deck and note type in Settings → AnkiConnect",
-                AnkiExportStatus.MissingFieldMapping => _localizer?.Get("Anki_Status_MissingField") ?? "Map at least one field in Settings → AnkiConnect",
-                AnkiExportStatus.ConnectionFailed => _localizer?.Get("Anki_Status_ConnectionFailed") ?? "Cannot reach Anki. Keep Anki Desktop open (Step 1/3).",
-                AnkiExportStatus.InvalidApiKey => _localizer?.Get("Anki_Status_InvalidApiKey") ?? "API key mismatch. Check AnkiConnect settings.",
-                AnkiExportStatus.AddOnMissing => _localizer?.Get("Anki_Status_AddOnMissing") ?? "AnkiConnect not detected. Install add-on 2055492159 (Step 2).",
-                AnkiExportStatus.InvalidDeckOrModel => _localizer?.Get("Anki_Status_InvalidDeckOrModel") ?? "Selected deck or note type not found. Refresh in Settings.",
-                _ => _localizer?.Get("Anki_Status_Failed") ?? "Failed to add card to Anki",
-            };
-            AnkiStatusText.Text = statusText;
-            AnkiStatusText.Visibility = Visibility.Visible;
-            RepositionIfVisible();
+            var result = await _anki!.AddCardAsync(draft, closeToken).ConfigureAwait(false);
+            var isSuccess = result.Status == AnkiExportStatus.Added;
+            var status = result.Status;
+            var detail = result.Detail;
+            PostAnkiCompletion(
+                applyUi: () =>
+                {
+                    if (IsWindowClosed() || displayVersion != _ankiDisplayVersion)
+                    {
+                        if (!isSuccess)
+                        {
+                            _logger?.LogWarning(
+                                "[ANKI] Background export finished with status {0}{1}.",
+                                status,
+                                string.IsNullOrWhiteSpace(detail) ? string.Empty : $": {detail}");
+                        }
+                        return;
+                    }
+                    AnkiStatusText.Text = FormatAnkiStatusText(status);
+                    AnkiStatusText.Visibility = Visibility.Visible;
+                    _isAddingCurrentCard = false;
+                    UpdateAnkiUiState();
+                    RepositionIfVisible();
+                },
+                detachedLogAction: () =>
+                {
+                    if (!isSuccess)
+                    {
+                        _logger?.LogWarning(
+                            "[ANKI] Background export finished after dispatcher shutdown with status {0}{1}.",
+                            status,
+                            string.IsNullOrWhiteSpace(detail) ? string.Empty : $": {detail}");
+                    }
+                });
         }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested || requestVersion != _ankiRequestVersion || _isClosed)
+        catch (OperationCanceledException) when (closeToken.IsCancellationRequested)
         {
-            // Suppressed because the popup was reset/hidden, closed, or superseded by a newer export.
+            // Expected when the popup window is permanently closed while an export is in flight.
         }
         catch (Exception ex)
         {
-            if (requestVersion != _ankiRequestVersion || _isClosed)
-                return;
             _logger?.LogWarning("[ANKI] Unexpected export error: {0}", ex.Message);
-            AnkiStatusText.Text = _localizer?.Get("Anki_Status_Failed") ?? "Failed to add card to Anki";
-            AnkiStatusText.Visibility = Visibility.Visible;
-            RepositionIfVisible();
+            PostAnkiCompletion(
+                applyUi: () =>
+                {
+                    if (IsWindowClosed() || displayVersion != _ankiDisplayVersion)
+                        return;
+                    AnkiStatusText.Text = _localizer?.Get("Anki_Status_Failed") ?? "Failed to add card to Anki";
+                    AnkiStatusText.Visibility = Visibility.Visible;
+                    _isAddingCurrentCard = false;
+                    UpdateAnkiUiState();
+                    RepositionIfVisible();
+                },
+                detachedLogAction: null);
         }
         finally
         {
-            if (ReferenceEquals(_ankiCts, cts))
-                _ankiCts = null;
-            cts.Dispose();
-            if (requestVersion == _ankiRequestVersion && !_isClosed)
-            {
-                _isAddingToAnki = false;
-                UpdateAnkiUiState();
-            }
+            ReleaseCloseCtsRef();
+        }
+    }
+
+    private void PostAnkiCompletion(Action applyUi, Action? detachedLogAction)
+    {
+        if (Dispatcher.CheckAccess())
+        {
+            applyUi();
+            return;
+        }
+
+        if (IsWindowClosed() || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+        {
+            detachedLogAction?.Invoke();
+            return;
+        }
+
+        try
+        {
+            Dispatcher.BeginInvoke(applyUi);
+        }
+        catch (InvalidOperationException)
+        {
+            detachedLogAction?.Invoke();
         }
     }
 
@@ -455,6 +543,7 @@ public sealed partial class PhrasePopup : Window
             && current.Pos == model.Pos
             && current.Pitch == model.Pitch
             && current.PitchMarker == model.PitchMarker
+            && current.ExportPitchAccent == model.ExportPitchAccent
             && current.Meaning == model.Meaning
             && current.Grammar == model.Grammar
             && current.NoMeaningHint == model.NoMeaningHint
@@ -520,7 +609,7 @@ public sealed partial class PhrasePopup : Window
         _anchor = anchor;
         _anchorOrientation = orientation;
         ResetSpeechLoading();
-        ResetAnkiStatus();
+        DetachAnkiDisplay();
         ResetTranslation();
         _hoverTracker.Reset();
         PopupScrollViewer.ScrollToTop();
@@ -536,10 +625,10 @@ public sealed partial class PhrasePopup : Window
         if (IsVisible && _anchor is { } anchor) Position(anchor);
     }
 
-    private void ResetAnkiStatus()
+    private void DetachAnkiDisplay()
     {
-        CancelActiveAnkiRequest();
-        _isAddingToAnki = false;
+        _ankiDisplayVersion++;
+        _isAddingCurrentCard = false;
         AnkiStatusText.Text = string.Empty;
         AnkiStatusText.Visibility = Visibility.Collapsed;
         UpdateAnkiUiState();

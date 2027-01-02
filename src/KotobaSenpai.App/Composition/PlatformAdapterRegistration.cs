@@ -124,7 +124,21 @@ internal static class PlatformAdapterRegistration
                 latestRecognizedFrame: sp.GetRequiredService<LatestRecognizedFrame>(),
                 orientationDetector: sp.GetRequiredService<IOcrOrientationDetector>(),
                 orientationObserver: sp.GetRequiredService<IOcrOrientationObserver>());
-            return new StableWindowWordRecognizer(router, logger: sp.GetRequiredService<ILogger>());
+            var logger = sp.GetRequiredService<ILogger>();
+            var capture = sp.GetRequiredService<IWindowFrameCapture>();
+            var latestRecognizedFrame = sp.GetRequiredService<LatestRecognizedFrame>();
+            var ankiPreferences = sp.GetRequiredService<AnkiConnectPreferences>();
+            var stabilized = new StableWindowWordRecognizer(router, logger: logger);
+            return new FullFrameCapturingWordRecognizer(
+                stabilized,
+                capture,
+                latestRecognizedFrame,
+                shouldCaptureFullFrame: () =>
+                {
+                    var cfg = ankiPreferences.Current;
+                    return cfg.Enabled && cfg.IncludeScreenshot && !string.IsNullOrWhiteSpace(cfg.ScreenshotField);
+                },
+                logger: logger);
         });
         services.AddScoped<ITargetWindowTracker, WinEventTargetWindowTracker>();
         services.AddSingleton<ISupportWindowHost, Win32SupportWindowHost>();
@@ -212,6 +226,12 @@ internal static class PlatformAdapterRegistration
             sp.GetRequiredService<AnkiConnectHttpClientHandle>().Client));
         services.AddScoped<IAnkiScreenshotProvider>(sp => new LatestFrameAnkiScreenshotProvider(
             sp.GetRequiredService<LatestRecognizedFrame>(),
+            sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<IAudioMp3Transcoder>(sp => new MediaFoundationMp3Transcoder(
+            sp.GetRequiredService<ILogger>()));
+        services.AddSingleton<IAnkiAudioProvider>(sp => new VoicevoxAnkiAudioProvider(
+            sp.GetRequiredService<SpeechPlaybackCoordinator>(),
+            sp.GetRequiredService<IAudioMp3Transcoder>(),
             sp.GetRequiredService<ILogger>()));
         services.AddSingleton<VoicevoxNemoSynthesizer>(sp => new VoicevoxNemoSynthesizer(
             sp.GetRequiredService<ILogger>(),

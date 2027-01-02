@@ -814,6 +814,39 @@
                          Style="{StaticResource SettingsToggle}"
                          AutomationProperties.Name="{loc:Loc Key=Anki_IncludeScreenshotTitle}" />
       </controls:SettingsCard>
+      <controls:SettingsCard x:Name="AnkiScreenshotQualityCard" Header="{loc:Loc Key=Anki_ScreenshotQualityTitle}"
+                             Description="{loc:Loc Key=Anki_ScreenshotQualityDescription}"
+                             Icon="{controls:ColorIcon CropColorIcon}">
+        <ComboBox x:Name="AnkiScreenshotQualityComboBox" Style="{StaticResource SettingInput}"
+                  ItemsSource="{Binding Anki.ScreenshotQualityOptions}"
+                  DisplayMemberPath="DisplayLabel"
+                  SelectedValuePath="Quality"
+                  SelectedValue="{Binding Anki.ScreenshotQuality, Mode=TwoWay}"
+                  IsEnabled="{Binding Anki.IncludeScreenshot}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_ScreenshotQualityTitle}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_WordAudioField}"
+                             Description="{loc:Loc Key=Anki_WordAudioFieldDescription}"
+                             Icon="{controls:ColorIcon SpeakerColorIcon}">
+        <ComboBox x:Name="AnkiWordAudioFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.ModelFields}"
+                  Text="{Binding Anki.WordAudioField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_WordAudioField}" />
+      </controls:SettingsCard>
+      <controls:SettingsCard Header="{loc:Loc Key=Anki_SentenceAudioField}"
+                             Description="{loc:Loc Key=Anki_SentenceAudioFieldDescription}"
+                             Icon="{controls:ColorIcon PlayCircleColorIcon}">
+        <controls:SettingsCard.DescriptionContent>
+          <TextBlock x:Name="AnkiAudioVoicePackHintText" Text="{Binding Anki.AudioVoicePackHint}"
+                     Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,4,0,0"
+                     Visibility="{Binding Anki.ShowAudioVoicePackHint, Converter={StaticResource BoolToVisibility}}"
+                     AutomationProperties.LiveSetting="Polite" />
+        </controls:SettingsCard.DescriptionContent>
+        <ComboBox x:Name="AnkiSentenceAudioFieldComboBox" Style="{StaticResource SettingInput}" IsEditable="True"
+                  ItemsSource="{Binding Anki.ModelFields}"
+                  Text="{Binding Anki.SentenceAudioField, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  AutomationProperties.Name="{loc:Loc Key=Anki_SentenceAudioField}" />
+      </controls:SettingsCard>
       <controls:SettingsCard Header="{loc:Loc Key=Anki_TagsTitle}"
                              Description="{loc:Loc Key=Anki_TagsDescription}"
                              Icon="{controls:ColorIcon TagColorIcon}">

@@ -320,6 +320,8 @@ public sealed class VerticalOverlayPresentationTests
             => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Basic"]));
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Word"]));
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetMediaFilesNamesAsync(AnkiConnectEndpoint endpoint, string pattern, CancellationToken cancellationToken = default)
+            => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success([]));
         public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<string>.Success(filename));
         public Task<AnkiConnectResult<IReadOnlyList<bool>>> CanAddNotesAsync(AnkiConnectEndpoint endpoint, IReadOnlyList<AnkiNotePayload> notes, CancellationToken cancellationToken = default)

@@ -21,7 +21,8 @@ public sealed class LatestRecognizedFrame : IDisposable
         ScreenRect? Crop,
         int ClientWidth,
         int ClientHeight,
-        CapturedFrame Frame);
+        CapturedFrame Frame,
+        CapturedFrame? FullClientFrame = null);
 
     /// <summary>Monotonic counter of recorded frames; 0 means nothing was recorded yet.</summary>
     public long CurrentSequence
@@ -44,13 +45,49 @@ public sealed class LatestRecognizedFrame : IDisposable
     }
 
     /// <summary>Publishes a successfully recognized frame and advances the sequence.</summary>
-    public void Record(nint handle, ScreenRect? crop, int clientWidth, int clientHeight, CapturedFrame frame)
+    public void Record(
+        nint handle,
+        ScreenRect? crop,
+        int clientWidth,
+        int clientHeight,
+        CapturedFrame frame,
+        CapturedFrame? fullClientFrame = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        var coversFullClient = crop is null
+            || (crop.Value == new ScreenRect(0, 0, clientWidth, clientHeight)
+                && frame.Width == clientWidth
+                && frame.Height == clientHeight);
+        var resolvedFullClient = fullClientFrame ?? (coversFullClient ? frame : null);
         lock (_gate)
         {
             _sequence++;
-            _current = new Snapshot(_sequence, handle, crop, clientWidth, clientHeight, frame);
+            _current = new Snapshot(_sequence, handle, crop, clientWidth, clientHeight, frame, resolvedFullClient);
+        }
+    }
+
+    /// <summary>Attaches a full target-window client-area frame if the expected recognition snapshot is still current.</summary>
+    public bool TryAttachFullClientFrame(
+        long expectedSequence,
+        nint handle,
+        int clientWidth,
+        int clientHeight,
+        CapturedFrame fullClientFrame)
+    {
+        ArgumentNullException.ThrowIfNull(fullClientFrame);
+        lock (_gate)
+        {
+            if (_current is null
+                || _current.Sequence != expectedSequence
+                || _current.Handle != handle
+                || _current.ClientWidth != clientWidth
+                || _current.ClientHeight != clientHeight)
+            {
+                return false;
+            }
+
+            _current = _current with { FullClientFrame = fullClientFrame };
+            return true;
         }
     }
 

@@ -195,6 +195,28 @@ public sealed class AnkiConnectHttpClientTests
     }
 
     [Fact]
+    public async Task GetMediaFilesNamesAsync_serializes_action_and_parses_matching_names()
+    {
+        string? capturedBody = null;
+        using var http = new HttpClient(new StubHandler(async request =>
+        {
+            capturedBody = await request.Content!.ReadAsStringAsync();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"result": ["kotobasenpai_img_0123456789abcdef.jpg"], "error": null}""", Encoding.UTF8, "application/json"),
+            };
+        }));
+
+        var client = new AnkiConnectHttpClient(http);
+        var result = await client.GetMediaFilesNamesAsync(AnkiConnectEndpoint.Default, "kotobasenpai_img_0123456789abcdef.jpg");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["kotobasenpai_img_0123456789abcdef.jpg"], result.Value!);
+        Assert.Contains("\"action\":\"getMediaFilesNames\"", capturedBody, StringComparison.Ordinal);
+        Assert.Contains("\"pattern\":\"kotobasenpai_img_0123456789abcdef.jpg\"", capturedBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Caller_cancellation_is_rethrown_and_not_mapped_to_timeout()
     {
         using var cts = new CancellationTokenSource();

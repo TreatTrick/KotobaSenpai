@@ -8,7 +8,9 @@ public static class AnkiNotePayloadBuilder
     public static AnkiNotePayload Build(
         AnkiCardDraft draft,
         AnkiConnectConfiguration configuration,
-        string? storedScreenshotFileName = null)
+        string? storedScreenshotFileName = null,
+        string? storedWordAudioFileName = null,
+        string? storedSentenceAudioFileName = null)
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -27,6 +29,9 @@ public static class AnkiNotePayloadBuilder
             var imgTag = $"<img src=\"{WebUtility.HtmlEncode(storedScreenshotFileName.Trim())}\">";
             AppendField(fields, configuration.ScreenshotField, imgTag);
         }
+
+        AppendField(fields, configuration.WordAudioField, FormatSoundTag(storedWordAudioFileName));
+        AppendField(fields, configuration.SentenceAudioField, FormatSoundTag(storedSentenceAudioFileName));
 
         var tags = new List<string>(configuration.ParsedTags);
         if (draft.ExtraTags is not null)
@@ -49,16 +54,19 @@ public static class AnkiNotePayloadBuilder
             AllowDuplicate: false);
     }
 
-    public static string BuildScreenshotFileName(string word, DateTimeOffset timestamp)
+    private static string FormatSoundTag(string? storedFileName)
     {
-        var sanitized = new string(word
-            .Where(ch => ch is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '_')
-            .Take(24)
-            .ToArray());
-        if (string.IsNullOrEmpty(sanitized))
-            sanitized = "card";
-        var suffix = Guid.NewGuid().ToString("N")[..6];
-        return $"kotobasenpai_{sanitized}_{timestamp:yyyyMMdd_HHmmss_fff}_{suffix}.png";
+        if (string.IsNullOrWhiteSpace(storedFileName))
+            return string.Empty;
+
+        var sanitized = storedFileName.Trim()
+            .Replace("[", string.Empty, StringComparison.Ordinal)
+            .Replace("]", string.Empty, StringComparison.Ordinal)
+            .Replace("<", string.Empty, StringComparison.Ordinal)
+            .Replace(">", string.Empty, StringComparison.Ordinal)
+            .Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Replace("\n", string.Empty, StringComparison.Ordinal);
+        return string.IsNullOrEmpty(sanitized) ? string.Empty : $"[sound:{sanitized}]";
     }
 
     private static void AppendField(IDictionary<string, string> fields, string fieldName, string value)

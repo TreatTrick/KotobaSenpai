@@ -13,6 +13,7 @@ using KotobaSenpai.Core.Logging;
 using KotobaSenpai.Core.Ocr;
 using KotobaSenpai.Core.Overlay;
 using KotobaSenpai.Core.Settings;
+using KotobaSenpai.Core.Speech;
 using KotobaSenpai.Core.TargetWindow;
 using KotobaSenpai.Core.Threading;
 using KotobaSenpai.Core.Updates;
@@ -59,6 +60,7 @@ internal static class ViewModelRegistration
         services.AddScoped(sp => new AnkiConnectSettingsViewModel(
             sp.GetRequiredService<AnkiConnectPreferences>(),
             sp.GetRequiredService<IAnkiConnectClient>(),
+            sp.GetRequiredService<ISpeechSynthesizer>(),
             sp.GetRequiredService<IStringLocalizer>(),
             sp.GetRequiredService<IUiThread>(),
             sp.GetRequiredService<ILogger>(),

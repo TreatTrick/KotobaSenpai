@@ -15,6 +15,9 @@ public static class AnkiConnectSettingsKeys
     public const string MeaningField = "AnkiConnect.MeaningField";
     public const string ScreenshotField = "AnkiConnect.ScreenshotField";
     public const string IncludeScreenshot = "AnkiConnect.IncludeScreenshot";
+    public const string ScreenshotQuality = "AnkiConnect.ScreenshotQuality";
+    public const string WordAudioField = "AnkiConnect.WordAudioField";
+    public const string SentenceAudioField = "AnkiConnect.SentenceAudioField";
     public const string Tags = "AnkiConnect.Tags";
 
     public static readonly IReadOnlyList<string> All =
@@ -31,6 +34,9 @@ public static class AnkiConnectSettingsKeys
         MeaningField,
         ScreenshotField,
         IncludeScreenshot,
+        ScreenshotQuality,
+        WordAudioField,
+        SentenceAudioField,
         Tags,
     ];
 }

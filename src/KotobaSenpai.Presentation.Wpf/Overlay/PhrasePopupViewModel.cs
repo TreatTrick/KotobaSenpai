@@ -53,6 +53,7 @@ internal sealed class PhrasePopupViewModel
     public string Pos { get; private init; } = "";
     public string Pitch { get; private init; } = "";
     public bool HasKnownPitch { get; private init; }
+    public string ExportPitchAccent { get; private init; } = "";
     public string Meaning { get; private init; } = "";
     public string Grammar { get; private init; } = "";
     public string NoMeaningHint { get; private init; } = "";
@@ -86,6 +87,9 @@ internal sealed class PhrasePopupViewModel
         var resolvedHeadingUtterance = headingUtterance is { HasContent: true }
             ? headingUtterance
             : SpeechProsodyBuilder.FromPhrase([], memberMeanings, reading, label);
+        var exportPitch = string.Join(" | ", members
+            .Select(member => member.EffectiveLexicalPitch.FormatNotation())
+            .Where(text => text.Length > 0));
 
         return new()
         {
@@ -98,6 +102,7 @@ internal sealed class PhrasePopupViewModel
             Localizer = localizer,
             Reading = hiragana,
             Romanization = Kana.ToRomaji(hiragana),
+            ExportPitchAccent = exportPitch,
             Meaning = meaning,
             Grammar = grammar,
             MeaningLabel = localizer?.Get("Llm.WordMeaningLabel") ?? "Meaning",
@@ -122,6 +127,7 @@ internal sealed class PhrasePopupViewModel
             ? headingUtterance
             : SpeechProsodyBuilder.FromWordMeaning(word);
         var entry = CreateWord(word, localizer, resolvedHeadingUtterance, isSpeechAvailable, speakTooltip);
+        var exportPitch = word.EffectiveLexicalPitch.FormatNotation();
         return new()
         {
             Heading = entry.Headword,
@@ -137,6 +143,7 @@ internal sealed class PhrasePopupViewModel
             Pos = showMeaning ? entry.Pos : "",
             Pitch = showAsComponentWords ? "" : entry.Pitch,
             HasKnownPitch = !showAsComponentWords && entry.HasKnownPitch,
+            ExportPitchAccent = exportPitch,
             Meaning = showMeaning ? word.Meaning : "",
             Grammar = showMeaning ? word.Grammar : "",
             MeaningLabel = localizer?.Get("Llm.WordMeaningLabel") ?? "Meaning",
@@ -168,6 +175,7 @@ internal sealed class PhrasePopupViewModel
             Pos = Pos,
             Pitch = Pitch,
             HasKnownPitch = HasKnownPitch,
+            ExportPitchAccent = ExportPitchAccent,
             Meaning = Meaning,
             Grammar = Grammar,
             NoMeaningHint = NoMeaningHint,
@@ -205,6 +213,7 @@ internal sealed class PhrasePopupViewModel
             Pos = Pos,
             Pitch = Pitch,
             HasKnownPitch = HasKnownPitch,
+            ExportPitchAccent = ExportPitchAccent,
             Meaning = Meaning,
             Grammar = Grammar,
             NoMeaningHint = NoMeaningHint,
@@ -217,9 +226,6 @@ internal sealed class PhrasePopupViewModel
 
     public AnkiCardDraft BuildAnkiCardDraft()
     {
-        var pitchValue = HasKnownPitch
-            ? (!string.IsNullOrWhiteSpace(Pitch) ? Pitch : PitchMarker)
-            : string.Empty;
         var explanationParts = new List<string>(2);
         if (!string.IsNullOrWhiteSpace(Meaning))
             explanationParts.Add(Meaning.Trim());
@@ -229,9 +235,11 @@ internal sealed class PhrasePopupViewModel
         return new AnkiCardDraft(
             Word: Heading,
             Reading: Reading,
-            PitchAccent: pitchValue,
+            PitchAccent: ExportPitchAccent,
             Sentence: OriginalText,
-            Meaning: explanation);
+            Meaning: explanation,
+            WordUtterance: HeadingUtterance,
+            SentenceUtterance: SentenceUtterance);
     }
 
     internal static string PronunciationText(string reading, string romanization)

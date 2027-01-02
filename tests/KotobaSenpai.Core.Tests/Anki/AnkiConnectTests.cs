@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using KotobaSenpai.Core.Anki;
+using KotobaSenpai.Core.Speech;
 
 namespace KotobaSenpai.Core.Tests.Anki;
 
@@ -139,17 +140,97 @@ public sealed class AnkiConnectTests
     }
 
     [Fact]
-    public void BuildScreenshotFileName_sanitizes_invalid_characters_and_generates_unique_suffixes()
+    public void BuildGetMediaFilesNamesRequest_serializes_action_and_pattern()
     {
-        var timestamp = new DateTimeOffset(2026, 12, 30, 12, 34, 56, 789, TimeSpan.Zero);
-        var name = AnkiNotePayloadBuilder.BuildScreenshotFileName("a/b:c?d*", timestamp);
-        Assert.Matches(@"^kotobasenpai_abcd_20261230_123456_789_[0-9a-f]{6}\.png$", name);
+        var node = JsonNode.Parse(AnkiConnectJsonProtocol.BuildGetMediaFilesNamesRequest("kotobasenpai_img_abc.jpg", "k1"))!.AsObject();
+        Assert.Equal("getMediaFilesNames", node["action"]!.GetValue<string>());
+        Assert.Equal(6, node["version"]!.GetValue<int>());
+        Assert.Equal("k1", node["key"]!.GetValue<string>());
+        Assert.Equal("kotobasenpai_img_abc.jpg", node["params"]!["pattern"]!.GetValue<string>());
 
-        var firstJapanese = AnkiNotePayloadBuilder.BuildScreenshotFileName("猫", timestamp);
-        var secondJapanese = AnkiNotePayloadBuilder.BuildScreenshotFileName("猫", timestamp);
-        Assert.Matches(@"^kotobasenpai_card_20261230_123456_789_[0-9a-f]{6}\.png$", firstJapanese);
-        Assert.Matches(@"^kotobasenpai_card_20261230_123456_789_[0-9a-f]{6}\.png$", secondJapanese);
-        Assert.NotEqual(firstJapanese, secondJapanese);
+        var storeNode = JsonNode.Parse(AnkiConnectJsonProtocol.BuildStoreMediaFileRequest("a.jpg", "AQID"))!.AsObject();
+        Assert.False(storeNode["params"]!.AsObject().ContainsKey("deleteExisting"));
+    }
+
+    [Fact]
+    public void AnkiScreenshotSizing_handles_landscape_portrait_ultrawide_no_upscale_and_invalid_inputs()
+    {
+        Assert.Equal((1280, 720), AnkiScreenshotSizing.ComputeTargetDimensions(2560, 1440, AnkiScreenshotQuality.Balanced720p));
+        Assert.Equal((720, 1280), AnkiScreenshotSizing.ComputeTargetDimensions(1440, 2560, AnkiScreenshotQuality.Balanced720p));
+
+        var (ultraW, ultraH) = AnkiScreenshotSizing.ComputeTargetDimensions(3440, 1440, AnkiScreenshotQuality.Balanced720p);
+        Assert.InRange(ultraW, 1, 1280);
+        Assert.InRange(ultraH, 1, 720);
+        Assert.Equal(1280, ultraW);
+        Assert.Equal(536, ultraH);
+
+        Assert.Equal((800, 600), AnkiScreenshotSizing.ComputeTargetDimensions(800, 600, AnkiScreenshotQuality.Balanced720p));
+        // 1920x1080 scaled to fit inside 854x480 scales by 480/1080 (0.4444...) -> 853x480.
+        Assert.Equal((853, 480), AnkiScreenshotSizing.ComputeTargetDimensions(1920, 1080, AnkiScreenshotQuality.Compact480p));
+        Assert.Equal((1920, 1080), AnkiScreenshotSizing.ComputeTargetDimensions(3840, 2160, AnkiScreenshotQuality.Hd1080p));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnkiScreenshotSizing.ComputeTargetDimensions(0, 100, AnkiScreenshotQuality.Balanced720p));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnkiScreenshotSizing.ComputeTargetDimensions(100, -5, AnkiScreenshotQuality.Balanced720p));
+    }
+
+    [Fact]
+    public void AnkiMediaNaming_generates_deterministic_content_addressed_names()
+    {
+        var shotA = AnkiMediaNaming.BuildScreenshotFileName([1, 2, 3, 4]);
+        var shotA2 = AnkiMediaNaming.BuildScreenshotFileName([1, 2, 3, 4]);
+        var shotB = AnkiMediaNaming.BuildScreenshotFileName([1, 2, 3, 5]);
+        Assert.Matches(@"^kotobasenpai_img_[0-9a-f]{16}\.jpg$", shotA);
+        Assert.Equal(shotA, shotA2);
+        Assert.NotEqual(shotA, shotB);
+
+        var mp3Style1 = AnkiMediaNaming.BuildVoicevoxAudioFileName(10005, "コ'ンニチワ", useWav: false);
+        var mp3Style2 = AnkiMediaNaming.BuildVoicevoxAudioFileName(10007, "コ'ンニチワ", useWav: false);
+        var wavStyle1 = AnkiMediaNaming.BuildVoicevoxAudioFileName(10005, "コ'ンニチワ", useWav: true);
+        Assert.Matches(@"^kotobasenpai_tts_[0-9a-f]{16}\.mp3$", mp3Style1);
+        Assert.Matches(@"^kotobasenpai_tts_[0-9a-f]{16}\.wav$", wavStyle1);
+        Assert.NotEqual(mp3Style1, mp3Style2);
+        Assert.NotEqual(mp3Style1, wavStyle1);
+    }
+
+    [Fact]
+    public void PayloadBuilder_formats_sound_tags_merges_same_field_and_skips_empty_after_sanitization()
+    {
+        var distinctConfig = new AnkiConnectConfiguration
+        {
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordAudioField = "WordAudio",
+            SentenceAudioField = "SentenceAudio",
+        };
+        var distinctPayload = AnkiNotePayloadBuilder.Build(
+            new AnkiCardDraft("橋"),
+            distinctConfig,
+            storedWordAudioFileName: "word.mp3",
+            storedSentenceAudioFileName: "sentence.mp3");
+        Assert.Equal("[sound:word.mp3]", distinctPayload.Fields["WordAudio"]);
+        Assert.Equal("[sound:sentence.mp3]", distinctPayload.Fields["SentenceAudio"]);
+
+        var mergedConfig = new AnkiConnectConfiguration
+        {
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordAudioField = "Audio",
+            SentenceAudioField = "Audio",
+        };
+        var mergedPayload = AnkiNotePayloadBuilder.Build(
+            new AnkiCardDraft("橋"),
+            mergedConfig,
+            storedWordAudioFileName: "word.mp3",
+            storedSentenceAudioFileName: "sentence.mp3");
+        Assert.Equal("[sound:word.mp3]<br>[sound:sentence.mp3]", mergedPayload.Fields["Audio"]);
+
+        var emptySanitized = AnkiNotePayloadBuilder.Build(
+            new AnkiCardDraft("橋"),
+            distinctConfig,
+            storedWordAudioFileName: "[]<> \r\n",
+            storedSentenceAudioFileName: "ok[1].mp3");
+        Assert.False(emptySanitized.Fields.ContainsKey("WordAudio"));
+        Assert.Equal("[sound:ok1.mp3]", emptySanitized.Fields["SentenceAudio"]);
     }
 
     [Fact]
@@ -349,6 +430,9 @@ public sealed class AnkiConnectTests
             WordField = "Front",
             MeaningField = "Back",
             IncludeScreenshot = false,
+            ScreenshotQuality = AnkiScreenshotQuality.Hd1080p,
+            WordAudioField = "WordAudio",
+            SentenceAudioField = "SentenceAudio",
             Tags = "KotobaSenpai test",
         });
 
@@ -362,6 +446,9 @@ public sealed class AnkiConnectTests
         Assert.Equal("Front", reloaded.WordField);
         Assert.Equal("Back", reloaded.MeaningField);
         Assert.False(reloaded.IncludeScreenshot);
+        Assert.Equal(AnkiScreenshotQuality.Hd1080p, reloaded.ScreenshotQuality);
+        Assert.Equal("WordAudio", reloaded.WordAudioField);
+        Assert.Equal("SentenceAudio", reloaded.SentenceAudioField);
         Assert.Equal(["KotobaSenpai", "test"], reloaded.ParsedTags);
     }
 
@@ -408,6 +495,8 @@ public sealed class AnkiConnectTests
             WordField = "Word",
             ScreenshotField = "Image",
             IncludeScreenshot = true,
+            WordAudioField = "WordAudio",
+            SentenceAudioField = "SentenceAudio",
         });
 
         var client = new FakeAnkiConnectClient
@@ -415,13 +504,175 @@ public sealed class AnkiConnectTests
             CanAddDetailResult = AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(false, "cannot create note because it is a duplicate")]),
         };
         var screenshotProvider = new FakeScreenshotProvider(new AnkiScreenshotData("shot.png", "AQID"));
-        var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider);
+        var audioProvider = new FakeAudioProvider(isAvailable: true);
+        var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider, audioProvider);
+        var utterance = new SpeechUtterance("桜", [new([new("サ"), new("ク"), new("ラ")], 0)]);
 
-        var result = await coordinator.AddCardAsync(new AnkiCardDraft("桜"));
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft(
+            "桜",
+            WordUtterance: utterance,
+            SentenceUtterance: utterance));
 
         Assert.Equal(AnkiExportStatus.Duplicate, result.Status);
+        Assert.Equal(0, screenshotProvider.EncodeCalls);
+        Assert.Equal(0, audioProvider.SynthesizeCalls);
+        Assert.Equal(0, client.GetMediaFilesCalls);
         Assert.Equal(0, client.StoreMediaCalls);
         Assert.Equal(0, client.AddNoteCalls);
+    }
+
+    [Fact]
+    public async Task Coordinator_deduplicates_existing_screenshot_and_audio_before_synthesis()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            ScreenshotField = "Image",
+            IncludeScreenshot = true,
+            WordAudioField = "WordAudio",
+            SentenceAudioField = "SentenceAudio",
+        });
+
+        var wordUtterance = new SpeechUtterance("猫", [new([new("ネ"), new("コ")], 1)]);
+        var sentenceUtterance = new SpeechUtterance("猫がいる", [new([new("ネ"), new("コ")], 1), new([new("ガ")], 0)]);
+        var audioProvider = new FakeAudioProvider(isAvailable: true);
+        var wordDesc = audioProvider.TryDescribe(wordUtterance)!;
+        var sentenceDesc = audioProvider.TryDescribe(sentenceUtterance)!;
+
+        var client = new FakeAnkiConnectClient
+        {
+            ExistingMediaFiles = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "shot.jpg",
+                wordDesc.PreferredFileName,
+                sentenceDesc.PreferredFileName,
+            },
+        };
+        var screenshotProvider = new FakeScreenshotProvider(new AnkiScreenshotData("shot.jpg", "AQID"));
+        var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider, audioProvider);
+
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft(
+            "猫",
+            WordUtterance: wordUtterance,
+            SentenceUtterance: sentenceUtterance));
+
+        Assert.Equal(AnkiExportStatus.Added, result.Status);
+        Assert.Equal(0, audioProvider.SynthesizeCalls);
+        Assert.Equal(0, client.StoreMediaCalls);
+        Assert.Equal("<img src=\"shot.jpg\">", client.LastAddedNote!.Fields["Image"]);
+        Assert.Equal($"[sound:{wordDesc.PreferredFileName}]", client.LastAddedNote!.Fields["WordAudio"]);
+        Assert.Equal($"[sound:{sentenceDesc.PreferredFileName}]", client.LastAddedNote!.Fields["SentenceAudio"]);
+    }
+
+    [Fact]
+    public async Task Coordinator_deduplicates_identical_word_and_sentence_utterance_within_same_export_including_wav_fallback()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            WordAudioField = "WordAudio",
+            SentenceAudioField = "SentenceAudio",
+        });
+
+        var utterance = new SpeechUtterance("猫", [new([new("ネ"), new("コ")], 1)]);
+        var audioProvider = new FakeAudioProvider(isAvailable: true, forceWavFallback: true);
+        var desc = audioProvider.TryDescribe(utterance)!;
+        var client = new FakeAnkiConnectClient();
+        var coordinator = new AnkiExportCoordinator(prefs, client, audioProvider: audioProvider);
+
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft(
+            "猫",
+            WordUtterance: utterance,
+            SentenceUtterance: utterance));
+
+        Assert.Equal(AnkiExportStatus.Added, result.Status);
+        Assert.Equal(1, audioProvider.SynthesizeCalls);
+        Assert.Equal(1, client.StoreMediaCalls);
+        Assert.Equal($"[sound:{desc.FallbackWavFileName}]", client.LastAddedNote!.Fields["WordAudio"]);
+        Assert.Equal($"[sound:{desc.FallbackWavFileName}]", client.LastAddedNote!.Fields["SentenceAudio"]);
+    }
+
+    [Theory]
+    [InlineData(AnkiErrorCode.ConnectionRefused, AnkiExportStatus.ConnectionFailed)]
+    [InlineData(AnkiErrorCode.Timeout, AnkiExportStatus.ConnectionFailed)]
+    [InlineData(AnkiErrorCode.InvalidEndpoint, AnkiExportStatus.ConnectionFailed)]
+    [InlineData(AnkiErrorCode.InvalidApiKey, AnkiExportStatus.InvalidApiKey)]
+    public async Task Coordinator_aborts_immediately_on_fatal_getMediaFilesNames_error_including_media_only_mappings(
+        AnkiErrorCode errorCode,
+        AnkiExportStatus expectedStatus)
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "AudioOnly",
+            WordAudioField = "Audio",
+        });
+
+        var audioProvider = new FakeAudioProvider(isAvailable: true);
+        var client = new FakeAnkiConnectClient
+        {
+            GetMediaFilesResult = AnkiConnectResult<IReadOnlyList<string>>.Failure(errorCode, "fatal"),
+        };
+        var coordinator = new AnkiExportCoordinator(prefs, client, audioProvider: audioProvider);
+        var utterance = new SpeechUtterance("猫", [new([new("ネ"), new("コ")], 1)]);
+
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft("猫", WordUtterance: utterance));
+
+        Assert.Equal(expectedStatus, result.Status);
+        Assert.Equal(0, audioProvider.SynthesizeCalls);
+        Assert.Equal(0, client.StoreMediaCalls);
+        Assert.Equal(0, client.AddNoteCalls);
+    }
+
+    [Fact]
+    public async Task Coordinator_falls_back_to_upload_when_getMediaFilesNames_is_unsupported_and_skips_audio_when_voice_pack_missing()
+    {
+        var settings = new DictionarySettingsStub();
+        var prefs = new AnkiConnectPreferences(settings);
+        prefs.Save(new AnkiConnectConfiguration
+        {
+            Enabled = true,
+            DeckName = "Mining",
+            ModelName = "Basic",
+            WordField = "Word",
+            ScreenshotField = "Image",
+            IncludeScreenshot = true,
+            WordAudioField = "WordAudio",
+            SentenceAudioField = "SentenceAudio",
+        });
+
+        var client = new FakeAnkiConnectClient
+        {
+            GetMediaFilesResult = AnkiConnectResult<IReadOnlyList<string>>.Failure(AnkiErrorCode.AddOnMissing, "unsupported action"),
+        };
+        var screenshotProvider = new FakeScreenshotProvider(new AnkiScreenshotData("shot.jpg", "AQID"));
+        var unavailableAudio = new FakeAudioProvider(isAvailable: false);
+        var coordinator = new AnkiExportCoordinator(prefs, client, screenshotProvider, unavailableAudio);
+        var utterance = new SpeechUtterance("猫", [new([new("ネ"), new("コ")], 1)]);
+
+        var result = await coordinator.AddCardAsync(new AnkiCardDraft(
+            "猫",
+            WordUtterance: utterance,
+            SentenceUtterance: utterance));
+
+        Assert.Equal(AnkiExportStatus.Added, result.Status);
+        Assert.Equal(1, client.StoreMediaCalls);
+        Assert.Equal("<img src=\"shot.jpg\">", client.LastAddedNote!.Fields["Image"]);
+        Assert.False(client.LastAddedNote!.Fields.ContainsKey("WordAudio"));
+        Assert.False(client.LastAddedNote!.Fields.ContainsKey("SentenceAudio"));
     }
 
     [Fact]
@@ -570,14 +821,19 @@ public sealed class AnkiConnectTests
         var defaults = AnkiConnectConfiguration.Read(settings);
         Assert.False(defaults.Enabled);
         Assert.True(defaults.IncludeScreenshot);
+        Assert.Equal(AnkiScreenshotQuality.Balanced720p, defaults.ScreenshotQuality);
+        Assert.Equal(string.Empty, defaults.WordAudioField);
+        Assert.Equal(string.Empty, defaults.SentenceAudioField);
         Assert.Equal(AnkiConnectConfiguration.DefaultEndpointUrl, defaults.EndpointUrl);
         Assert.Equal(AnkiConnectConfiguration.DefaultTags, defaults.Tags);
 
         settings.SetValue(AnkiConnectSettingsKeys.Enabled, "not-a-bool");
         settings.SetValue(AnkiConnectSettingsKeys.IncludeScreenshot, "not-a-bool");
+        settings.SetValue(AnkiConnectSettingsKeys.ScreenshotQuality, "invalid-tier");
         var invalidBools = AnkiConnectConfiguration.Read(settings);
         Assert.False(invalidBools.Enabled);
         Assert.True(invalidBools.IncludeScreenshot);
+        Assert.Equal(AnkiScreenshotQuality.Balanced720p, invalidBools.ScreenshotQuality);
     }
 
     private sealed class DictionarySettingsStub : KotobaSenpai.Core.Settings.ISettingsService
@@ -626,15 +882,55 @@ public sealed class AnkiConnectTests
 
     private sealed class FakeScreenshotProvider(AnkiScreenshotData? data) : IAnkiScreenshotProvider
     {
-        public AnkiScreenshotData? TryCaptureCurrentScreenshot(string word) => data;
+        public int EncodeCalls { get; private set; }
+        public IAnkiScreenshotCapture? CaptureCurrentReference()
+            => data is null ? null : new CaptureHandle(this, data);
+
+        private sealed class CaptureHandle(FakeScreenshotProvider owner, AnkiScreenshotData data) : IAnkiScreenshotCapture
+        {
+            public AnkiScreenshotData? Encode(AnkiScreenshotQuality quality)
+            {
+                owner.EncodeCalls++;
+                return data;
+            }
+        }
+    }
+
+    private sealed class FakeAudioProvider(bool isAvailable, bool forceWavFallback = false) : IAnkiAudioProvider
+    {
+        public bool IsAvailable { get; } = isAvailable;
+        public int SynthesizeCalls { get; private set; }
+
+        public AnkiAudioDescriptor? TryDescribe(SpeechUtterance? utterance)
+        {
+            if (!IsAvailable || utterance is not { HasContent: true })
+                return null;
+            var kana = VoicevoxKanaSerializer.Serialize(utterance);
+            var mp3 = AnkiMediaNaming.BuildVoicevoxAudioFileName(10005, kana, useWav: false);
+            var wav = AnkiMediaNaming.BuildVoicevoxAudioFileName(10005, kana, useWav: true);
+            return new AnkiAudioDescriptor(mp3, wav, 10005, kana);
+        }
+
+        public Task<AnkiAudioData?> SynthesizeAndEncodeAsync(
+            SpeechUtterance utterance,
+            AnkiAudioDescriptor descriptor,
+            CancellationToken cancellationToken = default)
+        {
+            SynthesizeCalls++;
+            var fileName = forceWavFallback ? descriptor.FallbackWavFileName : descriptor.PreferredFileName;
+            return Task.FromResult<AnkiAudioData?>(new AnkiAudioData(fileName, "AQID"));
+        }
     }
 
     private sealed class FakeAnkiConnectClient : IAnkiConnectClient
     {
         public int CanAddCalls { get; private set; }
+        public int GetMediaFilesCalls { get; private set; }
         public int StoreMediaCalls { get; private set; }
         public int AddNoteCalls { get; private set; }
         public AnkiNotePayload? LastAddedNote { get; private set; }
+        public HashSet<string> ExistingMediaFiles { get; set; } = new(StringComparer.Ordinal);
+        public AnkiConnectResult<IReadOnlyList<string>>? GetMediaFilesResult { get; set; }
         public AnkiConnectResult<IReadOnlyList<bool>> CanAddResult { get; set; } = AnkiConnectResult<IReadOnlyList<bool>>.Success([true]);
         public AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>> CanAddDetailResult { get; set; }
             = AnkiConnectResult<IReadOnlyList<CanAddNoteDetail>>.Success([new CanAddNoteDetail(true)]);
@@ -652,6 +948,15 @@ public sealed class AnkiConnectTests
 
         public Task<AnkiConnectResult<IReadOnlyList<string>>> GetModelFieldNamesAsync(AnkiConnectEndpoint endpoint, string modelName, CancellationToken cancellationToken = default)
             => Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(["Word", "Meaning", "Image"]));
+
+        public Task<AnkiConnectResult<IReadOnlyList<string>>> GetMediaFilesNamesAsync(AnkiConnectEndpoint endpoint, string pattern, CancellationToken cancellationToken = default)
+        {
+            GetMediaFilesCalls++;
+            if (GetMediaFilesResult is not null)
+                return Task.FromResult(GetMediaFilesResult);
+            IReadOnlyList<string> matches = ExistingMediaFiles.Contains(pattern) ? [pattern] : [];
+            return Task.FromResult(AnkiConnectResult<IReadOnlyList<string>>.Success(matches));
+        }
 
         public Task<AnkiConnectResult<string>> StoreMediaFileAsync(AnkiConnectEndpoint endpoint, string filename, string base64Data, CancellationToken cancellationToken = default)
         {

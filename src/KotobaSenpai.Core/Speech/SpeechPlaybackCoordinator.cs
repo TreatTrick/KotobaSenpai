@@ -43,7 +43,50 @@ public sealed class SpeechPlaybackCoordinator : IDisposable
 
     public bool IsAvailable => _synthesizer.IsAvailable;
 
+    public int ActiveStyleId => SpeechVoiceCatalog.ResolveOrDefault(_preferences.SelectedStyleId).StyleId;
+
     public event EventHandler? AvailabilityChanged;
+
+    /// <summary>
+    /// Returns synthesized 24 kHz mono PCM WAV bytes from the shared LRU cache (or synthesizes on cache miss)
+    /// without touching <see cref="IAudioPlayer"/> or interrupting active playback.
+    /// </summary>
+    public async Task<byte[]> GetOrSynthesizeWavAsync(
+        SpeechUtterance utterance,
+        int? styleIdOverride = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(utterance);
+        if (_disposed || !IsAvailable || !utterance.HasContent)
+            return [];
+
+        var serializedKana = VoicevoxKanaSerializer.Serialize(utterance);
+        if (string.IsNullOrEmpty(serializedKana))
+            return [];
+
+        var styleId = SpeechVoiceCatalog.ResolveOrDefault(styleIdOverride ?? _preferences.SelectedStyleId).StyleId;
+        var cached = TryGetCached(styleId, serializedKana);
+        if (cached is not null)
+            return cached;
+
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            var wavBytes = await _synthesizer.SynthesizeWavAsync(utterance, styleId, cancellationToken).ConfigureAwait(false);
+            if (wavBytes.Length > 0)
+                StoreCached(styleId, serializedKana, wavBytes);
+            return wavBytes;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Speech synthesis failed for style {0} ({1}): {2}", styleId, serializedKana, ex.Message);
+            return [];
+        }
+    }
 
     public async Task SpeakAsync(
         SpeechUtterance utterance,

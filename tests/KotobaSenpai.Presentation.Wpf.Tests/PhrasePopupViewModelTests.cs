@@ -290,6 +290,50 @@ public sealed class PhrasePopupViewModelTests
             isSpeechAvailable: true).ReadSentenceLabel);
     }
 
+    [Fact]
+    public void ExportPitchAccent_and_draft_utterances_use_canonical_notation_for_words_compounds_and_phrases()
+    {
+        var localizer = new TestLocalizer();
+
+        // Single word heiban.
+        var heiban = new WordMeaningView("学校", "がっこう", "Noun", "School", "")
+        {
+            LexicalPitch = new LexicalPitch([new("学校", "がっこう", [0])]),
+        };
+        var heibanModel = PhrasePopupViewModel.ForWord(heiban, localizer);
+        Assert.Equal("[0] LHHH", heibanModel.ExportPitchAccent);
+        Assert.Equal("Localized:Llm.WordPitchLabel LHHH", heibanModel.Pitch);
+        Assert.Equal("[0] LHHH", heibanModel.BuildAnkiCardDraft().PitchAccent);
+        Assert.Same(heibanModel.HeadingUtterance, heibanModel.BuildAnkiCardDraft().WordUtterance);
+
+        // Compound / corrected idiom rendered as components still exports full canonical pitch.
+        var idiom = new WordMeaningView("頭を垂れる", "こうべをたれる", "Idiom", "To bow", "")
+        {
+            HasOverriddenReading = true,
+            LexicalPitch = new LexicalPitch(
+            [
+                new("頭", "こうべ", [0, 3]),
+                new("垂れる", "たれる", [2]),
+            ], ShowComponentsWhenDistinct: true),
+        };
+        var idiomModel = PhrasePopupViewModel.ForWord(idiom, localizer);
+        Assert.Empty(idiomModel.Pitch);
+        Assert.Equal("[0] LHH / [3] LHH↓ | [2] LH↓L", idiomModel.ExportPitchAccent);
+        Assert.Equal("[0] LHH / [3] LHH↓ | [2] LH↓L", idiomModel.WithAnkiEnabled(true).WithSpeechAvailability(true).BuildAnkiCardDraft().PitchAccent);
+
+        // Phrase group joins member canonical notations with " | ".
+        var member2 = new WordMeaningView("へ", "へ", "Particle", "to", "")
+        {
+            LexicalPitch = new LexicalPitch([new("へ", "へ", [1])]),
+        };
+        var unknown = new WordMeaningView("?", "", "", "", "");
+        var phraseModel = PhrasePopupViewModel.ForPhrase("学校へ", "To school", "", [heiban, unknown, member2], localizer);
+        Assert.Equal("[0] LHHH | [1] H↓", phraseModel.BuildAnkiCardDraft().PitchAccent);
+
+        // Phrase without known pitches exports empty string.
+        Assert.Equal(string.Empty, PhrasePopupViewModel.ForPhrase("？", "", "", [unknown], localizer).BuildAnkiCardDraft().PitchAccent);
+    }
+
     private sealed class TestLocalizer : IStringLocalizer
     {
         public string Prefix { get; set; } = "Localized";

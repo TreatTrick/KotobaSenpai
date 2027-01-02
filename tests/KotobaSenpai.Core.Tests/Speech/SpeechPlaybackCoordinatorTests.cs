@@ -229,6 +229,45 @@ public sealed class SpeechPlaybackCoordinatorTests
         Assert.Equal(SpeechVoiceCatalog.DefaultStyleId, restored.SelectedStyleId);
     }
 
+    [Fact]
+    public async Task GetOrSynthesizeWavAsync_reuses_lru_cache_without_playing_and_handles_failure_and_cancellation()
+    {
+        var synth = new FakeSynthesizer { IsAvailable = true };
+        var player = new FakeAudioPlayer();
+        var prefs = new SpeechPreferences(new MemorySettings());
+        var logger = new RecordingLogger();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, prefs, logger);
+        var sample = SpeechProsodyBuilder.FromPreviewSample();
+
+        Assert.Equal(SpeechVoiceCatalog.DefaultStyleId, coordinator.ActiveStyleId);
+
+        // Populate cache via SpeakAsync, then verify GetOrSynthesizeWavAsync hits cache without touching player.
+        await coordinator.SpeakAsync(sample);
+        Assert.Equal(1, synth.CallCount);
+        Assert.Equal(1, player.PlayCount);
+
+        var cached = await coordinator.GetOrSynthesizeWavAsync(sample);
+        Assert.Equal([1, 2, 3, 4], cached);
+        Assert.Equal(1, synth.CallCount);
+        Assert.Equal(1, player.PlayCount);
+
+        // Non-cancellation synthesis failure returns empty array and logs warning.
+        var other = new SpeechUtterance("猫", [new([new("ネ"), new("コ")], 1)]);
+        synth.NextSynthesis = Task.FromException<byte[]>(new InvalidOperationException("synthesis failed"));
+        Assert.Empty(await coordinator.GetOrSynthesizeWavAsync(other));
+        Assert.Single(logger.Warnings);
+
+        // Caller cancellation is rethrown.
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => coordinator.GetOrSynthesizeWavAsync(other, cancellationToken: cts.Token));
+
+        // Unavailable synthesizer returns empty bytes.
+        synth.IsAvailable = false;
+        Assert.Empty(await coordinator.GetOrSynthesizeWavAsync(other));
+    }
+
     private sealed class FakeSynthesizer : ISpeechSynthesizer
     {
         public bool IsAvailable { get; set; }

@@ -304,6 +304,16 @@ public static class ResourceKeys
     public const string Anki_FieldMappingDescription = nameof(Anki_FieldMappingDescription);
     public const string Anki_IncludeScreenshotTitle = nameof(Anki_IncludeScreenshotTitle);
     public const string Anki_IncludeScreenshotDescription = nameof(Anki_IncludeScreenshotDescription);
+    public const string Anki_ScreenshotQualityTitle = nameof(Anki_ScreenshotQualityTitle);
+    public const string Anki_ScreenshotQualityDescription = nameof(Anki_ScreenshotQualityDescription);
+    public const string Anki_ScreenshotQuality_480p = nameof(Anki_ScreenshotQuality_480p);
+    public const string Anki_ScreenshotQuality_720p = nameof(Anki_ScreenshotQuality_720p);
+    public const string Anki_ScreenshotQuality_1080p = nameof(Anki_ScreenshotQuality_1080p);
+    public const string Anki_WordAudioField = nameof(Anki_WordAudioField);
+    public const string Anki_WordAudioFieldDescription = nameof(Anki_WordAudioFieldDescription);
+    public const string Anki_SentenceAudioField = nameof(Anki_SentenceAudioField);
+    public const string Anki_SentenceAudioFieldDescription = nameof(Anki_SentenceAudioFieldDescription);
+    public const string Anki_AudioVoicePackMissingHint = nameof(Anki_AudioVoicePackMissingHint);
     public const string Anki_TagsTitle = nameof(Anki_TagsTitle);
     public const string Anki_TagsDescription = nameof(Anki_TagsDescription);
     public const string Anki_SetupTitle = nameof(Anki_SetupTitle);
