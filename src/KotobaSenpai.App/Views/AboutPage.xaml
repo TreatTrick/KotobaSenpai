@@ -25,28 +25,26 @@
       </Border>
       <WrapPanel Margin="0,12,0,0">
         <ui:Button x:Name="WebsiteButton" Content="{loc:Loc Key=About_Website}" Tag="https://kotobasenpai.com/" Click="OpenLink"
-                   Icon="{ui:SymbolIcon Globe24}"
+                   Icon="{controls:ColorIcon GlobeColorIcon, Size=16}"
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
         <ui:Button Content="GitHub" Tag="https://github.com/TreatTrick/KotobaSenpai" Click="OpenLink"
-                   Icon="{ui:SymbolIcon Code24}"
+                   Icon="{controls:ColorIcon CodeColorIcon, Size=16}"
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
         <ui:Button Content="{loc:Loc Key=About_Feedback}" Tag="https://github.com/TreatTrick/KotobaSenpai/issues" Click="OpenLink"
-                   Icon="{ui:SymbolIcon Comment24}"
+                   Icon="{controls:ColorIcon CommentColorIcon, Size=16}"
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
         <ui:Button x:Name="ThirdPartyNoticesButton" Content="{loc:Loc Key=About_ThirdPartyNotices}" Tag="https://github.com/TreatTrick/KotobaSenpai/blob/main/THIRD-PARTY-NOTICES" Click="OpenLink"
-                   Icon="{ui:SymbolIcon DocumentText24}"
+                   Icon="{controls:ColorIcon DocumentTextColorIcon, Size=16}"
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
       </WrapPanel>
       <TextBlock Text="{loc:Loc Key=About_Updates}" Style="{StaticResource SectionTitle}" />
-      <controls:SettingsCard Header="{loc:Loc Key=About_UpdateStatus}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="ArrowSyncCircle24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+      <controls:SettingsCard Header="{loc:Loc Key=About_UpdateStatus}"
+                             Icon="{controls:ColorIcon ArrowSyncColorIcon}">
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding Status}" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite" />
         </controls:SettingsCard.DescriptionContent>
         <ui:Button Content="{loc:Loc Key=About_Check}" Command="{Binding CheckCommand}"
-                   Icon="{ui:SymbolIcon ArrowSync24}"
+                   Icon="{controls:ColorIcon ArrowSyncColorIcon, Size=16}"
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" />
       </controls:SettingsCard>
       <ProgressBar IsIndeterminate="True" Height="4" Margin="0,0,0,12">
@@ -78,21 +76,22 @@
           </WrapPanel>
           <WrapPanel x:Name="UpdateActions" Margin="0,8,0,0">
             <ui:Button x:Name="DownloadUpdateButton" Content="{loc:Loc Key=About_Download}" Command="{Binding DownloadCommand}" Appearance="Primary"
-                       Icon="{ui:SymbolIcon ArrowDownload24}"
+                       Icon="{controls:ColorIcon ArrowSquareDownColorIcon, Size=16}"
                        Visibility="{Binding ShowDownload, Converter={StaticResource BoolToVisibility}}"
                        Style="{StaticResource SettingsActionButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
             <ui:Button x:Name="InstallUpdateButton" Content="{loc:Loc Key=About_Install}" Command="{Binding InstallCommand}" Appearance="Primary"
-                       Icon="{ui:SymbolIcon ArrowDownload24}"
+                       Icon="{controls:ColorIcon ArrowSquareDownColorIcon, Size=16}"
                        Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}"
                        Style="{StaticResource SettingsActionButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
             <ui:Button x:Name="OpenReleaseButton" Content="{loc:Loc Key=About_OpenRelease}" Tag="https://github.com/TreatTrick/KotobaSenpai/releases/latest" Click="OpenLink"
-                       Icon="{ui:SymbolIcon Open24}"
+                       Icon="{controls:ColorIcon OpenColorIcon, Size=16}"
                        Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
           </WrapPanel>
           <StackPanel Margin="0,12,0,0" Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVisibility}}">
             <ProgressBar Value="{Binding DownloadProgress}" Height="6" Minimum="0" Maximum="100"
                          AutomationProperties.Name="{loc:Loc Key=About_Download}" />
             <ui:Button Content="{loc:Loc Key=About_Cancel}" Command="{Binding CancelDownloadCommand}"
+                       Icon="{controls:ColorIcon DismissCircleColorIcon, Size=16}"
                        HorizontalAlignment="Left" Style="{StaticResource SettingsButton}"
                        CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,8,0,0" />
           </StackPanel>

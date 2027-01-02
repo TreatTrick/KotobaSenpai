@@ -28,18 +28,18 @@
             </Grid>
             <ui:Button Grid.Column="1" Style="{StaticResource SettingsIconButton}" Command="{Binding ToggleApiKeyVisibilityCommand}" AutomationProperties.Name="{loc:Loc Key=Button_LlmToggleKey}" ToolTip="{loc:Loc Key=Button_LlmToggleKey}">
               <ui:Button.Icon>
-                <ui:SymbolIcon>
-                  <ui:SymbolIcon.Style>
-                    <Style TargetType="ui:SymbolIcon">
-                      <Setter Property="Symbol" Value="Eye24" />
+                <ui:ImageIcon Width="16" Height="16">
+                  <ui:ImageIcon.Style>
+                    <Style TargetType="ui:ImageIcon">
+                      <Setter Property="Source" Value="{StaticResource EyeColorIcon}" />
                       <Style.Triggers>
                         <DataTrigger Binding="{Binding IsApiKeyVisible}" Value="True">
-                          <Setter Property="Symbol" Value="EyeOff24" />
+                          <Setter Property="Source" Value="{StaticResource EyeOffColorIcon}" />
                         </DataTrigger>
                       </Style.Triggers>
                     </Style>
-                  </ui:SymbolIcon.Style>
-                </ui:SymbolIcon>
+                  </ui:ImageIcon.Style>
+                </ui:ImageIcon>
               </ui:Button.Icon>
             </ui:Button>
           </Grid>
@@ -74,8 +74,7 @@
         <Grid x:Name="ConfigurationSuccess" Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center"
               Visibility="{Binding IsConfigurationUsable, Converter={StaticResource BoolToVisibility}}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <ui:SymbolIcon x:Name="ConfigurationSuccessIcon" Symbol="CheckmarkCircle24" Filled="True" FontSize="20" Margin="0,0,7,0"
-                         Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+          <Image x:Name="ConfigurationSuccessIcon" Source="{StaticResource CheckmarkCircleColorIcon}" Width="20" Height="20" Margin="0,0,7,0" />
           <TextBlock x:Name="ConfigurationSuccessText" Grid.Column="1" Text="{loc:Loc Key=Onboarding_ConfigurationUsable}" FontSize="13"
                      TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource SystemFillColorSuccessBrush}" AutomationProperties.LiveSetting="Polite" />
         </Grid>

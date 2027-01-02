@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Data;
 using KotobaSenpai.App.Reading;
 using KotobaSenpai.Core.Settings;
@@ -8,61 +6,59 @@ using Wpf.Ui.Controls;
 
 namespace KotobaSenpai.App.Controls;
 
-/// <summary>Maps a reading shortcut action to its corresponding monochrome Fluent symbol icon.</summary>
+/// <summary>Maps a reading shortcut action to its corresponding full-color Fluent icon.</summary>
 public sealed class ShortcutActionColorIconConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        var symbol = value is ReadingAction action
+        var resourceKey = value is ReadingAction action
             ? action switch
             {
-                ReadingAction.Recognize => SymbolRegular.ScanText24,
-                ReadingAction.ToggleAutomatic => SymbolRegular.ArrowSync24,
-                ReadingAction.Stop => SymbolRegular.ImageOff24,
-                ReadingAction.ToggleVisibility => SymbolRegular.ContentView24,
-                ReadingAction.SelectRegion => SymbolRegular.SearchVisual24,
-                _ => SymbolRegular.Options24,
+                ReadingAction.Recognize => "ScanColorIcon",
+                ReadingAction.ToggleAutomatic => "ArrowSyncColorIcon",
+                ReadingAction.Stop => "ImageOffColorIcon",
+                ReadingAction.ToggleVisibility => "ContentViewColorIcon",
+                ReadingAction.SelectRegion => "SearchVisualColorIcon",
+                _ => "OptionsColorIcon",
             }
-            : SymbolRegular.Options24;
+            : "OptionsColorIcon";
 
-        return CreateIcon(symbol);
+        return CreateIcon(resourceKey);
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => throw new NotSupportedException("Shortcut action icon conversion is one-way.");
 
-    internal static SymbolIcon CreateIcon(SymbolRegular symbol)
+    internal static ImageIcon CreateIcon(string resourceKey)
     {
-        var icon = new SymbolIcon
+        var icon = new ImageIcon
         {
-            Symbol = symbol,
-            FontSize = 24,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            Width = 24,
+            Height = 24,
         };
-        icon.SetResourceReference(Control.ForegroundProperty, "TextFillColorSecondaryBrush");
+        icon.SetResourceReference(ImageIcon.SourceProperty, resourceKey);
         return icon;
     }
 }
 
-/// <summary>Maps an overlay appearance color setting key to its corresponding monochrome Fluent symbol icon.</summary>
+/// <summary>Maps an overlay appearance color setting key to its corresponding full-color Fluent icon.</summary>
 public sealed class OverlayColorKeyIconConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        var symbol = value is string settingKey
+        var resourceKey = value is string settingKey
             ? settingKey switch
             {
-                OverlayAppearanceSettings.FuriganaColorKey => SymbolRegular.TextSuperscript24,
-                OverlayAppearanceSettings.PitchHighColorKey => SymbolRegular.ArrowUp24,
-                OverlayAppearanceSettings.PitchLowColorKey => SymbolRegular.ArrowDown24,
-                OverlayAppearanceSettings.PitchHeibanColorKey => SymbolRegular.Subtract24,
-                OverlayAppearanceSettings.UnderlineColorKey => SymbolRegular.TextUnderline24,
-                _ => SymbolRegular.PaintBrush24,
+                OverlayAppearanceSettings.FuriganaColorKey => "TextEditStyleColorIcon",
+                OverlayAppearanceSettings.PitchHighColorKey => "ArrowTrendingLinesColorIcon",
+                OverlayAppearanceSettings.PitchLowColorKey => "DataLineColorIcon",
+                OverlayAppearanceSettings.PitchHeibanColorKey => "ListBarColorIcon",
+                OverlayAppearanceSettings.UnderlineColorKey => "EditColorIcon",
+                _ => "PaintBrushColorIcon",
             }
-            : SymbolRegular.PaintBrush24;
+            : "PaintBrushColorIcon";
 
-        return ShortcutActionColorIconConverter.CreateIcon(symbol);
+        return ShortcutActionColorIconConverter.CreateIcon(resourceKey);
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

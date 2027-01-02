@@ -8,10 +8,8 @@
              xmlns:controls="clr-namespace:KotobaSenpai.App.Controls">
   <StackPanel>
       <controls:SettingsCard x:Name="ExplanationLanguageCard" Header="{loc:Loc Key=Label_ExplanationLanguage}"
-                             Description="{loc:Loc Key=Description_ExplanationLanguage}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Translate24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=Description_ExplanationLanguage}"
+                             Icon="{controls:ColorIcon TranslateColorIcon}">
         <StackPanel Width="{StaticResource SettingsInputWidth}">
           <Grid>
             <Grid.ColumnDefinitions>
@@ -25,7 +23,7 @@
                      AutomationProperties.HelpText="{loc:Loc Key=ExplanationLanguage_Help}" />
             <ui:Button x:Name="SaveExplanationLanguageButton" Grid.Column="1"
                        Content="{loc:Loc Key=Button_SaveExplanationLanguage}"
-                       Icon="{ui:SymbolIcon Checkmark24}"
+                       Icon="{controls:ColorIcon CheckmarkColorIcon, Size=16}"
                        Command="{Binding SaveExplanationLanguageCommand}"
                        Style="{StaticResource SettingsButton}" Margin="8,0,0,0" />
           </Grid>
@@ -36,10 +34,8 @@
       </controls:SettingsCard>
 
       <controls:SettingsCard x:Name="SentenceTranslationCard" Header="{loc:Loc Key=SentenceTranslation_Title}"
-                             Description="{loc:Loc Key=SentenceTranslation_Description}">
-        <controls:SettingsCard.Icon>
-          <ui:SymbolIcon Symbol="Chat24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </controls:SettingsCard.Icon>
+                             Description="{loc:Loc Key=SentenceTranslation_Description}"
+                             Icon="{controls:ColorIcon ChatColorIcon}">
         <ui:ToggleSwitch x:Name="SentenceTranslationSwitch" IsChecked="{Binding SentenceTranslationEnabled, Mode=TwoWay}"
                          Style="{StaticResource SettingsToggle}" AutomationProperties.Name="{loc:Loc Key=SentenceTranslation_Title}" />
       </controls:SettingsCard>
@@ -47,10 +43,8 @@
       <StackPanel DataContext="{Binding Llm}">
         <controls:SettingsCard x:Name="LlmEnabledCard"
                                Header="{loc:Loc Key=Llm_EnabledTitle}"
-                               Description="{loc:Loc Key=Llm_EnabledDescription}">
-          <controls:SettingsCard.Icon>
-            <ui:SymbolIcon Symbol="BotSparkle24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </controls:SettingsCard.Icon>
+                               Description="{loc:Loc Key=Llm_EnabledDescription}"
+                               Icon="{controls:ColorIcon BotSparkleColorIcon}">
           <controls:SettingsCard.DescriptionContent>
             <TextBlock x:Name="LlmLocalModeNoticeText"
                        Text="{Binding LocalModeNotice}"
@@ -64,10 +58,8 @@
                            Style="{StaticResource SettingsToggle}"
                            AutomationProperties.Name="{loc:Loc Key=Llm_EnabledTitle}" />
         </controls:SettingsCard>
-        <controls:SettingsCard x:Name="AgentApiConfigurationCard" Header="{loc:Loc Key=Agent_Title}" Description="{loc:Loc Key=Agent_Description}">
-          <controls:SettingsCard.Icon>
-            <ui:SymbolIcon Symbol="PeopleTeam24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </controls:SettingsCard.Icon>
+        <controls:SettingsCard x:Name="AgentApiConfigurationCard" Header="{loc:Loc Key=Agent_Title}" Description="{loc:Loc Key=Agent_Description}"
+                               Icon="{controls:ColorIcon AgentsColorIcon}">
           <controls:SettingsCard.DescriptionContent>
             <Grid Margin="0,8,0,0">
               <Grid.Style>
@@ -83,20 +75,18 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <ui:SymbolIcon x:Name="AgentPromptCopyStatusIcon" Filled="True" FontSize="18" VerticalAlignment="Top" Margin="0,1,8,0">
-                <ui:SymbolIcon.Style>
-                  <Style TargetType="ui:SymbolIcon">
-                    <Setter Property="Symbol" Value="Warning24" />
-                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+              <Image x:Name="AgentPromptCopyStatusIcon" Width="18" Height="18" VerticalAlignment="Top" Margin="0,1,8,0">
+                <Image.Style>
+                  <Style TargetType="Image">
+                    <Setter Property="Source" Value="{StaticResource WarningColorIcon}" />
                     <Style.Triggers>
                       <DataTrigger Binding="{Binding IsPromptCopied}" Value="True">
-                        <Setter Property="Symbol" Value="CheckmarkCircle24" />
-                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                        <Setter Property="Source" Value="{StaticResource CheckmarkCircleColorIcon}" />
                       </DataTrigger>
                     </Style.Triggers>
                   </Style>
-                </ui:SymbolIcon.Style>
-              </ui:SymbolIcon>
+                </Image.Style>
+              </Image>
               <TextBlock x:Name="AgentPromptCopyStatusText" Grid.Column="1" Text="{Binding PromptCopyStatus}"
                          Margin="0" AutomationProperties.LiveSetting="Polite">
                 <TextBlock.Style>
@@ -113,7 +103,7 @@
             </Grid>
           </controls:SettingsCard.DescriptionContent>
           <StackPanel Width="{StaticResource SettingsInputWidth}">
-            <ui:Button x:Name="CopyAgentPromptButton" Content="{loc:Loc Key=Agent_CopyPrompt}" Icon="{ui:SymbolIcon Copy24}"
+            <ui:Button x:Name="CopyAgentPromptButton" Content="{loc:Loc Key=Agent_CopyPrompt}" Icon="{controls:ColorIcon ClipboardColorIcon, Size=16}"
                        Click="CopyAgentPrompt_Click" Style="{StaticResource SettingsButton}"
                        AutomationProperties.Name="{loc:Loc Key=Agent_CopyPrompt}" />
           </StackPanel>
@@ -141,17 +131,17 @@
                          AutomationProperties.Name="{loc:Loc Key=Agent_CheckConfiguration}">
                 <StackPanel Orientation="Horizontal">
                   <Grid Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="PlugConnected24" FontSize="16">
-                      <ui:SymbolIcon.Style>
-                        <Style TargetType="ui:SymbolIcon">
+                    <Image Source="{StaticResource LinkColorIcon}" Width="16" Height="16">
+                      <Image.Style>
+                        <Style TargetType="Image">
                           <Style.Triggers>
                             <DataTrigger Binding="{Binding IsCheckingConfiguration}" Value="True">
                               <Setter Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                           </Style.Triggers>
                         </Style>
-                      </ui:SymbolIcon.Style>
-                    </ui:SymbolIcon>
+                      </Image.Style>
+                    </Image>
                     <ui:ProgressRing x:Name="ConfigurationProgressRing" Width="18" Height="18"
                                      IsIndeterminate="{Binding IsCheckingConfiguration}"
                                      Visibility="{Binding IsCheckingConfiguration, Converter={StaticResource BoolToVisibility}}" />
@@ -164,12 +154,10 @@
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <ui:SymbolIcon x:Name="ConfigurationSuccessIcon" Symbol="CheckmarkCircle24" Filled="True" FontSize="22"
-                               Foreground="{DynamicResource SystemFillColorSuccessBrush}"
-                               Visibility="{Binding IsConfigurationUsable, Converter={StaticResource BoolToVisibility}}" />
-                <ui:SymbolIcon x:Name="ConfigurationErrorIcon" Symbol="Warning24" Filled="True" FontSize="22"
-                               Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                               Visibility="{Binding IsConfigurationUnavailable, Converter={StaticResource BoolToVisibility}}" />
+                <Image x:Name="ConfigurationSuccessIcon" Source="{StaticResource CheckmarkCircleColorIcon}" Width="22" Height="22"
+                       Visibility="{Binding IsConfigurationUsable, Converter={StaticResource BoolToVisibility}}" />
+                <Image x:Name="ConfigurationErrorIcon" Source="{StaticResource WarningColorIcon}" Width="22" Height="22"
+                       Visibility="{Binding IsConfigurationUnavailable, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock x:Name="ConfigurationValidationText" Grid.Column="1" Margin="8,0,0,0"
                            Text="{Binding ConfigurationValidationMessage}" VerticalAlignment="Center" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite">
@@ -187,7 +175,7 @@
                 </TextBlock>
               </Grid>
               <ui:Button x:Name="CopyConfigurationErrorButton" Grid.Column="2" Margin="16,0,0,0"
-                         Content="{loc:Loc Key=Agent_CopyError}" Icon="{ui:SymbolIcon Copy24}"
+                         Content="{loc:Loc Key=Agent_CopyError}" Icon="{controls:ColorIcon ClipboardColorIcon, Size=16}"
                          Click="CopyConfigurationError_Click" Style="{StaticResource SettingsButton}"
                          Visibility="{Binding IsConfigurationUnavailable, Converter={StaticResource BoolToVisibility}}"
                          AutomationProperties.Name="{loc:Loc Key=Agent_CopyError}" />
@@ -204,10 +192,8 @@
                            Visibility="{Binding IsCheckingConfiguration, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
             </ui:Card>
-        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmProtocol}" Description="{loc:Loc Key=Description_LlmProtocol}">
-          <controls:SettingsCard.Icon>
-            <ui:SymbolIcon Symbol="Link24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </controls:SettingsCard.Icon>
+        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmProtocol}" Description="{loc:Loc Key=Description_LlmProtocol}"
+                               Icon="{controls:ColorIcon LinkMultipleColorIcon}">
           <ComboBox x:Name="LlmProtocolComboBox" Style="{StaticResource SettingInput}"
                     Width="Auto" MinWidth="{StaticResource SettingsInputWidth}" MaxWidth="380"
                     ItemsSource="{Binding Protocols}"
@@ -216,19 +202,15 @@
                     SelectedValue="{Binding Protocol, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=Label_LlmProtocol}" />
         </controls:SettingsCard>
 
-        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmEndpoint}" Description="{loc:Loc Key=Description_LlmEndpoint}">
-          <controls:SettingsCard.Icon>
-            <ui:SymbolIcon Symbol="Globe24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </controls:SettingsCard.Icon>
+        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmEndpoint}" Description="{loc:Loc Key=Description_LlmEndpoint}"
+                               Icon="{controls:ColorIcon CloudColorIcon}">
           <TextBox Width="{StaticResource SettingsInputWidth}" Style="{StaticResource SettingTextInput}"
                    Text="{Binding Endpoint, UpdateSourceTrigger=PropertyChanged}"
                    AutomationProperties.Name="{loc:Loc Key=Label_LlmEndpoint}" />
         </controls:SettingsCard>
 
-        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmApiKey}" Description="{loc:Loc Key=Description_LlmApiKey}">
-          <controls:SettingsCard.Icon>
-            <ui:SymbolIcon Symbol="ShieldKeyhole24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </controls:SettingsCard.Icon>
+        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmApiKey}" Description="{loc:Loc Key=Description_LlmApiKey}"
+                               Icon="{controls:ColorIcon LockShieldColorIcon}">
           <Grid Width="{StaticResource SettingsInputWidth}">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
@@ -245,33 +227,31 @@
                        Command="{Binding ToggleApiKeyVisibilityCommand}"
                        ToolTip="{loc:Loc Key=Button_LlmToggleKey}" AutomationProperties.Name="{loc:Loc Key=Button_LlmToggleKey}">
               <ui:Button.Icon>
-                <ui:SymbolIcon>
-                  <ui:SymbolIcon.Style>
-                    <Style TargetType="ui:SymbolIcon">
-                      <Setter Property="Symbol" Value="Eye24" />
+                <ui:ImageIcon Width="16" Height="16">
+                  <ui:ImageIcon.Style>
+                    <Style TargetType="ui:ImageIcon">
+                      <Setter Property="Source" Value="{StaticResource EyeColorIcon}" />
                       <Style.Triggers>
                         <DataTrigger Binding="{Binding IsApiKeyVisible}" Value="True">
-                          <Setter Property="Symbol" Value="EyeOff24" />
+                          <Setter Property="Source" Value="{StaticResource EyeOffColorIcon}" />
                         </DataTrigger>
                       </Style.Triggers>
                     </Style>
-                  </ui:SymbolIcon.Style>
-                </ui:SymbolIcon>
+                  </ui:ImageIcon.Style>
+                </ui:ImageIcon>
               </ui:Button.Icon>
             </ui:Button>
           </Grid>
         </controls:SettingsCard>
 
-        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmModel}" Description="{loc:Loc Key=Description_LlmModel}">
-          <controls:SettingsCard.Icon>
-            <ui:SymbolIcon Symbol="PuzzlePiece24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </controls:SettingsCard.Icon>
+        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmModel}" Description="{loc:Loc Key=Description_LlmModel}"
+                               Icon="{controls:ColorIcon PuzzlePieceColorIcon}">
           <StackPanel Width="{StaticResource SettingsInputWidth}">
             <ComboBox IsEditable="True" IsTextSearchEnabled="True" Style="{StaticResource SettingInput}"
                       ItemsSource="{Binding Models}" DisplayMemberPath="Id"
                       Text="{Binding Model, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                       AutomationProperties.Name="{loc:Loc Key=Label_LlmModel}" />
-            <ui:Button Content="{loc:Loc Key=Button_LlmFetchModels}" Icon="{ui:SymbolIcon ArrowClockwise24}"
+            <ui:Button Content="{loc:Loc Key=Button_LlmFetchModels}" Icon="{controls:ColorIcon ArrowSyncColorIcon, Size=16}"
                        Command="{Binding FetchModelsCommand}" Style="{StaticResource SettingsButton}" HorizontalAlignment="Right" Margin="0,8,0,0" />
             <ProgressBar IsIndeterminate="True" Height="4" Margin="0,8,0,0"
                          Visibility="{Binding IsFetchingModels, Converter={StaticResource BoolToVisibility}}" />

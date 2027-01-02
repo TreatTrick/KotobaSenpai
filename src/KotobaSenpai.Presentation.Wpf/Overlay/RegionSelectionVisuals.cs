@@ -19,6 +19,7 @@ internal sealed class RegionSelectionVisuals
     private static readonly Brush DimBrush = (Brush)new SolidColorBrush(Color.FromArgb(0x80, 0x00, 0x00, 0x00)).GetAsFrozen();
     private static readonly Brush RegionInputBrush = (Brush)new SolidColorBrush(Color.FromArgb(0x01, 0x00, 0x00, 0x00)).GetAsFrozen();
     private static readonly Brush HandleBrush = (Brush)new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x00)).GetAsFrozen();
+    private static readonly Lazy<ImageSource> ErrorBadgeIcon = new(LoadErrorBadgeIcon);
 
     private readonly GuidanceOverlay _guideOverlay;
     private readonly Canvas _canvas = new() { Background = Brushes.Transparent };
@@ -151,19 +152,23 @@ internal sealed class RegionSelectionVisuals
         return glow;
     }
 
+    private static ImageSource LoadErrorBadgeIcon()
+    {
+        var dictionary = new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/KotobaSenpai.Presentation.Wpf;component/Resources/FluentOverlayColorIcons.xaml", UriKind.Absolute),
+        };
+        return (ImageSource)dictionary["ErrorCircleColorIcon"];
+    }
+
     private static Border CreateWarningMessage(TextBlock text)
     {
-        var pen = new Pen(text.Foreground, 1.75) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        var drawing = new DrawingGroup();
-        drawing.Children.Add(new GeometryDrawing(null, pen, new EllipseGeometry(new Point(12, 12), 10, 10)));
-        drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M8,8 L16,16 M16,8 L8,16")));
-        drawing.Freeze();
         var content = new Grid { Effect = CreateWarningGlow(8, 0.8) };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.ColumnDefinitions.Add(new ColumnDefinition());
         content.Children.Add(new Image
         {
-            Source = new DrawingImage(drawing), Width = 24, Height = 24,
+            Source = ErrorBadgeIcon.Value, Width = 24, Height = 24,
             VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 12, 0),
         });
         Grid.SetColumn(text, 1);

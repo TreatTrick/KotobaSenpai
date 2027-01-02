@@ -10,6 +10,7 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="../Resources/FluentDesignTokens.xaml" />
+        <ResourceDictionary Source="../Resources/FluentOverlayColorIcons.xaml" />
         <ResourceDictionary Source="PhrasePopupPalette.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
@@ -123,10 +124,9 @@
           <Setter.Value>
             <ControlTemplate TargetType="Button">
               <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="4">
-                <Path Data="M4.39705 4.55379L4.46967 4.46967C4.73594 4.2034 5.1526 4.1792 5.44621 4.39705L5.53033 4.46967L12 10.939L18.4697 4.46967C18.7626 4.17678 19.2374 4.17678 19.5303 4.46967C19.8232 4.76256 19.8232 5.23744 19.5303 5.53033L13.061 12L19.5303 18.4697C19.7966 18.7359 19.8208 19.1526 19.6029 19.4462L19.5303 19.5303C19.2641 19.7966 18.8474 19.8208 18.5538 19.6029L18.4697 19.5303L12 13.061L5.53033 19.5303C5.23744 19.8232 4.76256 19.8232 4.46967 19.5303C4.17678 19.2374 4.17678 18.7626 4.46967 18.4697L10.939 12L4.46967 5.53033C4.2034 5.26406 4.1792 4.8474 4.39705 4.55379L4.46967 4.46967L4.39705 4.55379Z"
-                      Fill="{TemplateBinding Foreground}"
-                      Width="11" Height="11" Stretch="Uniform"
-                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image Source="{StaticResource DismissCircleColorIcon}"
+                       Width="14" Height="14"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
@@ -160,18 +160,10 @@
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <Border Width="22" Height="22" CornerRadius="11"
-                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
-                    VerticalAlignment="Top" Margin="0,1,10,0">
-              <Path Data="M5 5.75C5 5.33579 5.33579 5 5.75 5H21.25C21.6642 5 22 5.33579 22 5.75C22 6.16421 21.6642 6.5 21.25 6.5H5.75C5.33579 6.5 5 6.16421 5 5.75ZM10 18.75C10 18.3358 10.3358 18 10.75 18H21.25C21.6642 18 22 18.3358 22 18.75C22 19.1642 21.6642 19.5 21.25 19.5H10.75C10.3358 19.5 10 19.1642 10 18.75ZM2.75 11.5C2.33579 11.5 2 11.8358 2 12.25C2 12.6642 2.33579 13 2.75 13H21.25C21.6642 13 22 12.6642 22 12.25C22 11.8358 21.6642 11.5 21.25 11.5H2.75Z"
-                    Fill="{DynamicResource AccentTextFillColorPrimaryBrush}"
-                    Width="12" Height="12" Stretch="Uniform"
-                    HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Path.LayoutTransform>
-                  <RotateTransform Angle="90" />
-                </Path.LayoutTransform>
-              </Path>
-            </Border>
+            <Image Source="{StaticResource SlideTextSparkleColorIcon}"
+                   Width="20" Height="20"
+                   HorizontalAlignment="Center" VerticalAlignment="Top"
+                   Margin="0,1,10,0" />
 
             <StackPanel Grid.Column="1" Margin="0,0,8,0">
               <TextBlock x:Name="TitleText"
@@ -194,7 +186,7 @@
 
           <ProgressBar x:Name="DownloadProgressBar"
                        Height="4" Minimum="0" Maximum="100"
-                       Margin="32,10,4,0"
+                       Margin="30,10,4,0"
                        Foreground="{DynamicResource AccentFillColorDefaultBrush}"
                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
                        BorderThickness="0"
@@ -204,12 +196,12 @@
                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                      FontSize="{StaticResource FluentCaptionFontSize}"
                      LineHeight="{StaticResource FluentCaptionLineHeight}"
-                     Margin="32,6,4,0"
+                     Margin="30,6,4,0"
                      TextWrapping="Wrap"
                      Visibility="Collapsed"
                      AutomationProperties.LiveSetting="Polite" />
 
-          <WrapPanel Margin="32,10,0,0">
+          <WrapPanel Margin="30,10,0,0">
             <Button x:Name="DownloadButton"
                     Style="{StaticResource BannerPrimaryButton}"
                     Click="OnDownloadClick" />

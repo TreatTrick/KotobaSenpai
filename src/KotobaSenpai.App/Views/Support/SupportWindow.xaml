@@ -140,9 +140,7 @@
         <Button Click="OnGitHub" ToolTip="{loc:Loc Key=support.github.help}" Margin="0,12,0,6" HorizontalContentAlignment="Left"
                 AutomationProperties.Name="{loc:Loc Key=support.star}">
           <StackPanel Orientation="Horizontal">
-            <Path Width="16" Height="16" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"
-                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                  Data="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+            <Image Source="{StaticResource StarColorIcon}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" />
             <TextBlock Text="{loc:Loc Key=support.star}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
@@ -154,9 +152,7 @@
               Width="24" Height="24" Padding="0"
               ToolTip="{loc:Loc Key=support.close}" AutomationProperties.Name="{loc:Loc Key=support.close}" Click="OnClose">
         <Button.Content>
-          <Path Width="10" Height="10" Stretch="Uniform"
-                Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                Data="M4.39705 4.55379L4.46967 4.46967C4.73594 4.2034 5.1526 4.1792 5.44621 4.39705L5.53033 4.46967L12 10.939L18.4697 4.46967C18.7626 4.17678 19.2374 4.17678 19.5303 4.46967C19.8232 4.76256 19.8232 5.23744 19.5303 5.53033L13.061 12L19.5303 18.4697C19.7966 18.7359 19.8208 19.1526 19.6029 19.4462L19.5303 19.5303C19.2641 19.7966 18.8474 19.8208 18.5538 19.6029L18.4697 19.5303L12 13.061L5.53033 19.5303C5.23744 19.8232 4.76256 19.8232 4.46967 19.5303C4.17678 19.2374 4.17678 18.7626 4.46967 18.4697L10.939 12L4.46967 5.53033C4.2034 5.26406 4.1792 4.8474 4.39705 4.55379L4.46967 4.46967L4.39705 4.55379Z" />
+          <Image Source="{StaticResource DismissCircleColorIcon}" Width="14" Height="14" />
         </Button.Content>
         <Button.Template>
           <ControlTemplate TargetType="Button">
