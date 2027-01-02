@@ -41,6 +41,7 @@ internal sealed class PhrasePopupViewModel
                 : Localizer?.Get("SentenceTranslation_Unavailable") ?? "No sentence translation is available. Run recognition again to retry.");
     public string TranslationShowLabel => Localizer?.Get("SentenceTranslation_Show") ?? "Show sentence translation";
     public string TranslationHideLabel => Localizer?.Get("SentenceTranslation_Hide") ?? "Hide sentence translation";
+    public string ReadSentenceLabel => Localizer?.Get("Speech_ReadSentence") ?? "Read sentence";
     public string OriginalLabel => Localizer?.Get("SentenceTranslation_Original") ?? "Original";
     public string TranslationLabel => Localizer?.Get("SentenceTranslation_Reference") ?? "AI reference translation";
 

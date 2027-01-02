@@ -282,6 +282,12 @@ public sealed class PhrasePopupViewModelTests
 
         Assert.Equal("友達は学校へ行く。", model.OriginalText);
         Assert.Equal(string.Empty, model.TranslationText);
+        Assert.Equal("Localized:Speech_ReadSentence", model.ReadSentenceLabel);
+        Assert.Equal("Read sentence", PhrasePopupViewModel.ForWord(
+            new WordMeaningView("友達", "ともだち", "名詞", "friend", ""),
+            localizer: null,
+            sentence: sentence,
+            isSpeechAvailable: true).ReadSentenceLabel);
     }
 
     private sealed class TestLocalizer : IStringLocalizer

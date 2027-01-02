@@ -550,8 +550,11 @@ public sealed partial class PhrasePopup : Window
         _translationVersion++;
         TranslationButton.Opacity = 1;
         TranslationButton.IsChecked = false;
+        TranslationButton.Visibility = _sentenceTranslationEnabled ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumn(QuickSentenceSpeakButton, _sentenceTranslationEnabled ? 1 : 0);
+        QuickSentenceSpeakButton.Margin = _sentenceTranslationEnabled ? new Thickness(8, 0, 0, 0) : new Thickness(0);
+        QuickSentenceSpeakButton.HorizontalAlignment = _sentenceTranslationEnabled ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         SentenceTranslationContent.Visibility = Visibility.Collapsed;
-        SentenceTranslationSection.Visibility = _sentenceTranslationEnabled ? Visibility.Visible : Visibility.Collapsed;
         if (DataContext is PhrasePopupViewModel model) TranslationButton.Content = model.TranslationShowLabel;
     }
 

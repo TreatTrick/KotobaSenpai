@@ -797,6 +797,7 @@ API Key：YOUR_API_KEY
   <data name="Speech_VoiceDescription" xml:space="preserve"><value>选择离线朗读日语单词和例句时使用的声音。</value></data>
   <data name="Speech_Preview" xml:space="preserve"><value>试听</value></data>
   <data name="Speech_SpeakTooltip" xml:space="preserve"><value>朗读发音</value></data>
+  <data name="Speech_ReadSentence" xml:space="preserve"><value>朗读整句</value></data>
   <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>语音包未安装，点击前往设置下载。</value></data>
   <data name="Speech_VoicePackTitle" xml:space="preserve"><value>语音包</value></data>
   <data name="Speech_VoicePackDescription" xml:space="preserve"><value>下载后即可离线朗读日语单词和例句，包含多种男女声。</value></data>

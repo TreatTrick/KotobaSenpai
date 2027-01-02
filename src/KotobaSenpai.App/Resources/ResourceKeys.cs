@@ -269,6 +269,7 @@ public static class ResourceKeys
     public const string Speech_VoiceDescription = nameof(Speech_VoiceDescription);
     public const string Speech_Preview = nameof(Speech_Preview);
     public const string Speech_SpeakTooltip = nameof(Speech_SpeakTooltip);
+    public const string Speech_ReadSentence = nameof(Speech_ReadSentence);
     public const string Speech_UnavailableTooltip = nameof(Speech_UnavailableTooltip);
     public const string Speech_VoicePackTitle = nameof(Speech_VoicePackTitle);
     public const string Speech_VoicePackDescription = nameof(Speech_VoicePackDescription);

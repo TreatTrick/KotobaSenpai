@@ -42,17 +42,22 @@ public sealed class PhrasePopupSpeechTests
 
             var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
             var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
+            var quickSentenceButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
             var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
             Assert.True(headingButton.IsEnabled);
             Assert.True(sentenceButton.IsEnabled);
+            Assert.True(quickSentenceButton.IsEnabled);
             Assert.InRange(headingButton.Opacity, 0.4, 0.6);
             Assert.InRange(sentenceButton.Opacity, 0.4, 0.6);
+            Assert.InRange(quickSentenceButton.Opacity, 0.4, 0.6);
             Assert.True(ToolTipService.GetShowOnDisabled(headingButton));
             Assert.True(ToolTipService.GetShowOnDisabled(sentenceButton));
+            Assert.True(ToolTipService.GetShowOnDisabled(quickSentenceButton));
             Assert.Contains("Settings", Assert.IsType<string>(headingButton.ToolTip));
             Assert.Contains("Settings", Assert.IsType<string>(sentenceButton.ToolTip));
+            Assert.Contains("Settings", Assert.IsType<string>(quickSentenceButton.ToolTip));
 
-            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
+            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, quickSentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
             Assert.Equal(2, memberButtons.Length);
             Assert.All(memberButtons, button =>
             {
@@ -124,8 +129,9 @@ public sealed class PhrasePopupSpeechTests
 
             var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
             var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
+            var quickSentenceButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
             var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
-            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
+            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, quickSentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
 
             Assert.True(headingButton.IsEnabled);
             Assert.True(sentenceButton.IsEnabled);
@@ -299,8 +305,9 @@ public sealed class PhrasePopupSpeechTests
 
             var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
             var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
+            var quickSentenceButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
             var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
-            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
+            var memberButtons = FindButtons(popup).Where(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, quickSentenceButton) && !ReferenceEquals(b, ankiButton)).ToArray();
             var firstMember = memberButtons[0];
             var secondMember = memberButtons[1];
 
@@ -370,8 +377,9 @@ public sealed class PhrasePopupSpeechTests
             // Reopen and click a member word button, then replace DataContext via RefreshGroupContent.
             popup.ShowResult("頭を垂れる", "bow", "", new ScreenRect(100, 100, 120, 30), members, "こうべを たれる");
             var sentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
+            var quickSentenceButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
             var ankiButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
-            var oldMemberButton = FindButtons(popup).First(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, ankiButton));
+            var oldMemberButton = FindButtons(popup).First(b => !ReferenceEquals(b, headingButton) && !ReferenceEquals(b, sentenceButton) && !ReferenceEquals(b, quickSentenceButton) && !ReferenceEquals(b, ankiButton));
 
             var memberSynth = synth.QueuePendingSynthesis();
             ClickButton(popup, oldMemberButton);
@@ -390,6 +398,228 @@ public sealed class PhrasePopupSpeechTests
         }
         finally { popup.Close(); }
     });
+
+    [Fact]
+    public Task Quick_read_sentence_button_plays_without_expanding_translation_and_spins_only_its_icon() => RunSta(() =>
+    {
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, speech: coordinator);
+        try
+        {
+            var word = new WordMeaningView("友達", "ともだち", "名詞", "friend", "");
+            var sentence = new SentenceTranslation("s1", "友達は学校へ行く。", "English", true, "A friend goes to school.");
+            var sentenceUtterance = new SpeechUtterance("友達は学校へ行く。", [
+                new([new("ト"), new("モ"), new("ダ"), new("チ"), new("ワ")], 0),
+                new([new("ガ"), new("ッ"), new("コ"), new("ー"), new("エ")], 0),
+            ]);
+            popup.ShowWordMeaning(word, new ScreenRect(100, 100, 80, 30), sentence, sentenceUtterance: sentenceUtterance);
+
+            var toggle = Assert.IsType<ToggleButton>(popup.FindName("TranslationButton"));
+            var translationContent = Assert.IsType<StackPanel>(popup.FindName("SentenceTranslationContent"));
+            var quickButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
+            var headingButton = Assert.IsType<Button>(popup.FindName("HeadingSpeakButton"));
+            var innerSentenceButton = Assert.IsType<Button>(popup.FindName("SentenceSpeakButton"));
+
+            var synthGate = synth.QueuePendingSynthesis();
+            var firstPlayback = player.QueuePendingPlayback();
+
+            ClickButton(popup, quickButton);
+            Assert.False(toggle.IsChecked);
+            Assert.Equal(Visibility.Collapsed, translationContent.Visibility);
+            Assert.True(SpeakerButtonState.GetIsLoading(quickButton));
+            Assert.False(SpeakerButtonState.GetIsLoading(headingButton));
+            Assert.False(SpeakerButtonState.GetIsLoading(innerSentenceButton));
+            AssertSpinnerVisibility(quickButton, expectLoading: true);
+
+            synthGate.SetResult([1, 2, 3, 4]);
+            PumpUntil(firstPlayback.Started.Task);
+            Assert.False(SpeakerButtonState.GetIsLoading(quickButton));
+            AssertSpinnerVisibility(quickButton, expectLoading: false);
+            Assert.Contains("トモダチワ'/ガッコオエ'", synth.SynthesizedKana);
+
+            firstPlayback.Release.SetResult();
+            PumpUntil(firstPlayback.Completed.Task);
+
+            // Second click hits the cache and must never flash the spinner.
+            var sawLoading = false;
+            var secondPlayback = player.QueuePendingPlayback();
+            var descriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(SpeakerButtonState.IsLoadingProperty, typeof(Button));
+            EventHandler onLoadingChanged = (_, _) =>
+            {
+                if (SpeakerButtonState.GetIsLoading(quickButton))
+                    sawLoading = true;
+            };
+            descriptor.AddValueChanged(quickButton, onLoadingChanged);
+            try
+            {
+                ClickButton(popup, quickButton);
+                PumpUntil(secondPlayback.Started.Task);
+                Assert.False(sawLoading);
+                Assert.False(SpeakerButtonState.GetIsLoading(quickButton));
+                Assert.Single(synth.SynthesizedKana);
+
+                secondPlayback.Release.SetResult();
+                PumpUntil(secondPlayback.Completed.Task);
+            }
+            finally
+            {
+                descriptor.RemoveValueChanged(quickButton, onLoadingChanged);
+            }
+
+            // Inner speaker button inside the expanded translation remains functional.
+            ClickButton(popup, toggle);
+            Assert.True(toggle.IsChecked);
+            Assert.Equal(Visibility.Visible, translationContent.Visibility);
+            var thirdPlayback = player.QueueImmediatePlayback();
+            ClickButton(popup, innerSentenceButton);
+            PumpUntil(thirdPlayback.Completed.Task);
+            Assert.Equal(3, player.PlayCount);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Quick_read_sentence_button_when_unavailable_navigates_to_speech_settings_and_hides_popup() => RunSta(() =>
+    {
+        var synth = new StubSynthesizer { IsAvailable = false };
+        var player = new StubPlayer();
+        var navigator = new RecordingNavigator();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
+        var popup = new PhrasePopup(
+            windowRegistry: new OverlayWindowRegistry(),
+            nativeHost: Win32OverlayNativeHost.Instance,
+            speech: coordinator,
+            settingsNavigator: navigator);
+        try
+        {
+            var word = new WordMeaningView("友達", "ともだち", "名詞", "friend", "");
+            var sentence = new SentenceTranslation("s1", "友達は学校へ行く。", "English", true, "A friend goes to school.");
+            popup.ShowWordMeaning(word, new ScreenRect(100, 100, 80, 30), sentence);
+
+            var quickButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
+            ClickButton(popup, quickButton);
+
+            Assert.Equal([SettingsSection.SpeechVoicePack], navigator.Navigated);
+            Assert.False(popup.IsVisible);
+            Assert.Empty(synth.SynthesizedKana);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Quick_read_sentence_button_stays_visible_left_aligned_and_plays_when_translation_disabled() => RunSta(() =>
+    {
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, speech: coordinator);
+        try
+        {
+            var word = new WordMeaningView("友達", "ともだち", "名詞", "friend", "");
+            var sentence = new SentenceTranslation("s1", "友達は学校へ行く。", "English", true, "A friend goes to school.");
+            var sentenceUtterance = new SpeechUtterance("友達は学校へ行く。", [
+                new([new("ト"), new("モ"), new("ダ"), new("チ"), new("ワ")], 0),
+                new([new("ガ"), new("ッ"), new("コ"), new("ー"), new("エ")], 0),
+            ]);
+            popup.ShowWordMeaning(word, new ScreenRect(100, 100, 80, 30), sentence, sentenceUtterance: sentenceUtterance);
+
+            var actionRow = Assert.IsType<Grid>(popup.FindName("SentenceActionRow"));
+            var toggle = Assert.IsType<ToggleButton>(popup.FindName("TranslationButton"));
+            var translationContent = Assert.IsType<StackPanel>(popup.FindName("SentenceTranslationContent"));
+            var quickButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
+
+            popup.UpdateLayout();
+            Assert.Equal(toggle.ActualHeight, quickButton.ActualHeight, precision: 1);
+            Assert.True(quickButton.TranslatePoint(new Point(), actionRow).X > toggle.TranslatePoint(new Point(), actionRow).X);
+
+            popup.SetSentenceTranslationEnabled(false);
+            popup.UpdateLayout();
+
+            Assert.Equal(Visibility.Collapsed, toggle.Visibility);
+            Assert.Equal(Visibility.Collapsed, translationContent.Visibility);
+            Assert.Equal(Visibility.Visible, quickButton.Visibility);
+            Assert.Equal(0, Grid.GetColumn(quickButton));
+            Assert.InRange(quickButton.TranslatePoint(new Point(), actionRow).X, 0, 1);
+
+            var playback = player.QueueImmediatePlayback();
+            ClickButton(popup, quickButton);
+            PumpUntil(playback.Completed.Task);
+            Assert.Contains("トモダチワ'/ガッコオエ'", synth.SynthesizedKana);
+            Assert.Equal(1, player.PlayCount);
+
+            // Re-enabling places the quick button back to the right of TranslationButton at the same height.
+            popup.SetSentenceTranslationEnabled(true);
+            popup.UpdateLayout();
+            Assert.Equal(Visibility.Visible, toggle.Visibility);
+            Assert.Equal(1, Grid.GetColumn(quickButton));
+            Assert.True(quickButton.TranslatePoint(new Point(), actionRow).X > toggle.TranslatePoint(new Point(), actionRow).X);
+            Assert.Equal(toggle.ActualHeight, quickButton.ActualHeight, precision: 1);
+        }
+        finally { popup.Close(); }
+    });
+
+    [Fact]
+    public Task Quick_read_sentence_button_is_disabled_without_utterance_and_hit_tests_icon_and_text() => RunSta(() =>
+    {
+        var synth = new StubSynthesizer { IsAvailable = true };
+        var player = new StubPlayer();
+        using var coordinator = new SpeechPlaybackCoordinator(synth, player, new SpeechPreferences(new MemorySettings()), new SilentLogger());
+        var popup = new PhrasePopup(windowRegistry: new OverlayWindowRegistry(), nativeHost: Win32OverlayNativeHost.Instance, speech: coordinator);
+        try
+        {
+            var word = new WordMeaningView("友達", "ともだち", "名詞", "friend", "");
+            var sentenceUtterance = new SpeechUtterance("友達。", [new([new("ト"), new("モ"), new("ダ"), new("チ")], 0)]);
+            popup.ShowWordMeaning(word, new ScreenRect(100, 100, 80, 30), sentenceUtterance: null);
+            var quickButton = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
+            Assert.False(quickButton.IsEnabled);
+            Assert.InRange(quickButton.Opacity, 0.35, 0.41);
+            Assert.Same(System.Windows.Input.Cursors.Arrow, quickButton.Cursor);
+
+            popup.ShowWordMeaning(word, new ScreenRect(100, 100, 80, 30), sentenceUtterance: sentenceUtterance);
+            popup.UpdateLayout();
+            Assert.True(quickButton.IsEnabled);
+            Assert.Equal(1.0, quickButton.Opacity);
+            Assert.Same(System.Windows.Input.Cursors.Hand, quickButton.Cursor);
+
+            var layout = Assert.IsType<Grid>(popup.FindName("PopupLayout"));
+            var icon = FindNamedElement<FrameworkElement>(quickButton, "SpeakerGlyph");
+            var label = FindDescendantTextBlock(quickButton, "Read sentence");
+            Assert.NotNull(icon);
+            Assert.NotNull(label);
+
+            var iconCenter = icon.TranslatePoint(new Point(icon.ActualWidth / 2, icon.ActualHeight / 2), layout);
+            var labelCenter = label.TranslatePoint(new Point(label.ActualWidth / 2, label.ActualHeight / 2), layout);
+            Assert.Same(quickButton, FindAncestorButtonBase(VisualTreeHelper.HitTest(layout, iconCenter)?.VisualHit));
+            Assert.Same(quickButton, FindAncestorButtonBase(VisualTreeHelper.HitTest(layout, labelCenter)?.VisualHit));
+        }
+        finally { popup.Close(); }
+    });
+
+    private static TextBlock? FindDescendantTextBlock(DependencyObject root, string text)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock block && string.Equals(block.Text, text, StringComparison.Ordinal))
+                return block;
+            if (FindDescendantTextBlock(child, text) is { } nested)
+                return nested;
+        }
+        return null;
+    }
+
+    private static ButtonBase? FindAncestorButtonBase(DependencyObject? hit)
+    {
+        while (hit is not null)
+        {
+            if (hit is ButtonBase button)
+                return button;
+            hit = VisualTreeHelper.GetParent(hit);
+        }
+        return null;
+    }
 
     private static void ClickButton(PhrasePopup popup, ButtonBase button)
     {

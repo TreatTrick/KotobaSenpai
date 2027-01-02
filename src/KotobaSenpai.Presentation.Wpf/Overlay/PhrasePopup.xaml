@@ -42,6 +42,50 @@
           </Setter.Value>
         </Setter>
       </Style>
+      <Style x:Key="QuickActionButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="ButtonFrame" Background="{TemplateBinding Background}"
+                      BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1"
+                      CornerRadius="{StaticResource FluentCardRadius}" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="ButtonFrame" Property="Opacity" Value="0.8" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="ButtonFrame" Property="Opacity" Value="0.6" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.38" />
+                  <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding CanNavigateToSpeechSettings}" Value="True">
+            <Setter Property="Opacity" Value="0.48" />
+            <Setter Property="Cursor" Value="Hand" />
+          </DataTrigger>
+          <MultiDataTrigger>
+            <MultiDataTrigger.Conditions>
+              <Condition Binding="{Binding CanNavigateToSpeechSettings}" Value="True" />
+              <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+            </MultiDataTrigger.Conditions>
+            <Setter Property="Opacity" Value="0.88" />
+          </MultiDataTrigger>
+        </Style.Triggers>
+      </Style>
       <Style x:Key="SecondaryText" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         <Setter Property="FontSize" Value="{StaticResource FluentCaptionFontSize}" />
@@ -351,8 +395,30 @@
                   HorizontalScrollBarVisibility="Disabled" Padding="0" Margin="1">
       <StackPanel x:Name="ContentPanel" Margin="{StaticResource FluentPopupPadding}">
         <StackPanel x:Name="SentenceTranslationSection" Margin="0,0,0,20">
-          <ToggleButton x:Name="TranslationButton" Content="{Binding TranslationShowLabel, Mode=OneTime}"
-                        Style="{StaticResource TranslationToggle}" Click="OnTranslationToggled" />
+          <Grid x:Name="SentenceActionRow">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ToggleButton x:Name="TranslationButton" Grid.Column="0"
+                          Content="{Binding TranslationShowLabel, Mode=OneTime}"
+                          Style="{StaticResource TranslationToggle}" Click="OnTranslationToggled" />
+            <Button x:Name="QuickSentenceSpeakButton" Grid.Column="1" Margin="8,0,0,0"
+                    Style="{StaticResource QuickActionButton}"
+                    IsEnabled="{Binding IsSentenceSpeakerInteractive, Mode=OneTime}"
+                    ToolTip="{Binding SpeakTooltip, Mode=OneTime}"
+                    Tag="{Binding SentenceUtterance, Mode=OneTime}"
+                    Click="OnSpeakButtonClick"
+                    AutomationProperties.Name="{Binding ReadSentenceLabel, Mode=OneTime}">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ContentControl ContentTemplate="{StaticResource SpeakerIconTemplate}"
+                                Focusable="False" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ReadSentenceLabel, Mode=OneTime}"
+                           Margin="6,0,0,0" VerticalAlignment="Center"
+                           TextWrapping="NoWrap" />
+              </StackPanel>
+            </Button>
+          </Grid>
           <StackPanel x:Name="SentenceTranslationContent" Visibility="Collapsed" Margin="0,12,0,0">
             <StackPanel Margin="{StaticResource FluentSectionGap}">
               <TextBlock Text="{Binding OriginalLabel, Mode=OneTime}" Style="{StaticResource SectionLabel}" />

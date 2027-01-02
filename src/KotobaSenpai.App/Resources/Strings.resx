@@ -797,6 +797,7 @@ Meet your next word.</value>
   <data name="Speech_VoiceDescription" xml:space="preserve"><value>Choose the voice used to read Japanese words and sentences aloud offline.</value></data>
   <data name="Speech_Preview" xml:space="preserve"><value>Preview</value></data>
   <data name="Speech_SpeakTooltip" xml:space="preserve"><value>Play pronunciation</value></data>
+  <data name="Speech_ReadSentence" xml:space="preserve"><value>Read sentence</value></data>
   <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>Voice pack not installed. Click to download in Settings.</value></data>
   <data name="Speech_VoicePackTitle" xml:space="preserve"><value>Voice pack</value></data>
   <data name="Speech_VoicePackDescription" xml:space="preserve"><value>Download to read Japanese words and sentences aloud offline with multiple voices.</value></data>

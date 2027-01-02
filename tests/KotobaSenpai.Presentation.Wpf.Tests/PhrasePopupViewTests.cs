@@ -165,6 +165,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             popup.ShowWordMeaning(word, anchor, sentence);
             var model = popup.DataContext;
             var toggle = Assert.IsType<ToggleButton>(popup.FindName("TranslationButton"));
+            var quickSpeak = Assert.IsType<Button>(popup.FindName("QuickSentenceSpeakButton"));
+            var actionRow = Assert.IsType<Grid>(popup.FindName("SentenceActionRow"));
             var translation = Assert.IsType<StackPanel>(popup.FindName("SentenceTranslationContent"));
             var section = Assert.IsType<StackPanel>(popup.FindName("SentenceTranslationSection"));
             Assert.Equal(Visibility.Collapsed, translation.Visibility);
@@ -176,15 +178,29 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
             Assert.Contains("Go to school.", VisibleText(popup));
             var heading = Assert.IsType<TextBlock>(popup.FindName("Heading"));
             Assert.True(toggle.TranslatePoint(new Point(), popup).Y < heading.TranslatePoint(new Point(), popup).Y);
+            Assert.True(quickSpeak.TranslatePoint(new Point(), actionRow).X > toggle.TranslatePoint(new Point(), actionRow).X);
+            Assert.Equal(toggle.ActualHeight, quickSpeak.ActualHeight, precision: 1);
             popup.SetSentenceTranslationEnabled(false);
-            Assert.Equal(Visibility.Collapsed, section.Visibility);
+            popup.UpdateLayout();
+            Assert.Equal(Visibility.Visible, section.Visibility);
+            Assert.Equal(Visibility.Collapsed, toggle.Visibility);
+            Assert.Equal(Visibility.Collapsed, translation.Visibility);
+            Assert.Equal(Visibility.Visible, quickSpeak.Visibility);
+            Assert.InRange(quickSpeak.TranslatePoint(new Point(), actionRow).X, 0, 1);
             Assert.Same(model, popup.DataContext);
             Assert.Contains("School", VisibleText(popup));
             popup.ShowWordMeaning(word, anchor, sentence);
-            Assert.Equal(Visibility.Collapsed, section.Visibility);
+            popup.UpdateLayout();
+            Assert.Equal(Visibility.Visible, section.Visibility);
+            Assert.Equal(Visibility.Collapsed, toggle.Visibility);
+            Assert.Equal(Visibility.Visible, quickSpeak.Visibility);
+            Assert.InRange(quickSpeak.TranslatePoint(new Point(), actionRow).X, 0, 1);
             popup.SetSentenceTranslationEnabled(true);
+            popup.UpdateLayout();
+            Assert.Equal(Visibility.Visible, toggle.Visibility);
             Assert.False(toggle.IsChecked);
             Assert.Equal(Visibility.Collapsed, translation.Visibility);
+            Assert.True(quickSpeak.TranslatePoint(new Point(), actionRow).X > toggle.TranslatePoint(new Point(), actionRow).X);
             popup.ShowWordMeaning(word, anchor, sentence with { Requested = false, Translation = null });
             Assert.Contains("next recognition", Assert.IsType<PhrasePopupViewModel>(popup.DataContext).TranslationText);
             toggle.IsChecked = true;
@@ -430,7 +446,8 @@ public sealed class PhrasePopupViewTests(ITestOutputHelper output)
 
             popup.ShowResult("Empty phrase", "", "", anchor);
             popup.UpdateLayout();
-            Assert.Equal([Assert.IsType<PhrasePopupViewModel>(popup.DataContext).TranslationShowLabel, "Empty phrase"], VisibleText(popup));
+            var emptyModel = Assert.IsType<PhrasePopupViewModel>(popup.DataContext);
+            Assert.Equal([emptyModel.TranslationShowLabel, emptyModel.ReadSentenceLabel, "Empty phrase"], VisibleText(popup));
         }
         finally
         {
