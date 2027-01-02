@@ -67,7 +67,9 @@ public sealed class ShortcutFocusRecordingTests
         };
         try
         {
-            ApplicationThemeManager.Apply(ApplicationTheme.Light, WindowBackdropType.Mica, true);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Light);
+            ApplicationThemeManager.Apply(ApplicationTheme.Light, WindowBackdropType.Mica, false);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Light);
             preview.Show();
             var loaded = new DispatcherFrame();
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };

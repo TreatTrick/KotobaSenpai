@@ -69,7 +69,9 @@ internal static class GuidanceDesktopFixture
             foreach (var theme in new[] { ApplicationTheme.Light, ApplicationTheme.Dark })
             {
                 localizer.ApplyCulture(CultureInfo.GetCultureInfo(culture));
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                 ApplicationThemeManager.Apply(theme, Wpf.Ui.Controls.WindowBackdropType.None, false);
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                 foreach (var width in new[] { 900, 1100 })
                 {
                     var guidance = new ContextualGuidance(new GuidanceTests.MemorySettings(), new GuidanceTests.TestLogger());

@@ -154,7 +154,9 @@ public sealed class SettingsMiddleNavigationTests
         Window? host = null;
         try
         {
-            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, true);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Dark);
+            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, false);
+            KotobaSenpai.App.Themes.BrandAccentManager.Apply(ApplicationTheme.Dark);
             var page = new SettingsPage { DataContext = viewModel };
             host = new Window
             {

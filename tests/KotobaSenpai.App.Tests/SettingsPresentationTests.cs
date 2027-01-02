@@ -69,7 +69,9 @@ public sealed class SettingsPresentationTests
             foreach (var failed in new[] { false, true })
             {
                 language.ChangeCulture(new CultureInfo(culture));
-                ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, true);
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
+                ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, false);
+                KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                 CheckDiagnosticBundleDialog(application, localizer, culture, theme);
                 if (culture == "en" && theme == ApplicationTheme.Light && !failed)
                     CheckDiagnosticBundleDialogActions(localizer);
@@ -460,7 +462,9 @@ public sealed class SettingsPresentationTests
                     {
                         themeSelector.SelectedValue = theme == ApplicationTheme.Light ? AppThemeMode.Light : AppThemeMode.Dark;
                         Assert.Equal(themeSelector.SelectedValue, settingsViewModel.SelectedTheme);
-                        ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, true);
+                        KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
+                        ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, false);
+                        KotobaSenpai.App.Themes.BrandAccentManager.Apply(theme);
                         host.Width = width;
                         host.Height = width == 900 ? 620 : 752;
                         host.UpdateLayout();
