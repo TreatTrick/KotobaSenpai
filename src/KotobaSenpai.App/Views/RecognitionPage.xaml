@@ -100,8 +100,10 @@
 
       <views:TargetSelectionView x:Name="WindowSelection" DataContext="{Binding Selection}" />
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_RecognizeText}" Description="{loc:Loc Key=Description_RecognizeText}"
-                             Icon="{controls:ColorIcon ScanColorIcon}">
+      <controls:SettingsCard Header="{loc:Loc Key=Label_RecognizeText}" Description="{loc:Loc Key=Description_RecognizeText}">
+        <controls:SettingsCard.Icon>
+          <ui:SymbolIcon Symbol="ScanText24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </controls:SettingsCard.Icon>
         <WrapPanel MaxWidth="300">
         <ui:Button x:Name="RecognizeButton" Content="{loc:Loc Key=Button_Recognize}" Command="{Binding RecognizeCommand}"
                    Style="{StaticResource TargetRequiredActionButton}" IsDefault="{Binding IsVisible, RelativeSource={RelativeSource Self}}"
@@ -156,8 +158,10 @@
         </StackPanel>
       </ui:Card>
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_RecognitionRegion}" Description="{loc:Loc Key=Description_RecognitionRegion}"
-                             Icon="{controls:ColorIcon SearchVisualColorIcon}">
+      <controls:SettingsCard Header="{loc:Loc Key=Label_RecognitionRegion}" Description="{loc:Loc Key=Description_RecognitionRegion}">
+        <controls:SettingsCard.Icon>
+          <ui:SymbolIcon Symbol="SearchVisual24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </controls:SettingsCard.Icon>
         <WrapPanel MaxWidth="300">
           <ui:Button x:Name="RegionButton" Content="{loc:Loc Key=Button_SetRecognitionRegion}" Command="{Binding SetRecognitionRegionCommand}"
                      Icon="{ui:SymbolIcon Crop24}"
@@ -168,8 +172,10 @@
       </controls:SettingsCard>
       <TextBlock Text="{loc:Loc Key=Label_RecognitionBehavior}" Style="{StaticResource SectionTitle}" />
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_AutoRecognition}" Description="{loc:Loc Key=Description_AutoRecognition}"
-                             Icon="{controls:ColorIcon ArrowSyncColorIcon}">
+      <controls:SettingsCard Header="{loc:Loc Key=Label_AutoRecognition}" Description="{loc:Loc Key=Description_AutoRecognition}">
+        <controls:SettingsCard.Icon>
+          <ui:SymbolIcon Symbol="ArrowSync24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </controls:SettingsCard.Icon>
         <WrapPanel MaxWidth="300">
         <ui:ToggleSwitch x:Name="AutoRecognitionToggle" IsChecked="{Binding AutoRecognitionEnabled, Mode=TwoWay}" Style="{StaticResource SettingsToggle}"
                          OnContent="{loc:Loc Key=Toggle_On}" OffContent="{loc:Loc Key=Toggle_Off}"
@@ -180,8 +186,10 @@
       </controls:SettingsCard>
       <TextBlock Text="{Binding RunState}" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite" />
 
-      <controls:SettingsCard Header="{loc:Loc Key=Reading_VisibilityTitle}" Description="{loc:Loc Key=Reading_VisibilityDescription}"
-                             Icon="{controls:ColorIcon ContentViewColorIcon}">
+      <controls:SettingsCard Header="{loc:Loc Key=Reading_VisibilityTitle}" Description="{loc:Loc Key=Reading_VisibilityDescription}">
+        <controls:SettingsCard.Icon>
+          <ui:SymbolIcon Symbol="ContentView24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </controls:SettingsCard.Icon>
         <WrapPanel MaxWidth="300">
           <ui:Button Content="{Binding VisibilityButtonText}" Command="{Binding ToggleVisibilityCommand}"
                      Icon="{ui:SymbolIcon Eye24}"
@@ -191,8 +199,10 @@
         </WrapPanel>
       </controls:SettingsCard>
 
-      <controls:SettingsCard Header="{loc:Loc Key=Label_Overlay}" Description="{loc:Loc Key=Description_Overlay}"
-                             Icon="{controls:ColorIcon ImageOffColorIcon}">
+      <controls:SettingsCard Header="{loc:Loc Key=Label_Overlay}" Description="{loc:Loc Key=Description_Overlay}">
+        <controls:SettingsCard.Icon>
+          <ui:SymbolIcon Symbol="ImageOff24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </controls:SettingsCard.Icon>
         <WrapPanel MaxWidth="300">
           <ui:Button Content="{loc:Loc Key=Button_Hide}" Command="{Binding HideCommand}"
                      Icon="{ui:SymbolIcon EyeOff24}" Style="{StaticResource SettingsActionButton}"

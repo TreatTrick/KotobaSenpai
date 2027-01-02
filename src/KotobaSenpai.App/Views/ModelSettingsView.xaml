@@ -8,8 +8,10 @@
              xmlns:controls="clr-namespace:KotobaSenpai.App.Controls">
   <StackPanel>
       <controls:SettingsCard x:Name="ExplanationLanguageCard" Header="{loc:Loc Key=Label_ExplanationLanguage}"
-                             Description="{loc:Loc Key=Description_ExplanationLanguage}"
-                             Icon="{controls:ColorIcon ChatMultipleColorIcon}">
+                             Description="{loc:Loc Key=Description_ExplanationLanguage}">
+        <controls:SettingsCard.Icon>
+          <ui:SymbolIcon Symbol="Translate24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </controls:SettingsCard.Icon>
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{loc:Loc Key=ExplanationLanguage_InputHint}" Style="{StaticResource Description}" />
         </controls:SettingsCard.DescriptionContent>
@@ -37,8 +39,10 @@
       </controls:SettingsCard>
 
       <controls:SettingsCard x:Name="SentenceTranslationCard" Header="{loc:Loc Key=SentenceTranslation_Title}"
-                             Description="{loc:Loc Key=SentenceTranslation_Description}"
-                             Icon="{controls:ColorIcon ChatColorIcon}">
+                             Description="{loc:Loc Key=SentenceTranslation_Description}">
+        <controls:SettingsCard.Icon>
+          <ui:SymbolIcon Symbol="Chat24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </controls:SettingsCard.Icon>
         <ui:ToggleSwitch x:Name="SentenceTranslationSwitch" IsChecked="{Binding SentenceTranslationEnabled, Mode=TwoWay}"
                          Style="{StaticResource SettingsToggle}" AutomationProperties.Name="{loc:Loc Key=SentenceTranslation_Title}" />
       </controls:SettingsCard>
@@ -46,8 +50,10 @@
       <StackPanel DataContext="{Binding Llm}">
         <controls:SettingsCard x:Name="LlmEnabledCard"
                                Header="{loc:Loc Key=Llm_EnabledTitle}"
-                               Description="{loc:Loc Key=Llm_EnabledDescription}"
-                               Icon="{controls:ColorIcon BotSparkleColorIcon}">
+                               Description="{loc:Loc Key=Llm_EnabledDescription}">
+          <controls:SettingsCard.Icon>
+            <ui:SymbolIcon Symbol="BotSparkle24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </controls:SettingsCard.Icon>
           <controls:SettingsCard.DescriptionContent>
             <TextBlock x:Name="LlmLocalModeNoticeText"
                        Text="{Binding LocalModeNotice}"
@@ -61,8 +67,10 @@
                            Style="{StaticResource SettingsToggle}"
                            AutomationProperties.Name="{loc:Loc Key=Llm_EnabledTitle}" />
         </controls:SettingsCard>
-        <controls:SettingsCard x:Name="AgentApiConfigurationCard" Header="{loc:Loc Key=Agent_Title}" Description="{loc:Loc Key=Agent_Description}"
-                               Icon="{controls:ColorIcon AgentsColorIcon}">
+        <controls:SettingsCard x:Name="AgentApiConfigurationCard" Header="{loc:Loc Key=Agent_Title}" Description="{loc:Loc Key=Agent_Description}">
+          <controls:SettingsCard.Icon>
+            <ui:SymbolIcon Symbol="PeopleTeam24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </controls:SettingsCard.Icon>
           <controls:SettingsCard.DescriptionContent>
             <Grid Margin="0,8,0,0">
               <Grid.Style>
@@ -199,8 +207,10 @@
                            Visibility="{Binding IsCheckingConfiguration, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
             </ui:Card>
-        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmProtocol}" Description="{loc:Loc Key=Description_LlmProtocol}"
-                               Icon="{controls:ColorIcon LinkMultipleColorIcon}">
+        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmProtocol}" Description="{loc:Loc Key=Description_LlmProtocol}">
+          <controls:SettingsCard.Icon>
+            <ui:SymbolIcon Symbol="Link24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </controls:SettingsCard.Icon>
           <ComboBox x:Name="LlmProtocolComboBox" Style="{StaticResource SettingInput}"
                     Width="Auto" MinWidth="{StaticResource SettingsInputWidth}" MaxWidth="380"
                     ItemsSource="{Binding Protocols}"
@@ -209,15 +219,19 @@
                     SelectedValue="{Binding Protocol, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=Label_LlmProtocol}" />
         </controls:SettingsCard>
 
-        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmEndpoint}" Description="{loc:Loc Key=Description_LlmEndpoint}"
-                               Icon="{controls:ColorIcon GlobeColorIcon}">
+        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmEndpoint}" Description="{loc:Loc Key=Description_LlmEndpoint}">
+          <controls:SettingsCard.Icon>
+            <ui:SymbolIcon Symbol="Globe24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </controls:SettingsCard.Icon>
           <TextBox Width="{StaticResource SettingsInputWidth}" Style="{StaticResource SettingTextInput}"
                    Text="{Binding Endpoint, UpdateSourceTrigger=PropertyChanged}"
                    AutomationProperties.Name="{loc:Loc Key=Label_LlmEndpoint}" />
         </controls:SettingsCard>
 
-        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmApiKey}" Description="{loc:Loc Key=Description_LlmApiKey}"
-                               Icon="{controls:ColorIcon LockShieldColorIcon}">
+        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmApiKey}" Description="{loc:Loc Key=Description_LlmApiKey}">
+          <controls:SettingsCard.Icon>
+            <ui:SymbolIcon Symbol="ShieldKeyhole24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </controls:SettingsCard.Icon>
           <Grid Width="{StaticResource SettingsInputWidth}">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
@@ -251,8 +265,10 @@
           </Grid>
         </controls:SettingsCard>
 
-        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmModel}" Description="{loc:Loc Key=Description_LlmModel}"
-                               Icon="{controls:ColorIcon PuzzlePieceColorIcon}">
+        <controls:SettingsCard Header="{loc:Loc Key=Label_LlmModel}" Description="{loc:Loc Key=Description_LlmModel}">
+          <controls:SettingsCard.Icon>
+            <ui:SymbolIcon Symbol="PuzzlePiece24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </controls:SettingsCard.Icon>
           <StackPanel Width="{StaticResource SettingsInputWidth}">
             <ComboBox IsEditable="True" IsTextSearchEnabled="True" Style="{StaticResource SettingInput}"
                       ItemsSource="{Binding Models}" DisplayMemberPath="Id"

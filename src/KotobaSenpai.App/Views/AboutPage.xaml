@@ -34,7 +34,10 @@
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
       </WrapPanel>
       <TextBlock Text="{loc:Loc Key=About_Updates}" Style="{StaticResource SectionTitle}" />
-      <controls:SettingsCard Header="{loc:Loc Key=About_Updates}" Icon="{controls:ColorIcon ArrowSyncColorIcon}">
+      <controls:SettingsCard Header="{loc:Loc Key=About_Updates}">
+        <controls:SettingsCard.Icon>
+          <ui:SymbolIcon Symbol="ArrowSyncCircle24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </controls:SettingsCard.Icon>
         <controls:SettingsCard.DescriptionContent>
           <TextBlock Text="{Binding Status}" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite" />
         </controls:SettingsCard.DescriptionContent>
@@ -73,12 +76,9 @@
           </WrapPanel>
           <WrapPanel x:Name="UpdateActions" Margin="0,8,0,0">
             <ui:Button x:Name="DownloadUpdateButton" Content="{loc:Loc Key=About_Download}" Command="{Binding DownloadCommand}" Appearance="Primary"
+                       Icon="{ui:SymbolIcon ArrowDownload24}"
                        Visibility="{Binding ShowDownload, Converter={StaticResource BoolToVisibility}}"
-                       Style="{StaticResource SettingsActionButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8">
-              <ui:Button.Icon>
-                <ui:ImageIcon Source="{StaticResource UpdateAvailableColorIcon}" Width="20" Height="20" />
-              </ui:Button.Icon>
-            </ui:Button>
+                       Style="{StaticResource SettingsActionButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
             <ui:Button x:Name="InstallUpdateButton" Content="{loc:Loc Key=About_Install}" Command="{Binding InstallCommand}" Appearance="Primary"
                        Icon="{ui:SymbolIcon ArrowDownload24}"
                        Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}"
