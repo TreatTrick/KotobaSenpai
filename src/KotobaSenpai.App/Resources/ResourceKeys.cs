@@ -39,6 +39,7 @@ public static class ResourceKeys
     public const string About_ManualInstallElevated = nameof(About_ManualInstallElevated);
     public const string About_UpdateHint = nameof(About_UpdateHint);
     public const string About_LinkFailed = nameof(About_LinkFailed);
+    public const string About_ThirdPartyNotices = nameof(About_ThirdPartyNotices);
     public const string SentenceTranslation_Title = nameof(SentenceTranslation_Title);
     public const string SentenceTranslation_Description = nameof(SentenceTranslation_Description);
     public const string SentenceTranslation_Saved = nameof(SentenceTranslation_Saved);

@@ -54,7 +54,8 @@ public sealed class AgentSettingsViewModelTests
         Assert.False(viewModel.IsConfigurationUsable);
         Assert.True(viewModel.IsConfigurationUnavailable);
         Assert.Equal(localizer.Get("Agent_ConfigurationUnavailable"), viewModel.ConfigurationValidationMessage);
-        Assert.Contains("authentication_failed", viewModel.ConfigurationErrorDetails);
+        Assert.Contains("Authentication failed", viewModel.ConfigurationErrorDetails);
+        Assert.DoesNotContain("[authentication_failed]", viewModel.ConfigurationErrorDetails, StringComparison.Ordinal);
         Assert.Contains("HTTP 401", viewModel.ConfigurationErrorDetails);
         Assert.DoesNotContain("test-secret", viewModel.ConfigurationErrorDetails);
         var english = viewModel.ConfigurationErrorDetails;

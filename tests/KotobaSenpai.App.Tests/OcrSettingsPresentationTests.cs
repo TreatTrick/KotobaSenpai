@@ -76,9 +76,10 @@ public sealed class OcrSettingsPresentationTests
 
             var combo = Assert.IsType<ComboBox>(page.FindName("OcrOrientationComboBox"));
             var status = Assert.IsType<System.Windows.Controls.TextBlock>(page.FindName("OcrVerticalModelStatusText"));
-            var attribution = Assert.IsType<System.Windows.Controls.TextBlock>(page.FindName("OcrVerticalModelAttributionText"));
             var installButton = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("OcrInstallVerticalModelButton"));
 
+            Assert.Null(page.FindName("OcrVerticalModelAttributionText"));
+            Assert.Null(page.FindName("OcrVerticalModelSizeText"));
             Assert.Equal(OcrOrientationMode.Auto, combo.SelectedValue);
             combo.SelectedValue = OcrOrientationMode.Vertical;
             Pump();
@@ -87,7 +88,6 @@ public sealed class OcrSettingsPresentationTests
             Pump();
             Assert.Equal(OcrOrientationMode.Horizontal, ocrPrefs.Current);
             Assert.Contains("Not installed", status.Text, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("CC BY 4.0", attribution.Text, StringComparison.Ordinal);
             Assert.Equal(Visibility.Visible, installButton.Visibility);
             Assert.Null(page.FindName("OptionalAssetsList"));
         }

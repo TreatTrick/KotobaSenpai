@@ -45,7 +45,7 @@
     <value>显示窗口捕获边框</value>
   </data>
   <data name="Description_CaptureBorder" xml:space="preserve">
-    <value>在捕获的窗口周围显示黄色边框，默认关闭。旧版 Windows 或未获准无边框捕获时，系统仍可能显示边框。</value>
+    <value>在被识别的窗口外围显示黄色边框，方便确认当前捕获的窗口。</value>
   </data>
   <data name="CaptureBorder_SaveFailed" xml:space="preserve">
     <value>无法保存捕获边框设置，请重试。</value>
@@ -144,7 +144,7 @@
     <value>没有识别到日语词。</value>
   </data>
   <data name="Status_WordsRecognized" xml:space="preserve">
-    <value>已识别 {0} 个词，并绘制下划线。</value>
+    <value>已识别 {0} 个词。</value>
   </data>
   <data name="Status_Hidden" xml:space="preserve">
     <value>识别已停止，标注已清除。</value>
@@ -156,7 +156,7 @@
     <value>确定</value>
   </data>
   <data name="Region_NoJapanese" xml:space="preserve">
-    <value>选取内没有可识别日语，请重新选择选取</value>
+    <value>选区内没有识别到日语，请重新框选。</value>
   </data>
   <!-- 意外错误提示（全局未处理异常兜底弹窗） -->
   <data name="UnexpectedError_Title" xml:space="preserve">
@@ -211,7 +211,7 @@
   </data>
   <data name="Label_LlmSettings" xml:space="preserve"><value>云端短语分析</value></data>
   <data name="Label_LlmProtocol" xml:space="preserve"><value>协议</value></data>
-  <data name="Label_LlmEndpoint" xml:space="preserve"><value>API 地址（基础地址或完整接口地址）</value></data>
+  <data name="Label_LlmEndpoint" xml:space="preserve"><value>API 地址</value></data>
   <data name="Label_LlmApiKey" xml:space="preserve"><value>API Key</value></data>
   <data name="Label_LlmModel" xml:space="preserve"><value>模型</value></data>
   <data name="Button_LlmFetchModels" xml:space="preserve"><value>获取模型</value></data>
@@ -228,7 +228,7 @@
   <data name="Llm_ModelsLoaded" xml:space="preserve"><value>已获取 {0} 个模型。</value></data>
   <data name="Llm_AuthenticationFailed" xml:space="preserve"><value>认证失败，请检查 API Key。</value></data>
   <data name="Llm_Timeout" xml:space="preserve"><value>获取模型超时。</value></data>
-  <data name="Llm_CatalogUnavailable" xml:space="preserve"><value>该服务没有可用的模型列表接口。你仍可手动输入模型 ID。</value></data>
+  <data name="Llm_CatalogUnavailable" xml:space="preserve"><value>无法自动拉取模型列表，请手动输入模型名称。</value></data>
   <data name="Llm_FetchFailed" xml:space="preserve"><value>获取模型失败，请检查地址和网络连接。</value></data>
   <data name="Llm_FetchCancelled" xml:space="preserve"><value>模型请求已取消。</value></data>
   <!-- Windows Settings navigation and card descriptions -->
@@ -245,13 +245,13 @@
     <value>读音与音调示例：普通注音、第 3 拍后下降的「日本語」、无音高下降的「かな」。</value>
   </data>
   <data name="AnnotationLegend_Reading" xml:space="preserve">
-    <value>单色振假名：读音（暂无音调数据）。双色振假名或圆点：每拍的高低音。</value>
+    <value>单色假名是读音，双色假名或圆点表示每拍的高低音。</value>
   </data>
   <data name="AnnotationLegend_PitchNumbers" xml:space="preserve">
-    <value>③：第 3 拍后音高下降。⓪：平板型，无音高下降，末尾用短横线标记。</value>
+    <value>③ 表示第 3 拍后音高下降，⓪ 表示全程不降调。</value>
   </data>
   <data name="AnnotationLegend_ColorMeaning" xml:space="preserve">
-    <value>高低指音高，不是音量大小。图例颜色与「设置 → 标注外观」一致。</value>
+    <value>高低指发音的高低音，不是音量大小。</value>
   </data>
   <data name="Label_TargetAndRecognition" xml:space="preserve">
     <value>窗口与识别</value>
@@ -314,13 +314,13 @@
     <value>AI 释义语言</value>
   </data>
   <data name="Description_ExplanationLanguage" xml:space="preserve">
-    <value>AI 用哪种语言解释日语词语、短语的含义和语法。更改此项不会切换软件界面语言。</value>
+    <value>设置 AI 用哪种语言讲解词语和语法，留空则跟随界面语言。</value>
   </data>
   <data name="ExplanationLanguage_InputHint" xml:space="preserve">
     <value>例如：中文、English、한국어。留空跟随界面语言。</value>
   </data>
   <data name="ExplanationLanguage_Help" xml:space="preserve">
-    <value>请填写明确的语言名称，可使用中文名、英文名或该语言本名，例如：法语、French、français。语言支持取决于所选模型。</value>
+    <value>输入语言名称（如中文、English、한국어），留空则跟随界面语言。</value>
   </data>
   <data name="Button_SaveExplanationLanguage" xml:space="preserve">
     <value>保存</value>
@@ -332,13 +332,13 @@
     <value>已保存，下次识别生效。</value>
   </data>
   <data name="ExplanationLanguage_Invalid" xml:space="preserve">
-    <value>请填写不超过 80 个字符的单行语言名称，不要包含控制字符；也可以留空。</value>
+    <value>请输入简短的语言名称，或留空跟随界面语言。</value>
   </data>
   <data name="ExplanationLanguage_SaveFailed" xml:space="preserve">
     <value>无法保存释义语言，请重试。</value>
   </data>
   <data name="Agent_Title" xml:space="preserve"><value>让 AI 帮我配置 API</value></data>
-  <data name="Agent_Description" xml:space="preserve"><value>复制提示词给 Codex、Claude Code、Cursor、WorkBuddy、DeepSeek Harness 等，补充服务商资料和 API Key 即可。工具保存配置时会暂时退出应用、中断当前识别，结束后重新打开。</value></data>
+  <data name="Agent_Description" xml:space="preserve"><value>复制提示词发给你常用的 AI 助手，让它自动帮你填好 API 配置。</value></data>
   <data name="Agent_CopyPrompt" xml:space="preserve"><value>复制配置提示词</value></data>
   <data name="Agent_Advanced" xml:space="preserve"><value>高级手动配置</value></data>
   <data name="Agent_CheckConfiguration" xml:space="preserve"><value>检测配置是否可用</value></data>
@@ -464,10 +464,10 @@ API Key：YOUR_API_KEY
     <value>描边颜色</value>
   </data>
   <data name="OverlayAppearance_OutlineColorModeDescription" xml:space="preserve">
-    <value>默认自动计算，也可以固定使用黑色或白色。</value>
+    <value>选择标注描边的颜色，默认自动匹配。</value>
   </data>
   <data name="OverlayAppearance_OutlineAuto" xml:space="preserve">
-    <value>自动（按填充色计算）</value>
+    <value>自动</value>
   </data>
   <data name="OverlayAppearance_OutlineBlack" xml:space="preserve">
     <value>黑色</value>
@@ -479,7 +479,7 @@ API Key：YOUR_API_KEY
     <value>描边粗细</value>
   </data>
   <data name="OverlayAppearance_OutlineThicknessDescription" xml:space="preserve">
-    <value>调整描边宽度，范围为 0.5–3 DIP，随屏幕缩放。</value>
+    <value>调整标注描边的粗细。</value>
   </data>
   <data name="WindowPicker_Select" xml:space="preserve">
     <value>选择窗口</value>
@@ -672,24 +672,24 @@ API Key：YOUR_API_KEY
     <value>弹出框背景透明度</value>
   </data>
   <data name="PhrasePopup_BackgroundTransparencyDescription" xml:space="preserve">
-    <value>调整单词和词组弹出框的背景。0% 为不透明，100% 为完全透明，文字保持清晰。</value>
+    <value>调整查词弹窗的背景透明度，文字会始终保持清晰。</value>
   </data>
   <data name="Guide_SelectWindow" xml:space="preserve"><value>点击选择窗口按钮后用鼠标选择想要识别的窗口</value></data>
   <data name="Guide_Recognize" xml:space="preserve"><value>点击之后将开始识别窗口内的日语，默认识别一次</value></data>
-  <data name="Guide_RecognitionRegion" xml:space="preserve"><value>点击之后可以在窗口上面选择需要识别的区域，区域越小，识别速度越快。</value></data>
+  <data name="Guide_RecognitionRegion" xml:space="preserve"><value>框选想识别的区域，范围越小识别越快。</value></data>
   <data name="Guide_AutoRecognition" xml:space="preserve"><value>打开后文字变化时会自动识别</value></data>
-  <data name="Guide_RegionTopLeft" xml:space="preserve"><value>拖动黄色边缘选择识别区域，只会识别区域内的文字，区域越小识别速度越快</value></data>
+  <data name="Guide_RegionTopLeft" xml:space="preserve"><value>拖动黄色边框调整识别范围，只识别框内文字。</value></data>
   <data name="Guide_RegionConfirm" xml:space="preserve"><value>点击确认后确定选区范围</value></data>
   <data name="Guide_Understood" xml:space="preserve"><value>我知道了</value></data>
   <data name="Label_Logging" xml:space="preserve"><value>日志</value></data>
   <data name="Label_LogLevel" xml:space="preserve"><value>日志级别</value></data>
-  <data name="Description_LogLevel" xml:space="preserve"><value>记录所选级别及以上的日志，修改后自动保存并立即生效。</value></data>
+  <data name="Description_LogLevel" xml:space="preserve"><value>选择记录日志的详细程度。</value></data>
   <data name="LogLevel_SaveFailed" xml:space="preserve"><value>无法保存日志级别，仍使用之前的级别。</value></data>
   <data name="DiagnosticRecording_Title" xml:space="preserve"><value>诊断记录</value></data>
-  <data name="DiagnosticRecording_Description" xml:space="preserve"><value>开启后会在本机保存截图、识别文本以及模型请求和响应，用于排查识别与分析问题。可通过下方的诊断包将这些文件导出为 ZIP。</value></data>
+  <data name="DiagnosticRecording_Description" xml:space="preserve"><value>记录截图、识别结果和分析过程，方便遇到问题时导出排查。</value></data>
   <data name="DiagnosticRecording_SaveFailed" xml:space="preserve"><value>无法保存诊断记录设置，请重试。</value></data>
   <data name="DiagnosticExport_Title" xml:space="preserve"><value>诊断包</value></data>
-  <data name="DiagnosticExport_Description" xml:space="preserve"><value>将保留的日志和现有诊断文件生成 ZIP，生成前会显示具体内容。</value></data>
+  <data name="DiagnosticExport_Description" xml:space="preserve"><value>把本地日志和排查文件打包成 ZIP，导出前可确认内容。</value></data>
   <data name="DiagnosticExport_Button" xml:space="preserve"><value>生成 ZIP</value></data>
   <data name="DiagnosticExport_ConfirmTitle" xml:space="preserve"><value>确认诊断包内容</value></data>
   <data name="DiagnosticExport_ContentHeading" xml:space="preserve"><value>本次 ZIP 将包含以下内容：</value></data>
@@ -736,15 +736,15 @@ API Key：YOUR_API_KEY
   <data name="Reading_Resume" xml:space="preserve"><value>恢复阅读</value></data>
   <data name="Reading_HidePause" xml:space="preserve"><value>隐藏并暂停</value></data>
   <data name="Reading_VisibilityTitle" xml:space="preserve"><value>阅读辅助</value></data>
-  <data name="Reading_VisibilityDescription" xml:space="preserve"><value>隐藏标注并暂停识别，保留已有结果，恢复时优先复用缓存。</value></data>
+  <data name="Reading_VisibilityDescription" xml:space="preserve"><value>暂时隐藏画面上的标注并暂停识别，恢复后直接继续阅读。</value></data>
   <data name="Reading_HiddenPaused" xml:space="preserve"><value>标注已隐藏，识别已暂停。</value></data>
   <data name="Reading_AutoRunning" xml:space="preserve"><value>自动识别正在运行。</value></data>
-  <data name="Reading_AutoOff" xml:space="preserve"><value>自动识别未运行，可按需开始一次识别。</value></data>
+  <data name="Reading_AutoOff" xml:space="preserve"><value>自动识别未开启，可随时手动识别一次。</value></data>
   <data name="Reading_ResumeFirst" xml:space="preserve"><value>请先恢复阅读，再进行识别。</value></data>
   <data name="Reading_StartFirst" xml:space="preserve"><value>请先开始识别。</value></data>
   <data name="SentenceTranslation_Title" xml:space="preserve"><value>整句翻译</value></data>
-  <data name="SentenceTranslation_Description" xml:space="preserve"><value>分析时同时生成整句译文，点击词语或短语详情顶部的按钮查看。关闭后隐藏入口，之后的请求不再生成译文。</value></data>
-  <data name="SentenceTranslation_Saved" xml:space="preserve"><value>已保存。入口显示立即更新，译文生成方式在下次识别时生效。</value></data>
+  <data name="SentenceTranslation_Description" xml:space="preserve"><value>识别时同时生成整句翻译，点击查词弹窗顶部的按钮查看。</value></data>
+  <data name="SentenceTranslation_Saved" xml:space="preserve"><value>已保存，下次识别生效。</value></data>
   <data name="SentenceTranslation_SaveFailed" xml:space="preserve"><value>无法保存整句翻译设置，仍使用之前的设置。</value></data>
   <data name="SentenceTranslation_Show" xml:space="preserve"><value>查看整句译文</value></data>
   <data name="SentenceTranslation_Hide" xml:space="preserve"><value>收起整句译文</value></data>
@@ -762,7 +762,7 @@ API Key：YOUR_API_KEY
   <data name="About_UpdateStatus" xml:space="preserve"><value>更新状态</value></data>
   <data name="About_Check" xml:space="preserve"><value>检查更新</value></data>
   <data name="About_NotChecked" xml:space="preserve"><value>打开此页时会自动检查更新。</value></data>
-  <data name="About_Checking" xml:space="preserve"><value>正在检查 GitHub 最新正式版…</value></data>
+  <data name="About_Checking" xml:space="preserve"><value>正在检查新版本…</value></data>
   <data name="About_UpToDate" xml:space="preserve"><value>已是最新版。</value></data>
   <data name="About_UpdateAvailable" xml:space="preserve"><value>发现新版本，可以下载安装包。</value></data>
   <data name="About_NoReleaseNotes" xml:space="preserve"><value>此版本没有提供更新说明。</value></data>
@@ -773,15 +773,16 @@ API Key：YOUR_API_KEY
   <data name="About_DownloadProgress" xml:space="preserve"><value>{0:N1} / {1:N1} MiB</value></data>
   <data name="About_Cancel" xml:space="preserve"><value>取消下载</value></data>
   <data name="About_Cancelled" xml:space="preserve"><value>已取消下载，可以重新下载。</value></data>
-  <data name="About_Verifying" xml:space="preserve"><value>正在校验安装包…</value></data>
-  <data name="About_Ready" xml:space="preserve"><value>安装包已校验，点击“更新并重启”即可安装。</value></data>
+  <data name="About_Verifying" xml:space="preserve"><value>正在准备安装包…</value></data>
+  <data name="About_Ready" xml:space="preserve"><value>更新已准备好，点击“更新并重启”即可安装。</value></data>
   <data name="About_Install" xml:space="preserve"><value>更新并重启</value></data>
   <data name="About_StartingInstaller" xml:space="preserve"><value>正在启动安装器，应用将关闭并在更新后重新打开。</value></data>
   <data name="About_OpenRelease" xml:space="preserve"><value>查看发布页</value></data>
   <data name="About_ManualInstall" xml:space="preserve"><value>当前运行版本不支持自动安装，请打开发布页手动安装新版。</value></data>
   <data name="About_ManualInstallElevated" xml:space="preserve"><value>以管理员身份运行时已禁用自动静默更新。请以普通权限重新启动 KotobaSenpai，或打开发布页手动安装。</value></data>
-  <data name="About_UpdateHint" xml:space="preserve"><value>下载和安装都由你点击触发。更新会保留设置和已安装词典。</value></data>
+  <data name="About_UpdateHint" xml:space="preserve"><value>只会在你点击后下载和安装，不会丢失现有设置和词典。</value></data>
   <data name="About_LinkFailed" xml:space="preserve"><value>无法打开浏览器，请重试。</value></data>
+  <data name="About_ThirdPartyNotices" xml:space="preserve"><value>开源许可</value></data>
   <data name="AppUpdateCheckFailed" xml:space="preserve"><value>无法检查更新，请检查网络后重试。</value></data>
   <data name="AppUpdateRateLimited" xml:space="preserve"><value>GitHub 暂时限制了请求，请稍后重试。</value></data>
   <data name="AppUpdateReleaseUnavailable" xml:space="preserve"><value>暂时没有可用且带完整校验信息的正式版安装包，请稍后重试或查看 GitHub。</value></data>
@@ -793,18 +794,18 @@ API Key：YOUR_API_KEY
   <data name="AppUpdateTimedOut" xml:space="preserve"><value>更新请求超时，请重试。</value></data>
   <data name="Speech_SectionTitle" xml:space="preserve"><value>语音朗读</value></data>
   <data name="Speech_VoiceLabel" xml:space="preserve"><value>音色</value></data>
-  <data name="Speech_VoiceDescription" xml:space="preserve"><value>基于 VOICEVOX Nemo 的离线日语朗读，严格遵循 KotobaSenpai 的读音与声调标注。</value></data>
+  <data name="Speech_VoiceDescription" xml:space="preserve"><value>选择离线朗读日语单词和例句时使用的声音。</value></data>
   <data name="Speech_Preview" xml:space="preserve"><value>试听</value></data>
   <data name="Speech_SpeakTooltip" xml:space="preserve"><value>朗读发音</value></data>
-  <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>语音包尚未安装。请在「设置 → 模型与资源」中下载。点击即可前往设置。</value></data>
+  <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>语音包未安装，点击前往设置下载。</value></data>
   <data name="Speech_VoicePackTitle" xml:space="preserve"><value>语音包</value></data>
-  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>可选下载包，包含全部 9 个 VOICEVOX Nemo 音色，配合内置原生运行库离线朗读。</value></data>
-  <data name="Speech_VoicePackReady" xml:space="preserve"><value>已就绪（离线可用）</value></data>
-  <data name="Speech_VoicePackMissing" xml:space="preserve"><value>未检测到语音包文件，请下载并安装以启用发音功能。</value></data>
+  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>下载后即可离线朗读日语单词和例句，包含多种男女声。</value></data>
+  <data name="Speech_VoicePackReady" xml:space="preserve"><value>已安装</value></data>
+  <data name="Speech_VoicePackMissing" xml:space="preserve"><value>未安装，下载后即可使用朗读功能。</value></data>
   <data name="Speech_Install" xml:space="preserve"><value>下载并安装</value></data>
   <data name="Speech_Downloading" xml:space="preserve"><value>正在下载语音包…</value></data>
-  <data name="Speech_Verifying" xml:space="preserve"><value>正在校验文件…</value></data>
-  <data name="Speech_Extracting" xml:space="preserve"><value>正在解压文件…</value></data>
+  <data name="Speech_Verifying" xml:space="preserve"><value>正在检查文件…</value></data>
+  <data name="Speech_Extracting" xml:space="preserve"><value>正在安装…</value></data>
   <data name="Speech_InstallFailed" xml:space="preserve"><value>语音包安装失败，请检查网络连接后重试。</value></data>
   <data name="Speech_InstallCancelled" xml:space="preserve"><value>已取消安装。</value></data>
   <data name="Speech_GenderFemale" xml:space="preserve"><value>女声</value></data>
@@ -824,7 +825,7 @@ API Key：YOUR_API_KEY
   <data name="Anki_EndpointTitle" xml:space="preserve"><value>AnkiConnect 地址</value></data>
   <data name="Anki_EndpointDescription" xml:space="preserve"><value>本地 Anki 桌面端默认为 http://127.0.0.1:8765。</value></data>
   <data name="Anki_ApiKeyTitle" xml:space="preserve"><value>API 密钥（可选）</value></data>
-  <data name="Anki_ApiKeyDescription" xml:space="preserve"><value>仅当你在 AnkiConnect 中设置了 API Key 时需要填写。</value></data>
+  <data name="Anki_ApiKeyDescription" xml:space="preserve"><value>只有在 AnkiConnect 里设置过密码（API Key）时才需要填写。</value></data>
   <data name="Anki_TestAndRefresh" xml:space="preserve"><value>测试连接并刷新</value></data>
   <data name="Anki_DeckTitle" xml:space="preserve"><value>目标牌组</value></data>
   <data name="Anki_DeckDescription" xml:space="preserve"><value>选择要添加新卡片的 Anki 牌组。</value></data>
@@ -838,7 +839,7 @@ API Key：YOUR_API_KEY
   <data name="Anki_ScreenshotField" xml:space="preserve"><value>截图字段</value></data>
   <data name="Anki_FieldMappingDescription" xml:space="preserve"><value>将 KotobaSenpai 的内容映射到所选笔记类型的对应字段。</value></data>
   <data name="Anki_IncludeScreenshotTitle" xml:space="preserve"><value>附加当前截图</value></data>
-  <data name="Anki_IncludeScreenshotDescription" xml:space="preserve"><value>配置截图字段后，自动上传最近一次识别的画面作为卡片配图。</value></data>
+  <data name="Anki_IncludeScreenshotDescription" xml:space="preserve"><value>制卡时自动把当前识别的画面保存为卡片配图。</value></data>
   <data name="Anki_TagsTitle" xml:space="preserve"><value>标签</value></data>
   <data name="Anki_TagsDescription" xml:space="preserve"><value>用空格或逗号分隔，会自动添加到每张导出的卡片。</value></data>
   <data name="Anki_SetupTitle" xml:space="preserve"><value>快速配置指南</value></data>
@@ -851,10 +852,10 @@ API Key：YOUR_API_KEY
   <data name="Anki_SetupStep3" xml:space="preserve"><value>3. 保持 Anki 在后台运行，点击「测试连接并刷新」自动加载牌组和笔记类型。</value></data>
   <data name="Anki_SetupStep4" xml:space="preserve"><value>4. 提示：在 Anki 中登录 AnkiWeb，即可免费同步卡片到手机端复习。</value></data>
   <data name="Anki_AddButton" xml:space="preserve"><value>添加到 Anki</value></data>
-  <data name="Anki_AddTooltip" xml:space="preserve"><value>通过 AnkiConnect 将此卡片添加到 Anki</value></data>
+  <data name="Anki_AddTooltip" xml:space="preserve"><value>将当前词条添加到 Anki</value></data>
   <data name="Anki_DisabledTooltip" xml:space="preserve"><value>请在「设置 → AnkiConnect」中启用后再导出卡片。</value></data>
   <data name="Anki_Status_Testing" xml:space="preserve"><value>正在连接 AnkiConnect…</value></data>
-  <data name="Anki_Status_Connected" xml:space="preserve"><value>已连接（AnkiConnect v{0}）。</value></data>
+  <data name="Anki_Status_Connected" xml:space="preserve"><value>已连接到 Anki。</value></data>
   <data name="Anki_Status_Adding" xml:space="preserve"><value>正在添加到 Anki…</value></data>
   <data name="Anki_Status_Added" xml:space="preserve"><value>已添加到 Anki。</value></data>
   <data name="Anki_Status_Duplicate" xml:space="preserve"><value>Anki 中已存在该卡片。</value></data>
@@ -871,24 +872,24 @@ API Key：YOUR_API_KEY
   <data name="Anki_Hint_InstallAddOn" xml:space="preserve"><value>请使用代码 2055492159 安装 AnkiConnect 插件并重启 Anki（步骤 2）。</value></data>
   <data name="Anki_Hint_ApiKey" xml:space="preserve"><value>请检查填写的 API 密钥是否与 AnkiConnect 插件配置一致。</value></data>
   <data name="Anki_Hint_Endpoint" xml:space="preserve"><value>请使用 http://127.0.0.1:8765 或其他有效的 HTTP/HTTPS 地址。</value></data>
-  <data name="Ocr_SectionTitle" xml:space="preserve"><value>文字识别（OCR）</value></data>
+  <data name="Ocr_SectionTitle" xml:space="preserve"><value>文字识别</value></data>
   <data name="Ocr_OrientationLabel" xml:space="preserve"><value>文字方向</value></data>
-  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>自动（默认）会将横排文字交给 meikiocr、将竖排文字交给 NDLOCR-Lite v2（已安装时）；也可以手动锁定单一引擎。</value></data>
+  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>默认自动判断横排或竖排，也可以手动指定。</value></data>
   <data name="Ocr_Orientation_Auto" xml:space="preserve"><value>自动（推荐）</value></data>
-  <data name="Ocr_Orientation_Horizontal" xml:space="preserve"><value>横排（meikiocr）</value></data>
-  <data name="Ocr_Orientation_Vertical" xml:space="preserve"><value>竖排（NDLOCR-Lite）</value></data>
+  <data name="Ocr_Orientation_Horizontal" xml:space="preserve"><value>横排</value></data>
+  <data name="Ocr_Orientation_Vertical" xml:space="preserve"><value>竖排</value></data>
   <data name="Ocr_SaveFailed" xml:space="preserve"><value>无法保存文字方向设置，仍使用之前的设置。</value></data>
-  <data name="Ocr_VerticalModelTitle" xml:space="preserve"><value>NDLOCR-Lite 竖排识别模型</value></data>
-  <data name="Ocr_VerticalModelDescription" xml:space="preserve"><value>可选的按需下载 v2 权重（DEIMv2 + PARSeq 100 字模型 + NDLmoji.yaml），将安装至当前用户的 LocalAppData 目录。</value></data>
+  <data name="Ocr_VerticalModelTitle" xml:space="preserve"><value>竖排文字识别</value></data>
+  <data name="Ocr_VerticalModelDescription" xml:space="preserve"><value>用来识别漫画、竖排小说里的竖排日语文字。</value></data>
   <data name="Ocr_VerticalModelAttribution" xml:space="preserve"><value>许可声明：NDLOCR-Lite 采用 CC BY 4.0（NDL Lab）；版面检测模型蒸馏自 Meta DINOv3。</value></data>
-  <data name="Ocr_VerticalModelReady" xml:space="preserve"><value>已就绪（离线可用）</value></data>
-  <data name="Ocr_VerticalModelMissing" xml:space="preserve"><value>未检测到竖排识别模型文件，请下载并安装以启用 NDLOCR-Lite。</value></data>
+  <data name="Ocr_VerticalModelReady" xml:space="preserve"><value>已安装</value></data>
+  <data name="Ocr_VerticalModelMissing" xml:space="preserve"><value>未安装，下载后即可识别竖排日语文字。</value></data>
   <data name="Ocr_InstallVerticalModel" xml:space="preserve"><value>下载并安装</value></data>
-  <data name="Ocr_Downloading" xml:space="preserve"><value>正在下载 NDLOCR-Lite 模型…</value></data>
-  <data name="Ocr_Verifying" xml:space="preserve"><value>正在校验 SHA-256…</value></data>
-  <data name="Ocr_Installing" xml:space="preserve"><value>正在安装已校验的模型文件…</value></data>
+  <data name="Ocr_Downloading" xml:space="preserve"><value>正在下载竖排识别包…</value></data>
+  <data name="Ocr_Verifying" xml:space="preserve"><value>正在检查文件…</value></data>
+  <data name="Ocr_Installing" xml:space="preserve"><value>正在安装…</value></data>
   <data name="Ocr_InstallCancelled" xml:space="preserve"><value>已取消安装。</value></data>
-  <data name="Ocr_InstallFailed" xml:space="preserve"><value>NDLOCR-Lite 模型安装失败，请检查网络连接后重试。</value></data>
+  <data name="Ocr_InstallFailed" xml:space="preserve"><value>竖排识别包安装失败，请检查网络后重试。</value></data>
   <data name="AssetCatalogUnavailable" xml:space="preserve"><value>无法加载资源目录，请检查网络连接后重试。</value></data>
   <data name="AssetCatalogSignatureInvalid" xml:space="preserve"><value>资源目录签名校验失败，已拒绝加载。</value></data>
   <data name="AssetDownloadFailed" xml:space="preserve"><value>无法下载资源包，请检查网络连接和磁盘剩余空间后重试。</value></data>
@@ -897,22 +898,22 @@ API Key：YOUR_API_KEY
   <data name="AssetPackageIncompatible" xml:space="preserve"><value>当前版本没有兼容的资源包，请先更新应用。</value></data>
   <data name="AssetUninstallNotAllowed" xml:space="preserve"><value>核心资源包为必需组件，无法卸载。</value></data>
   <data name="Assets_SectionTitle" xml:space="preserve"><value>模型与资源</value></data>
-  <data name="Assets_SectionDescription" xml:space="preserve"><value>管理必需的核心离线词典与模型，并检查全部资源的更新；可选的语音包与竖排识别包可在下方对应功能区管理。</value></data>
+  <data name="Assets_SectionDescription" xml:space="preserve"><value>管理离线词典、文字识别和语音包。</value></data>
   <data name="Assets_CheckForUpdates" xml:space="preserve"><value>检查更新</value></data>
   <data name="Assets_CheckingUpdates" xml:space="preserve"><value>正在检查资源更新…</value></data>
   <data name="Assets_UpdatesAvailableSummary" xml:space="preserve"><value>发现可用的资源更新。</value></data>
   <data name="Assets_UpToDateSummary" xml:space="preserve"><value>所有已安装资源均为最新版本。</value></data>
   <data name="Assets_CoreTitle" xml:space="preserve"><value>核心资源包</value></data>
-  <data name="Assets_CoreDescription" xml:space="preserve"><value>必需的离线组件：UniDic、JMdict、声调词典与横排 OCR 模型。</value></data>
-  <data name="Assets_CoreUpgradeDescription" xml:space="preserve"><value>部分核心资源格式已更新，仅会下载不兼容的组件。</value></data>
+  <data name="Assets_CoreDescription" xml:space="preserve"><value>离线查词、标音调和识别横排日语必需的基础包。</value></data>
+  <data name="Assets_CoreUpgradeDescription" xml:space="preserve"><value>需要更新部分基础包，点击更新即可继续使用。</value></data>
   <data name="Assets_RequiredBadge" xml:space="preserve"><value>必需</value></data>
   <data name="Assets_OptionalSectionTitle" xml:space="preserve"><value>可选扩展</value></data>
-  <data name="Assets_OptionalSectionDescription" xml:space="preserve"><value>你也可以随时在「设置」中安装或移除这些可选资源包。</value></data>
-  <data name="Assets_VoicePackTitle" xml:space="preserve"><value>VOICEVOX Nemo 语音包</value></data>
-  <data name="Assets_VoicePackDescription" xml:space="preserve"><value>离线日语发音朗读（含全部 9 种 VOICEVOX Nemo 音色）。</value></data>
-  <data name="Assets_VerticalOcrTitle" xml:space="preserve"><value>NDLOCR-Lite 竖排 / 漫画 OCR 包</value></data>
-  <data name="Assets_VerticalOcrDescription" xml:space="preserve"><value>用于漫画与竖排文本的可选识别引擎。</value></data>
-  <data name="Assets_StateInstalled" xml:space="preserve"><value>已就绪（离线可用）</value></data>
+  <data name="Assets_OptionalSectionDescription" xml:space="preserve"><value>也可以以后再在设置里安装或卸载。</value></data>
+  <data name="Assets_VoicePackTitle" xml:space="preserve"><value>日语语音包</value></data>
+  <data name="Assets_VoicePackDescription" xml:space="preserve"><value>离线朗读日语单词和例句，内置多种男女声。</value></data>
+  <data name="Assets_VerticalOcrTitle" xml:space="preserve"><value>竖排文字识别</value></data>
+  <data name="Assets_VerticalOcrDescription" xml:space="preserve"><value>识别漫画和竖排小说里的竖排日语文字。</value></data>
+  <data name="Assets_StateInstalled" xml:space="preserve"><value>已安装</value></data>
   <data name="Assets_StateNotInstalled" xml:space="preserve"><value>未安装</value></data>
   <data name="Assets_StateUpdateAvailable" xml:space="preserve"><value>有可用更新</value></data>
   <data name="Assets_StateUpdateAvailableVersion" xml:space="preserve"><value>有可用更新（{0} → {1}）</value></data>
@@ -926,19 +927,19 @@ API Key：YOUR_API_KEY
   <data name="Assets_UpdateAndContinue" xml:space="preserve"><value>更新并继续</value></data>
   <data name="Assets_Continue" xml:space="preserve"><value>继续</value></data>
   <data name="Assets_OnboardingTitle" xml:space="preserve"><value>下载离线资源</value></data>
-  <data name="Assets_OnboardingDescription" xml:space="preserve"><value>首次使用需下载核心资源包以启用离线日语解析与 OCR。可选扩展可现在勾选，也可稍后在设置中添加。</value></data>
+  <data name="Assets_OnboardingDescription" xml:space="preserve"><value>首次使用会下载基础包，用来离线查词和识字；下方可选功能随时都能增删。</value></data>
   <data name="Assets_OnboardingUpgradeTitle" xml:space="preserve"><value>需要升级核心资源</value></data>
-  <data name="Assets_OnboardingUpgradeDescription" xml:space="preserve"><value>当前版本需要更新部分核心资源的格式，仅会下载不兼容的组件。</value></data>
+  <data name="Assets_OnboardingUpgradeDescription" xml:space="preserve"><value>当前版本需要更新基础包，完成后即可继续使用。</value></data>
   <data name="Assets_StagePreparing" xml:space="preserve"><value>准备中…</value></data>
-  <data name="Assets_StageProbing" xml:space="preserve"><value>正在连接镜像…</value></data>
+  <data name="Assets_StageProbing" xml:space="preserve"><value>正在连接…</value></data>
   <data name="Assets_StageDownloading" xml:space="preserve"><value>正在下载…</value></data>
-  <data name="Assets_StageVerifying" xml:space="preserve"><value>正在校验完整性…</value></data>
-  <data name="Assets_StageExtracting" xml:space="preserve"><value>正在解压…</value></data>
+  <data name="Assets_StageVerifying" xml:space="preserve"><value>正在检查文件…</value></data>
+  <data name="Assets_StageExtracting" xml:space="preserve"><value>正在安装…</value></data>
   <data name="Assets_StageInstalling" xml:space="preserve"><value>正在安装…</value></data>
   <data name="Assets_InstallCancelled" xml:space="preserve"><value>已取消下载。</value></data>
   <data name="Assets_UpdateAvailableBadge" xml:space="preserve"><value>有可用的资源更新</value></data>
   <data name="Recommendation_Vertical_Title" xml:space="preserve"><value>检测到竖排文本</value></data>
-  <data name="Recommendation_Vertical_Message" xml:space="preserve"><value>建议安装可选的 NDLOCR-Lite 竖排识别模型，以获得更准确的漫画与竖排文本识别效果。</value></data>
+  <data name="Recommendation_Vertical_Message" xml:space="preserve"><value>下载竖排识别包，识别漫画和竖排小说会更准确。</value></data>
   <data name="Recommendation_Vertical_DownloadNow" xml:space="preserve"><value>立即下载</value></data>
   <data name="Recommendation_Vertical_OpenSettings" xml:space="preserve"><value>前往设置</value></data>
   <data name="Recommendation_Vertical_OptOut" xml:space="preserve"><value>不再提醒</value></data>
@@ -949,9 +950,9 @@ API Key：YOUR_API_KEY
   <data name="SettingsNav_GroupAdvanced" xml:space="preserve"><value>集成与诊断</value></data>
   <data name="SettingsNav_AutomationName" xml:space="preserve"><value>设置分组导航</value></data>
   <data name="Onboarding_SkipModel" xml:space="preserve"><value>暂时跳过</value></data>
-  <data name="Onboarding_ReadyLocalMode" xml:space="preserve"><value>纯本地词典模式（UniDic + JMdict，不使用 AI 模型）</value></data>
+  <data name="Onboarding_ReadyLocalMode" xml:space="preserve"><value>离线词典模式（不使用云端 AI）</value></data>
   <data name="Llm_EnabledTitle" xml:space="preserve"><value>启用云端 AI 分析</value></data>
-  <data name="Llm_EnabledDescription" xml:space="preserve"><value>关闭后将切换到纯本地词典模式（UniDic + JMdict + 声调），不会发起任何云端 API 请求，且保留已保存的密钥与配置。</value></data>
-  <data name="Llm_LocalModeNotice" xml:space="preserve"><value>当前处于纯本地词典模式：释义来自离线 JMdict 词典；短语分组与整句翻译需要启用云端 AI。</value></data>
-  <data name="SentenceTranslation_LlmUnavailable" xml:space="preserve"><value>未配置或未启用 AI 模型，暂时无法生成整句翻译。可在设置中启用云端 AI 分析以翻译整句。</value></data>
+  <data name="Llm_EnabledDescription" xml:space="preserve"><value>开启后由 AI 讲解语境、短语和整句翻译；关闭则只用离线词典查词。</value></data>
+  <data name="Llm_LocalModeNotice" xml:space="preserve"><value>当前为离线词典模式，仅显示单词释义；开启云端 AI 可使用短语讲解与整句翻译。</value></data>
+  <data name="SentenceTranslation_LlmUnavailable" xml:space="preserve"><value>开启云端 AI 后才能生成整句翻译。</value></data>
 </root>

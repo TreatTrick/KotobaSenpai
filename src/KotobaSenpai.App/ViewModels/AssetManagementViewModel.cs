@@ -1,4 +1,3 @@
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KotobaSenpai.App.Resources;
@@ -100,12 +99,6 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
         _ => ResourceKeys.Assets_CoreDescription,
     });
 
-    public string AttributionNotice => PackageId == AssetPackageIds.OcrVerticalNdlocr
-        ? _localizer.Get(ResourceKeys.Ocr_VerticalModelAttribution)
-        : string.Empty;
-
-    public bool HasAttributionNotice => AttributionNotice.Length > 0;
-
     public AssetPackageState State => ComputeAggregateState(_memberStatuses);
 
     public bool HasInstalledPayload => _memberStatuses.Any(s => s.Installed is not null);
@@ -133,10 +126,6 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
             return statuses.Sum(s => Math.Max(0L, s.Installed?.SizeBytes ?? s.LatestCompatibleRelease?.SizeBytes ?? 0L));
         }
     }
-
-    public string SizeText => AssetManagementViewModel.FormatBytes(DisplaySizeBytes);
-
-    public bool HasSizeText => SizeText.Length > 0;
 
     public bool IsInstalling
     {
@@ -195,12 +184,7 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
             {
                 if (!_isInstalling)
                     return string.Empty;
-                var stage = AssetManagementViewModel.FormatStage(_localizer, _installStage);
-                if (_totalBytes > 0 && _installStage == AssetInstallStage.Downloading)
-                {
-                    return $"{stage} ({AssetManagementViewModel.FormatBytes(_bytesReceived)} / {AssetManagementViewModel.FormatBytes(_totalBytes)})";
-                }
-                return stage;
+                return AssetManagementViewModel.FormatStage(_localizer, _installStage);
             }
         }
     }
@@ -212,15 +196,11 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
             if (IsInstalling)
                 return ProgressDetail;
 
-            var statuses = _memberStatuses;
-            var state = ComputeAggregateState(statuses);
-            var primary = GetPrimaryStatus(statuses);
+            var state = ComputeAggregateState(_memberStatuses);
             return state switch
             {
-                AssetPackageState.Installed => FormatVersionStatus(ResourceKeys.Assets_StateInstalled, primary.Installed?.Version),
-                AssetPackageState.UpdateAvailable => primary.State == AssetPackageState.UpdateAvailable
-                    ? FormatUpdateStatus(primary.Installed?.Version, primary.LatestCompatibleRelease?.Version)
-                    : _localizer.Get(ResourceKeys.Assets_StateUpdateAvailable),
+                AssetPackageState.Installed => _localizer.Get(ResourceKeys.Assets_StateInstalled),
+                AssetPackageState.UpdateAvailable => _localizer.Get(ResourceKeys.Assets_StateUpdateAvailable),
                 AssetPackageState.UpgradeRequired => _localizer.Get(ResourceKeys.Assets_StateUpgradeRequired),
                 _ => _localizer.Get(ResourceKeys.Assets_StateNotInstalled),
             };
@@ -488,10 +468,6 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
     private AssetPackageStatus[] ReadLatestMemberStatuses()
         => MemberPackageIds.Select(_manager.GetStatus).ToArray();
 
-    private AssetPackageStatus GetPrimaryStatus(IReadOnlyList<AssetPackageStatus> statuses)
-        => statuses.FirstOrDefault(s => string.Equals(s.Definition.Id, PackageId, StringComparison.Ordinal))
-            ?? statuses[0];
-
     private static AssetPackageState ComputeAggregateState(IReadOnlyList<AssetPackageStatus> statuses)
     {
         if (statuses.Any(s => s.State == AssetPackageState.UpgradeRequired))
@@ -530,16 +506,6 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
         AssetManagementViewModel.SafeCancel(active);
     }
 
-    private string FormatVersionStatus(string key, string? version)
-        => string.IsNullOrWhiteSpace(version)
-            ? _localizer.Get(key)
-            : $"{_localizer.Get(key)} · v{version}";
-
-    private string FormatUpdateStatus(string? installedVersion, string? latestVersion)
-        => !string.IsNullOrWhiteSpace(installedVersion) && !string.IsNullOrWhiteSpace(latestVersion)
-            ? _localizer.Get(ResourceKeys.Assets_StateUpdateAvailableVersion, installedVersion, latestVersion)
-            : _localizer.Get(ResourceKeys.Assets_StateUpdateAvailable);
-
     private void PostProgress()
     {
         if (Interlocked.Exchange(ref _progressPostPending, 1) != 0)
@@ -577,10 +543,10 @@ public sealed partial class OptionalAssetPackageItemViewModel : ObservableObject
     {
         foreach (var name in new[]
         {
-            nameof(Title), nameof(Description), nameof(AttributionNotice), nameof(HasAttributionNotice),
+            nameof(Title), nameof(Description),
             nameof(State), nameof(HasInstalledPayload), nameof(IsInstalled), nameof(IsUpdateAvailable),
-            nameof(NeedsUpgrade), nameof(ShowOnboardingOption), nameof(DisplaySizeBytes), nameof(SizeText),
-            nameof(HasSizeText), nameof(IsInstalling), nameof(IsUninstalling), nameof(IsBusy),
+            nameof(NeedsUpgrade), nameof(ShowOnboardingOption), nameof(DisplaySizeBytes),
+            nameof(IsInstalling), nameof(IsUninstalling), nameof(IsBusy),
             nameof(InstallProgress), nameof(IsInstallIndeterminate),
             nameof(ProgressDetail), nameof(StatusText), nameof(Error), nameof(HasError),
             nameof(ShowInstallButton), nameof(ShowUpdateButton), nameof(ShowCancelButton),
@@ -693,10 +659,6 @@ public sealed partial class AssetManagementViewModel : ObservableObject, IDispos
         }
     }
 
-    public string CoreSizeText => FormatBytes(CoreDownloadBytes);
-
-    public bool HasCoreSizeText => CoreSizeText.Length > 0;
-
     public string CoreTitle => _localizer.Get(ResourceKeys.Assets_CoreTitle);
 
     public string CoreDescription => _localizer.Get(
@@ -756,17 +718,9 @@ public sealed partial class AssetManagementViewModel : ObservableObject, IDispos
             {
                 if (!_isCoreInstalling)
                     return string.Empty;
-                var stage = _coreStage == AssetInstallStage.Completed && _coreCompletedPackages < _coreTotalPackages
+                return _coreStage == AssetInstallStage.Completed && _coreCompletedPackages < _coreTotalPackages
                     ? _localizer.Get(ResourceKeys.Assets_StagePreparing)
                     : FormatStage(_localizer, _coreStage);
-                var countText = _coreTotalPackages > 0
-                    ? string.Create(CultureInfo.InvariantCulture, $" ({Math.Min(_coreCompletedPackages + 1, _coreTotalPackages)}/{_coreTotalPackages})")
-                    : string.Empty;
-                if (_coreTotalBytes > 0 && _coreStage == AssetInstallStage.Downloading)
-                {
-                    return $"{stage}{countText} — {FormatBytes(_coreBytesReceived)} / {FormatBytes(_coreTotalBytes)}";
-                }
-                return $"{stage}{countText}";
             }
         }
     }
@@ -1238,8 +1192,8 @@ public sealed partial class AssetManagementViewModel : ObservableObject, IDispos
         foreach (var name in new[]
         {
             nameof(CoreState), nameof(IsCoreReady), nameof(NeedsCoreDownload), nameof(NeedsCoreUpgrade),
-            nameof(HasCoreUpdate), nameof(HasAnyUpdates), nameof(CoreDownloadBytes), nameof(CoreSizeText),
-            nameof(HasCoreSizeText), nameof(CoreTitle), nameof(CoreDescription), nameof(CoreRequiredBadge),
+            nameof(HasCoreUpdate), nameof(HasAnyUpdates), nameof(CoreDownloadBytes),
+            nameof(CoreTitle), nameof(CoreDescription), nameof(CoreRequiredBadge),
             nameof(CoreActionText), nameof(ShowCoreActionButton), nameof(ShowCoreCancelButton),
             nameof(IsCoreInstalling), nameof(CoreInstallProgress), nameof(IsCoreInstallIndeterminate),
             nameof(CoreProgressDetail), nameof(CoreStatusText), nameof(CoreError), nameof(HasCoreError),
@@ -1311,22 +1265,6 @@ public sealed partial class AssetManagementViewModel : ObservableObject, IDispos
 
     private static AssetPackageStatus[] FilterCore(IReadOnlyList<AssetPackageStatus> statuses)
         => statuses.Where(s => s.Definition.Tier == AssetPackageTier.Core).ToArray();
-
-    internal static string FormatBytes(long bytes)
-    {
-        if (bytes <= 0)
-            return string.Empty;
-        const double kb = 1024;
-        const double mb = kb * 1024;
-        const double gb = mb * 1024;
-        if (bytes >= gb)
-            return string.Create(CultureInfo.InvariantCulture, $"{bytes / gb:0.##} GB");
-        if (bytes >= mb)
-            return string.Create(CultureInfo.InvariantCulture, $"{bytes / mb:0.#} MB");
-        if (bytes >= kb)
-            return string.Create(CultureInfo.InvariantCulture, $"{bytes / kb:0} KB");
-        return string.Create(CultureInfo.InvariantCulture, $"{bytes} B");
-    }
 
     internal static string FormatStage(IStringLocalizer localizer, AssetInstallStage? stage)
         => localizer.Get(stage switch

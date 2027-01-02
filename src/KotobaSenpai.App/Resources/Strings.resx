@@ -45,7 +45,7 @@
     <value>Show window capture border</value>
   </data>
   <data name="Description_CaptureBorder" xml:space="preserve">
-    <value>Show a yellow border around the captured window. Off by default. Windows may require the border on older systems or when borderless capture is not allowed.</value>
+    <value>Shows a yellow border around the captured window so you can see what is being read.</value>
   </data>
   <data name="CaptureBorder_SaveFailed" xml:space="preserve">
     <value>Could not save the capture border preference. Try again.</value>
@@ -144,7 +144,7 @@
     <value>No Japanese words recognized.</value>
   </data>
   <data name="Status_WordsRecognized" xml:space="preserve">
-    <value>Recognized {0} words and drew underlines.</value>
+    <value>Recognized {0} words.</value>
   </data>
   <data name="Status_Hidden" xml:space="preserve">
     <value>Recognition stopped and annotations cleared.</value>
@@ -211,7 +211,7 @@
   </data>
   <data name="Label_LlmSettings" xml:space="preserve"><value>Cloud phrase analysis</value></data>
   <data name="Label_LlmProtocol" xml:space="preserve"><value>Protocol</value></data>
-  <data name="Label_LlmEndpoint" xml:space="preserve"><value>API URL (base or full endpoint)</value></data>
+  <data name="Label_LlmEndpoint" xml:space="preserve"><value>API URL</value></data>
   <data name="Label_LlmApiKey" xml:space="preserve"><value>API Key</value></data>
   <data name="Label_LlmModel" xml:space="preserve"><value>Model</value></data>
   <data name="Button_LlmFetchModels" xml:space="preserve"><value>Get models</value></data>
@@ -228,7 +228,7 @@
   <data name="Llm_ModelsLoaded" xml:space="preserve"><value>Loaded {0} models.</value></data>
   <data name="Llm_AuthenticationFailed" xml:space="preserve"><value>Authentication failed. Check the API Key.</value></data>
   <data name="Llm_Timeout" xml:space="preserve"><value>Model request timed out.</value></data>
-  <data name="Llm_CatalogUnavailable" xml:space="preserve"><value>This provider does not expose a supported model-list endpoint. Enter a model ID manually.</value></data>
+  <data name="Llm_CatalogUnavailable" xml:space="preserve"><value>Could not load the model list automatically. Enter a model name manually.</value></data>
   <data name="Llm_FetchFailed" xml:space="preserve"><value>Could not fetch models. Check the URL and connection.</value></data>
   <data name="Llm_FetchCancelled" xml:space="preserve"><value>Model request cancelled.</value></data>
   <!-- Windows Settings navigation and card descriptions -->
@@ -245,13 +245,13 @@
     <value>Reading and pitch examples: a plain reading, 日本語 with a drop after beat 3, and かな with no pitch drop.</value>
   </data>
   <data name="AnnotationLegend_Reading" xml:space="preserve">
-    <value>Plain furigana: reading only, with no pitch data. Two-color furigana or dots: high/low pitch for each beat.</value>
+    <value>Plain furigana shows reading; two-color furigana or dots show high and low pitch.</value>
   </data>
   <data name="AnnotationLegend_PitchNumbers" xml:space="preserve">
-    <value>③: pitch drops after beat 3. ⓪: no pitch drop (heiban), marked with a short dash.</value>
+    <value>③ drops in pitch after beat 3; ⓪ stays flat with no pitch drop.</value>
   </data>
   <data name="AnnotationLegend_ColorMeaning" xml:space="preserve">
-    <value>High and low refer to pitch, not volume. Colors follow Settings → Annotation appearance.</value>
+    <value>High and low refer to voice pitch, not volume.</value>
   </data>
   <data name="Label_TargetAndRecognition" xml:space="preserve">
     <value>Window and recognition</value>
@@ -314,13 +314,13 @@
     <value>AI explanation language</value>
   </data>
   <data name="Description_ExplanationLanguage" xml:space="preserve">
-    <value>The language AI uses to explain Japanese word meanings, phrase meanings, and grammar. This does not change the interface language.</value>
+    <value>Choose the language AI uses to explain words and grammar; leave blank to match the app language.</value>
   </data>
   <data name="ExplanationLanguage_InputHint" xml:space="preserve">
     <value>For example: English, French, or 한국어. Leave blank to follow the interface language.</value>
   </data>
   <data name="ExplanationLanguage_Help" xml:space="preserve">
-    <value>Enter a clear language name in Chinese, English, or the language itself, such as 法语, French, or français. Language support depends on the selected model.</value>
+    <value>Enter a language name (e.g. English, 中文, 한국어), or leave blank to match the app language.</value>
   </data>
   <data name="Button_SaveExplanationLanguage" xml:space="preserve">
     <value>Save</value>
@@ -329,16 +329,16 @@
     <value>Next recognition language: {0}</value>
   </data>
   <data name="ExplanationLanguage_Saved" xml:space="preserve">
-    <value>Saved. Takes effect on the next recognition.</value>
+    <value>Saved. Applies on the next recognition.</value>
   </data>
   <data name="ExplanationLanguage_Invalid" xml:space="preserve">
-    <value>Use a single-line language name of up to 80 characters, without control characters, or leave it blank.</value>
+    <value>Enter a short language name, or leave blank to match the app language.</value>
   </data>
   <data name="ExplanationLanguage_SaveFailed" xml:space="preserve">
     <value>Could not save the explanation language. Please try again.</value>
   </data>
   <data name="Agent_Title" xml:space="preserve"><value>Let AI configure your API</value></data>
-  <data name="Agent_Description" xml:space="preserve"><value>Copy the prompt to Codex, Claude Code, Cursor, WorkBuddy, DeepSeek Harness or another Agent and add your provider details and API key. Saving through the tool temporarily closes this app, interrupts recognition and reopens it afterward.</value></data>
+  <data name="Agent_Description" xml:space="preserve"><value>Copy this prompt to your AI assistant to configure your API settings automatically.</value></data>
   <data name="Agent_CopyPrompt" xml:space="preserve"><value>Copy setup prompt</value></data>
   <data name="Agent_Advanced" xml:space="preserve"><value>Advanced manual configuration</value></data>
   <data name="Agent_CheckConfiguration" xml:space="preserve"><value>Check configuration</value></data>
@@ -464,10 +464,10 @@ Preferred model (optional): &lt;enter a model name or leave blank for automatic 
     <value>Outline color</value>
   </data>
   <data name="OverlayAppearance_OutlineColorModeDescription" xml:space="preserve">
-    <value>Use automatic contrast, or always use black or white.</value>
+    <value>Choose the outline color for annotations, or leave it on automatic.</value>
   </data>
   <data name="OverlayAppearance_OutlineAuto" xml:space="preserve">
-    <value>Automatic (based on fill color)</value>
+    <value>Automatic</value>
   </data>
   <data name="OverlayAppearance_OutlineBlack" xml:space="preserve">
     <value>Black</value>
@@ -479,7 +479,7 @@ Preferred model (optional): &lt;enter a model name or leave blank for automatic 
     <value>Outline thickness</value>
   </data>
   <data name="OverlayAppearance_OutlineThicknessDescription" xml:space="preserve">
-    <value>Adjust width from 0.5 to 3 DIP, scaled with your display.</value>
+    <value>Adjust how thick the annotation outline is.</value>
   </data>
   <data name="WindowPicker_Select" xml:space="preserve">
     <value>Select window</value>
@@ -672,24 +672,24 @@ Meet your next word.</value>
     <value>Popup background transparency</value>
   </data>
   <data name="PhrasePopup_BackgroundTransparencyDescription" xml:space="preserve">
-    <value>Adjust the word and phrase popup background. 0% is opaque, 100% is transparent. Text stays clear.</value>
+    <value>Adjust how transparent the word popup background is while keeping text clear.</value>
   </data>
   <data name="Guide_SelectWindow" xml:space="preserve"><value>Click Select window, then use your mouse to choose the window you want to recognize.</value></data>
   <data name="Guide_Recognize" xml:space="preserve"><value>Click to recognize Japanese in the selected window. By default, recognition runs once.</value></data>
-  <data name="Guide_RecognitionRegion" xml:space="preserve"><value>Click to select the area of the window to recognize. A smaller area makes recognition faster.</value></data>
+  <data name="Guide_RecognitionRegion" xml:space="preserve"><value>Select the area to read—smaller areas recognize faster.</value></data>
   <data name="Guide_AutoRecognition" xml:space="preserve"><value>When enabled, recognition runs automatically when the text changes.</value></data>
-  <data name="Guide_RegionTopLeft" xml:space="preserve"><value>Drag the yellow edges to select the recognition area. Only text inside this area is recognized. A smaller area makes recognition faster.</value></data>
+  <data name="Guide_RegionTopLeft" xml:space="preserve"><value>Drag the yellow edges to choose the area to read.</value></data>
   <data name="Guide_RegionConfirm" xml:space="preserve"><value>Click the confirmation button to save the selected area.</value></data>
   <data name="Guide_Understood" xml:space="preserve"><value>I understand</value></data>
   <data name="Label_Logging" xml:space="preserve"><value>Logging</value></data>
   <data name="Label_LogLevel" xml:space="preserve"><value>Log level</value></data>
-  <data name="Description_LogLevel" xml:space="preserve"><value>Record messages at this level and above. Changes are saved and applied immediately.</value></data>
+  <data name="Description_LogLevel" xml:space="preserve"><value>Choose how detailed the saved logs should be.</value></data>
   <data name="LogLevel_SaveFailed" xml:space="preserve"><value>Could not save the log level. The previous level is still active.</value></data>
   <data name="DiagnosticRecording_Title" xml:space="preserve"><value>Diagnostic recording</value></data>
-  <data name="DiagnosticRecording_Description" xml:space="preserve"><value>Save captured images, recognized text, and model requests and responses on this device to troubleshoot recognition and analysis. Use the diagnostic package below to export these files as a ZIP.</value></data>
+  <data name="DiagnosticRecording_Description" xml:space="preserve"><value>Saves screenshots, recognized text, and analysis data locally to help troubleshoot issues.</value></data>
   <data name="DiagnosticRecording_SaveFailed" xml:space="preserve"><value>Could not save the diagnostic recording setting. Try again.</value></data>
   <data name="DiagnosticExport_Title" xml:space="preserve"><value>Diagnostic package</value></data>
-  <data name="DiagnosticExport_Description" xml:space="preserve"><value>Create a ZIP with retained logs and available diagnostic files. The exact contents are shown first.</value></data>
+  <data name="DiagnosticExport_Description" xml:space="preserve"><value>Packs local logs and troubleshooting files into a ZIP after you review what is included.</value></data>
   <data name="DiagnosticExport_Button" xml:space="preserve"><value>Create ZIP</value></data>
   <data name="DiagnosticExport_ConfirmTitle" xml:space="preserve"><value>Confirm diagnostic package</value></data>
   <data name="DiagnosticExport_ContentHeading" xml:space="preserve"><value>This ZIP will include:</value></data>
@@ -736,15 +736,15 @@ Meet your next word.</value>
   <data name="Reading_Resume" xml:space="preserve"><value>Resume reading</value></data>
   <data name="Reading_HidePause" xml:space="preserve"><value>Hide and pause</value></data>
   <data name="Reading_VisibilityTitle" xml:space="preserve"><value>Reading assistance</value></data>
-  <data name="Reading_VisibilityDescription" xml:space="preserve"><value>Hide annotations and pause recognition. Existing results are kept for resuming.</value></data>
+  <data name="Reading_VisibilityDescription" xml:space="preserve"><value>Temporarily hides annotations and pauses recognition until you resume.</value></data>
   <data name="Reading_HiddenPaused" xml:space="preserve"><value>Annotations hidden. Recognition is paused.</value></data>
   <data name="Reading_AutoRunning" xml:space="preserve"><value>Automatic recognition is running.</value></data>
-  <data name="Reading_AutoOff" xml:space="preserve"><value>Automatic recognition is not running. Start a scan when needed.</value></data>
+  <data name="Reading_AutoOff" xml:space="preserve"><value>Auto recognition is off; you can recognize manually anytime.</value></data>
   <data name="Reading_ResumeFirst" xml:space="preserve"><value>Resume reading before starting another scan.</value></data>
   <data name="Reading_StartFirst" xml:space="preserve"><value>Start recognition first.</value></data>
   <data name="SentenceTranslation_Title" xml:space="preserve"><value>Sentence translation</value></data>
-  <data name="SentenceTranslation_Description" xml:space="preserve"><value>Generate a translation with each analysis. View it using the button at the top of word or phrase details. Turning this off hides the button and skips translations in subsequent requests.</value></data>
-  <data name="SentenceTranslation_Saved" xml:space="preserve"><value>Saved. Translation visibility changes immediately; generation follows this setting on the next recognition.</value></data>
+  <data name="SentenceTranslation_Description" xml:space="preserve"><value>Translates the full sentence alongside word lookup; view it from the top of the word popup.</value></data>
+  <data name="SentenceTranslation_Saved" xml:space="preserve"><value>Saved. Applies on the next recognition.</value></data>
   <data name="SentenceTranslation_SaveFailed" xml:space="preserve"><value>Could not save the sentence translation setting. The previous setting remains active.</value></data>
   <data name="SentenceTranslation_Show" xml:space="preserve"><value>Show sentence translation</value></data>
   <data name="SentenceTranslation_Hide" xml:space="preserve"><value>Hide sentence translation</value></data>
@@ -762,7 +762,7 @@ Meet your next word.</value>
   <data name="About_UpdateStatus" xml:space="preserve"><value>Update status</value></data>
   <data name="About_Check" xml:space="preserve"><value>Check for updates</value></data>
   <data name="About_NotChecked" xml:space="preserve"><value>Updates will be checked when you open this page.</value></data>
-  <data name="About_Checking" xml:space="preserve"><value>Checking GitHub for the latest stable release…</value></data>
+  <data name="About_Checking" xml:space="preserve"><value>Checking for updates…</value></data>
   <data name="About_UpToDate" xml:space="preserve"><value>You are using the latest version.</value></data>
   <data name="About_UpdateAvailable" xml:space="preserve"><value>A new version is available. Download it when you are ready.</value></data>
   <data name="About_NoReleaseNotes" xml:space="preserve"><value>No release notes were provided.</value></data>
@@ -773,15 +773,16 @@ Meet your next word.</value>
   <data name="About_DownloadProgress" xml:space="preserve"><value>{0:N1} / {1:N1} MiB</value></data>
   <data name="About_Cancel" xml:space="preserve"><value>Cancel download</value></data>
   <data name="About_Cancelled" xml:space="preserve"><value>Download cancelled. You can download it again.</value></data>
-  <data name="About_Verifying" xml:space="preserve"><value>Verifying the downloaded installer…</value></data>
-  <data name="About_Ready" xml:space="preserve"><value>The update is ready. Choose Update and restart to install it.</value></data>
+  <data name="About_Verifying" xml:space="preserve"><value>Preparing update…</value></data>
+  <data name="About_Ready" xml:space="preserve"><value>Update ready. Click Update and restart to install.</value></data>
   <data name="About_Install" xml:space="preserve"><value>Update and restart</value></data>
   <data name="About_StartingInstaller" xml:space="preserve"><value>Starting the installer. The app will close and reopen after the update.</value></data>
   <data name="About_OpenRelease" xml:space="preserve"><value>View release</value></data>
   <data name="About_ManualInstall" xml:space="preserve"><value>Automatic installation is unavailable for this copy. Open the release page to install the new version manually.</value></data>
   <data name="About_ManualInstallElevated" xml:space="preserve"><value>Automatic updates are disabled while running as administrator. Restart KotobaSenpai normally or open the release page to install manually.</value></data>
-  <data name="About_UpdateHint" xml:space="preserve"><value>Updates are downloaded and installed only when you choose. Your settings and installed dictionary are kept.</value></data>
+  <data name="About_UpdateHint" xml:space="preserve"><value>Updates only download and install when you click, keeping your settings and dictionaries.</value></data>
   <data name="About_LinkFailed" xml:space="preserve"><value>Could not open the browser. Please try again.</value></data>
+  <data name="About_ThirdPartyNotices" xml:space="preserve"><value>Third-party notices</value></data>
   <data name="AppUpdateCheckFailed" xml:space="preserve"><value>Could not check for updates. Check your connection and try again.</value></data>
   <data name="AppUpdateRateLimited" xml:space="preserve"><value>GitHub is limiting requests. Please try again later.</value></data>
   <data name="AppUpdateReleaseUnavailable" xml:space="preserve"><value>No supported stable installer with a valid checksum is available. Try again later or visit GitHub.</value></data>
@@ -791,20 +792,20 @@ Meet your next word.</value>
   <data name="AppUpdateInstallUnavailable" xml:space="preserve"><value>Automatic installation is unavailable for this copy. Open the release page to install manually.</value></data>
   <data name="AppUpdateInstallElevated" xml:space="preserve"><value>Automatic updates are disabled while running as administrator. Restart KotobaSenpai normally or open the release page to install manually.</value></data>
   <data name="AppUpdateTimedOut" xml:space="preserve"><value>The update request timed out. Please try again.</value></data>
-  <data name="Speech_SectionTitle" xml:space="preserve"><value>Speech (TTS)</value></data>
+  <data name="Speech_SectionTitle" xml:space="preserve"><value>Speech</value></data>
   <data name="Speech_VoiceLabel" xml:space="preserve"><value>Voice</value></data>
-  <data name="Speech_VoiceDescription" xml:space="preserve"><value>Offline Japanese voice powered by VOICEVOX Nemo using KotobaSenpai's pitch accents.</value></data>
+  <data name="Speech_VoiceDescription" xml:space="preserve"><value>Choose the voice used to read Japanese words and sentences aloud offline.</value></data>
   <data name="Speech_Preview" xml:space="preserve"><value>Preview</value></data>
   <data name="Speech_SpeakTooltip" xml:space="preserve"><value>Play pronunciation</value></data>
-  <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>Voice pack not installed. Download it in Settings → Models &amp; Resources. Click to open Settings.</value></data>
+  <data name="Speech_UnavailableTooltip" xml:space="preserve"><value>Voice pack not installed. Click to download in Settings.</value></data>
   <data name="Speech_VoicePackTitle" xml:space="preserve"><value>Voice pack</value></data>
-  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>Optional downloadable pack containing all 9 VOICEVOX Nemo voices. Runs offline on the bundled native runtime.</value></data>
-  <data name="Speech_VoicePackReady" xml:space="preserve"><value>Ready (offline)</value></data>
-  <data name="Speech_VoicePackMissing" xml:space="preserve"><value>Voice pack files are missing. Download and install to enable pronunciation.</value></data>
+  <data name="Speech_VoicePackDescription" xml:space="preserve"><value>Download to read Japanese words and sentences aloud offline with multiple voices.</value></data>
+  <data name="Speech_VoicePackReady" xml:space="preserve"><value>Installed</value></data>
+  <data name="Speech_VoicePackMissing" xml:space="preserve"><value>Not installed. Download to enable speech playback.</value></data>
   <data name="Speech_Install" xml:space="preserve"><value>Download &amp; install</value></data>
   <data name="Speech_Downloading" xml:space="preserve"><value>Downloading voice pack…</value></data>
-  <data name="Speech_Verifying" xml:space="preserve"><value>Verifying files…</value></data>
-  <data name="Speech_Extracting" xml:space="preserve"><value>Extracting files…</value></data>
+  <data name="Speech_Verifying" xml:space="preserve"><value>Checking files…</value></data>
+  <data name="Speech_Extracting" xml:space="preserve"><value>Installing…</value></data>
   <data name="Speech_InstallFailed" xml:space="preserve"><value>Could not install the voice pack. Check your connection and try again.</value></data>
   <data name="Speech_InstallCancelled" xml:space="preserve"><value>Installation cancelled.</value></data>
   <data name="Speech_GenderFemale" xml:space="preserve"><value>Female</value></data>
@@ -824,7 +825,7 @@ Meet your next word.</value>
   <data name="Anki_EndpointTitle" xml:space="preserve"><value>AnkiConnect URL</value></data>
   <data name="Anki_EndpointDescription" xml:space="preserve"><value>Default is http://127.0.0.1:8765 for local Anki Desktop.</value></data>
   <data name="Anki_ApiKeyTitle" xml:space="preserve"><value>API Key (optional)</value></data>
-  <data name="Anki_ApiKeyDescription" xml:space="preserve"><value>Only required if you configured webBindAddress/apiKey in AnkiConnect.</value></data>
+  <data name="Anki_ApiKeyDescription" xml:space="preserve"><value>Only needed if you set an API key in AnkiConnect.</value></data>
   <data name="Anki_TestAndRefresh" xml:space="preserve"><value>Test connection &amp; refresh</value></data>
   <data name="Anki_DeckTitle" xml:space="preserve"><value>Target deck</value></data>
   <data name="Anki_DeckDescription" xml:space="preserve"><value>Choose the Anki deck where new cards will be created.</value></data>
@@ -838,7 +839,7 @@ Meet your next word.</value>
   <data name="Anki_ScreenshotField" xml:space="preserve"><value>Screenshot field</value></data>
   <data name="Anki_FieldMappingDescription" xml:space="preserve"><value>Map each KotobaSenpai value to a field in the selected note type.</value></data>
   <data name="Anki_IncludeScreenshotTitle" xml:space="preserve"><value>Attach current screenshot</value></data>
-  <data name="Anki_IncludeScreenshotDescription" xml:space="preserve"><value>Upload the latest recognized frame as an image when a screenshot field is mapped.</value></data>
+  <data name="Anki_IncludeScreenshotDescription" xml:space="preserve"><value>Automatically attaches the current screen capture to exported cards.</value></data>
   <data name="Anki_TagsTitle" xml:space="preserve"><value>Tags</value></data>
   <data name="Anki_TagsDescription" xml:space="preserve"><value>Space- or comma-separated tags added to every exported card.</value></data>
   <data name="Anki_SetupTitle" xml:space="preserve"><value>Quick setup guide</value></data>
@@ -851,10 +852,10 @@ Meet your next word.</value>
   <data name="Anki_SetupStep3" xml:space="preserve"><value>3. Keep Anki running in the background and click "Test connection &amp; refresh" to load your decks and note types.</value></data>
   <data name="Anki_SetupStep4" xml:space="preserve"><value>4. Tip: Sign in to AnkiWeb inside Anki to sync your cards to mobile for free.</value></data>
   <data name="Anki_AddButton" xml:space="preserve"><value>Add to Anki</value></data>
-  <data name="Anki_AddTooltip" xml:space="preserve"><value>Add this card to Anki via AnkiConnect</value></data>
+  <data name="Anki_AddTooltip" xml:space="preserve"><value>Add this word to Anki</value></data>
   <data name="Anki_DisabledTooltip" xml:space="preserve"><value>Enable AnkiConnect in Settings → AnkiConnect to export cards.</value></data>
   <data name="Anki_Status_Testing" xml:space="preserve"><value>Connecting to AnkiConnect…</value></data>
-  <data name="Anki_Status_Connected" xml:space="preserve"><value>Connected (AnkiConnect v{0}).</value></data>
+  <data name="Anki_Status_Connected" xml:space="preserve"><value>Connected to Anki.</value></data>
   <data name="Anki_Status_Adding" xml:space="preserve"><value>Adding to Anki…</value></data>
   <data name="Anki_Status_Added" xml:space="preserve"><value>Added to Anki.</value></data>
   <data name="Anki_Status_Duplicate" xml:space="preserve"><value>Already exists in Anki.</value></data>
@@ -871,24 +872,24 @@ Meet your next word.</value>
   <data name="Anki_Hint_InstallAddOn" xml:space="preserve"><value>Install AnkiConnect using code 2055492159 and restart Anki (Step 2).</value></data>
   <data name="Anki_Hint_ApiKey" xml:space="preserve"><value>Check that your API key matches the key configured in AnkiConnect add-on config.</value></data>
   <data name="Anki_Hint_Endpoint" xml:space="preserve"><value>Use http://127.0.0.1:8765 or another valid HTTP/HTTPS endpoint URL.</value></data>
-  <data name="Ocr_SectionTitle" xml:space="preserve"><value>OCR</value></data>
+  <data name="Ocr_SectionTitle" xml:space="preserve"><value>Text recognition</value></data>
   <data name="Ocr_OrientationLabel" xml:space="preserve"><value>Text orientation</value></data>
-  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>Auto (default) routes horizontal text to meikiocr and vertical text to NDLOCR-Lite v2 when installed. You can also lock a specific engine.</value></data>
+  <data name="Ocr_OrientationDescription" xml:space="preserve"><value>Automatically detects horizontal or vertical text, or lets you pick one.</value></data>
   <data name="Ocr_Orientation_Auto" xml:space="preserve"><value>Auto (recommended)</value></data>
-  <data name="Ocr_Orientation_Horizontal" xml:space="preserve"><value>Horizontal (meikiocr)</value></data>
-  <data name="Ocr_Orientation_Vertical" xml:space="preserve"><value>Vertical (NDLOCR-Lite)</value></data>
-  <data name="Ocr_SaveFailed" xml:space="preserve"><value>Could not save the OCR orientation setting. The previous value remains active.</value></data>
-  <data name="Ocr_VerticalModelTitle" xml:space="preserve"><value>NDLOCR-Lite vertical OCR models</value></data>
-  <data name="Ocr_VerticalModelDescription" xml:space="preserve"><value>Optional on-demand v2 weights (DEIMv2 + PARSeq 100-char + NDLmoji.yaml) downloaded into your user LocalAppData folder.</value></data>
+  <data name="Ocr_Orientation_Horizontal" xml:space="preserve"><value>Horizontal</value></data>
+  <data name="Ocr_Orientation_Vertical" xml:space="preserve"><value>Vertical</value></data>
+  <data name="Ocr_SaveFailed" xml:space="preserve"><value>Could not save the text orientation setting. The previous setting remains active.</value></data>
+  <data name="Ocr_VerticalModelTitle" xml:space="preserve"><value>Vertical text recognition</value></data>
+  <data name="Ocr_VerticalModelDescription" xml:space="preserve"><value>Recognizes vertical Japanese text in manga and novels.</value></data>
   <data name="Ocr_VerticalModelAttribution" xml:space="preserve"><value>Attribution: NDLOCR-Lite is licensed under CC BY 4.0 (NDL Lab); the layout detector is distilled from Meta DINOv3.</value></data>
-  <data name="Ocr_VerticalModelReady" xml:space="preserve"><value>Ready (offline)</value></data>
-  <data name="Ocr_VerticalModelMissing" xml:space="preserve"><value>Vertical OCR model files are missing. Download and install to enable NDLOCR-Lite.</value></data>
+  <data name="Ocr_VerticalModelReady" xml:space="preserve"><value>Installed</value></data>
+  <data name="Ocr_VerticalModelMissing" xml:space="preserve"><value>Not installed. Download to recognize vertical Japanese text.</value></data>
   <data name="Ocr_InstallVerticalModel" xml:space="preserve"><value>Download &amp; install</value></data>
-  <data name="Ocr_Downloading" xml:space="preserve"><value>Downloading NDLOCR-Lite models…</value></data>
-  <data name="Ocr_Verifying" xml:space="preserve"><value>Verifying SHA-256 checksums…</value></data>
-  <data name="Ocr_Installing" xml:space="preserve"><value>Installing verified model files…</value></data>
+  <data name="Ocr_Downloading" xml:space="preserve"><value>Downloading vertical recognition pack…</value></data>
+  <data name="Ocr_Verifying" xml:space="preserve"><value>Checking files…</value></data>
+  <data name="Ocr_Installing" xml:space="preserve"><value>Installing…</value></data>
   <data name="Ocr_InstallCancelled" xml:space="preserve"><value>Installation cancelled.</value></data>
-  <data name="Ocr_InstallFailed" xml:space="preserve"><value>Could not install NDLOCR-Lite models. Check your connection and try again.</value></data>
+  <data name="Ocr_InstallFailed" xml:space="preserve"><value>Could not install the vertical recognition pack. Check your connection and try again.</value></data>
   <data name="AssetCatalogUnavailable" xml:space="preserve"><value>Could not load the asset catalog. Check your network connection and try again.</value></data>
   <data name="AssetCatalogSignatureInvalid" xml:space="preserve"><value>The asset catalog failed signature verification and was rejected.</value></data>
   <data name="AssetDownloadFailed" xml:space="preserve"><value>Could not download the asset package. Check your network connection and free disk space, then try again.</value></data>
@@ -897,22 +898,22 @@ Meet your next word.</value>
   <data name="AssetPackageIncompatible" xml:space="preserve"><value>No compatible release is available for this version of KotobaSenpai. Please update the application.</value></data>
   <data name="AssetUninstallNotAllowed" xml:space="preserve"><value>Core asset packages are required and cannot be uninstalled.</value></data>
   <data name="Assets_SectionTitle" xml:space="preserve"><value>Models &amp; Resources</value></data>
-  <data name="Assets_SectionDescription" xml:space="preserve"><value>Manage required core offline dictionaries and models, and check updates for all resources. Optional voice and vertical OCR packs are managed under Speech and OCR below.</value></data>
+  <data name="Assets_SectionDescription" xml:space="preserve"><value>Manage offline dictionaries, text recognition, and voice packs.</value></data>
   <data name="Assets_CheckForUpdates" xml:space="preserve"><value>Check for updates</value></data>
   <data name="Assets_CheckingUpdates" xml:space="preserve"><value>Checking resource updates…</value></data>
   <data name="Assets_UpdatesAvailableSummary" xml:space="preserve"><value>Resource updates are available.</value></data>
   <data name="Assets_UpToDateSummary" xml:space="preserve"><value>All installed resources are up to date.</value></data>
-  <data name="Assets_CoreTitle" xml:space="preserve"><value>Core Resource Pack</value></data>
-  <data name="Assets_CoreDescription" xml:space="preserve"><value>Required offline bundle: UniDic, JMdict, pitch-accent dictionary, and horizontal OCR models.</value></data>
-  <data name="Assets_CoreUpgradeDescription" xml:space="preserve"><value>Some required core resources use an older format. Only the incompatible components will be downloaded.</value></data>
+  <data name="Assets_CoreTitle" xml:space="preserve"><value>Core pack</value></data>
+  <data name="Assets_CoreDescription" xml:space="preserve"><value>Required for offline word lookup, pitch accent, and horizontal Japanese text recognition.</value></data>
+  <data name="Assets_CoreUpgradeDescription" xml:space="preserve"><value>Some core files need an update before continuing.</value></data>
   <data name="Assets_RequiredBadge" xml:space="preserve"><value>Required</value></data>
   <data name="Assets_OptionalSectionTitle" xml:space="preserve"><value>Optional extensions</value></data>
-  <data name="Assets_OptionalSectionDescription" xml:space="preserve"><value>You can download or remove these optional packs at any time in Settings.</value></data>
-  <data name="Assets_VoicePackTitle" xml:space="preserve"><value>VOICEVOX Nemo Voice Pack</value></data>
-  <data name="Assets_VoicePackDescription" xml:space="preserve"><value>Offline Japanese pronunciation with all 9 VOICEVOX Nemo voices.</value></data>
-  <data name="Assets_VerticalOcrTitle" xml:space="preserve"><value>NDLOCR-Lite Vertical/Manga OCR Pack</value></data>
-  <data name="Assets_VerticalOcrDescription" xml:space="preserve"><value>Optional vertical text recognition for manga and vertical novels.</value></data>
-  <data name="Assets_StateInstalled" xml:space="preserve"><value>Ready (offline)</value></data>
+  <data name="Assets_OptionalSectionDescription" xml:space="preserve"><value>You can also install or remove these later in Settings.</value></data>
+  <data name="Assets_VoicePackTitle" xml:space="preserve"><value>Japanese voice pack</value></data>
+  <data name="Assets_VoicePackDescription" xml:space="preserve"><value>Reads Japanese words and sentences aloud offline with multiple voices.</value></data>
+  <data name="Assets_VerticalOcrTitle" xml:space="preserve"><value>Vertical text recognition</value></data>
+  <data name="Assets_VerticalOcrDescription" xml:space="preserve"><value>Recognizes vertical Japanese text in manga and novels.</value></data>
+  <data name="Assets_StateInstalled" xml:space="preserve"><value>Installed</value></data>
   <data name="Assets_StateNotInstalled" xml:space="preserve"><value>Not installed</value></data>
   <data name="Assets_StateUpdateAvailable" xml:space="preserve"><value>Update available</value></data>
   <data name="Assets_StateUpdateAvailableVersion" xml:space="preserve"><value>Update available ({0} → {1})</value></data>
@@ -926,19 +927,19 @@ Meet your next word.</value>
   <data name="Assets_UpdateAndContinue" xml:space="preserve"><value>Update &amp; Continue</value></data>
   <data name="Assets_Continue" xml:space="preserve"><value>Continue</value></data>
   <data name="Assets_OnboardingTitle" xml:space="preserve"><value>Download offline resources</value></data>
-  <data name="Assets_OnboardingDescription" xml:space="preserve"><value>Download the required Core Resource Pack once to enable offline Japanese lookup and OCR. Optional packs can be added now or later in Settings.</value></data>
+  <data name="Assets_OnboardingDescription" xml:space="preserve"><value>First-time setup downloads the core pack for offline lookup and reading; optional features can be changed anytime.</value></data>
   <data name="Assets_OnboardingUpgradeTitle" xml:space="preserve"><value>Core resource upgrade required</value></data>
-  <data name="Assets_OnboardingUpgradeDescription" xml:space="preserve"><value>This version of KotobaSenpai requires an updated format for part of the Core Resource Pack. Only the incompatible components will be downloaded.</value></data>
+  <data name="Assets_OnboardingUpgradeDescription" xml:space="preserve"><value>This version needs a core pack update before continuing.</value></data>
   <data name="Assets_StagePreparing" xml:space="preserve"><value>Preparing…</value></data>
-  <data name="Assets_StageProbing" xml:space="preserve"><value>Connecting to mirror…</value></data>
+  <data name="Assets_StageProbing" xml:space="preserve"><value>Connecting…</value></data>
   <data name="Assets_StageDownloading" xml:space="preserve"><value>Downloading…</value></data>
-  <data name="Assets_StageVerifying" xml:space="preserve"><value>Verifying integrity…</value></data>
-  <data name="Assets_StageExtracting" xml:space="preserve"><value>Extracting…</value></data>
+  <data name="Assets_StageVerifying" xml:space="preserve"><value>Checking files…</value></data>
+  <data name="Assets_StageExtracting" xml:space="preserve"><value>Installing…</value></data>
   <data name="Assets_StageInstalling" xml:space="preserve"><value>Installing…</value></data>
   <data name="Assets_InstallCancelled" xml:space="preserve"><value>Download cancelled.</value></data>
   <data name="Assets_UpdateAvailableBadge" xml:space="preserve"><value>Resource updates available</value></data>
   <data name="Recommendation_Vertical_Title" xml:space="preserve"><value>Vertical text detected</value></data>
-  <data name="Recommendation_Vertical_Message" xml:space="preserve"><value>Install the optional NDLOCR-Lite vertical OCR pack for better manga and vertical novel recognition.</value></data>
+  <data name="Recommendation_Vertical_Message" xml:space="preserve"><value>Download the vertical recognition pack for better accuracy on manga and vertical text.</value></data>
   <data name="Recommendation_Vertical_DownloadNow" xml:space="preserve"><value>Download Now</value></data>
   <data name="Recommendation_Vertical_OpenSettings" xml:space="preserve"><value>Open Settings</value></data>
   <data name="Recommendation_Vertical_OptOut" xml:space="preserve"><value>Don't Remind Again</value></data>
@@ -949,9 +950,9 @@ Meet your next word.</value>
   <data name="SettingsNav_GroupAdvanced" xml:space="preserve"><value>Integrations &amp; Diagnostics</value></data>
   <data name="SettingsNav_AutomationName" xml:space="preserve"><value>Settings sections</value></data>
   <data name="Onboarding_SkipModel" xml:space="preserve"><value>Skip for now</value></data>
-  <data name="Onboarding_ReadyLocalMode" xml:space="preserve"><value>Local dictionary mode (UniDic + JMdict, no AI model)</value></data>
+  <data name="Onboarding_ReadyLocalMode" xml:space="preserve"><value>Offline dictionary mode (no cloud AI)</value></data>
   <data name="Llm_EnabledTitle" xml:space="preserve"><value>Enable cloud AI analysis</value></data>
-  <data name="Llm_EnabledDescription" xml:space="preserve"><value>Turn off to use pure local dictionary mode (UniDic + JMdict + pitch accent) with zero API calls. Saved credentials are preserved.</value></data>
-  <data name="Llm_LocalModeNotice" xml:space="preserve"><value>Running in local dictionary mode. Definitions come from offline JMdict; phrase grouping and sentence translation require cloud AI.</value></data>
-  <data name="SentenceTranslation_LlmUnavailable" xml:space="preserve"><value>Sentence translation is unavailable without an AI model. Enable cloud AI analysis in Settings to translate full sentences.</value></data>
+  <data name="Llm_EnabledDescription" xml:space="preserve"><value>Uses AI for context explanations, phrases, and full-sentence translation; turn off for offline dictionary lookup only.</value></data>
+  <data name="Llm_LocalModeNotice" xml:space="preserve"><value>Offline dictionary mode is active. Turn on cloud AI for phrase explanations and sentence translation.</value></data>
+  <data name="SentenceTranslation_LlmUnavailable" xml:space="preserve"><value>Enable cloud AI in Settings to translate full sentences.</value></data>
 </root>

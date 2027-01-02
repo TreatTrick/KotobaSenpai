@@ -182,6 +182,7 @@ public sealed class VerticalSceneRecommendationTests
         var settings = new DesktopPresentationFixture.MemorySettings();
         var overlay = new RecordingOverlay();
         var localizer = new ResourceManagerStringLocalizer();
+        localizer.ApplyCulture(new System.Globalization.CultureInfo("en"));
         using var coordinator = ViewModelDependencies.VerticalRecommendation(settings, overlay, localizer);
         var target = new WindowTarget(new WindowHandle((nint)64), "Manga", new ScreenRect(0, 0, 800, 600));
         var strongVertical = new OcrOrientationDecision(TextOrientation.Vertical, 0, 0, 2, 8000);

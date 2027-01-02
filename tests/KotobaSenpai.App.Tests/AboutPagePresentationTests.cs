@@ -80,6 +80,10 @@ public sealed class AboutPagePresentationTests
                     Assert.Contains(DesktopPresentationFixture.Descendants(page).OfType<TextBlock>(), text => text.Text == state.Status);
                     var website = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("WebsiteButton"));
                     Assert.Equal("https://kotobasenpai.com/", website.Tag);
+                    var thirdPartyNotices = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("ThirdPartyNoticesButton"));
+                    Assert.True(thirdPartyNotices.IsVisible);
+                    Assert.Equal(localizer.Get("About_ThirdPartyNotices"), thirdPartyNotices.Content);
+                    Assert.EndsWith("/THIRD-PARTY-NOTICES", thirdPartyNotices.Tag as string, StringComparison.Ordinal);
                     var version = Assert.IsType<TextBlock>(page.FindName("LatestVersionLabel"));
                     var download = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("DownloadUpdateButton"));
                     var release = Assert.IsType<Wpf.Ui.Controls.Button>(page.FindName("OpenReleaseButton"));

@@ -1,6 +1,7 @@
 using System.Globalization;
 using KotobaSenpai.App.Localization;
 using KotobaSenpai.App.Onboarding;
+using KotobaSenpai.App.Resources;
 using KotobaSenpai.App.ViewModels;
 using KotobaSenpai.Core.Assets;
 using KotobaSenpai.Core.Errors;
@@ -250,11 +251,16 @@ public sealed class AssetManagementViewModelTests
 
         Assert.Equal(AssetPackageState.UpdateAvailable, voice.State);
         Assert.Equal(120L * 1024 * 1024, voice.DisplaySizeBytes);
+        Assert.Equal(localizer.Get(ResourceKeys.Assets_StateUpdateAvailable), voice.StatusText);
+        Assert.DoesNotContain("0.18.0", voice.StatusText, StringComparison.Ordinal);
+        Assert.DoesNotContain("0.19.0", voice.StatusText, StringComparison.Ordinal);
         Assert.True(voice.ShowUpdateButton);
 
         await voice.UpdateCommand.ExecuteAsync(null);
         Assert.Equal([AssetPackageIds.TtsVoicevoxNemo], manager.InstalledPackageCalls);
         Assert.Equal(AssetPackageState.Installed, voice.State);
+        Assert.Equal(localizer.Get(ResourceKeys.Assets_StateInstalled), voice.StatusText);
+        Assert.DoesNotContain("0.19.0", voice.StatusText, StringComparison.Ordinal);
 
         // Now mark only the non-primary member (tts-openjtalk-dic) as having an update.
         manager.InstalledPackageCalls.Clear();
@@ -358,16 +364,23 @@ public sealed class AssetManagementViewModelTests
             await manager.CommitReleaseAsync(id, manager.GetStatus(id).LatestCompatibleRelease!);
         });
 
-        using var vm = ViewModelDependencies.Assets(manager: manager);
+        var localizer = new ResourceManagerStringLocalizer();
+        localizer.ApplyCulture(new CultureInfo("en"));
+        using var vm = ViewModelDependencies.Assets(localizer, manager);
         var voice = vm.OptionalPackages.Single(p => p.PackageId == AssetPackageIds.TtsVoicevoxNemo);
 
         var installTask = voice.InstallCommand.ExecuteAsync(null);
         await entered.Task;
         observedProgress = voice.InstallProgress;
+        var observedDetail = voice.ProgressDetail;
         release.SetResult();
         await installTask;
 
         Assert.Equal(0.0, observedProgress);
+        Assert.Equal(localizer.Get(ResourceKeys.Assets_StageDownloading), observedDetail);
+        Assert.DoesNotContain("/", observedDetail, StringComparison.Ordinal);
+        Assert.DoesNotContain("MiB", observedDetail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("5000", observedDetail, StringComparison.Ordinal);
         Assert.Equal(AssetPackageState.Installed, voice.State);
     }
 
@@ -589,16 +602,16 @@ public sealed class AssetManagementViewModelTests
         Assert.True(ocr.ShowUpdateButton);
         Assert.True(ocr.ShowUninstallButton);
         Assert.False(ocr.ShowCancelButton);
-        Assert.Equal(ocrItem.SizeText, ocr.SizeText);
-        Assert.True(ocr.HasSizeText);
         Assert.Equal(ocrItem.StatusText, ocr.ModelStatus);
+        Assert.Equal(localizer.Get(ResourceKeys.Assets_StateUpdateAvailable), ocr.ModelStatus);
+        Assert.DoesNotContain("2.0.0", ocr.ModelStatus, StringComparison.Ordinal);
 
         Assert.True(speech.ShowUpdateButton);
         Assert.True(speech.ShowUninstallButton);
         Assert.False(speech.ShowCancelButton);
-        Assert.Equal(voiceItem.SizeText, speech.SizeText);
-        Assert.True(speech.HasSizeText);
         Assert.Equal(voiceItem.StatusText, speech.VoicePackStatus);
+        Assert.Equal(localizer.Get(ResourceKeys.Assets_StateUpdateAvailable), speech.VoicePackStatus);
+        Assert.DoesNotContain("0.18.0", speech.VoicePackStatus, StringComparison.Ordinal);
 
         // Cancel & error forwarding on OCR card.
         var ocrStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

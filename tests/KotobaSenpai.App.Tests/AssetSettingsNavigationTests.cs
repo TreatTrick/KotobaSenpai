@@ -273,8 +273,8 @@ public sealed class AssetSettingsNavigationTests
             var speechStatusText = Assert.IsType<System.Windows.Controls.TextBlock>(settingsPage.FindName("SpeechVoicePackStatusText"));
             var ocrInstallButton = Assert.IsType<Wpf.Ui.Controls.Button>(settingsPage.FindName("OcrInstallVerticalModelButton"));
             Assert.Equal(Visibility.Visible, speechUninstallButton.Visibility);
-            Assert.Contains(localizer.Get(ResourceKeys.Assets_StateInstalled), speechStatusText.Text, StringComparison.Ordinal);
-            Assert.Contains("0.18.0", speechStatusText.Text, StringComparison.Ordinal);
+            Assert.Equal(localizer.Get(ResourceKeys.Assets_StateInstalled), speechStatusText.Text);
+            Assert.DoesNotContain("0.18.0", speechStatusText.Text, StringComparison.Ordinal);
             Assert.Equal(Visibility.Visible, ocrInstallButton.Visibility);
 
             AssertNoZipImportUi(view);

@@ -19,7 +19,7 @@ internal sealed class PhrasePopupViewModel
     public bool CanNavigateToSpeechSettings => !IsSpeechAvailable;
     public string SpeakTooltip => IsSpeechAvailable
         ? Localizer?.Get("Speech_SpeakTooltip") ?? "Play pronunciation"
-        : Localizer?.Get("Speech_UnavailableTooltip") ?? "Voice pack not installed. Download it in Settings → Models & Resources. Click to open Settings.";
+        : Localizer?.Get("Speech_UnavailableTooltip") ?? "Voice pack not installed. Click to download in Settings.";
     public bool CanSpeakSentence => IsSpeechAvailable && SentenceUtterance is { HasContent: true };
     public bool CanSpeakHeading => IsSpeechAvailable && HeadingUtterance is { HasContent: true };
     public bool IsSentenceSpeakerInteractive => CanSpeakSentence || CanNavigateToSpeechSettings;
@@ -28,14 +28,14 @@ internal sealed class PhrasePopupViewModel
     public bool CanAddToAnki => IsAnkiEnabled && !string.IsNullOrWhiteSpace(Heading);
     public string AddToAnkiLabel => Localizer?.Get("Anki_AddButton") ?? "Add to Anki";
     public string AddToAnkiTooltip => IsAnkiEnabled
-        ? Localizer?.Get("Anki_AddTooltip") ?? "Add this card to Anki"
+        ? Localizer?.Get("Anki_AddTooltip") ?? "Add this word to Anki"
         : Localizer?.Get("Anki_DisabledTooltip") ?? "Enable AnkiConnect in Settings → AnkiConnect to export cards.";
 
     public string OriginalText => Sentence?.SourceText ?? "";
     public string TranslationText => Sentence?.Translation ?? (Sentence?.State == SentenceTranslationState.Pending
         ? string.Empty
         : Sentence?.State == SentenceTranslationState.LlmUnavailable
-            ? Localizer?.Get("SentenceTranslation_LlmUnavailable") ?? "Sentence translation is unavailable without an AI model. Enable cloud AI analysis in Settings to translate full sentences."
+            ? Localizer?.Get("SentenceTranslation_LlmUnavailable") ?? "Enable cloud AI in Settings to translate full sentences."
             : Sentence is { Requested: false }
                 ? Localizer?.Get("SentenceTranslation_NextRecognition") ?? "A sentence translation will be generated on the next recognition."
                 : Localizer?.Get("SentenceTranslation_Unavailable") ?? "No sentence translation is available. Run recognition again to retry.");
@@ -240,7 +240,7 @@ internal sealed class PhrasePopupViewModel
     private static string BuildSpeakTooltip(IStringLocalizer? localizer, bool isSpeechAvailable)
         => isSpeechAvailable
             ? localizer?.Get("Speech_SpeakTooltip") ?? "Play pronunciation"
-            : localizer?.Get("Speech_UnavailableTooltip") ?? "Voice pack not installed. Download it in Settings → Models & Resources. Click to open Settings.";
+            : localizer?.Get("Speech_UnavailableTooltip") ?? "Voice pack not installed. Click to download in Settings.";
 
     private static PhrasePopupWordViewModel CreateWord(
         WordMeaningView word,

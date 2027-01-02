@@ -33,7 +33,6 @@
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <CheckBox IsChecked="True" IsEnabled="False" VerticalAlignment="Center" Margin="0,0,10,0"
                         AutomationProperties.Name="{Binding Settings.Assets.CoreTitle}" />
@@ -46,10 +45,6 @@
                              Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
                 </Border>
               </WrapPanel>
-              <TextBlock Grid.Column="2" Text="{Binding Settings.Assets.CoreSizeText}" FontSize="12"
-                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                         VerticalAlignment="Center" Margin="12,0,0,0"
-                         Visibility="{Binding Settings.Assets.HasCoreSizeText, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
             <TextBlock Text="{Binding Settings.Assets.CoreDescription}" TextWrapping="Wrap"
                        Style="{StaticResource OnboardingCaption}" Margin="28,6,0,0" />
@@ -87,7 +82,6 @@
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
                       <CheckBox IsChecked="{Binding IsSelectedForOnboarding, Mode=TwoWay}"
                                 IsEnabled="{Binding DataContext.Onboarding.IsBusy, RelativeSource={RelativeSource AncestorType=steps:OnboardingPreparationView}, Converter={x:Static steps:BooleanNegationConverter.Instance}}"
@@ -95,16 +89,9 @@
                                 AutomationProperties.Name="{Binding Title}" />
                       <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
                                  VerticalAlignment="Center" TextWrapping="Wrap" />
-                      <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="12"
-                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                 VerticalAlignment="Center" Margin="12,0,0,0"
-                                 Visibility="{Binding HasSizeText, Converter={StaticResource BoolToVisibility}}" />
                     </Grid>
                     <TextBlock Text="{Binding Description}" TextWrapping="Wrap"
                                Style="{StaticResource OnboardingCaption}" Margin="28,4,0,0" />
-                    <TextBlock Text="{Binding AttributionNotice}" TextWrapping="Wrap"
-                               Style="{StaticResource OnboardingCaption}" Margin="28,2,0,0"
-                               Visibility="{Binding HasAttributionNotice, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding StatusText}" FontSize="12" Margin="28,6,0,0" TextWrapping="Wrap"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVisibility}}"

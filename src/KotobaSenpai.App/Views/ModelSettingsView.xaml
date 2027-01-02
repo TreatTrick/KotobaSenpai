@@ -12,9 +12,6 @@
         <controls:SettingsCard.Icon>
           <ui:SymbolIcon Symbol="Translate24" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </controls:SettingsCard.Icon>
-        <controls:SettingsCard.DescriptionContent>
-          <TextBlock Text="{loc:Loc Key=ExplanationLanguage_InputHint}" Style="{StaticResource Description}" />
-        </controls:SettingsCard.DescriptionContent>
         <StackPanel Width="{StaticResource SettingsInputWidth}">
           <Grid>
             <Grid.ColumnDefinitions>

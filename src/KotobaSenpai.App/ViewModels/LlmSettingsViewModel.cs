@@ -298,8 +298,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             return;
         }
         var key = _validationErrorKey ?? KeyFor(_validationErrorCode!.Value);
-        var wire = _validationErrorCode is { } mapped ? mapped.ToWire() : "check_failed";
-        var text = $"{_localizer.Get(key)} [{wire}]";
+        var text = _localizer.Get(key);
         if (!string.IsNullOrWhiteSpace(_validationErrorDetail))
             text += Environment.NewLine + _validationErrorDetail;
         ConfigurationErrorDetails = string.IsNullOrEmpty(ApiKey) ? text

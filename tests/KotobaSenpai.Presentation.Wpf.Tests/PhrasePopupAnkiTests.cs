@@ -75,7 +75,7 @@ public sealed class PhrasePopupAnkiTests
 
             var addButton = Assert.IsType<Button>(popup.FindName("AnkiAddButton"));
             Assert.True(addButton.IsEnabled);
-            Assert.Equal("Add this card to Anki", addButton.ToolTip);
+            Assert.Equal("Add this word to Anki", addButton.ToolTip);
 
             addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PumpUntil(() => addButton.IsEnabled);

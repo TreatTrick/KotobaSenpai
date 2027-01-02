@@ -311,11 +311,8 @@
                            Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
               </Border>
               <TextBlock x:Name="CoreAssetStatusText" Text="{Binding Assets.CoreStatusText}"
-                         Style="{StaticResource ModelStatus}" Margin="0,0,10,0" VerticalAlignment="Center"
+                         Style="{StaticResource ModelStatus}" Margin="0" VerticalAlignment="Center"
                          AutomationProperties.LiveSetting="Polite" />
-              <TextBlock x:Name="CoreAssetSizeText" Text="{Binding Assets.CoreSizeText}"
-                         Style="{StaticResource Description}" Margin="0" VerticalAlignment="Center"
-                         Visibility="{Binding Assets.HasCoreSizeText, Converter={StaticResource BoolToVisibility}}" />
             </WrapPanel>
             <ProgressBar x:Name="CoreAssetProgressBar" Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
                          Value="{Binding Assets.CoreInstallProgress, Mode=OneWay}"
@@ -370,14 +367,9 @@
           <StackPanel>
             <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
               <TextBlock x:Name="OcrVerticalModelStatusText" Text="{Binding Ocr.ModelStatus}"
-                         Style="{StaticResource ModelStatus}" Margin="0,0,10,0" VerticalAlignment="Center"
+                         Style="{StaticResource ModelStatus}" Margin="0" VerticalAlignment="Center"
                          AutomationProperties.LiveSetting="Polite" />
-              <TextBlock x:Name="OcrVerticalModelSizeText" Text="{Binding Ocr.SizeText}"
-                         Style="{StaticResource Description}" Margin="0" VerticalAlignment="Center"
-                         Visibility="{Binding Ocr.HasSizeText, Converter={StaticResource BoolToVisibility}}" />
             </WrapPanel>
-            <TextBlock x:Name="OcrVerticalModelAttributionText" Text="{Binding Ocr.AttributionNotice}"
-                       Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,2,0,0" />
             <ProgressBar x:Name="OcrVerticalModelProgressBar" Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
                          Value="{Binding Ocr.InstallProgress, Mode=OneWay}"
                          IsIndeterminate="{Binding Ocr.IsInstallIndeterminate}"
@@ -456,11 +448,8 @@
           <StackPanel>
             <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
               <TextBlock x:Name="SpeechVoicePackStatusText" Text="{Binding Speech.VoicePackStatus}"
-                         Style="{StaticResource ModelStatus}" Margin="0,0,10,0" VerticalAlignment="Center"
+                         Style="{StaticResource ModelStatus}" Margin="0" VerticalAlignment="Center"
                          AutomationProperties.LiveSetting="Polite" />
-              <TextBlock x:Name="SpeechVoicePackSizeText" Text="{Binding Speech.SizeText}"
-                         Style="{StaticResource Description}" Margin="0" VerticalAlignment="Center"
-                         Visibility="{Binding Speech.HasSizeText, Converter={StaticResource BoolToVisibility}}" />
             </WrapPanel>
             <ProgressBar x:Name="SpeechVoicePackProgressBar" Margin="0,6,0,0" Height="4" Minimum="0" Maximum="100"
                          Value="{Binding Speech.InstallProgress, Mode=OneWay}"
@@ -665,7 +654,7 @@
                   Value="{Binding OverlayAppearance.OutlineThickness, Mode=TwoWay}" TickFrequency="0.25" IsSnapToTickEnabled="True"
                   SmallChange="0.25" LargeChange="0.5" MinHeight="{StaticResource FluentControlHeight}"
                   VerticalAlignment="Center" AutomationProperties.Name="{loc:Loc Key=OverlayAppearance_OutlineThickness}" />
-          <TextBlock Grid.Column="1" Text="{Binding OverlayAppearance.OutlineThickness, StringFormat={}{0:0.##} DIP}"
+          <TextBlock Grid.Column="1" Text="{Binding OverlayAppearance.OutlineThickness, StringFormat={}{0:0.##}}"
                      HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Description}" Margin="0" />
         </Grid>
       </controls:SettingsCard>

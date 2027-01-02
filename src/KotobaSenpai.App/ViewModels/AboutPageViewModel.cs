@@ -22,7 +22,6 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
     private Exception? _failure;
     private string _fallbackCode = ErrorCodes.AppUpdateCheckFailed;
     private string _statusKey = ResourceKeys.About_NotChecked;
-    private long _received;
     private bool _hasChecked;
     private bool _installerStarted;
     private bool _disposed;
@@ -46,8 +45,6 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
     public string LatestVersionText => _localizer.Get(ResourceKeys.About_LatestVersion, _release?.Version.ToString(3) ?? string.Empty);
     public string ReleaseNotes => string.IsNullOrWhiteSpace(_release?.ReleaseNotes)
         ? _localizer.Get(ResourceKeys.About_NoReleaseNotes) : _release.ReleaseNotes;
-    public string PackageSize => _localizer.Get(ResourceKeys.About_PackageSize, (_release?.Size ?? 0) / 1048576d);
-    public string ProgressText => _localizer.Get(ResourceKeys.About_DownloadProgress, _received / 1048576d, (_release?.Size ?? 0) / 1048576d);
     public string Status => _failure is null ? _localizer.Get(_statusKey) : _messages.Resolve(_failure, _fallbackCode);
     public bool HasUpdate => _release is not null;
     public bool ShowDownload => HasUpdate && !IsReady;
@@ -116,16 +113,13 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
         if (!CanDownload()) return;
         IsBusy = true;
         IsDownloading = true;
-        _received = 0;
         DownloadProgress = 0;
         var reporting = true;
         SetStatus(ResourceKeys.About_Downloading);
         var progress = new Progress<AppUpdateProgress>(value =>
         {
             if (!reporting || _disposed || cancellationToken.IsCancellationRequested) return;
-            _received = value.BytesReceived;
             DownloadProgress = value.TotalBytes <= 0 ? 0 : Math.Clamp(100d * value.BytesReceived / value.TotalBytes, 0, 100);
-            OnPropertyChanged(nameof(ProgressText));
             if (value.IsVerifying) SetStatus(ResourceKeys.About_Verifying);
         });
         try
@@ -196,7 +190,7 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
     private void RefreshText()
     {
         foreach (var property in new[] { nameof(CurrentVersionText), nameof(LatestVersionText), nameof(ReleaseNotes),
-            nameof(PackageSize), nameof(ProgressText), nameof(Status), nameof(HasUpdate), nameof(ShowDownload),
+            nameof(Status), nameof(HasUpdate), nameof(ShowDownload),
             nameof(ManualInstallMessage) })
             OnPropertyChanged(property);
         DownloadCommand.NotifyCanExecuteChanged();

@@ -99,10 +99,6 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
 
     public bool ShowUninstallButton => _assetPackage?.ShowUninstallButton ?? false;
 
-    public string SizeText => _assetPackage?.SizeText ?? string.Empty;
-
-    public bool HasSizeText => SizeText.Length > 0;
-
     public string ErrorText => _assetPackage?.Error ?? string.Empty;
 
     public bool HasError => ErrorText.Length > 0;
@@ -248,8 +244,6 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
             choice.DisplayLabel = FormatVoiceLabel(choice.Voice);
         OnPropertyChanged(nameof(PreviewTooltip));
         OnPropertyChanged(nameof(VoicePackStatus));
-        OnPropertyChanged(nameof(SizeText));
-        OnPropertyChanged(nameof(HasSizeText));
         OnPropertyChanged(nameof(ErrorText));
         OnPropertyChanged(nameof(HasError));
     }
@@ -281,8 +275,6 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
             or nameof(OptionalAssetPackageItemViewModel.ShowUpdateButton)
             or nameof(OptionalAssetPackageItemViewModel.ShowCancelButton)
             or nameof(OptionalAssetPackageItemViewModel.ShowUninstallButton)
-            or nameof(OptionalAssetPackageItemViewModel.SizeText)
-            or nameof(OptionalAssetPackageItemViewModel.HasSizeText)
             or nameof(OptionalAssetPackageItemViewModel.InstallProgress)
             or nameof(OptionalAssetPackageItemViewModel.IsInstallIndeterminate)
             or nameof(OptionalAssetPackageItemViewModel.StatusText)
@@ -322,8 +314,6 @@ public sealed partial class SpeechSettingsViewModel : ObservableObject, IDisposa
         OnPropertyChanged(nameof(ShowUpdateButton));
         OnPropertyChanged(nameof(ShowCancelButton));
         OnPropertyChanged(nameof(ShowUninstallButton));
-        OnPropertyChanged(nameof(SizeText));
-        OnPropertyChanged(nameof(HasSizeText));
         OnPropertyChanged(nameof(ErrorText));
         OnPropertyChanged(nameof(HasError));
         OnPropertyChanged(nameof(IsInstalling));

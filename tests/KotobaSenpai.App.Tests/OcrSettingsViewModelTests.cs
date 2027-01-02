@@ -28,8 +28,8 @@ public sealed class OcrSettingsViewModelTests
             [OcrOrientationMode.Auto, OcrOrientationMode.Horizontal, OcrOrientationMode.Vertical],
             vm.Orientations.Select(choice => choice.Orientation).ToArray());
         Assert.Contains("Auto", vm.Orientations[0].DisplayLabel, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("CC BY 4.0", vm.AttributionNotice, StringComparison.Ordinal);
-        Assert.Contains("DINOv3", vm.AttributionNotice, StringComparison.Ordinal);
+        Assert.Equal("Vertical", vm.Orientations[2].DisplayLabel);
+        Assert.DoesNotContain("NDLOCR-Lite", vm.Orientations[2].DisplayLabel, StringComparison.Ordinal);
 
         vm.SelectedOrientation = OcrOrientationMode.Vertical;
         Assert.Equal(OcrOrientationMode.Vertical, vm.SelectedOrientation);
@@ -109,8 +109,8 @@ public sealed class OcrSettingsViewModelTests
         localizer.ApplyCulture(new CultureInfo("zh-CN"));
         vm.RefreshLanguage();
         Assert.Contains("自动", vm.Orientations[0].DisplayLabel, StringComparison.Ordinal);
-        Assert.Contains("NDLOCR-Lite", vm.Orientations[2].DisplayLabel, StringComparison.Ordinal);
-        Assert.Contains("CC BY 4.0", vm.AttributionNotice, StringComparison.Ordinal);
+        Assert.Equal("竖排", vm.Orientations[2].DisplayLabel);
+        Assert.DoesNotContain("NDLOCR-Lite", vm.Orientations[2].DisplayLabel, StringComparison.Ordinal);
     }
 
     [Fact]

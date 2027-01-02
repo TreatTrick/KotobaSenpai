@@ -32,6 +32,9 @@
         <ui:Button Content="{loc:Loc Key=About_Feedback}" Tag="https://github.com/TreatTrick/KotobaSenpai/issues" Click="OpenLink"
                    Icon="{ui:SymbolIcon Comment24}"
                    Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
+        <ui:Button x:Name="ThirdPartyNoticesButton" Content="{loc:Loc Key=About_ThirdPartyNotices}" Tag="https://github.com/TreatTrick/KotobaSenpai/blob/main/THIRD-PARTY-NOTICES" Click="OpenLink"
+                   Icon="{ui:SymbolIcon DocumentText24}"
+                   Style="{StaticResource SettingsButton}" CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,0,8,8" />
       </WrapPanel>
       <TextBlock Text="{loc:Loc Key=About_Updates}" Style="{StaticResource SectionTitle}" />
       <controls:SettingsCard Header="{loc:Loc Key=About_UpdateStatus}">
@@ -70,8 +73,6 @@
         <StackPanel>
           <WrapPanel>
             <TextBlock x:Name="LatestVersionLabel" Text="{Binding LatestVersionText}" FontWeight="SemiBold"
-                       VerticalAlignment="Center" Margin="0,0,12,4" />
-            <TextBlock Text="{Binding PackageSize}" Style="{StaticResource Description}"
                        VerticalAlignment="Center" Margin="0,0,0,4" />
           </WrapPanel>
           <WrapPanel x:Name="UpdateActions" Margin="0,8,0,0">
@@ -90,7 +91,6 @@
           <StackPanel Margin="0,12,0,0" Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVisibility}}">
             <ProgressBar Value="{Binding DownloadProgress}" Height="6" Minimum="0" Maximum="100"
                          AutomationProperties.Name="{loc:Loc Key=About_Download}" />
-            <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Description}" />
             <ui:Button Content="{loc:Loc Key=About_Cancel}" Command="{Binding CancelDownloadCommand}"
                        HorizontalAlignment="Left" Style="{StaticResource SettingsButton}"
                        CornerRadius="4" controls:FluentLight.CornerRadius="4" Margin="0,8,0,0" />
